@@ -26,6 +26,17 @@ describe('KeybindRecorder', () => {
     expect(onRecord).not.toHaveBeenCalled();
   });
 
+  it('lets Shift+Tab move focus back, ending the recording without a binding', () => {
+    const { button, onRecord } = recording();
+    const tab = createEvent.keyDown(button, { key: 'Tab', shiftKey: true });
+    act(() => {
+      fireEvent(button, tab);
+    });
+    expect(tab.defaultPrevented).toBe(false);
+    expect(button.hasAttribute('data-recording')).toBe(false);
+    expect(onRecord).not.toHaveBeenCalled();
+  });
+
   it('still swallows Escape and real shortcuts', () => {
     const { button } = recording();
     const escape = createEvent.keyDown(button, { key: 'Escape' });

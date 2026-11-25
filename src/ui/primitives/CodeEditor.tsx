@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react';
 import styles from './CodeEditor.module.css';
 
 export interface CodeEditorProps extends Omit<
@@ -26,6 +26,15 @@ function insert(el: HTMLTextAreaElement, text: string): void {
   if (!done) el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end');
 }
 
+/** "1\n2\n3…" for the gutter: one text node, so a huge paste doesn't build a span per line. */
+function lineNumbers(text: string): string {
+  let count = 1;
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) count++;
+  let out = '1';
+  for (let i = 2; i <= count; i++) out += `\n${i}`;
+  return out;
+}
+
 /**
  * Monospace textarea with a line-number gutter. Tab indents (two spaces),
  * Shift+Tab outdents the current line. The first Escape releases Tab for one
@@ -36,7 +45,7 @@ export function CodeEditor({ value, onValueChange, label, className, ...rest }: 
   const ref = useRef<HTMLTextAreaElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const [released, setReleased] = useState(false);
-  const lines = value.split('\n').length;
+  const numbers = useMemo(() => lineNumbers(value), [value]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
@@ -67,9 +76,7 @@ export function CodeEditor({ value, onValueChange, label, className, ...rest }: 
   return (
     <div className={[styles.editor, className].filter(Boolean).join(' ')}>
       <div ref={gutter} className={styles.gutter} aria-hidden>
-        {Array.from({ length: lines }, (_, i) => (
-          <span key={i}>{i + 1}</span>
-        ))}
+        {numbers}
       </div>
       <textarea
         ref={ref}

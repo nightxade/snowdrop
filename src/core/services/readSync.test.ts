@@ -129,6 +129,19 @@ describe('read sync: reading always reaches the user’s own devices', () => {
     expect(markRead.mock.calls[0]![1]).toEqual([{ authorId: peerOf(conv), sentAt: NOW + 9 }]);
   });
 
+  it('a message in the open chat under Settings is not read on arrival, and sends no receipt', async () => {
+    const { backend, stores, sync, conv, peerOf, markRead } = await setup();
+    await sync.markConversationRead(conv);
+    markRead.mockClear();
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    stores.ui.getState().openModal({ type: 'settings' });
+    backend.deliver(incoming(conv, peerOf(conv), NOW + 9));
+    await sync.idle();
+    expect(markRead).not.toHaveBeenCalled();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(1);
+  });
+
   it('replying to a chat with unread messages acks them (it used to only move the cursor)', async () => {
     const { backend, stores, sync, send, conv, peerOf, markRead } = await setup();
     stores.ui.getState().setWindowFocused(false);

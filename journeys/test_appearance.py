@@ -387,3 +387,85 @@ def clicking_the_composer_zoomed_in_places_the_caret(page):
     page.click(COMPOSER)
     page.type('hello')
     page.wait_for(f'document.querySelector({COMPOSER!r}).value === "hello"', 3000)
+
+
+# ------------------------------------------------------------------ T2
+
+TRIAL_THEME = '{"name":"Trial","kind":"dark","tokens":{"accent":"#ff0000"},"css":"[data-snowdrop=message]{outline:1px solid red}"}'
+KEEP_BAR = '[role=alertdialog][aria-label="Keep this theme?"]'
+
+
+def import_trial_theme(page, text):
+    """Settings > Themes, a theme file chosen (the file picker is a native dialog: the input gets the file)."""
+    page.eval(
+        'const input = document.querySelector("input[type=file]"); const files = new DataTransfer();'
+        f' files.items.add(new File([{text!r}], "theme.json", {{ type: "application/json" }}));'
+        ' input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); return 1'
+    )
+
+
+@journey()
+def a_theme_picked_during_an_import_trial_stays_when_leaving_the_page(page):
+    """Settings > Themes, a theme with CSS imported (on probation), then Linen picked, then another settings page: the user's pick (Linen) stays; only the imported theme goes (T2)."""
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog] nav")')
+    click_text(page, '[role=dialog] nav button', 'Themes')
+    page.wait_for('!!document.querySelector("input[type=file]")')
+    import_trial_theme(page, TRIAL_THEME)
+    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    page.eval('const card = document.querySelector("[data-theme-card=linen]"); card.scrollIntoView({ block: "center" }); return 1')
+    page.click('[data-theme-card=linen]')
+    page.wait_for('document.documentElement.dataset.theme === "linen"')
+    click_text(page, '[role=dialog] nav button', 'Appearance')
+    quiet(page)
+    page.expect('document.documentElement.dataset.theme === "linen"', 'the theme the user picked was replaced')
+
+
+@journey()
+def reimporting_a_theme_during_its_trial_does_not_keep_it(page):
+    """Settings > Themes, a theme with CSS imported (on probation) and the same id imported again (Replace theme), then another settings page: nothing was kept, so Dusk is back and no imported theme remains (T2)."""
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog] nav")')
+    click_text(page, '[role=dialog] nav button', 'Themes')
+    page.wait_for('!!document.querySelector("input[type=file]")')
+    import_trial_theme(page, TRIAL_THEME)
+    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    import_trial_theme(page, TRIAL_THEME.replace('red', 'blue'))
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Replace theme")')
+    click_text(page, '[role=dialog] button', 'Replace theme')
+    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    click_text(page, '[role=dialog] nav button', 'Appearance')
+    quiet(page)
+    page.expect('document.documentElement.dataset.theme === "dusk" && !document.querySelector("[data-theme-card=trial]")', 'an imported theme that was never kept is still applied')
+
+
+# ------------------------------------------------------------------ T-series: Custom CSS probation
+
+CSS_TAG = '(document.getElementById("snowdrop-custom-css")?.textContent ?? "")'
+KEEP_STYLES = '[role=alertdialog][aria-label="Keep these styles?"]'
+
+
+@journey()
+def custom_css_edits_stay_only_on_keep(page):
+    """Settings > Custom CSS, a rule typed: it applies live under a "Keep these styles?" bar; Keep makes it stay, a later edit reverted goes back to the kept one, and leaving the page mid-trial reverts too."""
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog] nav")')
+    click_text(page, '[role=dialog] nav button', 'Custom CSS')
+    page.wait_for('!!document.querySelector("textarea[aria-label=\\"Custom CSS\\"]")')
+    page.click('textarea[aria-label="Custom CSS"]')
+    page.type('i{top:11px}')
+    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("11px")')
+    click_text(page, f'{KEEP_STYLES} button', 'Keep')
+    page.wait_for(f'!document.querySelector({KEEP_STYLES!r})')
+    page.click('textarea[aria-label="Custom CSS"]')
+    page.type('b{top:22px}')
+    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("22px")')
+    click_text(page, f'{KEEP_STYLES} button', 'Revert')
+    page.wait_for(f'!document.querySelector({KEEP_STYLES!r}) && !{CSS_TAG}.includes("22px")')
+    page.expect(f'{CSS_TAG}.includes("11px")', 'the kept CSS was lost')
+    page.click('textarea[aria-label="Custom CSS"]')
+    page.type('u{top:33px}')
+    page.wait_for(f'{CSS_TAG}.includes("33px")')
+    click_text(page, '[role=dialog] nav button', 'Appearance')
+    page.wait_for(f'!{CSS_TAG}.includes("33px")')
+    page.expect(f'{CSS_TAG}.includes("11px")', 'leaving the page lost the kept CSS')

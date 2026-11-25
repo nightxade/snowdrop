@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useStore } from 'zustand';
 import {
   coerceSetting,
@@ -55,6 +56,62 @@ export function PluginSettingsForm({ plugin }: { plugin: PluginDefinition }) {
   );
 }
 
+/**
+ * A number typed freely: what is in the box is the user's until Enter or leaving the field, when it
+ * is clamped to the schema and saved (clamping on every keystroke would turn "5" into the minimum
+ * of 10 before the "0" could follow).
+ */
+function NumberField({
+  id,
+  describedBy,
+  def,
+  value,
+  onCommit,
+}: {
+  id: string;
+  describedBy: string | undefined;
+  def: Extract<SettingDefinition, { type: 'number' }>;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [shown, setShown] = useState(value);
+  // The stored value moved (Reset to defaults, another window): show it.
+  if (shown !== value) {
+    setShown(value);
+    setDraft(String(value));
+  }
+  const commit = () => {
+    if (draft.trim() === '' || Number.isNaN(Number(draft))) {
+      setDraft(String(value));
+      return;
+    }
+    const next = coerceSetting(def, Number(draft));
+    setDraft(String(next));
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <TextInput
+      id={id}
+      aria-describedby={describedBy}
+      type="number"
+      size="sm"
+      className={styles.number}
+      value={draft}
+      {...(def.min !== undefined ? { min: def.min } : {})}
+      {...(def.max !== undefined ? { max: def.max } : {})}
+      {...(def.step !== undefined ? { step: def.step } : {})}
+      onChange={(e) => {
+        setDraft(e.target.value);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+      }}
+    />
+  );
+}
+
 /** The control for one schema field (exported for tests). */
 function fieldFor(
   def: SettingDefinition,
@@ -87,19 +144,12 @@ function fieldFor(
           />
         );
       return (
-        <TextInput
+        <NumberField
           id={ids.id}
-          aria-describedby={described}
-          type="number"
-          size="sm"
-          className={styles.number}
-          value={String(value)}
-          {...(def.min !== undefined ? { min: def.min } : {})}
-          {...(def.max !== undefined ? { max: def.max } : {})}
-          {...(def.step !== undefined ? { step: def.step } : {})}
-          onChange={(e) => {
-            if (e.target.value !== '') onChange(Number(e.target.value));
-          }}
+          describedBy={described}
+          def={def}
+          value={typeof value === 'number' ? value : def.default}
+          onCommit={onChange}
         />
       );
     case 'select':

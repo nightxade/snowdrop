@@ -14,7 +14,8 @@ export function matchKeyword(text: string, keywords: readonly string[]): string 
   return null;
 }
 
-import type { Message } from '@/core/domain';
+import type { ConversationId, Message } from '@/core/domain';
+import { uiSelectors } from '@/core/stores';
 import type { ComponentLike, MessageSlotProps } from '../registries';
 
 export interface KeywordAlertsUi {
@@ -72,14 +73,8 @@ export function createKeywordAlertsPlugin(ui: KeywordAlertsUi = {}) {
         return hit ? `Keyword “${hit}”` : null;
       });
       // Same rule as desktop notifications: nothing for what you're looking at.
-      const viewing = (id: string) => {
-        const ui = ctx.stores.ui.getState();
-        return (
-          ui.windowFocused &&
-          ui.selectedConversationBySpace[ui.selectedSpace] === id &&
-          ui.scrolledUp[id as keyof typeof ui.scrolledUp] !== true
-        );
-      };
+      const viewing = (id: string) =>
+        uiSelectors.viewing(id as ConversationId)(ctx.stores.ui.getState());
       ctx.backend.onMessage((message) => {
         if (!ctx.settings.get('toast')) return;
         const hit = matcher(message);

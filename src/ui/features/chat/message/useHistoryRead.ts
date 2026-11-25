@@ -10,7 +10,10 @@ export function useHistoryRead(
   message: Message | undefined,
 ): void {
   const { stores, sync } = useSnowdrop();
-  const focused = useStore(stores.ui, (state) => state.windowFocused);
+  const focused = useStore(
+    stores.ui,
+    (state) => state.windowFocused && !uiSelectors.chatCovered(state),
+  );
   const selected = useStore(stores.ui, uiSelectors.selectedConversation);
   const id = message?.id;
   const conversationId = message?.conversationId;
@@ -29,6 +32,7 @@ export function useHistoryRead(
       if (
         active &&
         ui.windowFocused &&
+        !uiSelectors.chatCovered(ui) &&
         uiSelectors.selectedConversation(ui) === conversationId &&
         entries.some((entry) => entry.isIntersecting && entry.intersectionRatio > 0)
       )

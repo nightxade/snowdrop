@@ -46,6 +46,14 @@ export function FullScreenDialog({
             const target = initialFocus ? root.querySelector<HTMLElement>(initialFocus) : null;
             (target ?? root).focus();
           }}
+          // Full screen: a click beside it (the TUI shell's margin around the dialog) is not "outside",
+          // it closes by Esc or its own buttons.
+          onPointerDownOutside={(e) => {
+            e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            e.preventDefault();
+          }}
           onEscapeKeyDown={(e) => {
             if (document.activeElement?.closest(OWNS_ESCAPE)) e.preventDefault();
           }}

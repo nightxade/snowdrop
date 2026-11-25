@@ -315,7 +315,25 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
   }));
 }
 
+/** Modals that cover the whole window: the chat behind one is not being looked at (N4). */
+const FULL_SCREEN_MODALS: readonly string[] = ['settings'];
+
+/** Whether a full-screen overlay covers the open chat. */
+const chatCovered = (s: UiState): boolean =>
+  s.modal !== null && FULL_SCREEN_MODALS.includes(s.modal.type);
+
 export const uiSelectors = {
+  chatCovered,
+  /**
+   * The one notion of "the user is looking at this chat": the window has focus, the chat is the open
+   * one, nothing covers it, and its newest messages are on screen (the list reports scrolling away).
+   * Notifications, read receipts and read-on-arrival all ask this.
+   */
+  viewing: (id: ConversationId) => (s: UiState) =>
+    s.windowFocused &&
+    !chatCovered(s) &&
+    (s.selectedConversationBySpace[s.selectedSpace] ?? null) === id &&
+    s.scrolledUp[id] !== true,
   selectedSpace: (s: UiState) => s.selectedSpace,
   selectedConversation: (s: UiState): ConversationId | null =>
     s.selectedConversationBySpace[s.selectedSpace] ?? null,

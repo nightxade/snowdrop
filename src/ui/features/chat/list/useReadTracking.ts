@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useStore } from 'zustand';
 import type { ConversationId } from '@/core/domain';
-import { conversationsSelectors, localSelectors } from '@/core/stores';
+import { conversationsSelectors, localSelectors, uiSelectors } from '@/core/stores';
 import { useSnowdrop } from '@/ui/hooks';
 
 /**
@@ -20,7 +20,8 @@ export function useReadTracking(
   newestInView: boolean,
 ): void {
   const { stores, sync } = useSnowdrop();
-  const focused = useStore(stores.ui, (s) => s.windowFocused);
+  // A chat under Settings (or another full-screen overlay) is not being looked at (N4).
+  const focused = useStore(stores.ui, (s) => s.windowFocused && !uiSelectors.chatCovered(s));
   const unread = useStore(stores.conversations, conversationsSelectors.unread(conversationId));
   const hasUnread = unread.count > 0 || unread.mentions > 0;
   // Reactions and votes on the user's own messages are read with the chat, though they are no badge.

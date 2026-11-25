@@ -106,8 +106,9 @@ const FOCUSABLE =
  * Where focus goes when what opened a dialog (or popover) is gone, or the thing that had it left
  * the page (a row removed, a pane that went): never the page body. What had focus before (outside
  * any dialog or menu), else the trigger of the menu that was open, else the composer, else the
- * message list, else the conversation list's tab stop. While a focus policy is active (Vim's
- * navigation keys) the message list stands in for the composer, which only its own keys reach (M11).
+ * message list, else the conversation list's tab stop, else the header's navigation button (a
+ * narrow window). While a focus policy is active (Vim's navigation keys) the message list stands in
+ * for the composer, which only its own keys reach (M11).
  * Behind an open modal dialog (or, with none, the topmost open drawer) nothing outside it is a
  * place focus can go, so the choice stays inside it (what had focus there, else its first
  * control, else the layer itself).
@@ -147,6 +148,15 @@ export function fallbackFocus(): HTMLElement | null {
             '[data-snowdrop="sidebar"] [data-roving-item][tabindex="0"]',
           );
           return reachable(row) ? row : null;
+        })()
+      : null) ??
+    // Narrow window, nothing open: the header's menu button, which opens the drawer the list is in.
+    (modal === null
+      ? (() => {
+          const toggle = document.querySelector<HTMLElement>(
+            '[data-snowdrop="chat-header"] button[aria-label^="Open navigation"]',
+          );
+          return reachable(toggle) ? toggle : null;
         })()
       : null);
   return found ?? (layer === null ? null : (layer.querySelector<HTMLElement>(FOCUSABLE) ?? layer));

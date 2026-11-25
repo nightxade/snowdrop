@@ -58,6 +58,20 @@ describe('useReadTracking', () => {
     expect(snowdrop.stores.ui.getState().scrolledUp[id]).toBeUndefined();
   });
 
+  it('does not mark read under Settings, and reads once it closes (N4)', async () => {
+    const { snowdrop, id, markRead } = await setup();
+    act(() => {
+      snowdrop.stores.ui.getState().setWindowFocused(true);
+      snowdrop.stores.ui.getState().openModal({ type: 'settings' });
+    });
+    renderWithSnowdrop(snowdrop, <Probe id={id} atPresent />);
+    expect(markRead).not.toHaveBeenCalled();
+    act(() => {
+      snowdrop.stores.ui.getState().closeModal();
+    });
+    expect(markRead).toHaveBeenCalledWith(id);
+  });
+
   it('waits for the newest message to be on screen, not just within the follow slack of the end', async () => {
     const { snowdrop, id, markRead } = await setup();
     act(() => {

@@ -37,6 +37,7 @@ import {
   isMuted,
   selectMessageRequestState,
   UNKNOWN_CONTACT_NAME,
+  uiSelectors,
   type Stores,
 } from '@/core/stores';
 
@@ -179,12 +180,7 @@ function passesGate(
   if (!settings.enabled || settings.mode === 'none') return false;
   const id = gate.conversationId;
   const ui = stores.ui.getState();
-  const viewing =
-    ui.windowFocused &&
-    options.visible &&
-    ui.selectedConversationBySpace[ui.selectedSpace] === id &&
-    ui.scrolledUp[id] !== true;
-  if (viewing) return false;
+  if (options.visible && uiSelectors.viewing(id)(ui)) return false;
 
   const local = stores.local.getState().conversations[id] ?? DEFAULT_LOCAL_CONVERSATION;
   const spaceId = spaceOf(stores, id);

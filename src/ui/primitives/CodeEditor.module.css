@@ -16,9 +16,8 @@
 }
 
 .gutter {
-  display: flex;
   flex: none;
-  flex-direction: column;
+  white-space: pre;
   min-width: 40px;
   padding: var(--snowdrop-space-4) var(--snowdrop-space-3) var(--snowdrop-space-4) 0;
   overflow: hidden;

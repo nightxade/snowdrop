@@ -661,3 +661,46 @@ def global_search_no_results_text_stays_inside_the_dialog(page):
     page.wait_for('document.querySelector("[role=dialog]").textContent.includes("No results for")')
     quiet(page)
     page.expect('(() => { const d = document.querySelector("[role=dialog]"); const r = d.getBoundingClientRect().right; return [...d.querySelectorAll("p")].every((e) => e.getBoundingClientRect().right <= r + 1); })()', 'the query text runs out of the search dialog')
+
+
+@journey()
+def typing_in_the_settings_search_of_a_narrow_window_keeps_the_field(page):
+    """Settings in a 700 px window, a word typed in the search field: the field stays on screen with focus and holds the whole word, the results below it (M15)."""
+    page.resize(700, 800)
+    settle(page, 300)
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    page.type('theme')
+    settle(page, 400)
+    page.expect('document.activeElement === document.querySelector("input[type=search]")', 'focus fell to the page when the results replaced the nav')
+    page.expect('document.querySelector("input[type=search]")?.value === "theme"', 'the narrow search kept the whole query')
+    page.expect('(() => { const r = document.querySelector("input[type=search]").getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; })()', 'the search field left the screen')
+    page.expect('[...document.querySelectorAll("[role=status]")].some((e) => e.textContent.includes("Results for"))', 'no results showed under the field')
+
+
+@journey()
+def esc_in_the_settings_search_clears_the_field_first(page):
+    """Settings, a word typed in the search field: the first Esc clears the field and Settings stays open (SearchInput: Escape clears first, then bubbles); the second closes it."""
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    page.type('theme')
+    page.wait_for('document.querySelector("input[type=search]").value === "theme"')
+    page.key('Escape')
+    settle(page, 300)
+    page.expect('!!document.querySelector("[role=dialog]")', 'Esc closed Settings instead of clearing the search')
+    page.expect('document.querySelector("input[type=search]").value === ""', 'Esc did not clear the search')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+
+
+@journey()
+def closing_settings_in_a_narrow_window_with_no_chat_open_keeps_focus_off_the_page(page):
+    """Settings opened over a 700 px window with no chat open, closed with Esc: focus goes to the header's menu button that opens the navigation, not the page (M15)."""
+    page.resize(700, 800)
+    settle(page, 300)
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    page.wait_for('document.activeElement !== document.body')
+    page.expect('document.activeElement === document.querySelector("[data-snowdrop=chat-header] button[aria-label^=\\"Open navigation\\"]")', 'focus did not go to the header menu button')

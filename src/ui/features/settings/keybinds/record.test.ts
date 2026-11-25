@@ -38,6 +38,12 @@ describe('keybind recorder', () => {
   it('cancels on Escape or Tab and unbinds on Backspace/Delete', () => {
     expect(recordKey(ev('Escape'), false)).toEqual({ type: 'cancel' });
     expect(recordKey(ev('Tab'), false)).toEqual({ type: 'cancel' });
+    // Shift+Tab moves focus back: it ends the recording too, never becomes a binding.
+    expect(recordKey(ev('Tab', { shiftKey: true }), false)).toEqual({ type: 'cancel' });
+    expect(recordKey(ev('Tab', { ctrlKey: true }), false)).toEqual({
+      type: 'set',
+      keybind: 'Mod+Tab',
+    });
     expect(recordKey(ev('Backspace'), false)).toEqual({ type: 'unbind' });
     expect(recordKey(ev('Delete'), false)).toEqual({ type: 'unbind' });
     // With a modifier these are ordinary shortcuts.
@@ -64,6 +70,25 @@ describe('keybind recorder', () => {
     expect(keybindProblem('Enter', { keybind: 'Enter' })).toBeNull();
     expect(keybindProblem('J', { keybind: 'j' })).toBeNull();
     expect(keybindProblem('J', { keybind: 'K' })).not.toBeNull();
+  });
+
+  it('rejects unmodified navigation keys and Escape, except a command’s own default', () => {
+    for (const bare of [
+      'Up',
+      'Down',
+      'Left',
+      'Right',
+      'Home',
+      'End',
+      'PageUp',
+      'PageDown',
+      'Escape',
+    ])
+      expect(keybindProblem(bare, {})).toMatch(/arrows, Home, End, PageUp, PageDown and Esc/u);
+    // A modifier makes them ordinary shortcuts; function keys were never refused.
+    for (const fine of ['Alt+Up', 'Mod+Home', 'Shift+PageUp', 'Shift+Escape', 'F1', 'F12'])
+      expect(keybindProblem(fine, {})).toBeNull();
+    expect(keybindProblem('Up', { keybind: 'Up' })).toBeNull();
   });
 
   it('reports conflicts after overrides, both ways', () => {

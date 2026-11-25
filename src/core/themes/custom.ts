@@ -29,7 +29,8 @@ export type ThemeImportResult =
   { ok: true; theme: CustomThemeData; warnings: string[] } | { ok: false; errors: string[] };
 
 const ID = /^[a-z0-9][a-z0-9-]{0,47}$/u;
-const MAX_CSS = 100_000;
+/** The most CSS a theme, or Custom CSS, may carry. */
+export const MAX_CSS = 100_000;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

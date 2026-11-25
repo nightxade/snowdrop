@@ -3,7 +3,7 @@
  * staying on the page and pressing Keep makes it stick.
  */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
@@ -96,5 +96,71 @@ describe('ThemesPage: import trial', () => {
     unmount();
     expect(settings.getState().appearance.themeId).toBe(before);
     expect(settings.getState().customThemes.find((t) => t.id === 'trial')?.name).toBe('Original');
+  });
+
+  it('keeps a theme the user picked meanwhile when the trial is left, and still removes the import', async () => {
+    snowdrop = await bootSnowdrop();
+    const { settings } = snowdrop.stores;
+    const { container, unmount } = renderWithSnowdrop(snowdrop, <ThemesPage />);
+    await importTheme(container);
+    act(() => {
+      settings.getState().update('appearance', { themeId: 'linen' });
+    });
+    unmount();
+    expect(settings.getState().appearance.themeId).toBe('linen');
+    expect(settings.getState().customThemes.some((t) => t.id === 'trial')).toBe(false);
+  });
+
+  it('importing the same theme again during its trial still goes back to the first theme, never keeping either', async () => {
+    snowdrop = await bootSnowdrop();
+    const { settings } = snowdrop.stores;
+    const before = settings.getState().appearance.themeId;
+    const { container, unmount } = renderWithSnowdrop(snowdrop, <ThemesPage />);
+    await importTheme(container);
+    const file = new File([THEME], 'trial.json');
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(THEME) });
+    await act(async () => {
+      fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {
+        target: { files: [file] },
+      });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Replace/u }));
+      await Promise.resolve();
+    });
+    await screen.findByRole('alertdialog', { name: 'Keep this theme?' });
+    expect(settings.getState().appearance.themeId).toBe('trial');
+    unmount();
+    expect(settings.getState().appearance.themeId).toBe(before);
+    expect(settings.getState().customThemes.some((t) => t.id === 'trial')).toBe(false);
+  });
+
+  it('reverts by itself when the countdown runs out', async () => {
+    snowdrop = await bootSnowdrop();
+    const { settings } = snowdrop.stores;
+    const before = settings.getState().appearance.themeId;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { container } = renderWithSnowdrop(snowdrop, <ThemesPage />);
+      const file = new File([THEME], 'trial.json');
+      Object.defineProperty(file, 'text', { value: () => Promise.resolve(THEME) });
+      await act(async () => {
+        fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {
+          target: { files: [file] },
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByRole('alertdialog', { name: 'Keep this theme?' })).toBeTruthy();
+      for (let i = 0; i < 10; i++)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(settings.getState().appearance.themeId).toBe(before);
+      expect(settings.getState().customThemes.some((t) => t.id === 'trial')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

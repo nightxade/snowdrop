@@ -882,11 +882,7 @@ export class SyncService {
     if (this.deps.stores.local.getState().conversations[conversationId]?.markedUnread === true)
       return false;
     // Only when the newest messages are actually on screen (the list reports scrolling away).
-    return (
-      ui.windowFocused &&
-      uiSelectors.selectedConversation(ui) === conversationId &&
-      !uiSelectors.scrolledUp(conversationId)(ui)
-    );
+    return uiSelectors.viewing(conversationId)(ui);
   }
 
   // ─── Events ────────────────────────────────────────────────────────────

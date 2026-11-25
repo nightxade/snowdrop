@@ -107,3 +107,17 @@ def looking_at_a_chat_is_quiet(page):
     page.wait_for('__journey.state().windowFocused')
     arrive(page, 'dm-priya', 'window back')
     page.expect_stays(f'{COUNT} === 3', 500)
+
+
+@journey(notifications=True)
+def a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen(page):
+    """The chat is open and Settings covers the whole window: a message arriving in that chat is not "looked at" (N4), so it stays unread and is announced."""
+    open_conversation(page, 'dm-priya')
+    page.wait_for('__journey.state().windowFocused')
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    settle(page, 300)
+    arrive(page, 'dm-priya', 'while in settings')
+    settle(page, 1000)
+    page.expect("__journey.state().conversations.find((c) => c.key === 'dm-priya').unread === 1", 'the message was marked read under Settings')
+    page.expect(SAYS('while in settings'), 'the message behind Settings was not announced')

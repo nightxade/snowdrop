@@ -77,6 +77,11 @@ export function Modal({
           data-placement={placement}
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={(e) => {
+            // A field that takes Escape for itself (a search with text) keeps it.
+            if (document.activeElement?.closest('[data-owns-escape]')) {
+              e.preventDefault();
+              return;
+            }
             if (dismissible) return;
             e.preventDefault();
             onDismissAttempt?.();

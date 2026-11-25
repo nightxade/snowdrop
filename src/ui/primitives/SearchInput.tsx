@@ -19,6 +19,8 @@ export function SearchInput({ value, onValueChange, onKeyDown, ref, ...rest }: S
       ref={ref}
       type="search"
       value={value}
+      // Escape clears a field with text first: a dialog around it must not take that Escape to close.
+      data-owns-escape={value ? '' : undefined}
       leading={<Search />}
       trailing={
         value ? (

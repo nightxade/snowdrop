@@ -953,11 +953,15 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 
 - **Rule**: The defaults are those in [KEYBOARD.md](KEYBOARD.md), all rebindable. Mod+F searches the
   chat and Mod+Shift+F searches all chats, the reverse of Signal Desktop, so existing bindings don't
-  move. Tab or Esc cancels a keybind recording; Backspace or Delete removes the binding. The
+  move. Tab, Shift+Tab or Esc cancels a keybind recording (Tab keeps moving focus either way);
+  Backspace or Delete removes the binding. The
   recorder refuses an unmodified Enter, Space or printable key (Shift alone does not count) for any
   command, with a short message under the row: such a shortcut would stop buttons activating and the
   typed character starting a message. A command's own default is exempt (none of the shipped ones is
   a plain key but Esc, which cannot be recorded), and Vim mode's keys are a key layer, not bindings.
+  The same message form refuses the bare navigation keys (arrows, Home, End, PageUp, PageDown) and
+  Esc, which a global shortcut would take from lists, menus and dialogs; any modifier, Shift included,
+  allows them, and function keys (F1 to F12) stay allowed, as in Discord.
 - **Why**: User request; the Mod+F deviation was decided explicitly.
 - **Pinned by**: core/commands/commands.test.ts :: parses every default keybind; ui/features/search/
   GlobalSearch.test.tsx :: opens from Mod+Shift+F with focus in the field, and leaves Mod+F for the
@@ -965,7 +969,9 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   keybinds/record.test.ts (all, including that a global shortcut refuses unmodified Enter, Space and
   printable keys); journeys/test_dialogs.py :: the_shortcut_recorder_refuses_a_plain_enter_key;
   ui/features/settings/keybinds/KeybindRecorder.test.tsx :: lets Tab
-  move focus on, ending the recording without a binding.
+  move focus on, ending the recording without a binding; lets Shift+Tab move focus back, ending the
+  recording without a binding; ui/features/settings/keybinds/record.test.ts :: rejects unmodified
+  navigation keys and Escape, except a command's own default.
 - **Not pinned**: that each default key is the one KEYBOARD.md lists (the test only checks they
   parse); a test comparing the defaults to a table would pin it.
 
@@ -1277,6 +1283,25 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   the row stays open and a focused row keeps focus when the window narrows (the sidebar, which does
   become a drawer, is the separate S20 rule). Pinned by journeys/test_dialogs.py ::
   photo_viewer_stays_open_when_the_window_narrows_below_760; a_focused_message_keeps_focus_when_the_window_narrows_below_760.
+- **Settings' search in a narrow window**: below 760 px typing in the search field keeps the field
+  on screen with its focus, the results as the screen under it (the nav's list steps aside), so the
+  rest of the query lands in the field. Pinned by ui/features/settings/SettingsOverlay.search.test.tsx
+  :: keeps the field and its focus, with the results as the screen below it; journeys/test_dialogs.py
+  :: typing_in_the_settings_search_of_a_narrow_window_keeps_the_field.
+- **Esc in a search field that holds text clears it first**, inside any dialog (`SearchInput` marks
+  itself `data-owns-escape` while it has text, which `Modal`, `FullScreenDialog` and `Drawer` honour
+  before Radix closes the dialog); the next Esc closes. Pinned by ui/primitives/
+  SearchInput.dialog.test.tsx :: clears a field that holds text first, and only the next Escape closes
+  (Modal and full-screen dialog); journeys/test_dialogs.py ::
+  esc_in_the_settings_search_clears_the_field_first.
+- **A full-screen dialog closes only by Esc or its own buttons**: a click beside it (the 8 px margin
+  the TUI shell leaves around Settings) does not close it. The lightbox and drawers keep their
+  click-outside close. Pinned by ui/primitives/SearchInput.dialog.test.tsx :: stays open when the page
+  beside it is clicked.
+- **Closing Settings in a narrow window with no chat open** hands focus to the header's navigation
+  button, the control that opens the list; never the page. Pinned by ui/primitives/Modal.test.tsx ::
+  lands on the header button that opens the navigation, never the page; journeys/test_dialogs.py ::
+  closing_settings_in_a_narrow_window_with_no_chat_open_keeps_focus_off_the_page.
 - **Not pinned**: drawers in real WebKitGTK.
 
 ### M16. Menus and lists
@@ -1685,7 +1710,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 - **Rule**: Never for own, system or deleted messages. The master switch and the "nothing" mode apply;
   muted chats and spaces let only mentions and boosts through; mentions-only mode needs a mention in
   groups (DMs still notify). It stays quiet for the conversation you are looking at (focused, visible
-  and at the bottom) and notifies for the open chat when the window is hidden.
+  and at the bottom) and notifies for the open chat when the window is hidden. A chat covered by
+  Settings (or another full-screen overlay) is not being looked at, as Signal Desktop's settings
+  window takes focus off the chat: a message arriving there notifies like any chat you are not
+  looking at, is not marked read and sends no read receipt; closing Settings back onto the chat reads
+  it as usual (at the bottom, window focused). One notion serves notifications, keyword alerts, read
+  on arrival and the list's read tracking (`uiSelectors.viewing`, `chatCovered`).
 - **Why**: Signal parity.
 - **Pinned by**: core/services/NotificationService.test.ts :: never notifies for own, system or deleted
   messages, or without permission; respects the master switch and the "nothing" mode; stays quiet for
@@ -1693,7 +1723,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   conversation when the tab is hidden; muted conversations (with expiry) and spaces only let mentions
   and boosts through; mentions-only mode: groups need a mention or boost; DMs still notify;
   journeys/test_notifications.py :: looking_at_a_chat_is_quiet (real window focus events and scroll
-  position).
+  position); core/services/NotificationService.test.ts :: notifies for the open conversation while
+  Settings covers it, and is quiet again once it closes; core/stores/ui.test.ts :: does not count a
+  chat under Settings as looked at; core/services/readSync.test.ts :: a message in the open chat under
+  Settings is not read on arrival, and sends no receipt; ui/features/chat/list/useReadTracking.test.tsx
+  :: does not mark read under Settings, and reads once it closes (N4); journeys/test_notifications.py
+  :: a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen.
 - **Not pinned**: the desktop notification itself (the journey records what the page asks for).
 
 ### N5. Notification content
@@ -1910,10 +1945,17 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 
 ### T2. Theme import trial
 
-- **Rule**: A theme with CSS goes on probation and stays only on Keep; leaving the Themes page
-  mid-trial reverts it and puts back the theme an import replaced.
-- **Why**: Bug report.
-- **Pinned by**: ui/features/settings/themes/ThemesPage.test.tsx (all three).
+- **Rule**: A theme with CSS goes on probation and stays only on Keep; the countdown (10 s) reverts it
+  with no click, and leaving the Themes page mid-trial reverts it and puts back the theme an import
+  replaced. A revert puts back the previous theme only while the trial's theme is still the active one:
+  a theme the user picked meanwhile stays (the unkept import is removed all the same). Importing again
+  while a trial runs (the same file, or another) ends that trial first, so the new trial goes back to
+  the theme from before the first import and to the theme it replaced, never to the first import, and
+  nothing is kept without Keep.
+- **Why**: Bug reports.
+- **Pinned by**: ui/features/settings/themes/ThemesPage.test.tsx (all six); journeys/test_appearance.py
+  :: a_theme_picked_during_an_import_trial_stays_when_leaving_the_page,
+  reimporting_a_theme_during_its_trial_does_not_keep_it.
 
 ### T3. Theme and CSS sanitising
 
@@ -2083,6 +2125,26 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   (the zoomed-out ones pass on the old code too); ui/features/members/MemberList.test.tsx (the sheet's
   height uses the token).
 - **Not pinned**: modals, drawers and toasts at other zooms than the popover journeys' (CSS only).
+
+### T19. Custom CSS: trial and size limit
+
+- **Rule**: Custom CSS edits preview live (a moment after typing stops) but are on probation, as a
+  theme import is (T2): a "Keep these styles?" bar with Keep and Revert and a 10 s countdown that each
+  change restarts. Without Keep the CSS goes back to the last kept CSS (what the page opened with, or
+  what Keep last saved) with no click, so CSS that hides the bar cannot stick; Revert does it at
+  once, and leaving the page or closing Settings mid-trial reverts too. Empty CSS and a return to the
+  kept CSS need no trial (Reset clears for good). The bar and countdown are the theme trial's
+  (`themes/probation.tsx`). The text is capped at 100 kB, the size a theme's CSS has: a paste past
+  it is refused whole, with a message, and the CSS stays as it was. The editor's line numbers are one
+  text node, so a large paste does not build a span per line.
+- **Why**: User request (a safety net like the theme trial); a huge paste froze the page.
+- **Pinned by**: ui/features/settings/themes/CustomCssPage.test.tsx (all seven);
+  ui/primitives/CodeEditor.test.tsx (both); journeys/test_appearance.py ::
+  custom_css_edits_stay_only_on_keep.
+- **Plugin settings numbers** are typed freely and clamped when the field is left or Enter is pressed,
+  not on every keystroke. Pinned by ui/features/settings/plugins/plugins.test.tsx :: lets the value be
+  typed freely and clamps it when the field is left.
+- **Not pinned**: the countdown in the real app (the unit test uses fake timers).
 
 ---
 

@@ -20,12 +20,25 @@ export type RecordOutcome =
 export function recordKey(event: KeyEventLike, isMac: boolean): RecordOutcome | null {
   const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
   if (plain && event.key === 'Escape') return { type: 'cancel' };
-  // Tab keeps moving focus: a shortcut on Tab would trap keyboard users.
-  if (plain && event.key === 'Tab') return { type: 'cancel' };
+  // Tab and Shift+Tab keep moving focus: a shortcut on either would trap keyboard users.
+  if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey)
+    return { type: 'cancel' };
   if (plain && (event.key === 'Backspace' || event.key === 'Delete')) return { type: 'unbind' };
   const kb = keybindFromEvent(event, isMac);
   return kb ? { type: 'set', keybind: serializeKeybind(kb) } : null;
 }
+
+const NAVIGATION_KEYS = new Set([
+  'arrowup',
+  'arrowdown',
+  'arrowleft',
+  'arrowright',
+  'home',
+  'end',
+  'pageup',
+  'pagedown',
+  'escape',
+]);
 
 /** Why a binding can't be used for this command, or null if it's fine. */
 export function keybindProblem(
@@ -45,6 +58,9 @@ export function keybindProblem(
   const isDefault = own !== null && serializeKeybind(own) === serializeKeybind(kb);
   if (!hasModifier && (printable || kb.key === 'enter') && !isDefault)
     return 'Add Ctrl, Alt or Cmd: Enter, Space and plain keys are for pressing buttons and typing.';
+  // The keys that move around a page or close a dialog: bound bare, they would stop doing that.
+  if (!hasModifier && !kb.shift && NAVIGATION_KEYS.has(kb.key) && !isDefault)
+    return 'Add Ctrl, Alt, Shift or Cmd: arrows, Home, End, PageUp, PageDown and Esc are for moving around and closing dialogs.';
   return null;
 }
 

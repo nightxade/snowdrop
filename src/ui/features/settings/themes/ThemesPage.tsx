@@ -1,5 +1,5 @@
 import { FileUp, ShieldAlert, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CustomThemeData } from '@/core/stores';
 import {
   exportTheme,
@@ -15,11 +15,10 @@ import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
 import { ThemeCards } from './ThemeCards';
 import { SafeModeHint } from './SafeModeHint';
+import { PROBATION_SECONDS, ProbationBar, useProbation } from './probation';
 import styles from './themes.module.css';
 
 const MAX_FILE = 200_000;
-/** A theme with its own CSS could hide everything: it applies on probation. */
-const TRIAL_SECONDS = 10;
 
 interface Trial {
   themeId: string;
@@ -27,7 +26,6 @@ interface Trial {
   previousThemeId: string;
   /** The theme it replaced (same id), restored on revert; null if it was new. */
   replaced: CustomThemeData | null;
-  secondsLeft: number;
 }
 
 type Status = { tone: 'danger' | 'warning' | 'success'; lines: string[] } | null;
@@ -40,59 +38,38 @@ export function ThemesPage() {
     theme: CustomThemeData;
     warnings: string[];
   } | null>(null);
-  const [trial, setTrial] = useState<Trial | null>(null);
-
+  // What undoing a trial means: the unkept import goes (the theme it replaced comes back), and so
+  // does the switch to it, unless the user has picked another theme meanwhile (that pick stays).
   const restore = (t: Trial) => {
     const s = stores.settings.getState();
-    s.update('appearance', { themeId: t.previousThemeId });
+    if (s.appearance.themeId === t.themeId) s.update('appearance', { themeId: t.previousThemeId });
     if (t.replaced) s.saveCustomTheme(t.replaced);
     else s.removeCustomTheme(t.themeId);
   };
 
-  const revert = (t: Trial) => {
+  // Reverting needs no click (the countdown), so even a theme that hides the bar can't stick;
+  // leaving the page counts as not keeping it, exactly like letting the countdown run out.
+  const probation = useProbation<Trial>((t, cause) => {
     restore(t);
-    setTrial(null);
-    setStatus({ tone: 'warning', lines: ['Reverted. The imported theme was not kept.'] });
-  };
-
-  // Count down; reverting needs no click, so even a theme that hides the bar can't stick.
-  useEffect(() => {
-    if (!trial) return;
-    const timer = setTimeout(() => {
-      if (trial.secondsLeft <= 1) revert(trial);
-      else setTrial({ ...trial, secondsLeft: trial.secondsLeft - 1 });
-    }, 1000);
-    return () => {
-      clearTimeout(timer);
-    };
-    // revert reads only stable store actions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trial]);
-
-  // Leaving the page (another settings page, a search, closing Settings)
-  // while a theme is still on probation counts as not keeping it, exactly
-  // like letting the countdown run out.
-  const pending = useRef<Trial | null>(null);
-  useEffect(() => {
-    pending.current = trial;
-  }, [trial]);
-  useEffect(
-    () => () => {
-      if (pending.current) restore(pending.current);
-    },
-    // restore reads only stable store actions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+    if (cause !== 'leave')
+      setStatus({ tone: 'warning', lines: ['Reverted. The imported theme was not kept.'] });
+  });
+  const trial = probation.running;
 
   const apply = (theme: CustomThemeData, warnings: string[]) => {
+    // A trial still running ends first, so the one that starts now remembers the real theme before
+    // the first import and the theme that import replaced, not the first import itself.
+    const running = probation.current();
+    if (running) {
+      restore(running);
+      probation.end();
+    }
     const s = stores.settings.getState();
     const replaced = s.customThemes.find((t) => t.id === theme.id) ?? null;
     const previousThemeId = s.appearance.themeId;
     s.saveCustomTheme(theme);
     s.update('appearance', { themeId: theme.id });
-    if (theme.css.trim())
-      setTrial({ themeId: theme.id, previousThemeId, replaced, secondsLeft: TRIAL_SECONDS });
+    if (theme.css.trim()) probation.begin({ themeId: theme.id, previousThemeId, replaced });
     setStatus({
       tone: warnings.length > 0 ? 'warning' : 'success',
       lines: [
@@ -163,7 +140,7 @@ export function ThemesPage() {
               A JSON file with <code>name</code>, <code>tokens</code> (design token names such as{' '}
               <code>accent</code> or <code>bg-chat</code>, with CSS values) and optional{' '}
               <code>css</code>. Tokens you leave out keep Dusk’s values. A theme with CSS applies
-              for {TRIAL_SECONDS} seconds first, so you can back out.{' '}
+              for {PROBATION_SECONDS} seconds first, so you can back out.{' '}
               <SafeModeHint cause="one" without="your themes and CSS" />
             </>
           }
@@ -212,28 +189,12 @@ export function ThemesPage() {
         </p>
       )}
       {trial && (
-        <div className={styles.trial} role="alertdialog" aria-label="Keep this theme?">
-          <span>Keep this theme? Reverting in {trial.secondsLeft}s</span>
-          <Button
-            size="sm"
-            variant="primary"
-            data-autofocus
-            onClick={() => {
-              setTrial(null);
-            }}
-          >
-            Keep
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              revert(trial);
-            }}
-          >
-            Revert
-          </Button>
-        </div>
+        <ProbationBar
+          question="Keep this theme?"
+          secondsLeft={trial.secondsLeft}
+          onKeep={probation.end}
+          onRevert={probation.revert}
+        />
       )}
       {confirmReplace && (
         <Modal

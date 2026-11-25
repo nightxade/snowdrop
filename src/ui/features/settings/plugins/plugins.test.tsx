@@ -175,3 +175,52 @@ describe('auto-generated plugin settings form', () => {
     await settle(snowdrop);
   });
 });
+
+describe('a number field with a minimum', () => {
+  const plugin = defineExtension({
+    id: 'number-demo',
+    name: 'Number demo',
+    description: 'A number with a floor.',
+    authors: ['test'],
+    settings: defineSettings({
+      days: { type: 'number', label: 'Days', default: 30, min: 10 },
+    }),
+    start() {},
+  });
+
+  it('lets the value be typed freely and clamps it when the field is left', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <PluginSettingsForm plugin={plugin} />);
+    const stored = () => snowdrop!.stores.settings.getState().plugins['number-demo']?.settings.days;
+    const field = screen.getByLabelText<HTMLInputElement>('Days');
+    field.focus();
+    // "5" on the way to "50": not the minimum of 10 under the user's fingers.
+    act(() => {
+      fireEvent.change(field, { target: { value: '5' } });
+    });
+    expect(field.value).toBe('5');
+    expect(stored()).toBeUndefined();
+    act(() => {
+      fireEvent.change(field, { target: { value: '50' } });
+    });
+    expect(field.value).toBe('50');
+    act(() => {
+      fireEvent.blur(field);
+    });
+    expect(stored()).toBe(50);
+    // Too low: clamped once it is committed, and the field shows what was kept.
+    act(() => {
+      fireEvent.change(field, { target: { value: '3' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+    });
+    expect(stored()).toBe(10);
+    expect(field.value).toBe('10');
+    // Emptied and left: back to the saved value.
+    act(() => {
+      fireEvent.change(field, { target: { value: '' } });
+      fireEvent.blur(field);
+    });
+    expect(field.value).toBe('10');
+    await settle(snowdrop);
+  });
+});

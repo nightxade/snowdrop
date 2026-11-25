@@ -69,11 +69,14 @@ export function SettingsOverlay({ onClose, initialPage }: SettingsOverlayProps) 
   // A fresh object per request, so the same target can be asked for twice.
   const [focusTo, setFocusTo] = useState<{ to: 'heading' | 'nav' } | null>(null);
   const onNavKeyDown = useRovingFocus('vertical');
+  // Below 760 px the nav and a page are separate screens; a query shows the field with the results
+  // under it, so typing never hides the field (and its focus).
+  const view = !narrow ? 'both' : query ? 'results' : showNav ? 'nav' : 'page';
   // Narrowed below 760 px with focus on a section of the nav, which a page's screen hides: focus
   // goes to that page's heading, the visible equivalent.
   useHandOffWhenGone({
     identify: (el) => (el.closest('[data-settings-nav]') ? 'nav' : null),
-    stillThere: () => !(narrow && !showNav),
+    stillThere: () => view !== 'page',
     replacement: () =>
       document.querySelector<HTMLElement>('#snowdrop-settings-main [data-page-heading]'),
   });
@@ -210,15 +213,11 @@ export function SettingsOverlay({ onClose, initialPage }: SettingsOverlayProps) 
         if (!open) onClose();
       }}
       title="Settings"
-      initialFocus={narrow && !showNav ? '[data-page-heading]' : 'input[type=search]'}
+      initialFocus={view === 'page' ? '[data-page-heading]' : 'input[type=search]'}
       className={styles.dialog}
     >
       <TooltipProvider>
-        <div
-          className={styles.layout}
-          data-view={narrow ? (showNav ? 'nav' : 'page') : 'both'}
-          data-snowdrop="settings"
-        >
+        <div className={styles.layout} data-view={view} data-snowdrop="settings">
           <div className={styles.navColumn} data-settings-nav>
             <nav className={styles.nav} aria-label="Settings sections">
               {backToChats}
@@ -226,10 +225,7 @@ export function SettingsOverlay({ onClose, initialPage }: SettingsOverlayProps) 
               <SearchInput
                 size="sm"
                 value={query}
-                onValueChange={(v) => {
-                  setQuery(v);
-                  if (narrow && v) setShowNav(false);
-                }}
+                onValueChange={setQuery}
                 placeholder="Search settings"
                 aria-label="Search settings"
               />

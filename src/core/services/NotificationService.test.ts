@@ -265,6 +265,20 @@ describe('NotificationService', () => {
     expect(shown).toHaveLength(2);
   });
 
+  it('notifies for the open conversation while Settings covers it, and is quiet again once it closes', () => {
+    const { stores, shown, receive } = setup();
+    stores.ui.getState().selectConversation(group, HOME);
+    stores.ui.getState().openModal({ type: 'newMessage' });
+    receive({});
+    expect(shown).toHaveLength(0);
+    stores.ui.getState().openModal({ type: 'settings' });
+    receive({ sentAt: NOW + 1 });
+    expect(shown).toHaveLength(1);
+    stores.ui.getState().closeModal();
+    receive({ sentAt: NOW + 2 });
+    expect(shown).toHaveLength(1);
+  });
+
   it('notifies for the open conversation when the tab is hidden', () => {
     const { stores, shown, receive } = setup({ visible: false });
     stores.ui.getState().selectConversation(group, HOME);

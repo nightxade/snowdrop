@@ -237,7 +237,8 @@
 
 /* Phones: nav and page are separate screens. */
 .layout[data-view='nav'],
-.layout[data-view='page'] {
+.layout[data-view='page'],
+.layout[data-view='results'] {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -261,4 +262,26 @@
 
 :global(:where(:root[data-below-1100])) .mainInner {
   padding-left: var(--snowdrop-space-8);
+}
+
+/* Phones, a query typed: the search field stays on top (the nav's list is out of the way) with the results below. */
+.layout[data-view='results'] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.layout[data-view='results'] .navColumn {
+  justify-content: stretch;
+}
+
+.layout[data-view='results'] .nav {
+  width: 100%;
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-5) var(--snowdrop-space-4);
+}
+
+.layout[data-view='results'] .navScroller {
+  display: none;
+}
+
+.layout[data-view='results'] .mainInner {
+  padding: var(--snowdrop-space-5) var(--snowdrop-space-5) var(--snowdrop-space-9);
 }

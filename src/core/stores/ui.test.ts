@@ -15,6 +15,25 @@ describe('uiStore', () => {
     expect(uiSelectors.selectedConversation(store.getState())).toBe(a);
   });
 
+  it('does not count a chat under Settings as looked at, but one under a small dialog is', () => {
+    const store = createUiStore();
+    const a = conversationIdFor('a');
+    store.getState().selectConversation(a);
+    const viewing = () => uiSelectors.viewing(a)(store.getState());
+    expect(viewing()).toBe(true);
+    store.getState().openModal({ type: 'newMessage' });
+    expect(viewing()).toBe(true);
+    store.getState().openModal({ type: 'settings' });
+    expect(viewing()).toBe(false);
+    store.getState().closeModal();
+    expect(viewing()).toBe(true);
+    store.getState().setScrolledUp(a, true);
+    expect(viewing()).toBe(false);
+    store.getState().setScrolledUp(a, false);
+    store.getState().setWindowFocused(false);
+    expect(viewing()).toBe(false);
+  });
+
   it('keeps the typed text of an edit that gives way to the edit of another message', () => {
     const ui = createUiStore();
     const conversationId = conversationIdFor('a');

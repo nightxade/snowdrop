@@ -304,6 +304,22 @@ describe('fallbackFocus behind an open modal dialog', () => {
   });
 });
 
+describe('fallbackFocus in a narrow window with no chat open', () => {
+  it('lands on the header button that opens the navigation, never the page', () => {
+    render(
+      <header data-snowdrop="chat-header">
+        <button type="button" aria-label="Open navigation">
+          menu
+        </button>
+      </header>,
+    );
+    expect(fallbackFocus()).toBe(screen.getByRole('button', { name: 'Open navigation' }));
+    // The composer, when there is one, still comes first.
+    render(<textarea data-snowdrop="composer-input" aria-label="Message" />);
+    expect(fallbackFocus()).toBe(screen.getByRole('textbox', { name: 'Message' }));
+  });
+});
+
 describe('the layer that owns focus', () => {
   it('is the topmost open modal dialog, else the topmost open drawer, else none', () => {
     expect(topLayer()).toBeNull();
