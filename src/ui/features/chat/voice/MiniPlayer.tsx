@@ -1,16 +1,20 @@
 import { Pause, Play, X } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 import { sessionSelectors } from '@/core/stores';
-import { useStores } from '@/ui/hooks';
+import { useHandOffWhenGone, useStores } from '@/ui/hooks';
+import { composerOrMessageList } from '@/ui/primitives';
 import { formatClock, spokenClock } from './format';
 import { usePlaybackGuard } from './playbackGuard';
 import {
   nextPlaybackRate,
   voicePlayback as sharedPlayback,
   type VoicePlayback,
+  type VoiceSource,
 } from './voicePlayback';
 import styles from './MiniPlayer.module.css';
+
+const PLAYER_LABEL = 'Voice message playing';
 
 /**
  * The voice note that is playing, wherever you are in the app (Signal
@@ -26,6 +30,23 @@ export function MiniPlayer({ playback = sharedPlayback }: { playback?: VoicePlay
   const selfId = useStore(stores.session, sessionSelectors.selfId);
   const authorId = active?.source?.authorId;
   const name = useStore(stores.contacts, (s) => (authorId ? s.byId[authorId]?.name : undefined));
+  // The player goes when nothing plays (closed, or the note ended): focus in it goes to the note's
+  // own message row if that is on the page, else the composer, never the page (M15).
+  const lastSource = useRef<VoiceSource | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (active) lastSource.current = active.source;
+  });
+  useHandOffWhenGone({
+    identify: (el) => (el.closest(`[aria-label="${PLAYER_LABEL}"]`) ? 'player' : null),
+    stillThere: () => playback.active !== null,
+    replacement: () => {
+      const id = lastSource.current?.messageId;
+      const row = id
+        ? document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`)
+        : null;
+      return row ?? composerOrMessageList();
+    },
+  });
   if (!active) return null;
 
   const title =
@@ -37,7 +58,7 @@ export function MiniPlayer({ playback = sharedPlayback }: { playback?: VoicePlay
   const playing = active.playing || active.pending;
   const loading = active.pending && !active.playing;
   return (
-    <div className={styles.bar} role="group" aria-label="Voice message playing">
+    <div className={styles.bar} role="group" aria-label={PLAYER_LABEL}>
       <button
         type="button"
         className={styles.toggle}

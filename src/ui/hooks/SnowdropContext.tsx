@@ -181,7 +181,7 @@ export interface AppServices {
   /** Read-only history queries (search, media gallery, mentions inbox, pins). */
   repository: Pick<
     MessageRepository,
-    'search' | 'media' | 'mentions' | 'pinned' | 'readSentMedia' | 'get' | 'page'
+    'search' | 'media' | 'mentions' | 'pinned' | 'readSentMedia' | 'readEmojiImage' | 'get' | 'page'
   >;
   /** Connects and syncs; the app calls it once a backend has been chosen. */
   start(): Promise<void>;

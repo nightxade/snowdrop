@@ -17,6 +17,21 @@ const COMPOSER = '[data-snowdrop="composer"]';
 const BAR = '[data-snowdrop="message-request"]';
 const EDITOR = '[data-snowdrop="message"] textarea[aria-label="Edit message"]';
 
+/**
+ * Whether an element is the composer's: in it, or in a popover or menu opened from it (the sticker
+ * picker, the emoji picker, "More options"). Those are portalled out of the composer, but the
+ * trigger of an open Radix surface names it in `aria-controls`, so no popover has to say so.
+ */
+function inComposer(el: Element): boolean {
+  if (el.closest(COMPOSER)) return true;
+  const id = el.closest('[data-radix-popper-content-wrapper]')?.firstElementChild?.id;
+  if (!id) return false;
+  const trigger = [...document.querySelectorAll('[aria-controls]')].find(
+    (t) => t.getAttribute('aria-controls') === id,
+  );
+  return trigger?.closest(COMPOSER) != null;
+}
+
 /** Messages + composer of the open conversation, with the file drop target over both. */
 export const ConversationArea = memo(function ConversationArea({
   conversationId,
@@ -52,7 +67,7 @@ export const ConversationArea = memo(function ConversationArea({
   useHandOffWhenGone({
     scope: conversationId,
     identify: (el) => {
-      if (el.closest(COMPOSER)) return 'composer';
+      if (inComposer(el)) return 'composer';
       if (el.matches(EDITOR)) return 'editor';
       const button = el.closest(`${BAR} button`);
       return button ? `button:${button.textContent.trim()}` : null;

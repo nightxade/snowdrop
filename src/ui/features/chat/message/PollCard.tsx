@@ -1,6 +1,6 @@
 import { ignored } from '@/core/lib';
 import { Check, Star } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useStore } from 'zustand';
 import {
   initialsFor,
@@ -54,33 +54,28 @@ function share(count: number, voters: number): number {
  * Desktop does: choosing another option moves your vote, and clearing it
  * retracts it. "View votes" opens who chose what.
  *
- * Votes show at once (the caller applies them optimistically); while one is
- * on its way the options ignore further changes rather than lose keyboard
- * focus to a disabled control.
+ * Votes show at once (the caller applies them optimistically), also while an
+ * earlier one is on its way: the card never holds a click back.
  */
 export function PollCard({ poll, mode, selfId, onVote, onViewVotes, id }: PollCardProps) {
   const ownId = useId();
   const questionId = id ?? ownId;
   const statusId = useId();
-  const [busy, setBusy] = useState(false);
   const tally = tallyPoll(poll);
   const mine = new Set(selfId === null ? [] : (pollVoteOf(poll, selfId)?.optionIndexes ?? []));
   const ended = poll.ended === true;
   const answerable = !ended && mode !== 'view';
 
   const toggle = (index: number, checked: boolean) => {
-    if (busy || mode !== 'vote') return;
+    if (mode !== 'vote') return;
     // Single choice: choosing replaces the old answer.
     const next = new Set(poll.allowMultiple ? mine : []);
     if (checked) next.add(index);
     else next.delete(index);
-    setBusy(true);
-    // A vote that throws must still free the options (the caller reports failures).
-    void onVote([...next].sort((a, b) => a - b))
-      .catch(ignored('the caller reports vote failures; this only frees the options'))
-      .finally(() => {
-        setBusy(false);
-      });
+    // The caller applies it at once and reports a failure.
+    void onVote([...next].sort((a, b) => a - b)).catch(
+      ignored('the caller reports vote failures; nothing is left to free here'),
+    );
   };
 
   return (
@@ -89,7 +84,6 @@ export function PollCard({ poll, mode, selfId, onVote, onViewVotes, id }: PollCa
       role="group"
       aria-labelledby={questionId}
       aria-describedby={statusId}
-      aria-busy={busy || undefined}
       data-snowdrop="poll"
       data-ended={ended ? '' : undefined}
     >
@@ -133,7 +127,7 @@ export function PollCard({ poll, mode, selfId, onVote, onViewVotes, id }: PollCa
                       type="checkbox"
                       className={styles.input}
                       checked={chosen}
-                      aria-disabled={mode !== 'vote' || busy || undefined}
+                      aria-disabled={mode !== 'vote' || undefined}
                       onChange={(e) => {
                         toggle(option.index, e.target.checked);
                       }}

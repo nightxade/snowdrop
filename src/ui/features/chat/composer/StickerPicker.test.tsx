@@ -231,6 +231,42 @@ describe('StickerPicker', () => {
     ]);
   });
 
+  it('keeps focus in the grid when PageDown and PageUp change the pack, at the same position, else the first', async () => {
+    const { open } = await setup();
+    await open();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[0]);
+    });
+    const press = (key: string) => {
+      fireEvent.keyDown(document.activeElement!, { key });
+    };
+    press('ArrowRight');
+    press('ArrowRight');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[2]);
+    });
+    press('PageDown');
+    expect(tab('Critters').getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[2]);
+    });
+    press('PageUp');
+    expect(tab('Everyday Moods').getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[2]);
+    });
+    // A shorter pack: the same position does not exist, so the first cell.
+    press('End');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[11]);
+    });
+    press('PageDown');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cells()[0]);
+    });
+    expect(document.activeElement?.closest('[data-snowdrop="sticker-picker"]')).not.toBeNull();
+  });
+
   it('moves with the arrow keys, sends with Enter, and closes with Escape', async () => {
     const { open, snowdrop, conv, input, lastOwn } = await setup();
     await open();

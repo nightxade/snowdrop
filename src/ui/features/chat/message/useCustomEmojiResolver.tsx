@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { ConversationId, Message } from '@/core/domain';
-import { useStores } from '@/ui/hooks';
+import { ignored } from '@/core/lib';
+import { recalledEmojiImage, rememberEmojiImage } from '@/core/stores/customEmoji';
+import { useSnowdrop, useStores } from '@/ui/hooks';
 import { useAttachmentUrl } from './useAttachmentUrl';
 
 type Resolve = (name: string) => string | undefined;
 
 /**
  * How a message's `:name:` tokens become inline images (MessageBody's
- * `resolveCustomEmoji`). Your own messages use your own collection, which is
- * what was sent. Received messages use only the emoji delivered with that
+ * `resolveCustomEmoji`). Your own messages use the emoji they were sent with
+ * (`sentEmoji`: references to images the repository keeps once each, so removing
+ * or replacing an emoji in your collection leaves what you already sent as it was); one sent before
+ * that was kept falls back to your collection. Received messages use only the emoji delivered with that
  * message (patches/signal-cli's custom-emoji extension, docs/SIGNAL_CLI.md),
  * never your collection, which says nothing about what the sender meant.
  *
@@ -24,10 +28,29 @@ export function useCustomEmojiResolver(
   conversationId: ConversationId,
 ): { resolveCustomEmoji: Resolve | undefined; emojiSources: ReactNode } {
   const stores = useStores();
+  const { repository } = useSnowdrop();
   const collection = useStore(stores.local, (s) => s.customEmoji);
   const own = message.authorId === selfId;
   const delivered = own ? undefined : message.customEmoji;
   const [urls, setUrls] = useState<Readonly<Record<string, string>>>({});
+  // Own message: the images it was sent with, by content key, loaded from the repository (the ones
+  // used lately are remembered, so a message just sent shows its emoji at once).
+  const sent = own ? message.sentEmoji : undefined;
+  const [loaded, setLoaded] = useState<Readonly<Record<string, string>>>({});
+  useEffect(() => {
+    let live = true;
+    for (const { image } of sent ?? []) {
+      if (recalledEmojiImage(image) !== undefined) continue;
+      repository.readEmojiImage(image).then((dataUrl) => {
+        if (!live || dataUrl === undefined) return;
+        rememberEmojiImage(image, dataUrl);
+        setLoaded((current) => ({ ...current, [image]: dataUrl }));
+      }, ignored('the image is not stored; the token stays text'));
+    }
+    return () => {
+      live = false;
+    };
+  }, [sent, repository]);
 
   const onResolved = useCallback((name: string, url: string | undefined) => {
     setUrls((current) => {
@@ -42,14 +65,20 @@ export function useCustomEmojiResolver(
     // A text emoticon's `:name:` was already expanded to its text when this
     // (our own) message was sent, so only an *image* emoji can still be
     // behind a surviving token — never a text emoji's name.
-    if (own)
+    if (own) {
+      if (sent)
+        return (name) => {
+          const image = sent.find((e) => e.name === name)?.image;
+          return image === undefined ? undefined : (recalledEmojiImage(image) ?? loaded[image]);
+        };
       return (name) => {
         const emoji = collection.find((e) => e.name === name);
         return emoji?.kind === 'image' ? emoji.dataUrl : undefined;
       };
+    }
     if (!delivered?.length) return undefined;
     return (name) => urls[name];
-  }, [own, collection, delivered, urls]);
+  }, [own, sent, loaded, collection, delivered, urls]);
 
   const emojiSources = delivered?.map((e) => (
     <EmojiSource

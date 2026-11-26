@@ -3,6 +3,7 @@
  * shrinks as options are typed (Signal Desktop's behaviour: there is always
  * one blank option to type into, up to ten), and what stops it being sent.
  */
+import type { ConversationId } from '@/core/domain';
 import {
   graphemes,
   pollDraftProblem,
@@ -27,6 +28,22 @@ export function emptyPollDraft(): PollDraft {
     options: Array.from({ length: POLL_LIMITS.minOptions }, blank),
     allowMultiple: true,
   };
+}
+
+/**
+ * Half-typed polls per conversation, kept for the session like text drafts and staged files: the
+ * chat is switched away from and back to, and the poll is still there. Held by whoever owns the
+ * app's stores, so a new app starts empty.
+ */
+export type HeldPollDrafts = Map<ConversationId, PollDraft>;
+
+const held = new WeakMap<object, HeldPollDrafts>();
+
+/** The parked poll drafts of the app that owns `owner`. */
+export function pollDraftsOf(owner: object): HeldPollDrafts {
+  let drafts = held.get(owner);
+  if (!drafts) held.set(owner, (drafts = new Map<ConversationId, PollDraft>()));
+  return drafts;
 }
 
 /** Anything typed at all (Send stays off until then). */

@@ -125,6 +125,85 @@ describe('<MessageItem /> with a poll', () => {
     ).toBe(false);
   });
 
+  it('applies votes clicked while one is on its way at once, and sends the newest after it', async () => {
+    const { snowdrop, backend, conv, poll, selfId } = await withPoll('other');
+    const sent: { optionIndexes: readonly number[]; done: () => void }[] = [];
+    const spy = vi.spyOn(backend, 'votePoll').mockImplementation(
+      (input) =>
+        new Promise<void>((resolve) => {
+          sent.push({ optionIndexes: input.optionIndexes, done: resolve });
+        }),
+    );
+    const box = (name: RegExp) => within(card()).getByRole<HTMLInputElement>('checkbox', { name });
+    fireEvent.click(box(/^Ramen/u));
+    await settle(snowdrop);
+    expect(spy).toHaveBeenCalledTimes(1);
+    // Two more while the first is on its way: each shows at once, none is dropped.
+    fireEvent.click(box(/^Pizza/u));
+    fireEvent.click(box(/^Tacos/u));
+    expect(box(/^Ramen/u).checked).toBe(true);
+    expect(box(/^Pizza/u).checked).toBe(true);
+    expect(box(/^Tacos/u).checked).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      sent[0]?.done();
+      await Promise.resolve();
+    });
+    await settle(snowdrop);
+    // One more send, with the whole answer the user ended on.
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(sent[1]?.optionIndexes).toEqual([0, 1, 2]);
+    await act(async () => {
+      sent[1]?.done();
+      await Promise.resolve();
+    });
+    await settle(snowdrop);
+    expect(current(snowdrop, conv, poll.id)?.poll?.votes).toMatchObject([
+      { voterId: selfId, optionIndexes: [0, 1, 2] },
+    ]);
+    expect(snowdrop.stores.ui.getState().toasts).toEqual([]);
+  });
+
+  it('puts the answer back to what the server last accepted when a later vote fails', async () => {
+    const { snowdrop, backend, conv, poll, selfId } = await withPoll('other');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sent: { done: () => void; fail: () => void }[] = [];
+    vi.spyOn(backend, 'votePoll').mockImplementation(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          sent.push({
+            done: resolve,
+            fail: () => {
+              reject(new Error('refused'));
+            },
+          });
+        }),
+    );
+    const box = (name: RegExp) => within(card()).getByRole<HTMLInputElement>('checkbox', { name });
+    fireEvent.click(box(/^Ramen/u));
+    await settle(snowdrop);
+    fireEvent.click(box(/^Pizza/u));
+    await act(async () => {
+      sent[0]?.done();
+      await Promise.resolve();
+    });
+    await settle(snowdrop);
+    expect(sent).toHaveLength(2);
+    await act(async () => {
+      sent[1]?.fail();
+      await Promise.resolve();
+    });
+    await settle(snowdrop);
+    expect(current(snowdrop, conv, poll.id)?.poll?.votes).toMatchObject([
+      { voterId: selfId, optionIndexes: [1] },
+    ]);
+    expect(box(/^Pizza/u).checked).toBe(false);
+    expect(box(/^Ramen/u).checked).toBe(true);
+    expect(snowdrop.stores.ui.getState().toasts.map((t) => t.message)).toEqual([
+      "Couldn't send your vote",
+    ]);
+  });
+
   it('takes a vote back and says so when it cannot be sent', async () => {
     const { snowdrop, backend, conv, poll } = await withPoll('other');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -221,6 +300,24 @@ describe('<MessageItem /> with a poll', () => {
     fireEvent.contextMenu(screen.getByRole('article'));
     await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', { name: 'End poll' })).toBeNull();
+  });
+
+  it('closes the end question when the poll was ended elsewhere, and does not bring it back', async () => {
+    const { snowdrop, backend, conv, poll, selfId } = await withPoll('me');
+    fireEvent.contextMenu(screen.getByRole('article'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End poll' }));
+    await screen.findByRole('dialog', { name: 'End poll' });
+    act(() => {
+      backend.emit('pollTerminate', {
+        conversationId: conv,
+        authorId: selfId,
+        targetSentAt: poll.sentAt,
+        at: poll.sentAt + 2,
+      });
+    });
+    await settle(snowdrop);
+    expect(screen.getByText('Poll · Final results')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'End poll' })).toBeNull();
   });
 
   it('lets the author end it from the poll details too', async () => {

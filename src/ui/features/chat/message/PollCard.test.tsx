@@ -115,29 +115,17 @@ describe('<PollCard />', () => {
     expect(onVote).toHaveBeenCalledWith([1]);
   });
 
-  it('ignores a second change while a vote is on its way, without losing focus', async () => {
-    let finish!: () => void;
-    const onVote = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
-    );
+  it('never holds a click back while a vote is on its way, and keeps focus', () => {
+    const onVote = vi.fn(() => new Promise<void>(() => undefined));
     renderCard(poll(), { onVote });
     const pizza = option(/^Pizza/u);
     pizza.focus();
     fireEvent.click(pizza);
-    expect(screen.getByRole('group').getAttribute('aria-busy')).toBe('true');
-    expect(pizza.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(option(/^Ramen/u));
-    expect(onVote).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(pizza);
-    await act(async () => {
-      finish();
-      await Promise.resolve();
-    });
     expect(screen.getByRole('group').getAttribute('aria-busy')).toBeNull();
     expect(pizza.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(option(/^Ramen/u));
+    expect(onVote).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(pizza);
   });
 
   it("shows an unsent poll's options without letting anyone answer", () => {

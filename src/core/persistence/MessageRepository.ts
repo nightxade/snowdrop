@@ -216,6 +216,14 @@ export interface MessageRepository {
    * can't be read is skipped, never deleted.
    */
   dropSentOriginals(scope: SentOriginalsScope): Promise<SentOriginalsDropped>;
+  /**
+   * Keeps the image of a custom emoji a sent message used, under `key` (a content key, see
+   * `emojiImageKey`): once per distinct image, whatever number of messages use it. A key already
+   * stored is left alone. Never removed with a message or an emoji; only `clear` wipes it.
+   */
+  putEmojiImage(key: string, dataUrl: string): Promise<void>;
+  /** The image kept under `key` (a `data:` URI); undefined if there is none. */
+  readEmojiImage(key: string): Promise<string | undefined>;
   /** Atomically drops an unsent message's pending row and outbox entry. */
   discardOutgoing(nonce: string): Promise<void>;
   putOutbox(entry: OutboxEntry): Promise<void>;

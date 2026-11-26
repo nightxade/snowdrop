@@ -70,8 +70,14 @@ export function CustomEmojiCard({ conversationId, delivery }: CustomEmojiCardPro
   // Once an action exists, focus its control (the card opens while the image
   // is still being read).
   useEffect(() => {
-    if (view !== 'add' && view !== 'rename') return;
     const active = document.activeElement;
+    if (view !== 'add' && view !== 'rename') {
+      // A view with no control (Added, Already in your emoji) took the focused button away: the
+      // card itself keeps focus, never the page (M15).
+      if ((!active || active === document.body) && root.current?.isConnected)
+        root.current.focus({ preventScroll: true });
+      return;
+    }
     const idle =
       !active ||
       active === document.body ||

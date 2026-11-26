@@ -22,6 +22,7 @@ import {
   typingSelectors,
   type Stores,
 } from '@/core/stores';
+import { emojiImageKey } from '@/core/stores/customEmoji';
 import { HistoryService } from './HistoryService';
 import { PendingOpsBuffer } from './PendingOpsBuffer';
 import { PostConnect } from './PostConnect';
@@ -1084,6 +1085,59 @@ describe('SendService', () => {
         customEmoji: [{ name: 'party', dataUrl: 'data:image/png;base64,aGk=' }],
       }),
     );
+  });
+
+  it('keeps the emoji a message was sent with (P14): removing one from the collection later changes nothing on it', async () => {
+    const s = await setup();
+    const image = 'data:image/png;base64,aGk=';
+    const key = await emojiImageKey(image);
+    s.stores.local.getState().saveCustomEmoji({ kind: 'image', name: 'party', dataUrl: image });
+    const id = s.conv('orchard-eng');
+    await s.history.open(id);
+    await s.send.send(draft(id, 'hi :party: and :unknown:'));
+    await flush();
+    const sentOne = s.list(id).at(-1)!;
+    expect(sentOne.sentEmoji).toEqual([{ name: 'party', image: key }]);
+    expect(await s.repository.get(sentOne.id)).toMatchObject({
+      sentEmoji: [{ name: 'party', image: key }],
+    });
+    expect(await s.repository.readEmojiImage(key)).toBe(image);
+    // A message without any is marked as sent with none, whatever the collection gets later.
+    await s.send.send(draft(id, 'plain'));
+    await flush();
+    expect(s.list(id).at(-1)?.sentEmoji).toEqual([]);
+    s.stores.local.getState().removeCustomEmoji('party');
+    expect(s.list(id).find((m) => m.id === sentOne.id)?.sentEmoji).toEqual([
+      { name: 'party', image: key },
+    ]);
+    // The image outlives the emoji, for the message that uses it.
+    expect(await s.repository.readEmojiImage(key)).toBe(image);
+    // Editing keeps an emoji the message already had even though it is gone from the collection.
+    expect(await s.send.edit(id, sentOne.id, 'hello :party:')).toBe(true);
+    expect(s.list(id).find((m) => m.id === sentOne.id)?.sentEmoji).toEqual([
+      { name: 'party', image: key },
+    ]);
+  });
+
+  it('stores one image for any number of messages that use the same emoji (P14)', async () => {
+    const s = await setup();
+    const image = 'data:image/png;base64,aGk=';
+    const key = await emojiImageKey(image);
+    s.stores.local.getState().saveCustomEmoji({ kind: 'image', name: 'party', dataUrl: image });
+    const put = vi.spyOn(s.repository, 'putEmojiImage');
+    const id = s.conv('orchard-eng');
+    await s.history.open(id);
+    for (const text of [':party: one', ':party: two', 'three :party:']) {
+      await s.send.send(draft(id, text));
+      await flush();
+    }
+    const mine = s.list(id).filter((m) => m.sentEmoji?.length);
+    expect(mine).toHaveLength(3);
+    for (const m of mine) expect(m.sentEmoji).toEqual([{ name: 'party', image: key }]);
+    // No message carries the image itself, only its key.
+    expect(JSON.stringify(mine)).not.toContain('aGk=');
+    expect(put.mock.calls.every(([k]) => k === key)).toBe(true);
+    expect(await s.repository.readEmojiImage(key)).toBe(image);
   });
 
   it('never attaches customEmoji when the backend has not advertised support for it', async () => {

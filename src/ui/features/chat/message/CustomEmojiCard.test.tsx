@@ -106,6 +106,31 @@ describe('CustomEmojiCard', () => {
     });
   });
 
+  it('keeps focus on the card when the button that had it goes (M15)', async () => {
+    await render();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(addButton());
+    });
+    fireEvent.click(addButton());
+    expect(screen.getByRole('status').textContent).toBe('Added. Type :partyblob: to use it.');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('group'));
+    });
+  });
+
+  it('keeps focus on the card when the rename form is added from its button (M15)', async () => {
+    await render({ image: SKY, collection: [{ name: 'partyblob', image: SUNNY }] });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    });
+    addButton().focus();
+    fireEvent.click(addButton());
+    expect(screen.getByRole('status').textContent).toContain('Added.');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('group'));
+    });
+  });
+
   it('says so, and changes nothing, when the same image is already there', async () => {
     const { snowdrop } = await render({ collection: [{ name: 'partyblob', image: SUNNY }] });
     expect(screen.getByRole('status').textContent).toBe('Already in your emoji');

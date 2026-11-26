@@ -1,5 +1,5 @@
 """The composer's buttons (DECISIONS P2) and voice notes as far as a runner with no microphone can take them (P13)."""
-from common import COMPOSER, click_text, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle
+from common import COMPOSER, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle
 from harness import journey
 
 FIELD = f'{COMPOSER}'
@@ -400,3 +400,59 @@ def a_failed_send_of_a_file_still_shows_the_file_and_retry_sends_it_again(page):
     page.wait_for(failed, 8000)  # refused again, still with the file
     page.expect(f'!{LAST_MESSAGE}.textContent.includes("Not available")', 'the file said it is not available after a retry')
     forget_expected_send_failures(page)
+
+
+STICKERS = '[data-snowdrop=composer] button[aria-label="Stickers"]'
+
+
+@journey()
+def sticker_picker_page_keys_keep_focus_in_the_picker(page):
+    """P11: with focus on a sticker, PageDown shows the next pack; focus stays inside the picker (on a sticker or a tab), never on the page, and Esc still closes it."""
+    open_conversation(page, 'dm-priya')
+    page.eval(f'(document.querySelector({STICKERS!r}).click(), 1)')
+    page.wait_for('document.activeElement?.matches("[data-snowdrop=sticker-cell]")')
+    page.key('PageDown')
+    quiet(page)
+    page.expect('document.activeElement?.closest("[data-snowdrop=sticker-picker]") != null', 'the sticker picker dropped focus')
+
+
+@journey()
+def removing_an_emoji_keeps_it_in_the_messages_already_sent(page):
+    """P14: a message sent with a custom emoji shows it (the recipients keep it, it was delivered with the message); removing that emoji from the collection in Settings leaves the sender's own sent message as it was."""
+    select_space(page, 'Work')
+    open_conversation(page, 'orchard-design')
+    emoji = 'button[aria-label^="Custom emoji"]'
+    for _ in range(12):
+        if page.eval(f'document.querySelectorAll({emoji!r}).length') > 0:
+            break
+        page.scroll(SCROLLER, -600)
+        settle(page, 300)
+    # The row can be re-laid out just after it is scrolled to, which swallows a click: try again until the card is open.
+    for _ in range(4):
+        page.eval(f'(document.querySelector({emoji!r}).scrollIntoView({{block: "center"}}), 1)')
+        quiet(page)
+        settle(page, 500)
+        page.click(emoji)
+        settle(page, 500)
+        if page.eval('!!document.querySelector("[data-snowdrop=custom-emoji-card]")'):
+            break
+    page.wait_for('document.activeElement?.matches("[data-card-primary]")')
+    page.key('Enter')
+    page.wait_for('document.querySelector("[data-snowdrop=custom-emoji-card]")?.textContent.includes("Added")')
+    page.key('Escape')
+    page.click(COMPOSER)
+    page.type(':partyblob: hello')
+    page.key('Enter')
+    body = f'{LAST_MESSAGE}?.querySelector("[data-snowdrop=message-body]")'
+    page.wait_for(f'{body}?.textContent.includes("hello") && {LAST_MESSAGE}.hasAttribute("data-pending") === false')
+    page.expect(f'{body}.querySelectorAll("img").length === 1', 'the sent message did not show its emoji')
+    page.click('[data-snowdrop=user-panel] button[aria-label="Settings"]')
+    page.wait_for('!!document.querySelector("[data-settings-nav]")')
+    click_text(page, '[data-settings-nav] button, [data-settings-nav] a', 'Custom emoji')
+    page.wait_for('!!document.querySelector("[aria-label=\\"Remove :partyblob:\\"]")')
+    page.click('[aria-label="Remove :partyblob:"]')
+    page.wait_for('!document.querySelector("[aria-label=\\"Remove :partyblob:\\"]")')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[data-settings-nav]")')
+    quiet(page)
+    page.expect(f'{body}.querySelectorAll("img").length === 1', 'the sent message lost its emoji image')

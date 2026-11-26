@@ -243,6 +243,16 @@ export interface CustomEmojiDelivery {
 }
 
 /**
+ * One image custom emoji of the user's own message: its `:name:` and the content key of the image
+ * it was sent with (`emojiImageKey`). The image itself is kept once in the message repository
+ * (`readEmojiImage`), not in every message that uses it.
+ */
+export interface SentCustomEmoji {
+  name: string;
+  image: string;
+}
+
+/**
  * A sender-generated preview of a link in the message body (Signal's
  * `DataMessage.preview`). The sender's client fetched `url` and attached
  * what it found; recipients only ever render this — they never contact
@@ -401,6 +411,13 @@ export interface Message {
   previews?: LinkPreview[];
   /** Custom emoji the sender delivered with this message (received only; see CustomEmojiDelivery). */
   customEmoji?: CustomEmojiDelivery[];
+  /**
+   * The image custom emoji the user's own message was sent with (own messages only), as the
+   * recipients got them (references to images the repository keeps): the message keeps showing
+   * these when the emoji is later removed or replaced in the collection. Messages stored before this existed have none and resolve against
+   * the collection.
+   */
+  sentEmoji?: SentCustomEmoji[];
   /** A sticker, when this message's whole content is one (see StickerContent). */
   sticker?: StickerContent;
   /** A poll, when this message is one (see PollContent). */

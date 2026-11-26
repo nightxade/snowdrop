@@ -10,6 +10,7 @@ import type {
   MessageStatus,
   Reaction,
   RecipientReceipt,
+  SentCustomEmoji,
 } from './types';
 import { mergePolls } from './poll';
 
@@ -81,15 +82,24 @@ export function mergeReceipts(
  */
 export function applyEdit(
   message: Message,
-  edit: { body: string; ranges: BodyRange[]; editedAt: number; previews?: LinkPreview[] },
+  edit: {
+    body: string;
+    ranges: BodyRange[];
+    editedAt: number;
+    previews?: LinkPreview[];
+    /** The emoji the edited own message is sent with; absent keeps what the message had. */
+    sentEmoji?: SentCustomEmoji[];
+  },
 ): Message {
   if (message.deleted) return message;
   if (message.editedAt !== undefined && edit.editedAt <= message.editedAt) return message;
   // signal-cli rebuilds the whole data message for an edit, so the preview
   // is replaced wholesale too (absent on the edit ⇒ no preview any more).
-  const { previews: _previews, ...rest } = message;
+  const { previews: _previews, sentEmoji: _sentEmoji, ...rest } = message;
+  const sentEmoji = edit.sentEmoji ?? message.sentEmoji;
   return {
     ...rest,
+    ...(sentEmoji ? { sentEmoji } : {}),
     body: edit.body,
     ranges: edit.ranges,
     edits: (message.edits ?? 0) + 1,
@@ -110,6 +120,7 @@ export function applyDelete(message: Message, deletedBy?: string): Message {
     poll: _poll,
     previews: _previews,
     customEmoji: _customEmoji,
+    sentEmoji: _sentEmoji,
     failedRecipients: _failedRecipients,
     ...rest
   } = message;
@@ -177,7 +188,7 @@ export function mergeOutgoingCommit(existing: Message, final: Message): Message 
   if (existing.deleted) {
     // Deleted for everyone already (a sync echo, then the delete): nothing of
     // the content `final` carries may come back; only our place in the timeline does.
-    const { customEmoji: _emoji, failedRecipients: _failed, ...kept } = rest;
+    const { customEmoji: _emoji, sentEmoji: _sent, failedRecipients: _failed, ...kept } = rest;
     return {
       ...kept,
       attachments: [],

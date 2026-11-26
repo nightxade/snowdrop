@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react';
 import {
   useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type PointerEvent,
@@ -86,7 +87,9 @@ export function VoicePlayer({
   const rate = useSyncExternalStore(voicePlayback.subscribe, () => voicePlayback.rate);
   const info = useWaveform(waveform);
   const duration = info?.duration ?? active?.duration ?? givenDuration;
-  const currentTime = active?.currentTime ?? 0;
+  // Where the keys put a note that has not been started: it starts from there, and is not marked played.
+  const [preset, setPreset] = useState<number | null>(null);
+  const currentTime = active?.currentTime ?? (preset !== null && duration ? preset * duration : 0);
   // Pressed means pressed: the button answers at once, even while the webview opens the file.
   const playing = (active?.playing || active?.pending) ?? false;
   const ratio = duration && duration > 0 ? Math.min(1, currentTime / duration) : 0;
@@ -95,6 +98,7 @@ export function VoicePlayer({
   const dragging = useRef(false);
 
   const start = (startRatio?: number) => {
+    setPreset(null);
     voicePlayback.play({
       key: playKey,
       url,
@@ -116,7 +120,7 @@ export function VoicePlayer({
 
   const toggle = () => {
     if (playing) voicePlayback.pause();
-    else start();
+    else start(active ? undefined : (preset ?? undefined));
   };
 
   /** Jumps to `target` (0..1) and plays, as pressing the bars does in Signal Desktop. */
@@ -130,6 +134,13 @@ export function VoicePlayer({
     }
   };
 
+  /** Moves the position and nothing else, as a slider does: a playing note plays on from there. */
+  const seekOnly = (target: number) => {
+    const clamped = Math.min(1, Math.max(0, target));
+    if (active) voicePlayback.seek(clamped);
+    else setPreset(clamped);
+  };
+
   const ratioAt = (clientX: number): number => {
     const box = scrubber.current?.getBoundingClientRect();
     if (!box || box.width <= 0) return 0;
@@ -139,7 +150,7 @@ export function VoicePlayer({
 
   const step = (seconds: number) => {
     if (!duration) return;
-    jump((currentTime + seconds) / duration);
+    seekOnly((currentTime + seconds) / duration);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -159,7 +170,7 @@ export function VoicePlayer({
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       event.stopPropagation();
-      jump(event.key === 'Home' ? 0 : 1);
+      seekOnly(event.key === 'Home' ? 0 : 1);
     }
   };
 
@@ -182,7 +193,7 @@ export function VoicePlayer({
   const remaining = duration !== undefined ? Math.max(0, duration - currentTime) : undefined;
   const timeText =
     duration !== undefined && duration > 0
-      ? formatClock(active ? (remaining ?? 0) : duration)
+      ? formatClock(active || preset !== null ? (remaining ?? 0) : duration)
       : (sizeText ?? '');
   const playedBars = Math.round(ratio * bars.length);
 

@@ -25,7 +25,7 @@ import { CustomEmojiPanel } from './CustomEmojiPanel';
 import { AttachmentTray } from './AttachmentTray';
 import { ComposerLinkPreview } from './ComposerLinkPreview';
 import { PollCreateDialog } from './PollCreateDialog';
-import { emptyPollDraft, type PollDraft } from './pollDraft';
+import { emptyPollDraft, pollDraftsOf, pollDraftStarted, type PollDraft } from './pollDraft';
 import { ReplyBar } from './ReplyBar';
 import { StickerPicker } from './StickerPicker';
 import { TypingLine } from './TypingLine';
@@ -73,8 +73,17 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [stickersOpen, setStickersOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
-  // Kept while the composer lives (closing the dialog doesn't lose a poll half typed).
-  const [pollDraft, setPollDraft] = useState<PollDraft>(emptyPollDraft);
+  // Kept per chat while the app runs (closing the dialog or switching chats doesn't lose a poll
+  // half typed), and forgotten once sent.
+  const parkedPolls = pollDraftsOf(stores.ui);
+  const [pollDraft, setPollDraftState] = useState<PollDraft>(
+    () => parkedPolls.get(conversationId) ?? emptyPollDraft(),
+  );
+  const setPollDraft = (next: PollDraft) => {
+    setPollDraftState(next);
+    if (pollDraftStarted(next)) parkedPolls.set(conversationId, next);
+    else parkedPolls.delete(conversationId);
+  };
   // Polls are offered in groups only, as Signal Desktop does (a one-to-one poll is behind a flag there).
   const canPoll = conversation.kind === 'group' && app.send.capabilities.polls;
   // Only backends with stickers get the button.

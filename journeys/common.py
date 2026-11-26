@@ -169,3 +169,25 @@ def click_menu_item(page, text):
         ' if (!hit) throw new Error("no such menu item"); hit.setAttribute("data-journey-pick", ""); return 1;'
     )
     page.click('[data-journey-pick]')
+
+
+# ---------------------------------------------------------------- voice notes
+
+def deliver_voice_note(page, key, seconds=6):
+    """A voice note from the other person arrives in the open chat (a playable WAV the app is given as a data: URL); returns (author id, sent time)."""
+    import base64
+    import struct
+    rate = 8000
+    n = seconds * rate
+    samples = bytes((128 + (20 if (i // 40) % 2 else -20)) & 255 for i in range(n))
+    header = b'RIFF' + struct.pack('<I', 36 + n) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate, 1, 8) + b'data' + struct.pack('<I', n)
+    url = 'data:audio/wav;base64,' + base64.b64encode(header + samples).decode()
+    author, sent = deliver_and_find(page, key, 'a voice note follows')
+    sent += 1000
+    emit(page, 'message', {
+        'id': f'{author}:{sent}', 'conversationId': page.eval(f'__journey.conversationId({key!r})'), 'authorId': author,
+        'sentAt': sent, 'receivedAt': sent, 'body': '', 'ranges': [], 'reactions': [], 'status': 'read', 'kind': 'normal',
+        'attachments': [{'id': f'voice-{sent}', 'contentType': 'audio/wav', 'size': len(url), 'voiceNote': True, 'url': url}],
+    })
+    page.wait_for('document.querySelectorAll("[aria-label=\\"Voice message\\"]").length > 0')
+    return author, sent

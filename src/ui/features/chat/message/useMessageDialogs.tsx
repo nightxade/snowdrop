@@ -109,6 +109,9 @@ export function useMessageDialogs(
       setEndOpen(false);
     }
   }
+  // The end-poll question also closes when the poll was ended meanwhile (on another device, by
+  // another member), and does not come back: there is nothing left to end.
+  if (endOpen && m?.poll?.ended === true) setEndOpen(false);
   const dialogs = m && (
     <>
       {confirm && !((gone || !canSend) && confirm !== 'me') && (
@@ -140,7 +143,7 @@ export function useMessageDialogs(
           onOpenChange={setVotesOpen}
         />
       )}
-      {endOpen && canSend && m.poll && (
+      {endOpen && canSend && m.poll && !m.poll.ended && (
         <ConfirmEndPoll
           question={m.poll.question}
           onConfirm={() => {

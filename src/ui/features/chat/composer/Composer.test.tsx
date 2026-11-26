@@ -713,6 +713,53 @@ describe('<Composer />', () => {
         within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Question' }).value,
       ).toBe('Unfinished?');
     });
+
+    it('keeps a half-written poll per chat across a chat switch, and forgets it once sent (P12)', async () => {
+      const { snowdrop, conv, chat, view } = await setup();
+      let dialog = await openPollDialog();
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Question' }), {
+        target: { value: 'Unfinished?' },
+      });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Option 1' }), {
+        target: { value: 'Pizza' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await act(async () => {
+        await new Promise((r) => requestAnimationFrame(r));
+      });
+      // Another chat takes the composer's place, and then this chat comes back.
+      view.unmount();
+      renderWithSnowdrop(
+        snowdrop,
+        <ChatControllerProvider value={chat}>
+          <Composer conversationId={conv.id} />
+        </ChatControllerProvider>,
+      );
+      dialog = await openPollDialog();
+      expect(
+        within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Question' }).value,
+      ).toBe('Unfinished?');
+      expect(
+        within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Option 1' }).value,
+      ).toBe('Pizza');
+      // Sent: gone for good.
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Option 2' }), {
+        target: { value: 'Ramen' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+      await settle(snowdrop);
+      cleanup();
+      renderWithSnowdrop(
+        snowdrop,
+        <ChatControllerProvider value={chat}>
+          <Composer conversationId={conv.id} />
+        </ChatControllerProvider>,
+      );
+      dialog = await openPollDialog();
+      expect(
+        within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Question' }).value,
+      ).toBe('');
+    });
   });
   describe('a reply whose message is gone', () => {
     async function replying() {

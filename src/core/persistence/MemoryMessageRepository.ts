@@ -45,6 +45,7 @@ export class MemoryMessageRepository implements MessageRepository {
   private readonly cursors = new Map<ConversationId, number>();
   private readonly outbox = new Map<string, OutboxEntry>();
   private readonly sentMedia = new Map<string, { conversationId: ConversationId; data: Blob }>();
+  private readonly emojiImages = new Map<string, string>();
   private maxSeq = 0;
   private minSeq = 1;
 
@@ -300,6 +301,15 @@ export class MemoryMessageRepository implements MessageRepository {
     return Promise.resolve(media ? new Blob([media.data], { type }) : undefined);
   }
 
+  putEmojiImage(key: string, dataUrl: string): Promise<void> {
+    if (!this.emojiImages.has(key)) this.emojiImages.set(key, dataUrl);
+    return Promise.resolve();
+  }
+
+  readEmojiImage(key: string): Promise<string | undefined> {
+    return Promise.resolve(this.emojiImages.get(key));
+  }
+
   sentOriginalsUsage(scope?: SentOriginalsScope): Promise<SentOriginalsUsage> {
     const stopped = abortion(scope?.signal);
     if (stopped) return stopped;
@@ -374,6 +384,7 @@ export class MemoryMessageRepository implements MessageRepository {
     this.cursors.clear();
     this.outbox.clear();
     this.sentMedia.clear();
+    this.emojiImages.clear();
     this.maxSeq = 0;
     this.minSeq = 1;
     return Promise.resolve();

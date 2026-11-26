@@ -24,8 +24,11 @@ import type {
 } from '@/core/backend';
 import {
   expandTextEmoticons,
+  emojiImageKey,
   extractCustomEmojiNames,
   isImageCustomEmoji,
+  recalledEmojiImage,
+  rememberEmojiImage,
   type ImageCustomEmoji,
 } from '@/core/stores/customEmoji';
 import {
@@ -63,6 +66,7 @@ import {
   type MessageId,
   type PollVote,
   type Quote,
+  type SentCustomEmoji,
   type StickerContent,
 } from '@/core/domain';
 import {
@@ -283,14 +287,40 @@ export class SendService {
    * an unknown name renders as plain `:name:` text everywhere, same as it
    * always did.
    */
-  private buildCustomEmoji(body: string): OutgoingCustomEmoji[] | undefined {
+  private deliverableEmoji(used: UsedEmoji): OutgoingCustomEmoji[] | undefined {
     if (!this.deps.backend.capabilities.features.has('customEmojiDelivery')) return undefined;
+    return used.images.length > 0 ? used.images : undefined;
+  }
+
+  /**
+   * The image emoji `body` uses, as the collection has them now: their images (to deliver) and the
+   * references the sent message keeps so it shows them whatever becomes of the collection. Each
+   * image is stored once by content (`putEmojiImage`, here, before any message refers to it). A
+   * name the collection no longer has but the message had before (`kept`, an edit) stays as it was.
+   */
+  private async usedEmoji(body: string, kept: readonly SentCustomEmoji[] = []): Promise<UsedEmoji> {
     const library = this.deps.stores.local.getState().customEmoji;
-    const used = extractCustomEmojiNames(body)
-      .map((name) => library.find((e) => e.name === name))
-      .filter((e): e is ImageCustomEmoji => e !== undefined && isImageCustomEmoji(e))
-      .map((e) => ({ name: e.name, dataUrl: e.dataUrl }));
-    return used.length > 0 ? used : undefined;
+    const used: UsedEmoji = { refs: [], images: [] };
+    for (const name of extractCustomEmojiNames(body)) {
+      const emoji: ImageCustomEmoji | undefined = library
+        .filter((e): e is ImageCustomEmoji => isImageCustomEmoji(e))
+        .find((e) => e.name === name);
+      if (emoji) {
+        const image = await emojiImageKey(emoji.dataUrl);
+        await this.deps.repository.putEmojiImage(image, emoji.dataUrl);
+        rememberEmojiImage(image, emoji.dataUrl);
+        used.refs.push({ name, image });
+        used.images.push({ name, dataUrl: emoji.dataUrl });
+        continue;
+      }
+      const old = kept.find((k) => k.name === name);
+      if (!old) continue;
+      const dataUrl =
+        recalledEmojiImage(old.image) ?? (await this.deps.repository.readEmojiImage(old.image));
+      used.refs.push(old);
+      if (dataUrl !== undefined) used.images.push({ name, dataUrl });
+    }
+    return used;
   }
 
   /**
@@ -370,7 +400,8 @@ export class SendService {
       attachments: transformed.attachments,
     };
     if (transformed.quote) input.quote = transformed.quote;
-    const customEmoji = this.buildCustomEmoji(body);
+    const used = await this.usedEmoji(body);
+    const customEmoji = this.deliverableEmoji(used);
     if (customEmoji) input.customEmoji = customEmoji;
     if (transformed.preview) input.preview = transformed.preview;
 
@@ -390,6 +421,8 @@ export class SendService {
       kind: 'normal',
       nonce,
     };
+    // Fixed now (even when empty: the mark of a message sent since this was kept).
+    optimistic.sentEmoji = used.refs;
     if (input.quote) optimistic.quote = input.quote;
     if (transformed.preview) optimistic.previews = [localPreview(transformed.preview, nonce)];
     await this.stage(nonce, input, optimistic, now);
@@ -877,6 +910,7 @@ export class SendService {
       nonce,
       ...(pendingRow?.seq === undefined ? {} : { seq: pendingRow.seq }),
       ...(out.input.quote ? { quote: out.input.quote } : {}),
+      ...(pendingRow?.sentEmoji ? { sentEmoji: pendingRow.sentEmoji } : {}),
       ...(out.input.sticker ? { sticker: out.input.sticker } : {}),
       ...(out.input.poll ? { poll: pollOf(out.input) } : {}),
       ...(result.preview
@@ -1070,7 +1104,11 @@ export class SendService {
     const out = nonce === undefined ? undefined : this.outgoing.get(nonce);
     if (nonce !== undefined && out && !out.inFlight && isPendingMessageId(id)) {
       out.input = { ...out.input, body, ranges };
-      const rewrite = (m: Message): Message => ({ ...m, body, ranges });
+      const sentEmoji = (await this.usedEmoji(body, original.sentEmoji)).refs;
+      const rewrite = (m: Message): Message => {
+        const { sentEmoji: _old, ...rest } = m;
+        return { ...rest, body, ranges, sentEmoji };
+      };
       this.deps.stores.messages.getState().update(conversationId, id, rewrite);
       await Promise.all([
         this.deps.repository.update(id, rewrite),
@@ -1088,6 +1126,8 @@ export class SendService {
     if (!isEditableContent(original, { selfId: this.selfId(), now })) return false;
 
     const carried = await this.previewForEdit(conversationId, original, body, preview);
+    const used = await this.usedEmoji(body, original.sentEmoji);
+    const sentEmoji = used.refs;
     let editedAt = now;
     // What the message shows once edited: the optimistic copy first, the sent one after the commit.
     let previews: LinkPreview[] | undefined = carried?.kept
@@ -1099,12 +1139,13 @@ export class SendService {
       context: 'edit failed',
       kind: 'edit',
       rewrite: { body, ranges },
-      apply: (m) => applyEdit(m, { body, ranges, editedAt, ...(previews ? { previews } : {}) }),
+      apply: (m) =>
+        applyEdit(m, { body, ranges, editedAt, sentEmoji, ...(previews ? { previews } : {}) }),
       revert: (m) => restoreContent(m, original),
       commit: async (target) => {
         // signal-cli rebuilds the whole data message from the edit's params:
         // without the original quote the edit would drop the reply context.
-        const customEmoji = this.buildCustomEmoji(body);
+        const customEmoji = this.deliverableEmoji(used);
         const result = await this.deps.backend.edit({
           conversationId,
           targetSentAt: target.sentAt,
@@ -1244,21 +1285,34 @@ export class SendService {
 
   // ─── Polls ─────────────────────────────────────────────────────────────
 
-  /** Polls with a vote on its way: a second change waits for the first (see `votePoll`). */
-  private readonly votingOn = new Set<MessageId>();
+  /** Polls with a vote on its way, with what the next change needs to know (see `votePoll`). */
+  private readonly voting = new Map<
+    MessageId,
+    {
+      /** What the server last accepted: where a failure puts the answer back. */
+      accepted: PollVote | undefined;
+      /** The newest answer not sent yet (it replaces any older one still waiting). */
+      wanted: PollVote | null;
+      /** The newest vote count of ours shown: a failure leaves a newer answer from elsewhere alone. */
+      shown: number;
+    }
+  >();
 
   /**
    * Sets our whole answer on a poll (`optionIndexes` is every option we now
-   * choose; empty retracts). Shown at once and rolled back, with the error
-   * reported in the log, if it can't be sent.
+   * choose; empty retracts). Shown at once. Changes made while a vote is on
+   * its way show at once too and go out one after the other, only the newest
+   * waiting one (a vote carries the whole answer); a vote that can't be sent
+   * puts the answer back to what the server last accepted, with the error
+   * reported in the log. Only the call that started the run reports its
+   * outcome; the ones that joined it return `ignored`.
    */
   async votePoll(
     conversationId: ConversationId,
     target: Message,
     optionIndexes: readonly number[],
   ): Promise<PollActionResult> {
-    if (!this.has('polls') || isPendingMessageId(target.id) || this.votingOn.has(target.id))
-      return 'ignored';
+    if (!this.has('polls') || isPendingMessageId(target.id)) return 'ignored';
     if (this.refusal(conversationId) !== undefined) return 'failed';
     const selfId = this.selfId();
     // The newest copy: a vote or the end may have landed since `target` was read.
@@ -1273,30 +1327,56 @@ export class SendService {
     };
     const previous = pollVoteOf(poll, selfId);
     // Nothing to say when it is the answer already given (or no answer, again).
-    const chosen = [...vote.optionIndexes].sort((a, b) => a - b);
-    const current = [...(previous?.optionIndexes ?? [])].sort((a, b) => a - b);
-    if (chosen.length === current.length && chosen.every((index, i) => index === current[i]))
-      return 'ignored';
+    if (sameChoice(vote, previous)) return 'ignored';
     // The same rules that apply a vote decide whether this one is acceptable.
     if (applyPollVote(latest, vote) === latest) return 'ignored';
-    this.votingOn.add(target.id);
+    const running = this.voting.get(target.id);
+    if (running) {
+      const show = (m: Message) => applyPollVote(m, vote);
+      this.deps.stores.messages.getState().update(conversationId, target.id, show);
+      followPreview(this.deps.stores.conversations, conversationId, target.id, show);
+      running.wanted = vote;
+      running.shown = vote.voteCount;
+      return 'ignored';
+    }
+    const run = { accepted: previous, wanted: null as PollVote | null, shown: vote.voteCount };
+    this.voting.set(target.id, run);
+    let next: PollVote | null = vote;
     try {
-      const sent = await this.optimistic(conversationId, target.id, {
-        context: 'vote failed',
-        apply: (m) => applyPollVote(m, vote),
-        revert: (m) => restorePollVote(m, selfId, previous, vote),
-        commit: (real) =>
-          this.deps.backend.votePoll({
-            conversationId,
-            pollAuthorId: real.authorId,
-            pollSentAt: real.sentAt,
-            optionIndexes: vote.optionIndexes,
-            voteCount: vote.voteCount,
-          }),
-      });
-      return sent ? 'done' : 'failed';
+      while (next) {
+        const sending: PollVote = next;
+        // A change that ends up where the server already is has nothing to send.
+        if (sending !== vote && sameChoice(sending, run.accepted)) {
+          next = run.wanted;
+          run.wanted = null;
+          continue;
+        }
+        const sent = await this.optimistic(conversationId, target.id, {
+          context: 'vote failed',
+          apply: (m) => applyPollVote(m, sending),
+          revert: (m) => {
+            const current = m.poll ? pollVoteOf(m.poll, selfId) : undefined;
+            return current && current.voteCount <= run.shown
+              ? restorePollVote(m, selfId, run.accepted, current)
+              : m;
+          },
+          commit: (real) =>
+            this.deps.backend.votePoll({
+              conversationId,
+              pollAuthorId: real.authorId,
+              pollSentAt: real.sentAt,
+              optionIndexes: sending.optionIndexes,
+              voteCount: sending.voteCount,
+            }),
+        });
+        if (!sent) return 'failed';
+        run.accepted = sending;
+        next = run.wanted;
+        run.wanted = null;
+      }
+      return 'done';
     } finally {
-      this.votingOn.delete(target.id);
+      this.voting.delete(target.id);
     }
   }
 
@@ -1531,6 +1611,19 @@ export class SendService {
   }
 }
 
+/** What a body's custom emoji come to: the references a sent message keeps, and the images to deliver. */
+interface UsedEmoji {
+  refs: SentCustomEmoji[];
+  images: OutgoingCustomEmoji[];
+}
+
+/** Whether a vote chooses what `other` chooses (no vote is no choice). */
+function sameChoice(vote: PollVote, other: PollVote | undefined): boolean {
+  const chosen = [...vote.optionIndexes].sort((a, b) => a - b);
+  const current = [...(other?.optionIndexes ?? [])].sort((a, b) => a - b);
+  return chosen.length === current.length && chosen.every((index, i) => index === current[i]);
+}
+
 /** The poll a send of `input.poll` shows before anyone has voted. */
 function pollOf(input: SendInput): NonNullable<Message['poll']> {
   const poll = input.poll;
@@ -1545,11 +1638,12 @@ function pollOf(input: SendInput): NonNullable<Message['poll']> {
 
 /** Puts an original message's content fields back, including absent optionals. */
 function restoreContent(m: Message, original: Message): Message {
-  const { edits: _e, editedAt: _t, previews: _p, ...rest } = m;
+  const { edits: _e, editedAt: _t, previews: _p, sentEmoji: _s, ...rest } = m;
   return {
     ...rest,
     body: original.body,
     ranges: original.ranges,
+    ...(original.sentEmoji ? { sentEmoji: original.sentEmoji } : {}),
     ...(original.edits === undefined ? {} : { edits: original.edits }),
     ...(original.editedAt === undefined ? {} : { editedAt: original.editedAt }),
     ...(original.previews ? { previews: original.previews } : {}),
@@ -1576,6 +1670,7 @@ function restoreDeleted(m: Message, original: Message, takenBack: ReadonlySet<st
     ...(original.poll ? { poll: original.poll } : {}),
     ...(original.previews ? { previews: original.previews } : {}),
     ...(original.customEmoji ? { customEmoji: original.customEmoji } : {}),
+    ...(original.sentEmoji ? { sentEmoji: original.sentEmoji } : {}),
     ...(original.failedRecipients ? { failedRecipients: original.failedRecipients } : {}),
   };
 }

@@ -53,6 +53,8 @@ export interface DeliverOptions {
   exact?: boolean;
   /** The message delivers a `:partyblob:` custom emoji and the body is `text` (with the token). */
   customEmoji?: boolean;
+  /** The message is a poll with this question and these options (no votes yet); the body is empty. */
+  poll?: { question: string; options: string[]; allowMultiple?: boolean };
 }
 
 export interface JourneyDriver {
@@ -153,6 +155,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
       text = 'Journey message',
       exact = false,
       customEmoji = false,
+      poll,
     }) => {
       const id = conv(conversation);
       const authorId = sender(id, from);
@@ -165,7 +168,17 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
           authorId,
           sentAt,
           receivedAt: sentAt,
-          body: exact || customEmoji ? text : `${text} ${i + 1}`,
+          body: poll ? '' : exact || customEmoji ? text : `${text} ${i + 1}`,
+          ...(poll
+            ? {
+                poll: {
+                  question: poll.question,
+                  options: [...poll.options],
+                  allowMultiple: poll.allowMultiple === true,
+                  votes: [],
+                },
+              }
+            : {}),
           ranges: [],
           attachments: [],
           reactions: [],

@@ -58,26 +58,68 @@ describe('<VoicePlayer />', () => {
     expect(screen.getByRole('button', { name: 'Play voice message' })).toBeTruthy();
   });
 
-  it('exposes the position as a slider and moves it with the keyboard (1 s and 5 s steps)', async () => {
-    renderPlayer();
+  it('exposes the position as a slider; the keys only move it (1 s and 5 s steps), the note stays unplayed', async () => {
+    const onPlayed = vi.fn();
+    renderPlayer({ unplayed: true, onPlayed });
     const slider = screen.getByRole('slider', { name: 'Voice message position' });
     expect(slider.getAttribute('aria-valuemax')).toBe('65');
     expect(slider.getAttribute('aria-valuenow')).toBe('0');
     expect(slider.getAttribute('aria-valuetext')).toBe('0 seconds of 1 minute 5 seconds');
+    fireEvent.keyDown(slider, { key: 'PageUp' });
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
     await settle();
-    // Moving starts playback at the new place, as Signal Desktop does.
+    expect(slider.getAttribute('aria-valuenow')).toBe('5');
+    expect(screen.getByText('1:00')).toBeTruthy();
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('65');
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('0');
+    expect(audio.plays).toBe(0);
+    expect(onPlayed).not.toHaveBeenCalled();
+    expect(screen.getByText('Not played yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play voice message' })).toBeTruthy();
+  });
+
+  it('plays from where the keys put an unstarted note', async () => {
+    const onPlayed = vi.fn();
+    renderPlayer({ unplayed: true, onPlayed });
+    const slider = screen.getByRole('slider', { name: 'Voice message position' });
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play voice message' }));
+    await settle();
     expect(audio.plays).toBe(1);
+    expect(onPlayed).toHaveBeenCalledOnce();
     act(() => {
       audio.setLength(65);
     });
-    expect(audio.currentTime).toBeCloseTo(1);
-    fireEvent.keyDown(slider, { key: 'PageUp' });
-    expect(audio.currentTime).toBeCloseTo(6);
-    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
     expect(audio.currentTime).toBeCloseTo(5);
+  });
+
+  it('seeks a paused note with the keys without resuming it, and a playing one plays on', async () => {
+    renderPlayer();
+    const slider = screen.getByRole('slider', { name: 'Voice message position' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play voice message' }));
+    await settle();
+    act(() => {
+      audio.setLength(65);
+    });
+    expect(audio.plays).toBe(1);
+    // Playing: the position moves and the note keeps playing.
+    fireEvent.keyDown(slider, { key: 'PageUp' });
+    expect(audio.currentTime).toBeCloseTo(5);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(audio.currentTime).toBeCloseTo(6);
+    expect(screen.getByRole('button', { name: 'Pause voice message' })).toBeTruthy();
+    // Paused: it only moves.
+    fireEvent.click(screen.getByRole('button', { name: 'Pause voice message' }));
+    const pauses = audio.pauses;
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
     fireEvent.keyDown(slider, { key: 'Home' });
     expect(audio.currentTime).toBe(0);
+    expect(audio.plays).toBe(1);
+    expect(audio.pauses).toBe(pauses);
+    expect(screen.getByRole('button', { name: 'Play voice message' })).toBeTruthy();
   });
 
   it('seeks to where a bar is pressed, and rewinds from the very start', async () => {

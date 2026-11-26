@@ -56,7 +56,7 @@ import {
   type UpsertResult,
 } from './MessageRepository';
 
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 /** Rows read per slice of a search: decrypted together, then the event loop gets a turn. */
 const SEARCH_SLICE = 500;
 const SEQ_KEY = 'seq';
@@ -204,6 +204,17 @@ interface SentMediaRow {
   payload: Uint8Array;
 }
 
+/**
+ * The image of a custom emoji that sent messages used, kept once however many messages use it
+ * (they hold only its content key). Never removed with a message; `clear` wipes it.
+ */
+interface EmojiImageRow {
+  /** `cipher.blindId(key)`: the primary key, and the AAD for `payload`. */
+  id: string;
+  /** AES-GCM of the `data:` URI's text, AAD = `id`. */
+  payload: Uint8Array;
+}
+
 /** `SendInput` as actually stored: each attachment's Blob replaced by its metadata. */
 type StoredSendInput = Omit<SendInput, 'attachments'> & {
   attachments?: { fileName: string; contentType: string; voiceNote?: boolean }[];
@@ -226,6 +237,7 @@ interface SnowdropDB extends DBSchema {
   outboxAttachments: { key: string; value: OutboxAttachmentRow };
   sentMedia: { key: string; value: SentMediaRow; indexes: { byConversation: string } };
   sideIndex: { key: string; value: SideRow };
+  emojiImages: { key: string; value: EmojiImageRow };
 }
 
 /** The message with `original` cleared on the attachments `drop` picks (their copy is not kept). */
@@ -353,6 +365,10 @@ export class IdbMessageRepository implements MessageRepository {
           // Additive: encrypted side indexes (see `SideRow`). They start out
           // absent, which means "not built": each is filled lazily on first use.
           database.createObjectStore('sideIndex', { keyPath: 'id' });
+        }
+        if (oldVersion < 8) {
+          // Additive: the images of custom emoji that sent messages used (see `EmojiImageRow`).
+          database.createObjectStore('emojiImages', { keyPath: 'id' });
         }
         if (oldVersion < 5) {
           // Search across every conversation walks newest first and stops
@@ -1038,6 +1054,19 @@ export class IdbMessageRepository implements MessageRepository {
     if (!row) return undefined;
     const bytes = await this.cipher.decrypt(row.payload, row.id);
     return new Blob([bytes as Uint8Array<ArrayBuffer>], { type });
+  }
+
+  async putEmojiImage(key: string, dataUrl: string): Promise<void> {
+    const id = await this.cipher.blindId(`emoji:${key}`);
+    if ((await this.db.getKey('emojiImages', id)) !== undefined) return;
+    const payload = await this.cipher.encrypt(utf8Encode(dataUrl), id);
+    await this.db.put('emojiImages', { id, payload });
+  }
+
+  async readEmojiImage(key: string): Promise<string | undefined> {
+    const id = await this.cipher.blindId(`emoji:${key}`);
+    const row = await this.db.get('emojiImages', id);
+    return row ? utf8Decode(await this.cipher.decrypt(row.payload, id)) : undefined;
   }
 
   async sentOriginalsUsage(scope?: SentOriginalsScope): Promise<SentOriginalsUsage> {
@@ -1798,10 +1827,12 @@ export class IdbMessageRepository implements MessageRepository {
           'outboxAttachments',
           'sentMedia',
           'sideIndex',
+          'emojiImages',
         ],
         'readwrite',
       );
       await Promise.all([
+        tx.objectStore('emojiImages').clear(),
         tx.objectStore('sideIndex').clear(),
         tx.objectStore('sentMedia').clear(),
         tx.objectStore('messages').clear(),

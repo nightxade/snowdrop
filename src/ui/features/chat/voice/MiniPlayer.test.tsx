@@ -89,6 +89,53 @@ describe('<MiniPlayer />', () => {
     expect(screen.queryByRole('group', { name: 'Voice message playing' })).toBeNull();
   });
 
+  it('hands focus to the note’s own message row when its player closes with focus in it (M15)', async () => {
+    const page = document.createElement('div');
+    page.innerHTML =
+      '<article data-message-id="m1" tabindex="-1"></article><textarea data-snowdrop="composer-input"></textarea>';
+    document.body.append(page);
+    show();
+    await start();
+    screen.getByRole('button', { name: 'Close voice message player' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Close voice message player' }));
+    await settle();
+    expect(screen.queryByRole('group', { name: 'Voice message playing' })).toBeNull();
+    expect(document.activeElement).toBe(page.querySelector('article'));
+    page.remove();
+  });
+
+  it('hands focus to the composer when the note’s row is not on the page, also when the note ends', async () => {
+    const page = document.createElement('div');
+    page.innerHTML = '<textarea data-snowdrop="composer-input"></textarea>';
+    document.body.append(page);
+    show();
+    await start();
+    screen.getByRole('button', { name: 'Pause voice message' }).focus();
+    act(() => {
+      audio.emit('ended');
+    });
+    await settle();
+    expect(screen.queryByRole('group', { name: 'Voice message playing' })).toBeNull();
+    expect(document.activeElement).toBe(page.querySelector('textarea'));
+    page.remove();
+  });
+
+  it('leaves focus the user put elsewhere alone when the player goes', async () => {
+    const page = document.createElement('div');
+    page.innerHTML =
+      '<button id="elsewhere">x</button><textarea data-snowdrop="composer-input"></textarea>';
+    document.body.append(page);
+    show();
+    await start();
+    page.querySelector<HTMLElement>('#elsewhere')?.focus();
+    act(() => {
+      playback.stop();
+    });
+    await settle();
+    expect(document.activeElement).toBe(page.querySelector('#elsewhere'));
+    page.remove();
+  });
+
   it('stops with the app (a lock or restart tears the shell down)', async () => {
     const view = show();
     await start();

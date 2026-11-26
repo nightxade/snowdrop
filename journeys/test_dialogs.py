@@ -1,6 +1,6 @@
 import json
 
-from common import TUI_SETTINGS, COMPOSER, IN_COMPOSER, click_menu_item, click_text, deliver_and_find, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import TUI_SETTINGS, COMPOSER, IN_COMPOSER, LAST_MESSAGE, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
 from harness import journey
 
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
@@ -825,3 +825,54 @@ def closing_settings_in_a_narrow_window_with_no_chat_open_keeps_focus_off_the_pa
     page.wait_for('!document.querySelector("[role=dialog]")')
     page.wait_for('document.activeElement !== document.body')
     page.expect('document.activeElement === document.querySelector("[data-snowdrop=chat-header] button[aria-label^=\\"Open navigation\\"]")', 'focus did not go to the header menu button')
+
+
+@journey()
+def chat_blocked_on_the_phone_under_an_open_sticker_picker(page):
+    """The sticker picker is open (focus on a sticker); the phone blocks that chat: the picker goes with the composer and focus is not left on the page (M15, like the focused composer)."""
+    open_conversation(page, 'dm-priya')
+    page.eval('(document.querySelector("[data-snowdrop=composer] button[aria-label=\\"Stickers\\"]").click(), 1)')
+    page.wait_for('document.activeElement?.matches("[data-snowdrop=sticker-cell]")')
+    block_on_the_phone(page, 'dm-priya')
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the sticker picker went with the composer')
+
+
+@journey()
+def closing_the_mini_player_keeps_focus_off_the_page(page):
+    """A voice note is playing; Tab-reaching the mini player's Close and pressing Enter removes the player: focus goes on to something that stays, never the page (M15)."""
+    open_conversation(page, 'dm-priya')
+    deliver_voice_note(page, 'dm-priya')
+    page.eval('(document.querySelector("[data-voice-toggle]").click(), 1)')
+    page.wait_for('!!document.querySelector("[aria-label=\\"Voice message playing\\"]")')
+    page.eval('(document.querySelector("[aria-label=\\"Close voice message player\\"]").focus(), 1)')
+    page.key('Enter')
+    page.wait_for('!document.querySelector("[aria-label=\\"Voice message playing\\"]")')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the mini player closed')
+
+
+@journey()
+def adding_a_received_emoji_keeps_focus_off_the_page(page):
+    """P14, M15: Enter on a received emoji's "Add to my emoji" adds it; the card shows "Added" and focus stays on something in it (or the emoji it came from), never the page."""
+    select_space(page, 'Work')
+    open_conversation(page, 'orchard-design')
+    emoji = 'button[aria-label^="Custom emoji"]'
+    for _ in range(12):
+        if page.eval(f'document.querySelectorAll({emoji!r}).length') > 0:
+            break
+        page.scroll(SCROLLER, -600)
+        settle(page, 300)
+    # The row can be re-laid out just after it is scrolled to, which swallows a click: try again until the card is open.
+    for _ in range(4):
+        page.eval(f'(document.querySelector({emoji!r}).scrollIntoView({{block: "center"}}), 1)')
+        quiet(page)
+        settle(page, 500)
+        page.click(emoji)
+        settle(page, 500)
+        if page.eval('!!document.querySelector("[data-snowdrop=custom-emoji-card]")'):
+            break
+    page.wait_for('document.activeElement?.matches("[data-card-primary]")')
+    page.key('Enter')
+    page.wait_for('document.querySelector("[data-snowdrop=custom-emoji-card]")?.textContent.includes("Added")')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page after Add to my emoji')

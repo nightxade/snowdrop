@@ -188,7 +188,20 @@ function StickerPanel({
       e.preventDefault();
       const at = tabIds.indexOf(tab);
       const next = tabIds[at + (e.key === 'PageDown' ? 1 : -1)];
-      if (next !== undefined) selectTab(next);
+      if (next !== undefined) {
+        // The cell that has focus unmounts with the old pack: focus the cell at the same position of
+        // the newly shown one (else its first), or the tab when that pack has no stickers.
+        const count =
+          next === RECENT
+            ? recent.length
+            : (packs.find((p) => p.packId === next)?.stickers.length ?? 0);
+        selectTab(next, count === 0);
+        if (count > 0) {
+          const at = cursor < count ? cursor : 0;
+          setActive(at);
+          requestAnimationFrame(() => cells.current.get(at)?.focus());
+        }
+      }
     }
   };
 

@@ -54,6 +54,33 @@ export function extractCustomEmojiNames(text: string): string[] {
   return [...names];
 }
 
+/**
+ * The content key of an emoji image: the SHA-256 (hex) of its `data:` URI. A sent message holds this
+ * instead of the image, and the repository keeps each image once under it (`putEmojiImage`).
+ */
+export async function emojiImageKey(dataUrl: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataUrl));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Images by content key, remembered in memory so a message just sent shows its emoji without a
+ * trip to storage. The most recently used few; storage is the truth.
+ */
+const RECENT_IMAGES = 48;
+const recentImages = new Map<string, string>();
+
+export function rememberEmojiImage(key: string, dataUrl: string): void {
+  recentImages.delete(key);
+  recentImages.set(key, dataUrl);
+  const oldest = recentImages.keys().next();
+  if (recentImages.size > RECENT_IMAGES && !oldest.done) recentImages.delete(oldest.value);
+}
+
+export function recalledEmojiImage(key: string): string | undefined {
+  return recentImages.get(key);
+}
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** Characters as people count them: grapheme clusters, so a flag or ZWJ emoji is one. */

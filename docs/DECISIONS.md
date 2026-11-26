@@ -1222,6 +1222,29 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   "Reconnecting"); focus goes to what had it before, else the composer, never the page. Pinned by
   ui/features/chat/ConnectionBanner.test.tsx :: hands focus on, never to the page, when Retry is
   taken away.
+- **A popover opened from the composer is the composer** (`ConversationArea`'s hand-off, in one
+  place): focus in the sticker picker, the emoji picker or the "More options" menu counts as focus in
+  the composer, so a chat blocked or left on the phone under one hands focus to the message list, not
+  the page. The trigger of an open Radix surface names it in `aria-controls`, so no popover has to
+  say it belongs to the composer. Pinned by ui/features/chat/ConversationArea.blocked.test.tsx ::
+  hands focus on, not to the page, when the chat is blocked under an open sticker picker;
+  journeys/test_dialogs.py :: chat_blocked_on_the_phone_under_an_open_sticker_picker.
+- **The mini player going hands focus on**: closing it (or the note ending) with focus in it puts
+  focus on the voice note's own message row if that is on the page, else the composer (else the usual
+  fallback), never the page. Pinned by ui/features/chat/voice/MiniPlayer.test.tsx :: hands focus to the
+  note’s own message row...; hands focus to the composer when the note’s row is not on the page...;
+  leaves focus the user put elsewhere alone...; journeys/test_dialogs.py ::
+  closing_the_mini_player_keeps_focus_off_the_page.
+- **A received emoji's card keeps focus when its button goes**: "Add to my emoji" (or the rename
+  form's Add) takes the card to its "Added" view, which has no control, and focus goes to the card
+  itself (it is focusable), never the page. Pinned by ui/features/chat/message/CustomEmojiCard.test.tsx
+  :: keeps focus on the card when the button that had it goes (M15); keeps focus on the card when the
+  rename form is added from its button (M15); journeys/test_dialogs.py ::
+  adding_a_received_emoji_keeps_focus_off_the_page.
+- **The end-poll question closes when the poll was ended elsewhere** (another device or member), like
+  any question that no longer applies, and does not come back. Pinned by
+  ui/features/chat/message/MessageItem.poll.test.tsx :: closes the end question when the poll was
+  ended elsewhere, and does not bring it back.
 - **The toast list** (Alt+T moves focus into it): Esc returns focus to where it was before Alt+T;
   when the focused toast expires or is dismissed, focus goes to the next toast, else back to where it
   was before (the fallback when that is gone), never the page (`primitives/toastFocus.ts`). Focus
@@ -1627,22 +1650,33 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 - **Rule**: The sticker button opens a picker (Recent first, then installed packs). Clicking sends at
   once (optimistic, outbox, retry), honours an active reply and leaves the draft. It is hidden when
   the backend cannot list packs; a received sticker's pack dialog can install the pack; recent stickers
-  are stored as identifiers only.
+  are stored as identifiers only. PageDown and PageUp in the grid show the next or previous pack and
+  keep focus in the picker, on the cell at the same position of the new pack (else its first; on the
+  pack's tab when it has no stickers), never on the page (M15).
 - **Why**: Feature request.
 - **Pinned by**: ui/features/chat/composer/StickerPicker.test.tsx (all); ui/features/chat/message/
   StickerPackDialog.test.tsx (all); core/stores/local.test.ts :: keeps the most recent stickers first,
-  once each, capped.
+  once each, capped; journeys/test_composer.py :: sticker_picker_page_keys_keep_focus_in_the_picker.
 
 ### P12. Polls
 
 - **Rule**: Create from More options in groups only (not 1:1); 2 to 10 options, question up to 100
   characters, option up to 100 UTF-16 units; Send disabled until typed. Vote and end are optimistic
   with rollback; only the author ends a poll (after asking); the latest vote wins by `voteCount`; a
-  half-written poll is kept when the dialog closes and forgotten once sent; Ctrl+Enter sends.
+  half-written poll is kept per chat while the app runs (when the dialog closes, and across a switch
+  to another chat and back, like text drafts and staged files) and forgotten once sent; Ctrl+Enter
+  sends. A vote clicked while another is on its way is never dropped: it shows at once and sends are
+  serialised, the newest waiting answer replacing older waiting ones (a vote carries the whole set of
+  choices); a failure puts the answer back to what the server last accepted, with the one toast. The
+  end question closes when the poll was ended elsewhere (M15).
 - **Why**: Signal Desktop parity.
 - **Pinned by**: ui/features/chat/composer/PollCreateDialog.test.tsx (all); ui/features/chat/
   composer/pollDraft.test.ts (all); core/domain/poll.test.ts (all); core/services/polls.test.ts (all);
-  ui/features/chat/message/PollCard.test.tsx; ui/features/chat/message/MessageItem.poll.test.tsx.
+  ui/features/chat/message/PollCard.test.tsx; ui/features/chat/message/MessageItem.poll.test.tsx
+  (:: applies votes clicked while one is on its way at once, and sends the newest after it; puts the
+  answer back to what the server last accepted when a later vote fails; closes the end question when
+  the poll was ended elsewhere); ui/features/chat/composer/Composer.test.tsx :: keeps a half-written
+  poll per chat across a chat switch, and forgets it once sent (P12).
 
 ### P13. Voice notes
 
@@ -1665,13 +1699,26 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   emoticons insert their text; a hand-typed `:name:` expands at send before markdown and mention
   ranges. Other Snowdrop users get the emoji through a hidden field (official apps see `:name:`).
   Received custom emoji can be added ("Add to my emoji") with name-clash rename and duplicate
-  detection, never overwriting; the 32-entry cap is shared.
+  detection, never overwriting; the 32-entry cap is shared. A message you sent keeps the emoji it was
+  sent with: `Message.sentEmoji` holds only `{ name, image }` references, `image` being the SHA-256 of
+  the emoji's data URI, and each image is kept once under that key in the message repository
+  (`putEmojiImage` / `readEmojiImage`: the encrypted IndexedDB store `emojiImages`, DB version 8, beside
+  the history, never the local store), written at send time if not there yet. Removing or replacing an
+  emoji later changes neither the message nor the stored image (it is never deleted with an emoji or a
+  message; the store is bounded by the distinct images ever sent, each at most 256 KB) and wiping the
+  history (sign-out, Leave demo, clear) wipes it. A name a message was not sent with stays text. A
+  message stored before this was kept has none and still resolves against the collection; an edit
+  keeps the emoji the message already had.
 - **Why**: User request.
 - **Pinned by**: core/stores/customEmoji.test.ts (all); ui/features/chat/composer/
   CustomEmojiPanel.test.tsx (all four); ui/features/chat/message/CustomEmojiCard.test.tsx (all);
   core/services/services.test.ts :: includes the sender own custom emoji used in the text, when the
-  backend supports delivering them; never attaches customEmoji when the backend has not advertised
-  support for it; ui/features/settings/pages/CustomEmojiPage.test.tsx.
+  backend supports delivering them; keeps the emoji a message was sent with (P14); stores one image
+  for any number of messages that use the same emoji (P14); never attaches customEmoji when the
+  backend has not advertised support for it; core/persistence/emojiImages.test.ts (all, both
+  repositories); ui/features/chat/message/useCustomEmojiResolver.test.tsx (all); journeys/test_composer.py ::
+  removing_an_emoji_keeps_it_in_the_messages_already_sent; ui/features/settings/pages/
+  CustomEmojiPage.test.tsx.
 
 ### P15. Markdown and mentions
 
@@ -1922,9 +1969,15 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 - **Rule**: Received voice notes get a player (locally computed waveform, scrub, speeds, unplayed dot,
   autoplay of the next note). Playback continues when scrolled away or switching chats, with a mini
   player under the chat header; it stops on delete, expiry, sign-out and lock. Unnamed audio counts as
-  a voice note (older Android).
+  a voice note (older Android). The position slider's keys (arrows, Page Up/Down, Home/End) only
+  seek, as a browser's audio controls do: a playing note plays on from the new position, a paused or
+  unplayed one stays so (an unplayed note is not marked played) and plays from there when Play is
+  pressed. Pressing or dragging the bars still starts it, as in Signal Desktop. Closing the mini
+  player with focus in it hands focus on (M15).
 - **Why**: Signal Desktop parity; user request.
-- **Pinned by**: ui/features/chat/voice/voicePlayback.test.ts, VoicePlayer, MiniPlayer,
+- **Pinned by**: ui/features/chat/voice/VoicePlayer.test.tsx :: the slider keys only move the
+  position, the note stays unplayed; plays from where the keys put an unstarted note; seeks a paused
+  note with the keys without resuming it; ui/features/chat/voice/voicePlayback.test.ts, VoicePlayer, MiniPlayer,
   playbackGuard.test.tsx, nextVoice and voiceTrack tests (all); ui/features/chat/ConversationArea.test.tsx
   :: leaves the playing voice note alone when the conversation closes; ui/features/chat/message/
   Attachments.test.tsx :: treats audio with no file name as a voice note (older Android clients);
