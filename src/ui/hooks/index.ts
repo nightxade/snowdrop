@@ -7,6 +7,7 @@ export {
   type AppServices,
   type DaemonProbe,
 } from './SnowdropContext';
+export { signOutFlowFor, signOutLabel, type SignOutFlow } from './signOutKind';
 export { useObservableList, type ListSource } from './useObservableList';
 export { useBackendFeature } from './useBackendFeature';
 export {

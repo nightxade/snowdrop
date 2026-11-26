@@ -392,9 +392,11 @@ def a_failed_send_of_a_file_still_shows_the_file_and_retry_sends_it_again(page):
     page.wait_for(failed, 5000)
     quiet(page)
     page.expect(f'!{LAST_MESSAGE}.textContent.includes("Not available")', 'a failed file said it is not available on this device')
+    # Long enough that the retried message's pending state can't pass between two polls under load.
+    page.eval('__journey.setSendDelay(2000)')
     click_text(page, f'{MESSAGE} button', 'Retry')
     page.wait_for(f'{LAST_MESSAGE}?.hasAttribute("data-pending") === true')
     page.expect(f'{LAST_MESSAGE}.textContent.includes("report.txt")', 'the retried message lost its file')
-    page.wait_for(failed, 5000)  # refused again, still with the file
+    page.wait_for(failed, 8000)  # refused again, still with the file
     page.expect(f'!{LAST_MESSAGE}.textContent.includes("Not available")', 'the file said it is not available after a retry')
     forget_expected_send_failures(page)

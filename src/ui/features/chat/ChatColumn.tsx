@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { CoreCommand } from '@/core/commands';
 import type { ConversationId } from '@/core/domain';
-import { uiSelectors } from '@/core/stores';
+import { sessionSelectors, uiSelectors } from '@/core/stores';
 import {
   neighbourOf,
   useHandOffWhenGone,
@@ -189,6 +189,23 @@ function ChatColumnInner() {
 const memberToggle = () => document.querySelector<HTMLElement>('[data-snowdrop="member-toggle"]');
 
 function NothingOpen() {
+  const stores = useStores();
+  const ready = useStore(stores.session, sessionSelectors.ready);
+  // Until the list has loaded there is nothing to pick from: no prompt pointing at it.
+  if (!ready) return <ChatPaneLoading />;
+  return <PickAConversation />;
+}
+
+/** The main pane while the conversation list is still loading: just the mark, no words. */
+function ChatPaneLoading() {
+  return (
+    <div className={styles.empty} data-snowdrop="message-pane" data-loading aria-busy="true">
+      <SnowdropMark size={56} className={`${styles.mark} ${styles.markLoading}`} />
+    </div>
+  );
+}
+
+function PickAConversation() {
   const switcher = useKeybindLabel(CoreCommand.QuickSwitcher);
   const next = useKeybindLabel(CoreCommand.NextUnread);
   return (

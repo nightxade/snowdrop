@@ -1,6 +1,6 @@
 import { ignored } from '@/core/lib';
 import { describeFailure } from '@/ui/lib/connectionErrors';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, LoaderCircle } from 'lucide-react';
 import type { DaemonProbe } from '@/ui/hooks';
 import { Button, IconButton, TextInput } from '@/ui/primitives';
@@ -54,13 +54,28 @@ export function ConnectForm({
   defaultUrl: string;
   onConnect: (daemonUrl: string) => void;
   /** Checks the daemon before committing (and reloading), so typos fail fast. */
-  probe?: ((url: string) => Promise<DaemonProbe>) | undefined;
+  probe?: ((url: string, signal?: AbortSignal) => Promise<DaemonProbe>) | undefined;
 }) {
   const [url, setUrl] = useState(defaultUrl);
   const [touched, setTouched] = useState(false);
   const [checking, setChecking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const error = validateDaemonUrl(url);
+  // The in-flight daemon check. Aborted when the address is edited or the form goes away, so a
+  // late answer neither connects nor keeps "Checking…" up.
+  const inFlight = useRef<AbortController | null>(null);
+  const cancelCheck = useCallback(() => {
+    inFlight.current?.abort();
+    inFlight.current = null;
+    setChecking(false);
+  }, []);
+  useEffect(
+    () => () => {
+      inFlight.current?.abort();
+      inFlight.current = null;
+    },
+    [],
+  );
   const submit = async (force: boolean) => {
     setTouched(true);
     if (error) return;
@@ -69,16 +84,22 @@ export function ConnectForm({
       onConnect(target);
       return;
     }
+    cancelCheck();
+    const controller = new AbortController();
+    inFlight.current = controller;
     setChecking(true);
     let result: DaemonProbe;
     try {
-      result = await probe(target);
+      result = await probe(target, controller.signal);
     } catch (e) {
       // Probing reports failures as a result; a rejection must not leave the form checking forever.
       result = { ok: false, kind: 'network', message: describeFailure(e) };
-    } finally {
-      setChecking(false);
     }
+    // The form was left or the address edited while the daemon answered: that answer is for an
+    // address nobody asked about any more.
+    if (controller.signal.aborted) return;
+    inFlight.current = null;
+    setChecking(false);
     // No account yet is fine: Snowdrop walks you through linking next.
     if (result.ok) onConnect(target);
     else setFailure(result.message);
@@ -113,6 +134,7 @@ export function ConnectForm({
         error={touched ? error : undefined}
         hint="A path on this app (the dev proxy) or a full URL to the daemon."
         onChange={(e) => {
+          cancelCheck();
           setUrl(e.target.value);
           setFailure(null);
         }}

@@ -389,11 +389,14 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 ### S24. Sidebar footer and skeleton
 
 - **Rule**: The sidebar footer shows an unobtrusive progress indicator while history imports; list
-  skeleton shimmer pauses while off screen.
-- **Why**: Visible import progress; an idle-CPU bug (shimmer running off screen).
+  skeleton shimmer pauses while off screen. While the conversation list has not loaded the main
+  pane is a quiet loading state (the mark, no words); "Pick a conversation" appears once the list is
+  there, in the wide and the narrow layout alike.
+- **Why**: Visible import progress; an idle-CPU bug (shimmer running off screen); the boot pane
+  pointed at a list that was still a skeleton.
 - **Pinned by**: ui/features/sidebar/UserPanel.test.tsx (three); ui/features/sidebar/
   ListSkeleton.test.tsx :: marks the shimmer off while not intersecting; ui/features/chat/list/
-  HistorySkeleton.test.tsx.
+  HistorySkeleton.test.tsx; ui/features/chat/ChatColumn.loading.test.tsx.
 
 ### S25. The open chat and its space
 
@@ -856,7 +859,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   writing to it accepts it, and its author may still end their own poll. The UI follows the same
   rule: a failed message in such a chat loses Retry and Review safety number (and the hover bar's and
   menu's Retry), keeps Delete, and unblocking brings them back; ending your own poll goes. What
-  closes with the permission is in M15.
+  closes with the permission is in M15. The disappearing-messages timer and group edits
+  (`updateConversation`) are on the list too, refused in a blocked chat or a group left
+  (`changeRefusal`; an announcement-only group doesn't refuse them, since who may edit its details is
+  its own permission): nothing reaches the transport, the timer control is disabled in the
+  conversation menu there, and a change that gets through anyway says the refusal's own words in a
+  toast, not "check the connection".
 - **Why**: Bug report: the surfaces disagreed about what was allowed; Retry, an open editor and a
   Delete for everyone question all sent into a chat blocked on the phone meanwhile.
 - **Pinned by**: core/domain/messageActions.test.ts (all nine); ui/features/chat/message/
@@ -868,11 +876,14 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   for everyone where you cannot send; journeys/test_dialogs.py ::
   a_group_you_left_offers_no_sending_actions_on_a_message;
   core/domain/messageActions.test.ts :: what stays and what goes where the chat cannot be sent to (all
-  four); core/services/sendRefusal.test.ts (all seven); ui/features/chat/message/actions.test.tsx ::
+  four); core/services/sendRefusal.test.ts (all); ui/features/chat/message/actions.test.tsx ::
   a blocked chat keeps Forward (it sends elsewhere) but offers nothing that sends into it, nor Retry;
   ui/features/chat/message/MessageItem.blocked.test.tsx :: a failed message loses Retry and Review
   safety number, keeps Delete; unblocking brings them back; journeys/test_dialogs.py ::
-  a_failed_send_offers_no_retry_once_the_chat_is_blocked.
+  a_failed_send_offers_no_retry_once_the_chat_is_blocked;
+  core/services/sendRefusal.test.ts :: refuses a disappearing-messages change in a blocked chat and in
+  a group that was left; lets a member change the details of an announcement group whose details
+  every member may edit; ui/features/conversation/timerRefusal.test.tsx (both).
 
 ### M2. Edit limits
 
@@ -2163,9 +2174,14 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 
 - **Rule**: The desktop app links as "Snowdrop" (not "Snowdrop (Safari on Linux)") and says "window"
   not "tab". Signing in to a Signal account is the primary choice; the demo is a small secondary link
-  with a persistent demo banner.
-- **Why**: User request.
-- **Pinned by**: ui/features/onboarding/linkFlow.test.ts :: is plain "Snowdrop" in the desktop app,
+  with a persistent demo banner. The Connect form's daemon check belongs to the address it checked
+  and to the form it was started in: going Back or editing the address abandons it (the request is
+  aborted, "Checking…" goes) and a late answer connects nothing.
+- **Why**: User request; explorer finding (Back while checking still connected).
+- **Pinned by**: ui/features/onboarding/ConnectForm.test.tsx :: ignores a daemon answer for an address
+  that was edited while it was checked, ignores a daemon answer that arrives after the form is gone;
+  journeys/test_onboarding.py :: back_while_checking_the_daemon_does_not_connect;
+  ui/features/onboarding/linkFlow.test.ts :: is plain "Snowdrop" in the desktop app,
   whatever the user agent says; ui/features/onboarding/LinkDevice.test.tsx (tab and window cases);
   ui/features/onboarding/Welcome.test.tsx (both); ui/features/shell/DemoBanner.test.tsx (all three).
 
@@ -2380,8 +2396,19 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   recent stickers, custom emoji, backfill markers, log files) but keeps settings, themes and spaces;
   history is cleared only after the vault sign-out succeeds (a flag is set for the next boot
   otherwise). It reminds you to remove the linked device on the phone. Erase requires typing ERASE.
+- **Leave demo and the sign-out command's name**: Leave demo clears the demo's local state
+  (`snowdrop.local:demo`: drafts, pins, mutes, archives, notes, accepted and deleted requests, played
+  voice notes, unread reactions, recent stickers, custom emoji) before the reload, as a real sign-out
+  does for its account; settings, themes and spaces are kept, as its dialog says. Everything else per
+  chat (parked drafts and edits, scroll positions) is in memory and goes with the reload. The command
+  palette's and the account menu's sign-out entry carry the same name Settings shows for the running
+  backend: "Leave demo…", "Disconnect…" or "Sign out…".
 - **Why**: User request; security audit.
-- **Pinned by**: ui/features/settings/pages/signOutFlow.test.ts (all); ui/features/settings/pages/
+- **Pinned by**: ui/features/settings/pages/signOutFlow.test.ts (all, incl. signOutLabel and leaveDemo
+  clearing the demo's state); app/createSnowdrop.test.ts :: names the palette’s sign-out command for the
+  running backend, as Settings does, admin.clearAccountData on the demo drops its drafts but keeps its
+  spaces; app/dataScope.test.ts :: for the demo, only its own local state; journeys/test_onboarding.py ::
+  leaving_the_demo_forgets_its_drafts; ui/features/settings/pages/
   SignOutDialog.test.tsx (all three); app/App.test.tsx :: keeps the sign-out dialog up while the flow
   runs; app/createSnowdrop.signalCli.test.ts :: sign-out clears the account’s local data and keeps
   settings, spaces and other accounts; app/dataScope.test.ts; ui/features/settings/pages/

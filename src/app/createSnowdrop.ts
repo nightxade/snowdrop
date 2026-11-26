@@ -67,7 +67,7 @@ import {
   type Stores,
 } from '@/core/stores';
 import { applyAppearance, toTheme, type ThemeDocument } from '@/core/themes';
-import { focusConversation, type AppAdmin } from '@/ui/hooks';
+import { focusConversation, signOutFlowFor, signOutLabel, type AppAdmin } from '@/ui/hooks';
 import { withUiPlugins } from '@/ui/plugins';
 import {
   BackendRegistry,
@@ -686,7 +686,13 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     isMacPlatform(),
   );
 
-  registerCoreCommands(commands, stores, sync);
+  const storageAdmin = isTauri() ? desktopStorageAdmin() : null;
+  registerCoreCommands(
+    commands,
+    stores,
+    sync,
+    signOutLabel(signOutFlowFor({ backend, storageAdmin })),
+  );
   cleanups.push(...registerCoreStatusItems(registries, stores));
 
   // Appearance follows settings and plugin styles live.
@@ -747,9 +753,12 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   });
   let started = false;
   const admin: AppAdmin = {
-    probeDaemon: async (url) => {
+    probeDaemon: async (url, signal) => {
       const { probeDaemon } = await import('@/core/backend/signal-cli');
-      return probeDaemon(url, options.fetch ? { fetch: options.fetch } : {});
+      return probeDaemon(url, {
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+        ...(signal ? { signal } : {}),
+      });
     },
     exportHistory: (onProgress) => exportHistory(repository, stores, new Date(), onProgress),
     clearHistory: async () => {
@@ -863,7 +872,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     linkPreviewFetch: isTauri() ? desktopLinkPreviewFetch : null,
     admin,
     desktop: isTauri() ? desktopAdmin() : null,
-    storageAdmin: isTauri() ? desktopStorageAdmin() : null,
+    storageAdmin,
     logs,
 
     async start() {

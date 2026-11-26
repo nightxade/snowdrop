@@ -132,6 +132,41 @@ describe('SendService: a chat that cannot be sent to', () => {
     expect(stores.local.getState().acceptedChats[id]).toBeDefined();
   });
 
+  it('refuses a disappearing-messages change in a blocked chat and in a group that was left', async () => {
+    const { backend, stores, send, history, conv, setBlocked } = await setup();
+    const dm = conv('dm-priya');
+    await history.open(dm);
+    const update = vi.spyOn(backend, 'updateConversation');
+    setBlocked(dm, true);
+    expect(await send.updateConversation(dm, { expireTimerSec: 3600 })).toBe(false);
+    setBlocked(dm, false);
+    const group = stores.conversations.getState().byId[conv('allotment')]!;
+    stores.conversations.getState().upsert({ ...group, left: true });
+    expect(await send.updateConversation(group.id, { expireTimerSec: 3600 })).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(await send.updateConversation(dm, { expireTimerSec: 3600 })).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a member change the details of an announcement group whose details every member may edit', async () => {
+    const { backend, stores, send, history, selfId, conv } = await setup();
+    const id = conv('allotment');
+    await history.open(id);
+    const group = stores.conversations.getState().byId[id]!;
+    stores.conversations.getState().upsert({
+      ...group,
+      adminIds: group.adminIds.filter((a) => a !== selfId),
+      permissions: {
+        addMember: 'every-member',
+        editDetails: 'every-member',
+        sendMessages: 'only-admins',
+      },
+    });
+    const update = vi.spyOn(backend, 'updateConversation');
+    expect(await send.updateConversation(id, { expireTimerSec: 3600 })).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it('a failed message is not retried into a chat blocked since; unblocking lets Retry send it', async () => {
     const { backend, send, history, conv, list, setBlocked, draft } = await setup();
     const id = conv('dm-priya');

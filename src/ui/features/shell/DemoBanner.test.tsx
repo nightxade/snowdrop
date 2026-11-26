@@ -22,7 +22,11 @@ function fakeApp(
       settings: { getState: () => ({ update, connection: { backend: 'mock', account: null } }) },
       ui: { getState: () => ({ setSigningOut: vi.fn() }) },
     },
-    admin: { reload, persist: vi.fn(() => Promise.resolve()) },
+    admin: {
+      reload,
+      persist: vi.fn(() => Promise.resolve()),
+      clearAccountData: vi.fn(() => Promise.resolve()),
+    },
   } as unknown as AppServices;
 }
 
@@ -67,9 +71,12 @@ describe('DemoBanner', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Use your Signal account' }));
     });
     // leaveDemo is loaded on demand (a dynamic import), so give it a tick.
-    await waitFor(() => {
-      expect(reload).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(
+      () => {
+        expect(reload).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10_000 },
+    );
 
     expect(update).toHaveBeenCalledWith('connection', { backend: null });
     expect(order).toEqual(['update', 'reload']);

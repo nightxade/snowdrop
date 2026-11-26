@@ -80,6 +80,10 @@ export function accountOfScope(scope: StorageScope): string | null {
  * Deliberately not here: settings and themes (unscoped) and the account's
  * spaces (`snowdrop.spaces:<scope>`), which sign-out promises to keep.
  *
+ * For the demo that is its local state alone (`snowdrop.local:demo`: drafts, pins, mutes,
+ * notes, ...): it has no history, peers or cursors to keep, and leaving it must not carry its
+ * drafts into the next visit.
+ *
  * `storageKeys` is what the store currently holds; only keys that exist are
  * returned. The cursor keys end in the account id, so they are found by suffix.
  */
@@ -88,7 +92,6 @@ export function accountDataKeys(
   kind: string,
   accountId: string | null,
 ): string[] {
-  if (kind === 'mock') return [];
   const present = new Set(storageKeys);
   const wanted = new Set<string>();
   for (const scope of new Set([scopeFor(kind, accountId), scopeFor(kind, null)])) {

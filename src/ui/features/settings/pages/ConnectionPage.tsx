@@ -4,7 +4,7 @@ import { useStore } from 'zustand';
 import type { BackendKind } from '@/core/backend';
 import { sessionSelectors, type DesktopConnection } from '@/core/stores';
 import { validateDaemonUrl } from '@/ui/features/onboarding';
-import { useSnowdrop, type DaemonProbe } from '@/ui/hooks';
+import { signOutLabel, useSnowdrop, type DaemonProbe } from '@/ui/hooks';
 import { friendlyErrorMessage, describeFailure } from '@/ui/lib/connectionErrors';
 import { Button, Modal, Segmented, Switch, TextInput } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
@@ -54,12 +54,7 @@ export function ConnectionPage() {
   const desktopAdmin = app.desktop;
   const [desktop, setDesktop] = useState<DesktopConnection>(saved.desktop);
   const signOutFlow = signOutFlowFor(app);
-  const signOutLabel =
-    signOutFlow === 'demo'
-      ? 'Leave demo…'
-      : signOutFlow === 'browser'
-        ? 'Disconnect…'
-        : 'Sign out…';
+  const signOutText = signOutLabel(signOutFlow);
 
   const urlError = backend === 'signal-cli' && !desktopAdmin ? validateDaemonUrl(url) : null;
   const draft = trimmedDesktop(desktop);
@@ -339,7 +334,7 @@ export function ConnectionPage() {
                 setSignOutOpen(true);
               }}
             >
-              {signOutLabel}
+              {signOutText}
             </Button>
           }
         />

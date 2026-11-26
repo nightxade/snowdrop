@@ -5,6 +5,7 @@
 import {
   directConversationId,
   HOUR,
+  changeRefusal,
   MINUTE,
   type Contact,
   type ConversationId,
@@ -138,6 +139,16 @@ export const TIMER_OPTIONS: readonly { seconds: number; label: string }[] = [
 ];
 
 /**
+ * Why this chat's timer or details can't be changed for everyone (`changeRefusal`: blocked or
+ * left), read from the stores now, or undefined.
+ */
+export function changeRefusalFor(app: AppServices, id: ConversationId): string | undefined {
+  const { conversations, contacts } = app.stores;
+  const byId = contacts.getState().byId;
+  return changeRefusal(conversations.getState().byId[id], (contactId) => byId[contactId]);
+}
+
+/**
  * Changes the timer or group name for everyone. The conversation (and the
  * "You set…" line in the timeline) updates when the transport confirms; a
  * failure says so in a toast.
@@ -147,6 +158,11 @@ export async function updateConversation(
   id: ConversationId,
   patch: { expireTimerSec?: number; title?: string },
 ): Promise<boolean> {
+  const refusal = changeRefusalFor(app, id);
+  if (refusal !== undefined) {
+    app.stores.ui.getState().pushToast({ message: refusal, kind: 'error', source: 'core' });
+    return false;
+  }
   const ok = await app.send.updateConversation(id, patch);
   if (!ok)
     app.stores.ui.getState().pushToast({

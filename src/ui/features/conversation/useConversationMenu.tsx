@@ -25,6 +25,7 @@ import {
   markUnread,
   MUTE_OPTIONS,
   muteState,
+  changeRefusalFor,
   TIMER_OPTIONS,
   updateConversation,
 } from './actions';
@@ -94,6 +95,7 @@ export function useConversationMenu(id: ConversationId): () => MenuEntry[] {
     const mayTime =
       conversation.kind !== 'group' ||
       canEditGroupInfo(conversation, stores.session.getState().self?.id ?? null);
+    const refusal = changeRefusalFor(app, id);
     const timer: MenuEntry[] =
       app.send.capabilities.updateConversation && mayTime
         ? [
@@ -101,6 +103,8 @@ export function useConversationMenu(id: ConversationId): () => MenuEntry[] {
               kind: 'submenu',
               id: 'timer',
               label: 'Disappearing messages',
+              // A blocked chat or a group left: the change would be a message to everyone there.
+              disabled: refusal !== undefined,
               icon: <Timer size={ICON} />,
               items: TIMER_OPTIONS.map((option): MenuEntry => ({
                 kind: 'check',

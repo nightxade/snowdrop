@@ -7,26 +7,11 @@
  */
 import { describeFailure } from '@/ui/lib/connectionErrors';
 import { createLogger } from '@/core/lib';
-import type { AppAdmin, AppServices } from '@/ui/hooks';
+import { signOutFlowFor, type AppAdmin, type AppServices, type SignOutFlow } from '@/ui/hooks';
 
 const log = createLogger('app');
 
-/** Which confirm copy and which steps apply. */
-export type SignOutFlow =
-  /** The demo (`BackendKind` `'mock'`): no account, nothing to disconnect. */
-  | 'demo'
-  /** signal-cli run by the desktop app itself: Snowdrop owns the vault. */
-  | 'desktop'
-  /** signal-cli through an external daemon (the browser build, or the desktop app pointed at one Snowdrop doesn't manage): Snowdrop owns none of that daemon's data. */
-  | 'browser';
-
-/** Decides the flow from what's actually running, not from an unapplied Settings → Connection edit. */
-export function signOutFlowFor(
-  app: Pick<AppServices, 'storageAdmin'> & { backend: Pick<AppServices['backend'], 'kind'> },
-): SignOutFlow {
-  if (app.backend.kind !== 'signal-cli') return 'demo';
-  return app.storageAdmin ? 'desktop' : 'browser';
-}
+export { signOutFlowFor, type SignOutFlow };
 
 type ReloadApp = Pick<AppServices, 'stores' | 'admin'>;
 
@@ -78,15 +63,20 @@ async function withClearedConnection(
 
 /**
  * "Leave demo" (no scary dialog, at most a light confirm): back to the
- * Welcome screen, settings kept. The demo's history is never persisted —
- * `backends.ts` registers it with `history: { kind: 'memory' }`, not an
- * IndexedDB name — so unlike signal-cli's it is never shared with a real
- * backend, and there is nothing to explicitly clear: the reload this
- * triggers already discards it along with the rest of the JS runtime.
+ * Welcome screen, settings, themes and spaces kept. The demo's history is never
+ * persisted (`backends.ts` registers it with `history: { kind: 'memory' }`), so
+ * the reload discards it. What is stored is its local state (drafts, pins,
+ * mutes, notes: `snowdrop.local:demo`), which belongs to demo chats that no
+ * longer exist after leaving, so it goes the way a real sign-out's does.
+ * Everything else per chat (parked drafts and edits, scroll positions) lives in
+ * memory only and goes with the reload.
  */
 export async function leaveDemo(app: ReloadApp): Promise<void> {
   // Awaits the encrypted settings write before reloading (AppAdmin.reload).
-  await withClearedConnection(app, { backend: null }, () => app.admin.reload());
+  await withClearedConnection(app, { backend: null }, async () => {
+    await app.admin.clearAccountData();
+    await app.admin.reload();
+  });
 }
 
 /**

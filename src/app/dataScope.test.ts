@@ -323,7 +323,10 @@ describe('accountOfScope / accountDataKeys', () => {
     ]);
   });
 
-  it('never touches anything for the demo', () => {
-    expect(accountDataKeys(keys, 'mock', null)).toEqual([]);
+  it('for the demo, only its own local state: no account, space or setting', () => {
+    expect(accountDataKeys([...keys, 'snowdrop.local:demo.backup'], 'mock', null).sort()).toEqual([
+      'snowdrop.local:demo',
+      'snowdrop.local:demo.backup',
+    ]);
   });
 });

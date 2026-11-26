@@ -28,7 +28,7 @@ export function UserPanel() {
     {
       kind: 'item',
       id: 'signOut',
-      label: 'Sign out…',
+      label: commands.get('core.signOut')?.title ?? 'Sign out…',
       icon: <LogOut size={16} />,
       danger: true,
       onSelect: () => {

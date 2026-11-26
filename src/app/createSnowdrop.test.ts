@@ -251,6 +251,27 @@ describe('createSnowdrop', () => {
 
     await snowdrop.dispose();
   });
+
+  it('names the palette’s sign-out command for the running backend, as Settings does', () => {
+    const snowdrop = createSnowdrop({ storage: createMemoryStorage(), mockLatencyMs: 0 });
+    expect(snowdrop.commands.get('core.signOut')?.title).toBe('Leave demo…');
+  });
+
+  it('admin.clearAccountData on the demo drops its drafts but keeps its spaces', async () => {
+    const storage = createMemoryStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+    const conv = Object.values(snowdrop.stores.conversations.getState().byId)[0]!.id;
+    snowdrop.stores.local.getState().setDraft(conv, 'a demo draft');
+    snowdrop.admin.flush();
+    expect(storage.getItem(demoLocal.key)).toContain('a demo draft');
+
+    await snowdrop.admin.clearAccountData();
+
+    expect(storage.getItem(demoLocal.key)).toBeNull();
+    expect(storage.getItem(demoSpaces.key)).not.toBeNull();
+    await snowdrop.dispose();
+  });
 });
 
 describe('admin.reload', () => {

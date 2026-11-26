@@ -40,7 +40,7 @@ export type DaemonProbe =
 /** App-level maintenance the settings and onboarding screens need. */
 export interface AppAdmin {
   /** Checks a signal-cli daemon URL (GET /api/v1/check, then listAccounts). */
-  probeDaemon(url: string): Promise<DaemonProbe>;
+  probeDaemon(url: string, signal?: AbortSignal): Promise<DaemonProbe>;
   /** Everything stored locally, as JSON-serialisable data. */
   exportHistory(onProgress?: (done: number, total: number) => void): Promise<HistoryExport>;
   /** Deletes all stored messages and outbox entries (settings are kept). */
@@ -68,7 +68,8 @@ export interface AppAdmin {
    * pins, mutes, drafts, message-request decisions, recent stickers, the
    * peers list and resume cursors). Settings, themes and spaces are kept.
    * Call after `disconnect()`, then restart: it stops local-state
-   * persistence so nothing is written back.
+   * persistence so nothing is written back. For the demo it deletes the
+   * demo's local state (drafts, pins, notes), before the reload that leaves it.
    */
   clearAccountData(): Promise<void>;
   /**

@@ -54,6 +54,7 @@ import {
   pollVoteOf,
   reopenPoll,
   restorePollVote,
+  changeRefusal,
   sendRefusal,
   type BodyRange,
   type ConversationId,
@@ -256,6 +257,15 @@ export class SendService {
       conversations.getState().byId[conversationId],
       (id) => byId[id],
       session.getState().self?.id ?? null,
+    );
+  }
+
+  /** Whether the chat's settings can't be changed for everyone (`changeRefusal`: blocked or left). */
+  private changeRefused(conversationId: ConversationId): boolean {
+    const { conversations, contacts } = this.deps.stores;
+    const byId = contacts.getState().byId;
+    return (
+      changeRefusal(conversations.getState().byId[conversationId], (id) => byId[id]) !== undefined
     );
   }
 
@@ -1437,8 +1447,8 @@ export class SendService {
 
   /**
    * Changes the disappearing-messages timer, group name or description for
-   * everyone. Not optimistic: the conversation updates (and the "You set…"
-   * system line appears) when the transport confirms. Failures are reported
+   * everyone (refused where `changeRefusal` refuses: blocked or left). Not optimistic: the
+   * conversation updates (and the "You set…" system line appears) when the transport confirms. Failures are reported
    * and resolve to false.
    */
   async updateConversation(
@@ -1446,6 +1456,8 @@ export class SendService {
     patch: ConversationPatch,
   ): Promise<boolean> {
     if (!this.has('conversationSettings')) return false;
+    // A timer or group edit is a message to everyone in the chat: not into a blocked or left one.
+    if (this.changeRefused(conversationId)) return false;
     try {
       await this.deps.backend.updateConversation(conversationId, patch);
       return true;

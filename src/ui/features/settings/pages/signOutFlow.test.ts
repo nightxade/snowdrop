@@ -7,6 +7,7 @@ import {
   SignOutRestartFailed,
   signOutFlowFor,
 } from './signOutFlow';
+import { signOutLabel } from '@/ui/hooks';
 
 /** Real stores, with `update` spied so ordering can be asserted. */
 function fakeSettingsStore() {
@@ -33,21 +34,34 @@ describe('signOutFlowFor', () => {
   });
 });
 
+describe('signOutLabel', () => {
+  it('names each flow the way Settings and the palette show it', () => {
+    expect(signOutLabel('demo')).toBe('Leave demo…');
+    expect(signOutLabel('browser')).toBe('Disconnect…');
+    expect(signOutLabel('desktop')).toBe('Sign out…');
+  });
+});
+
 describe('leaveDemo', () => {
-  it('clears the backend choice before awaiting a reload', async () => {
+  it('clears the backend choice and the demo’s local state before awaiting a reload', async () => {
     const order: string[] = [];
     const { stores, update } = fakeSettingsStore();
     const reload = vi.fn(() => {
       order.push('reload');
       return Promise.resolve();
     });
+    const clearAccountData = vi.fn(() => {
+      order.push('clear');
+      return Promise.resolve();
+    });
     update.mockImplementation(() => order.push('update'));
 
-    await leaveDemo({ stores, admin: { reload, persist: vi.fn() } as never });
+    await leaveDemo({ stores, admin: { reload, clearAccountData, persist: vi.fn() } as never });
 
     expect(update).toHaveBeenCalledWith('connection', { backend: null });
+    expect(clearAccountData).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(['update', 'reload']);
+    expect(order).toEqual(['update', 'clear', 'reload']);
   });
 });
 
@@ -278,6 +292,7 @@ describe('sign-out failures', () => {
         stores,
         admin: {
           reload: vi.fn(() => Promise.reject(new Error('nope'))),
+          clearAccountData: vi.fn(() => Promise.resolve()),
           persist: vi.fn(),
         } as never,
       }),

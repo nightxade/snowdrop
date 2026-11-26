@@ -26,10 +26,27 @@ export function sendRefusal(
   selfId: string | null,
 ): string | undefined {
   if (!conversation) return undefined;
+  const refused = changeRefusal(conversation, contact);
+  if (refused !== undefined) return refused;
+  if (!canSendToGroup(conversation, selfId)) return 'Only admins can send messages in this group.';
+  return undefined;
+}
+
+/**
+ * Why the chat's settings (disappearing-messages timer, group name, description) can't be changed
+ * for everyone, or undefined: a blocked chat or a group the user left. Unlike `sendRefusal`, an
+ * announcement-only group doesn't refuse: who may edit its details is a permission of its own.
+ */
+export function changeRefusal(
+  conversation:
+    | (Pick<Conversation, 'id' | 'kind'> & Partial<Pick<Conversation, 'left' | 'blocked'>>)
+    | undefined,
+  contact: (id: string) => Contact | undefined,
+): string | undefined {
+  if (!conversation) return undefined;
   if (isConversationBlocked(conversation, contact))
     return 'This chat is blocked. Unblock it to send anything here.';
   if (conversation.kind === 'group' && conversation.left) return 'You left this group.';
-  if (!canSendToGroup(conversation, selfId)) return 'Only admins can send messages in this group.';
   return undefined;
 }
 

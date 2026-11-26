@@ -17,6 +17,8 @@ export function registerCoreCommands(
   commands: CommandRegistry,
   stores: Stores,
   sync: SyncService,
+  /** What leaving the running backend is called (Settings shows the same label). */
+  signOutTitle: string,
 ): void {
   const ui = () => stores.ui.getState();
   commands.register({
@@ -130,7 +132,7 @@ export function registerCoreCommands(
   });
   commands.register({
     id: 'core.signOut',
-    title: 'Sign out…',
+    title: signOutTitle,
     category: 'App',
     run: () => {
       ui().openModal({ type: 'signOut' });

@@ -162,7 +162,8 @@ describe('Edit group', () => {
     }
     expect(new TextEncoder().encode(name.value).length).toBeLessThanOrEqual(1024);
     expect(name.value.startsWith('x'.repeat(31))).toBe(true);
-  });
+    // 4000 renders: near the default 5 s when the whole suite shares the machine.
+  }, 20_000);
 
   it('shows the refusal and keeps the dialog open when Signal says no', async () => {
     const { snowdrop, admin } = await boot();

@@ -12,7 +12,7 @@ export type ProbeResult =
 
 export async function probeDaemon(
   baseUrl: string,
-  options: { fetch?: FetchLike; timeoutMs?: number } = {},
+  options: { fetch?: FetchLike; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<ProbeResult> {
   return probeClient(
     new JsonRpcClient({
@@ -20,6 +20,7 @@ export async function probeDaemon(
       ...(options.fetch ? { fetch: options.fetch } : {}),
       timeoutMs: options.timeoutMs ?? 5_000,
     }),
+    options.signal,
   );
 }
 
@@ -31,14 +32,18 @@ export function probeTransport(
   return probeClient(new JsonRpcClient({ transport, timeoutMs: options.timeoutMs ?? 5_000 }));
 }
 
-async function probeClient(rpc: JsonRpcClient): Promise<ProbeResult> {
+async function probeClient(rpc: JsonRpcClient, signal?: AbortSignal): Promise<ProbeResult> {
+  const abort = signal ? { signal } : {};
   try {
-    await rpc.check();
+    await rpc.check(abort);
   } catch (error) {
     return failure(error);
   }
   try {
-    const accounts = await rpc.call('listAccounts', undefined, wireAccounts, { account: null });
+    const accounts = await rpc.call('listAccounts', undefined, wireAccounts, {
+      account: null,
+      ...abort,
+    });
     return { ok: true, accounts: accounts.length };
   } catch (error) {
     // Single-account daemons don't list accounts; the daemon itself is fine.

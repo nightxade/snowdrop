@@ -89,7 +89,7 @@ export function App({ onBackendChange }: AppProps) {
         <Welcome
           desktop={snowdrop.desktop !== null}
           defaultDaemonUrl={daemonUrl}
-          probe={(url) => snowdrop.admin.probeDaemon(url)}
+          probe={(url, signal) => snowdrop.admin.probeDaemon(url, signal)}
           onDemo={() => {
             choose('mock');
           }}
