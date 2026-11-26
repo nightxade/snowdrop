@@ -75,8 +75,11 @@ export function createKeywordAlertsPlugin(ui: KeywordAlertsUi = {}) {
       // Same rule as desktop notifications: nothing for what you're looking at.
       const viewing = (id: string) =>
         uiSelectors.viewing(id as ConversationId)(ctx.stores.ui.getState());
-      ctx.backend.onMessage((message) => {
+      ctx.backend.onMessage((message, { live }) => {
         if (!ctx.settings.get('toast')) return;
+        // Replayed messages are old news, as for desktop notifications: the initial sync, and the
+        // backlog the daemon drains while the catch-up hold is on.
+        if (!live || ctx.stores.session.getState().notificationsHeld) return;
         const hit = matcher(message);
         if (!hit || viewing(message.conversationId)) return;
         const conv = ctx.stores.conversations.getState().byId[message.conversationId];

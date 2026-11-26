@@ -8,8 +8,9 @@
  * Items reference messages by id rather than embedding them: rows subscribe
  * to their own message, so a reaction or edit re-renders one row instead of
  * invalidating the whole list. Layout only depends on fields that never
- * change after insertion (author, sentAt, kind, quote, seq), which lets
- * callers memoise on the id list alone.
+ * change after insertion (author, sentAt, kind, quote, seq), which lets callers memoise on the id
+ * list alone; the one exception is the divider, which skips a deleted message (see
+ * `startsNewDivider`, which `createRenderItemsSelector` also follows).
  */
 import type { MessageId } from './ids';
 import { dayKey } from './time';
@@ -38,8 +39,27 @@ export type RenderItem =
 /** The fields grouping reads; all immutable once a message is stored. */
 export type LayoutMessage = Pick<
   Message,
-  'id' | 'authorId' | 'sentAt' | 'kind' | 'quote' | 'seq' | 'nonce'
+  'id' | 'authorId' | 'sentAt' | 'kind' | 'quote' | 'seq' | 'nonce' | 'deleted'
 >;
+
+/**
+ * Whether the "new messages" divider can sit above this message: unread (after the read position),
+ * from someone else, and not deleted (a divider above a placeholder alone would point at nothing).
+ */
+export function startsNewDivider(
+  message: LayoutMessage,
+  readCursor: number | undefined,
+  selfId: string | undefined,
+): boolean {
+  return (
+    readCursor !== undefined &&
+    message.seq !== undefined &&
+    message.seq > readCursor &&
+    message.authorId !== selfId &&
+    message.kind === 'normal' &&
+    message.deleted !== true
+  );
+}
 
 export interface GroupOptions {
   /** Max gap between consecutive messages of one group. */
@@ -84,14 +104,7 @@ export function groupMessages(
       broken = true;
     }
 
-    if (
-      !newDividerPlaced &&
-      readCursor !== undefined &&
-      message.seq !== undefined &&
-      message.seq > readCursor &&
-      message.authorId !== selfId &&
-      message.kind === 'normal'
-    ) {
+    if (!newDividerPlaced && startsNewDivider(message, readCursor, selfId)) {
       items.push({ type: 'new-divider', key: 'new-divider', floating: true });
       newDividerPlaced = true;
       broken = true;

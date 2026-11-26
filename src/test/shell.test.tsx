@@ -534,6 +534,33 @@ describe('conversation navigation keeps focus', () => {
     expect(focusedOnMessageList()).toBe(true);
   });
 
+  it('Alt+Shift+↓ fires during a held catch-up and walks the real unread state, not the held badges', async () => {
+    const snowdrop = await bootDemo();
+    const { stores } = snowdrop;
+    act(() => {
+      for (const id of Object.keys(stores.conversations.getState().byId))
+        stores.conversations.getState().setUnread(id as ConversationId, { count: 0, mentions: 0 });
+    });
+    const first = sidebar().querySelector<HTMLElement>('[data-conversation-id]')!;
+    act(() => {
+      fireEvent.click(first);
+    });
+    await settle();
+    const start = uiSelectors.selectedConversation(stores.ui.getState());
+    const target = Object.keys(stores.conversations.getState().byId).find((id) => id !== start)!;
+    act(() => {
+      stores.session.getState().setCatchingUp(true);
+      stores.session.getState().setNotificationsHeld(true);
+      // Arrives during the hold: the held list shows no badge for it yet.
+      stores.conversations
+        .getState()
+        .setUnread(target as ConversationId, { count: 1, mentions: 0 });
+    });
+    key({ key: 'ArrowDown', code: 'ArrowDown', altKey: true, shiftKey: true });
+    await settle();
+    expect(uiSelectors.selectedConversation(stores.ui.getState())).toBe(target);
+  });
+
   it('with "Focus the message box…" on, Alt+↓ from the composer lands in the new composer', async () => {
     const snowdrop = await bootDemo();
     snowdrop.stores.settings.getState().update('behaviour', { focusComposerOnOpen: true });

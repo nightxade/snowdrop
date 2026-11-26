@@ -142,6 +142,43 @@ describe('read sync: reading always reaches the user’s own devices', () => {
     expect(stores.conversations.getState().unread[conv]?.count).toBe(1);
   });
 
+  it('a message read on arrival does not start a New divider: the marker follows it', async () => {
+    const { backend, stores, sync, conv, peerOf } = await setup();
+    await sync.markConversationRead(conv);
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    // What opening the chat does with nothing unread.
+    stores.ui.getState().setUnreadMarker(conv, stores.conversations.getState().readCursors[conv]!);
+    for (const at of [NOW + 9, NOW + 10]) {
+      backend.deliver(incoming(conv, peerOf(conv), at));
+      await sync.idle();
+      const cursor = stores.conversations.getState().readCursors[conv];
+      expect(stores.conversations.getState().unread[conv]?.count).toBe(0);
+      expect(stores.ui.getState().unreadMarkers[conv]).toBe(cursor);
+    }
+  });
+
+  it('a message that arrives unread keeps the marker, and what is read later does not move it', async () => {
+    const { backend, stores, sync, conv, peerOf } = await setup();
+    await sync.markConversationRead(conv);
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    const marker = stores.conversations.getState().readCursors[conv]!;
+    stores.ui.getState().setUnreadMarker(conv, marker);
+    stores.ui.getState().setScrolledUp(conv, true);
+    backend.deliver(incoming(conv, peerOf(conv), NOW + 9));
+    await sync.idle();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(1);
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(marker);
+    // Back at the bottom the message is read, then a live one is read on arrival: the divider
+    // shown above the first stays where it was (C8).
+    stores.ui.getState().setScrolledUp(conv, false);
+    await sync.markConversationRead(conv);
+    backend.deliver(incoming(conv, peerOf(conv), NOW + 10));
+    await sync.idle();
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(marker);
+  });
+
   it('replying to a chat with unread messages acks them (it used to only move the cursor)', async () => {
     const { backend, stores, sync, send, conv, peerOf, markRead } = await setup();
     stores.ui.getState().setWindowFocused(false);

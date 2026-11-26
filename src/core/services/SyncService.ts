@@ -1178,11 +1178,27 @@ export class SyncService {
         sentAt: message.sentAt,
       });
     } else if (this.isViewing(id)) {
+      this.followReadMarker(id, message.seq);
       // The receipt is a network call: it runs behind the queue, never in it.
       await this.readState.markReadLocally(id);
     } else {
       stores.conversations.getState().applyIncoming(message, selfId);
     }
+  }
+
+  /**
+   * A message read on arrival (the user was looking at the chat, N4) does not start a "New"
+   * divider: while the divider's marker sits at the newest message and nothing is unread, it
+   * follows such arrivals. A marker left behind by unread messages (opened with some, scrolled up,
+   * covered) stays where it is (C8).
+   */
+  private followReadMarker(id: ConversationId, seq: number): void {
+    const { conversations, ui } = this.deps.stores;
+    const marker = ui.getState().unreadMarkers[id];
+    if (marker === undefined || marker !== conversations.getState().readCursors[id]) return;
+    const unread = conversations.getState().unread[id];
+    if (unread && (unread.count > 0 || unread.mentions > 0)) return;
+    ui.getState().setUnreadMarker(id, seq);
   }
 
   private async updateMessage(

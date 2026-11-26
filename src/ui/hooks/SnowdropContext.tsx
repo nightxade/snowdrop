@@ -204,6 +204,11 @@ export function useSnowdrop(): AppServices {
   return snowdrop;
 }
 
+/** The services when there is a provider, else null (primitives that also render on their own). */
+export function useOptionalSnowdrop(): AppServices | null {
+  return use(SnowdropContext);
+}
+
 export function useStores(): Stores {
   return useSnowdrop().stores;
 }

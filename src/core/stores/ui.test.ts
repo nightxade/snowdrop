@@ -34,6 +34,21 @@ describe('uiStore', () => {
     expect(viewing()).toBe(false);
   });
 
+  it('does not count a chat under a registered full-screen overlay as looked at', () => {
+    const store = createUiStore();
+    const a = conversationIdFor('a');
+    store.getState().selectConversation(a);
+    const viewing = () => uiSelectors.viewing(a)(store.getState());
+    const first = store.getState().coverChat();
+    const second = store.getState().coverChat();
+    expect(viewing()).toBe(false);
+    first();
+    first();
+    expect(viewing()).toBe(false);
+    second();
+    expect(viewing()).toBe(true);
+  });
+
   it('keeps the typed text of an edit that gives way to the edit of another message', () => {
     const ui = createUiStore();
     const conversationId = conversationIdFor('a');

@@ -2,10 +2,12 @@
 asks it to show is what a desktop notification would be. Window focus goes in as the GTK focus event a real window gets."""
 from common import (
     DISTANCE,
+    SCROLLER,
     SLACK,
     fill,
     open_conversation,
     scroll_to_distance,
+    select_space,
     send,
     settle,
 )
@@ -121,3 +123,25 @@ def a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen(page):
     settle(page, 1000)
     page.expect("__journey.state().conversations.find((c) => c.key === 'dm-priya').unread === 1", 'the message was marked read under Settings')
     page.expect(SAYS('while in settings'), 'the message behind Settings was not announced')
+
+
+@journey(notifications=True)
+def a_message_in_the_open_chat_behind_the_photo_viewer_is_not_taken_as_seen(page):
+    """The chat is open at its newest message and a photo viewer covers the whole window: a message arriving in that chat is not "looked at" (N4, another full-screen overlay), so it stays unread and is announced, as it is behind Settings."""
+    select_space(page, 'Work')
+    open_conversation(page, 'orchard-design')
+    tile = '[data-open-attachment]'
+    page.wait_for(f'!!document.querySelector({tile!r})')
+    settle(page, 600)
+    page.eval(f'(document.querySelector({tile!r}).focus(), 1)')
+    page.key('Enter')
+    page.wait_for('!!document.querySelector("[role=dialog] img")')
+    # The photo was near the newest message, but the list behind the viewer may not have reached its end by itself
+    # (the viewer opened from a tile): put it at the end so the only thing that can make the arrival unseen is the cover.
+    page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop = s.scrollHeight; return 1;')
+    page.wait_for('!__journey.state().scrolledUp && __journey.state().windowFocused')
+    settle(page, 400)
+    arrive(page, 'orchard-design', 'behind the photo')
+    settle(page, 1000)
+    page.expect("__journey.state().conversations.find((c) => c.key === 'orchard-design').unread === 1", 'the message behind the photo viewer was read unseen')
+    page.expect(SAYS('behind the photo'), 'the message behind the photo viewer was not announced')

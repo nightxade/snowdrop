@@ -87,6 +87,11 @@ export interface UiState {
   parkedDrafts: Record<string, EditingTarget>;
   scrollAnchors: Record<ConversationId, ScrollAnchor>;
   windowFocused: boolean;
+  /**
+   * How many full-screen overlays that hide the chat are open (the photo viewer, Settings): the chat
+   * behind one is not being looked at (N4). Each overlay registers itself with `coverChat`.
+   */
+  covers: number;
   /** Consumed (and cleared) by the chat column, which owns the message list. */
   revealRequest: RevealRequest | null;
   toasts: Toast[];
@@ -134,6 +139,8 @@ export interface UiState {
   dismissEditPreview(url: string): void;
   setScrollAnchor(conversationId: ConversationId, anchor: ScrollAnchor | null): void;
   setWindowFocused(focused: boolean): void;
+  /** A full-screen overlay opened over the chat; call the returned function once when it closes. */
+  coverChat(): () => void;
   setUnreadMarker(conversationId: ConversationId, seq: number | null): void;
   setScrolledUp(conversationId: ConversationId, scrolledUp: boolean): void;
   setSigningOut(signingOut: boolean): void;
@@ -162,6 +169,7 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     parkedDrafts: {},
     scrollAnchors: {},
     windowFocused: true,
+    covers: 0,
     toasts: [],
     unreadMarkers: {},
     scrolledUp: {},
@@ -288,6 +296,15 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     setWindowFocused: (windowFocused) => {
       set({ windowFocused });
     },
+    coverChat: () => {
+      set((s) => ({ covers: s.covers + 1 }));
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        set((s) => ({ covers: Math.max(0, s.covers - 1) }));
+      };
+    },
     setUnreadMarker: (conversationId, seq) => {
       set((s) => {
         const { [conversationId]: _previous, ...rest } = s.unreadMarkers;
@@ -318,9 +335,9 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
 /** Modals that cover the whole window: the chat behind one is not being looked at (N4). */
 const FULL_SCREEN_MODALS: readonly string[] = ['settings'];
 
-/** Whether a full-screen overlay covers the open chat. */
+/** Whether a full-screen overlay (Settings, or one registered with `coverChat`) covers the chat. */
 const chatCovered = (s: UiState): boolean =>
-  s.modal !== null && FULL_SCREEN_MODALS.includes(s.modal.type);
+  s.covers > 0 || (s.modal !== null && FULL_SCREEN_MODALS.includes(s.modal.type));
 
 export const uiSelectors = {
   chatCovered,

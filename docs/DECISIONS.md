@@ -276,12 +276,14 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 - **Rule**: Alt+Up/Down walks the rendered sidebar rows (clamped at the ends); in the Archived chats
   view those are the archive's rows. Alt+Shift+Up/Down walks
   Home, then spaces in rail order, wrapping and switching space, stopping only at unread, non-muted
-  (or mentioning) chats. Focus follows.
+  (or mentioning) chats. Focus follows. During a held catch-up (S1) the walk still fires and goes by
+  the real unread state and order, not the held badges: it is the user's own action, applied at once.
 - **Why**: User request (keyboard-first).
 - **Pinned by**: ui/features/sidebar/model.test.ts :: walks exactly the rendered rows and clamps at
   the ends; orders Home first, then spaces in rail order; wraps around, skips the current one and
   switches spaces; muted conversations only count when they mention you; test/shell.test.tsx ::
-  Alt+↓ and Alt+Shift+↓ from the composer land on the new message list; Alt+↓ from a sidebar row moves
+  Alt+↓ and Alt+Shift+↓ from the composer land on the new message list; Alt+Shift+↓ fires during a
+  held catch-up and walks the real unread state, not the held badges; Alt+↓ from a sidebar row moves
   focus to the next row; app/App.test.tsx :: navigates by keyboard; ui/hooks/focusTargets.test.ts ::
   the "while the new view settles" tests (lands on the list once it exists, upgrading from the
   sidebar row; never taken from an input, a dialog or a trigger the user is still typing in; bounded
@@ -520,12 +522,23 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 
 ### C8. Unread divider and "N new messages" bar
 
-- **Rule**: The divider sits before the first unread message from others, ordered by arrival, not by
-  the sender's clock. It is snapshotted when the chat opens, so later auto-read does not move it.
-- **Why**: Plan (chat list behaviours).
+- **Rule**: The divider sits before the first unread message from others that is not deleted
+  (deleting the unread messages leaves no divider, on screen or after reopening), ordered by arrival,
+  not by the sender's clock. It is snapshotted when the chat opens, so later auto-read does not move
+  it. A message read on arrival (the user was looking at the chat, N4) does not start a divider: while
+  the marker sits at the newest message and nothing is unread, it follows such arrivals
+  (`SyncService.followReadMarker`). Messages that arrive unread (scrolled up, window hidden, covered
+  by Settings or the photo viewer) still get the divider above the first of them, and a divider shown
+  stays where it is while they are read.
+- **Why**: Plan (chat list behaviours); as in Discord and Signal Desktop, a message watched arriving
+  is not "new"; a divider above deleted placeholders pointed at nothing.
 - **Pinned by**: core/domain/groupMessages.test.ts :: places the new-messages divider before the first
-  unread from others; orders the new-messages divider by arrival (seq), not the sender clock;
-  core/services/services.test.ts :: snapshots the unread marker on open; ui/features/chat/list/
+  unread from others; orders the new-messages divider by arrival (seq), not the sender clock; puts the
+  divider above the first unread message that is not deleted, or nowhere; core/stores/messages.test.ts
+  :: moves the divider when the message it sits above is deleted, and drops it when none is left;
+  core/services/services.test.ts :: snapshots the unread marker on open; core/services/readSync.test.ts
+  :: a message read on arrival does not start a New divider: the marker follows it; a message that
+  arrives unread keeps the marker, and what is read later does not move it; ui/features/chat/list/
   MessageListHooks.test.tsx :: reports a divider above the rendered range when its row is not mounted;
   ui/features/chat/lib/lib.test.ts :: counts a list sharing only a floating item as replaced (the
   divider moves with the loaded unread run, so it never anchors the list); journeys/test_list.py ::
@@ -1714,8 +1727,13 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   Settings (or another full-screen overlay) is not being looked at, as Signal Desktop's settings
   window takes focus off the chat: a message arriving there notifies like any chat you are not
   looking at, is not marked read and sends no read receipt; closing Settings back onto the chat reads
-  it as usual (at the bottom, window focused). One notion serves notifications, keyword alerts, read
-  on arrival and the list's read tracking (`uiSelectors.viewing`, `chatCovered`).
+  it as usual (at the bottom, window focused). The photo viewer (the Lightbox primitive, in a message
+  or the gallery) is such an overlay: it registers itself with the ui store while open
+  (`coverChat`, `useChatCover`), as does the Settings dialog. A chat the user marked unread and has
+  open is still the chat being looked at: what arrives there is not announced and stays unread (S8).
+  One notion serves notifications, keyword alerts, read on arrival and the list's read tracking
+  (`uiSelectors.viewing`, `chatCovered`). Keyword alert toasts follow the same hold as desktop
+  notifications: nothing for replayed messages or while the catch-up hold is on (N1).
 - **Why**: Signal parity.
 - **Pinned by**: core/services/NotificationService.test.ts :: never notifies for own, system or deleted
   messages, or without permission; respects the master switch and the "nothing" mode; stays quiet for
@@ -1728,7 +1746,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   chat under Settings as looked at; core/services/readSync.test.ts :: a message in the open chat under
   Settings is not read on arrival, and sends no receipt; ui/features/chat/list/useReadTracking.test.tsx
   :: does not mark read under Settings, and reads once it closes (N4); journeys/test_notifications.py
-  :: a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen.
+  :: a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen,
+  a_message_in_the_open_chat_behind_the_photo_viewer_is_not_taken_as_seen; core/stores/ui.test.ts ::
+  does not count a chat under a registered full-screen overlay as looked at; ui/primitives/
+  Lightbox.cover.test.tsx (both); core/services/NotificationService.test.ts :: stays quiet for the open
+  chat the user marked unread (it is still the chat being looked at); core/plugins/plugins.test.ts ::
+  Keyword Alerts raise no toast for replayed messages or during the catch-up hold.
 - **Not pinned**: the desktop notification itself (the journey records what the page asks for).
 
 ### N5. Notification content

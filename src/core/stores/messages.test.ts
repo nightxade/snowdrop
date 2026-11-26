@@ -197,4 +197,19 @@ describe('createRenderItemsSelector', () => {
     expect(select(store.getState(), undefined, 'me')).toBe(first);
     expect(select(store.getState(), 1, 'me')).not.toBe(first);
   });
+
+  it('moves the divider when the message it sits above is deleted, and drops it when none is left', () => {
+    const store = createMessagesStore();
+    store.getState().replaceWindow(conv, [m('a', 1), m('a', 2), m('a', 3)], {
+      hasMoreBefore: false,
+      hasMoreAfter: false,
+    });
+    const select = createRenderItemsSelector(conv);
+    const types = () => select(store.getState(), 1, 'me').map((i) => i.type);
+    expect(types()).toEqual(['day-divider', 'message', 'new-divider', 'message', 'message']);
+    store.getState().update(conv, messageId('a', 2000), (x) => ({ ...x, deleted: true }));
+    expect(types()).toEqual(['day-divider', 'message', 'message', 'new-divider', 'message']);
+    store.getState().update(conv, messageId('a', 3000), (x) => ({ ...x, deleted: true }));
+    expect(types()).toEqual(['day-divider', 'message', 'message', 'message']);
+  });
 });

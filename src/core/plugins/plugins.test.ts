@@ -522,4 +522,19 @@ describe('built-in plugins', () => {
     expect(toast).toHaveBeenCalledOnce();
     expect(toast.mock.calls[0]?.[0]).toContain('lunch');
   });
+
+  it('Keyword Alerts raise no toast for replayed messages or during the catch-up hold', async () => {
+    const stores = createStores();
+    stores.session.getState().setSelf({ id: 'me', name: 'Me', color: '' });
+    const { runtime, toast, emitMessage } = setup([keywordAlertsPlugin], stores);
+    stores.settings.getState().setPluginSetting('keyword-alerts', 'keywords', 'lunch');
+    await runtime.setEnabled('keyword-alerts', true);
+    emitMessage(makeMessage({ conversationId: conv, authorId: 'a', body: 'lunch?' }), false);
+    stores.session.getState().setNotificationsHeld(true);
+    emitMessage(makeMessage({ conversationId: conv, authorId: 'a', body: 'lunch now' }));
+    expect(toast).not.toHaveBeenCalled();
+    stores.session.getState().setNotificationsHeld(false);
+    emitMessage(makeMessage({ conversationId: conv, authorId: 'a', body: 'lunch again' }));
+    expect(toast).toHaveBeenCalledOnce();
+  });
 });

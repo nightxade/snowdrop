@@ -1,6 +1,7 @@
 export {
   SnowdropContextProvider,
   useSnowdrop,
+  useOptionalSnowdrop,
   useStores,
   type AppAdmin,
   type AppServices,
@@ -15,6 +16,7 @@ export {
   useMediaQuery,
   type Breakpoint,
 } from './useMediaQuery';
+export { useChatCover } from './useChatCover';
 export { useKeybindLabel } from './useKeybindLabel';
 export { useNow } from './useNow';
 export { useEffectivePrivacy } from './useEffectivePrivacy';

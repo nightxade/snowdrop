@@ -14,6 +14,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   groupMessages,
+  startsNewDivider,
   type ConversationId,
   type Message,
   type MessageId,
@@ -329,8 +330,9 @@ export const messagesSelectors = {
 
 /**
  * Creates a memoised render-item selector for one conversation. It only
- * recomputes when the id list, read marker or self id change — never for
- * edits/reactions/receipts, which don't affect layout.
+ * recomputes when the id list, read marker, self id or the message the divider
+ * sits above change — never for edits/reactions/receipts, which don't affect
+ * layout.
  */
 export function createRenderItemsSelector(
   conversationId: ConversationId,
@@ -338,11 +340,30 @@ export function createRenderItemsSelector(
   let lastIds: readonly MessageId[] | undefined;
   let lastMarker: number | undefined;
   let lastSelf: string | undefined;
+  let lastDivider: MessageId | undefined;
   let lastItems: RenderItem[] = [];
   return (s, readMarker, selfId) => {
     const w = s.windows[conversationId] ?? EMPTY_WINDOW;
-    if (w.ids === lastIds && readMarker === lastMarker && selfId === lastSelf) return lastItems;
+    // The divider skips a deleted message, so a delete in the window can move it (or remove it).
+    let divider: MessageId | undefined;
+    if (readMarker !== undefined) {
+      for (const id of w.ids) {
+        const m = w.byId[id];
+        if (m && startsNewDivider(m, readMarker, selfId)) {
+          divider = id;
+          break;
+        }
+      }
+    }
+    if (
+      w.ids === lastIds &&
+      readMarker === lastMarker &&
+      selfId === lastSelf &&
+      divider === lastDivider
+    )
+      return lastItems;
     lastIds = w.ids;
+    lastDivider = divider;
     lastMarker = readMarker;
     lastSelf = selfId;
     const layout = w.ids.flatMap((id) => {

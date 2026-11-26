@@ -1,5 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import type { ReactNode } from 'react';
+import { useChatCover } from '@/ui/hooks/useChatCover';
 import { OpenerReset, useOpenerFocus } from './openerFocus';
 import styles from './FullScreenDialog.module.css';
 
@@ -30,6 +31,7 @@ export function FullScreenDialog({
   className,
 }: FullScreenDialogProps) {
   const focus = useOpenerFocus(open);
+  useChatCover(open);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>

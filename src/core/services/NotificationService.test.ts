@@ -279,6 +279,15 @@ describe('NotificationService', () => {
     expect(shown).toHaveLength(1);
   });
 
+  it('stays quiet for the open chat the user marked unread (it is still the chat being looked at)', () => {
+    const { stores, shown, receive } = setup();
+    stores.ui.getState().selectConversation(group, HOME);
+    stores.local.getState().setMarkedUnread(group, true);
+    receive({});
+    expect(shown).toHaveLength(0);
+    expect(stores.local.getState().conversations[group]?.markedUnread).toBe(true);
+  });
+
   it('notifies for the open conversation when the tab is hidden', () => {
     const { stores, shown, receive } = setup({ visible: false });
     stores.ui.getState().selectConversation(group, HOME);

@@ -109,6 +109,17 @@ describe('groupMessages', () => {
     ).toEqual(['day', 'a', 'a']);
   });
 
+  it('puts the divider above the first unread message that is not deleted, or nowhere', () => {
+    const list = [
+      msg('a', T0, { seq: 1 }),
+      msg('a', T0 + min, { seq: 2, deleted: true }),
+      msg('a', T0 + 2 * min, { seq: 3 }),
+    ];
+    expect(shape(groupMessages(list, { readCursor: 1 }))).toEqual(['day', 'a', 'a+', 'new', 'a']);
+    const onlyDeleted = [msg('a', T0, { seq: 1 }), msg('a', T0 + min, { seq: 2, deleted: true })];
+    expect(shape(groupMessages(onlyDeleted, { readCursor: 1 }))).not.toContain('new');
+  });
+
   it('uses the client nonce as key so optimistic rows keep identity', () => {
     const items = groupMessages([msg('me', T0, { nonce: 'n1' })]);
     expect(items[1]?.key).toBe('n1');

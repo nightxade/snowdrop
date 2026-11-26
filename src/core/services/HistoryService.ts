@@ -180,7 +180,8 @@ export class HistoryService {
       after: afterSeq,
       limit: this.pageSize,
     });
-    const first = page.find((m) => m.authorId !== selfId && m.kind === 'normal') ?? page[0];
+    const first =
+      page.find((m) => m.authorId !== selfId && m.kind === 'normal' && !m.deleted) ?? page[0];
     if (!first) return null;
     return (await this.jumpTo(conversationId, first.id)) ? first.id : null;
   }
