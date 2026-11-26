@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type RefObject } from 'react';
 import type { Message, MessageId } from '@/core/domain';
 import { conversationFocusPolicyActive, useSnowdrop } from '@/ui/hooks';
+import { useCanSendInto } from '@/ui/features/conversation';
 import { useChatController } from '../ChatController';
 import { useRowState } from '../list/rowState';
 import * as act from './actions';
@@ -96,9 +97,21 @@ export function useMessageDialogs(
   // A message deleted for everyone (here or on another device) leaves nothing to delete for
   // everyone or to give details of: those dialogs close, as any dialog whose subject goes does.
   const gone = m?.deleted === true;
+  // The questions that send something into the chat (delete for everyone, end the poll) go with the
+  // permission when the chat is blocked (or left) meanwhile, and are not left to confirm into it.
+  const canSend = useCanSendInto(m?.conversationId ?? null);
+  // (State adjusted while rendering, not in an effect: the answer is known from the render itself.)
+  const [couldSend, setCouldSend] = useState(canSend);
+  if (couldSend !== canSend) {
+    setCouldSend(canSend);
+    if (!canSend) {
+      setConfirm((open) => (open === 'me' ? open : null));
+      setEndOpen(false);
+    }
+  }
   const dialogs = m && (
     <>
-      {confirm && !(gone && confirm !== 'me') && (
+      {confirm && !((gone || !canSend) && confirm !== 'me') && (
         <ConfirmDelete
           kind={confirm}
           message={m}
@@ -127,7 +140,7 @@ export function useMessageDialogs(
           onOpenChange={setVotesOpen}
         />
       )}
-      {endOpen && m.poll && (
+      {endOpen && canSend && m.poll && (
         <ConfirmEndPoll
           question={m.poll.question}
           onConfirm={() => {

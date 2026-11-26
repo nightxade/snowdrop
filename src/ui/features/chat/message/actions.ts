@@ -12,6 +12,7 @@ import {
 import { selectMessageRequestState, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import type { AppServices } from '@/ui/hooks';
 import { copyText } from '@/ui/features/conversation';
+import { describeSendFailure } from '@/ui/lib/connectionErrors';
 import type { ChatController } from '../ChatController';
 import { toMarkdown } from '../lib/toMarkdown';
 import type { MessageAction } from '../list/rowState';
@@ -129,7 +130,11 @@ export async function endPoll(app: AppServices, m: Message): Promise<void> {
 }
 
 export function retry(app: AppServices, m: Message): void {
-  if (m.nonce) void app.send.retry(m.conversationId, m.nonce);
+  if (!m.nonce) return;
+  // Refused when the chat can't be sent to (blocked since): it stays failed and says why.
+  app.send.retry(m.conversationId, m.nonce).catch((error: unknown) => {
+    report(app, describeSendFailure(error, "Couldn't send that message"));
+  });
 }
 
 export function discard(app: AppServices, m: Message): void {
@@ -140,10 +145,12 @@ export type { MessagePermissions };
 
 /** The shared rules (see `messagePermissions`) applied to the app's current state. */
 export function permissionsFor(app: AppServices, m: Message): MessagePermissions {
+  const requestState = selectMessageRequestState(app.stores, m.conversationId);
   return messagePermissions(m, {
     selfId: app.stores.session.getState().self?.id ?? null,
     conversation: app.stores.conversations.getState().byId[m.conversationId],
-    accepted: selectMessageRequestState(app.stores, m.conversationId) === 'accepted',
+    accepted: requestState === 'accepted',
+    blocked: requestState === 'blocked',
     capabilities: app.send.capabilities,
     now: Date.now(),
   });
@@ -200,7 +207,7 @@ const done = (fn: () => void): boolean => {
 
 export const MESSAGE_ACTIONS: Record<MessageActionId, ActionDef> = {
   retry: {
-    enabled: (p) => p.failed,
+    enabled: (p) => p.canRetry,
     run: ({ app, m }) =>
       done(() => {
         retry(app, m);

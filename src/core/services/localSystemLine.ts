@@ -1,8 +1,10 @@
 /**
  * A system line the user's own action wrote into a chat ("You ended the
  * poll", "You marked your Safety Number … as verified"): stored, shown, made
- * the chat's latest message, and read, like a message the user sends. It is
- * local only and never moves a chat up the list or lists one.
+ * the chat's latest message. It is local only and never moves a chat up the
+ * list or lists one, and it never changes what is unread: a line is not a
+ * message, so writing one neither reads the chat (that sends receipts and a
+ * read sync, which a line written by hand does not) nor leaves it unread.
  */
 import {
   mergeDuplicate,
@@ -21,7 +23,7 @@ export interface LocalSystemLineDeps {
 }
 
 /**
- * Writes the line and marks the chat read up to it. `tag` keeps ids of
+ * Writes the line and leaves the chat's read state alone. `tag` keeps ids of
  * different kinds of line apart (see `systemMessageId`). Rejects when the
  * repository does; each caller decides how a failure is reported.
  */
@@ -33,8 +35,6 @@ export async function appendLocalSystemLine(
     text: string;
     tag: string;
     action?: SystemAction;
-    /** Leave the chat's unread messages unread (an answer given from outside the open chat). */
-    keepUnread?: true;
     /** Never the sidebar preview (see `Message.previewless`). */
     previewless?: true;
     /**
@@ -66,11 +66,4 @@ export async function appendLocalSystemLine(
   const { message } = await repository.upsert(draft, mergeDuplicate);
   stores.messages.getState().appendLive(message);
   stores.conversations.getState().noteLatest(message);
-  // Our own action: the chat is read up to it, like a message we send.
-  if (
-    !line.keepUnread &&
-    message.seq !== undefined &&
-    stores.conversations.getState().markRead(line.conversationId, message.seq)
-  )
-    await repository.setReadCursor(line.conversationId, message.seq);
 }

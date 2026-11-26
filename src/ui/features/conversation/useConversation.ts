@@ -3,6 +3,7 @@ import {
   colorForId,
   initialsFor,
   messageRequestState,
+  sendRefusal,
   type Contact,
   type ConversationId,
   type ConversationView,
@@ -48,6 +49,22 @@ export function useMessageRequestState(id: ConversationId | null): MessageReques
           acceptedHere,
         })
       : 'accepted',
+  );
+}
+
+/**
+ * Whether anything can be sent into this conversation (not blocked, left or read-only: the services
+ * refuse otherwise, `sendRefusal`). A request can: writing to it accepts it. Re-renders only when
+ * the answer changes.
+ */
+export function useCanSendInto(id: ConversationId | null): boolean {
+  const stores = useStores();
+  const conversation = useStore(stores.conversations, (s) => (id ? s.byId[id] : undefined));
+  const selfId = useStore(stores.session, sessionSelectors.selfId);
+  return useStore(
+    stores.contacts,
+    (s: ContactsState) =>
+      sendRefusal(conversation, (contactId) => s.byId[contactId], selfId) === undefined,
   );
 }
 

@@ -157,7 +157,10 @@ export class MessageRequestService {
         if (acceptedAt !== undefined && acceptedAt >= e.at) return;
         if (!blocked) {
           this.markBlocked(id, true);
-          if (e.answer !== 'blockAndDelete') await this.noteAnswer(id, 'blocked', e.at);
+          if (e.answer !== 'blockAndDelete') {
+            await this.noteAnswer(id, 'blocked', e.at);
+            await this.clearBlockedUnread(id);
+          }
         }
         if (e.answer === 'blockAndSpam') await this.noteReported(id, e.at);
         if (e.answer === 'blockAndDelete') await this.deleteIfStale(id, e.at);
@@ -225,10 +228,14 @@ export class MessageRequestService {
   async block(id: ConversationId): Promise<boolean> {
     const { backend } = this.deps;
     if (!this.known(id)) return false;
+    // Already blocked (on the phone, while the dialog was open): the backend is told again, which
+    // changes nothing, and no second "You blocked this person" goes into the chat.
+    const already = this.isBlocked(id);
     if (!(await this.ask('block', 'blocking', () => backend.setBlocked(id, true)))) return false;
     this.markBlocked(id, true);
     this.answeredAt.set(id, this.deps.clock.now());
-    await this.noteAnswer(id, 'blocked');
+    if (!already) await this.noteAnswer(id, 'blocked');
+    await this.clearBlockedUnread(id);
     await this.leaveBlockedGroup(id);
     return true;
   }
@@ -237,10 +244,12 @@ export class MessageRequestService {
   async unblock(id: ConversationId): Promise<boolean> {
     const { backend, clock } = this.deps;
     if (!this.known(id)) return false;
+    const was = this.isBlocked(id);
     if (!(await this.ask('unblock', 'blocking', () => backend.setBlocked(id, false)))) return false;
     this.markBlocked(id, false);
     this.answeredAt.set(id, clock.now());
-    await this.noteAnswer(id, 'unblocked');
+    // Not blocked any more already (unblocked on the phone first): no second "You unblocked" line.
+    if (was) await this.noteAnswer(id, 'unblocked');
     this.stampAccepted(id, clock.now());
     await this.sendHeldReceipts(id);
     return true;
@@ -272,12 +281,36 @@ export class MessageRequestService {
         authorId: selfId,
         text: requestAnswerText(answer, isGroup, person ? stripBidiControls(person) : undefined),
         tag: `request-${answer}`,
-        keepUnread: true,
         previewless: true,
         ...(at !== undefined ? { at } : {}),
       });
     } catch (error) {
       this.onError(error, 'noting a message request answer failed');
+    }
+  }
+
+  /**
+   * A blocked person's messages are not left unread (they can't be answered, and the chat holds a
+   * badge nobody can clear by replying): a direct chat is read up to its latest message, on this
+   * device only, as a group is when blocking leaves it (the "You left" line is the user's own
+   * message, which moves the read position the same way). Nothing is sent: no read receipt to the
+   * blocked person and no read sync.
+   */
+  private async clearBlockedUnread(id: ConversationId): Promise<void> {
+    const { repository, stores } = this.deps;
+    if (parseConversationId(id)?.kind !== 'direct') return;
+    stores.local.getState().setMarkedUnread(id, false);
+    try {
+      const cursor = stores.conversations.getState().readCursors[id] ?? 0;
+      const latest = (await repository.listAfter(id, cursor)).at(-1)?.seq;
+      if (latest === undefined) {
+        stores.conversations.getState().setUnread(id, NO_UNREAD);
+        return;
+      }
+      if (stores.conversations.getState().markRead(id, latest))
+        await repository.setReadCursor(id, latest);
+    } catch (error) {
+      this.onError(error, 'clearing the unread of a blocked chat failed');
     }
   }
 

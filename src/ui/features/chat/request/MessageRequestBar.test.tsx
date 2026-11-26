@@ -67,6 +67,7 @@ describe('MessageRequestBar in the conversation', () => {
 
   it('Accept answers the request, brings the composer back and moves focus into it', async () => {
     const { snowdrop: app, conversationId } = await open('request-dm');
+    app.stores.ui.getState().selectConversation(conversationId);
     const respond = vi.spyOn(app.backend, 'respondToMessageRequest');
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await settle(app);
@@ -78,6 +79,85 @@ describe('MessageRequestBar in the conversation', () => {
       await new Promise((r) => setTimeout(r, 5));
     });
     expect(document.activeElement).toBe(field);
+  });
+
+  describe('an Accept that finishes after the user has moved on takes no focus (M15)', () => {
+    /** Accept is pressed; the answer comes back only when `finish` is called. */
+    async function acceptPending() {
+      const opened = await open('request-dm');
+      const { snowdrop: app, conversationId } = opened;
+      app.stores.ui.getState().selectConversation(conversationId);
+      const real = app.backend.respondToMessageRequest.bind(app.backend);
+      let finish = () => {};
+      vi.spyOn(app.backend, 'respondToMessageRequest').mockImplementation(async (...args) => {
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        return real(...args);
+      });
+      const accept = screen.getByRole('button', { name: 'Accept' });
+      act(() => {
+        accept.focus();
+      });
+      fireEvent.click(accept);
+      return {
+        ...opened,
+        finish: () => {
+          finish();
+        },
+      };
+    }
+    const settled = async (app: Snowdrop) => {
+      await settle(app);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    };
+
+    it('another chat opened meanwhile: focus stays where the user put it', async () => {
+      const { snowdrop: app, finish } = await acceptPending();
+      const other = ((await app.backendReady) as MockBackend).world.conversationIds.get('crux')!;
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+      act(() => {
+        app.stores.ui.getState().selectConversation(other);
+        elsewhere.focus();
+      });
+      act(() => {
+        finish();
+      });
+      await settled(app);
+      expect(bar()).toBeNull();
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('focus put elsewhere in the same chat meanwhile is not taken either', async () => {
+      const { snowdrop: app, finish } = await acceptPending();
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+      act(() => {
+        elsewhere.focus();
+      });
+      act(() => {
+        finish();
+      });
+      await settled(app);
+      expect(bar()).toBeNull();
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('the user still on the Accept button: the composer takes focus when the chat is accepted', async () => {
+      const { snowdrop: app, finish } = await acceptPending();
+      act(() => {
+        finish();
+      });
+      await settled(app);
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-snowdrop="composer-input"]'),
+      );
+    });
   });
 
   describe('what had focus at the bottom of the chat is replaced', () => {

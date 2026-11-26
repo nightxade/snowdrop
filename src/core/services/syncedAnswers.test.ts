@@ -465,3 +465,22 @@ describe('a safety number marked on the phone', () => {
     expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
   });
 });
+
+describe('a safety number marked or cleared here', () => {
+  it('leaves the chat unread: the line is not a read, so nothing is received or synced for it', async () => {
+    const t = await setup();
+    const markRead = vi.spyOn(t.backend, 'markRead');
+    const unread = () => t.stores.conversations.getState().unread[t.dm]?.count ?? 0;
+    const before = unread();
+    expect(before).toBeGreaterThan(0);
+    const loaded = await t.identity.load(t.peer);
+    if (loaded.status !== 'ready') throw new Error('the demo has a safety number for this person');
+    expect(await t.identity.verify(t.peer, loaded.number.digits)).toBe('ok');
+    expect(await texts(t, t.dm)).toHaveLength(1);
+    expect(unread()).toBe(before);
+    expect(await t.identity.clearVerification(t.peer)).toBe(true);
+    expect(await texts(t, t.dm)).toHaveLength(2);
+    expect(unread()).toBe(before);
+    expect(markRead).not.toHaveBeenCalled();
+  });
+});

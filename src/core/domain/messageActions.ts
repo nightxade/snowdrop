@@ -8,7 +8,30 @@ import { isForwardable } from './forward';
 import { canSendToGroup } from './groups';
 import { isPendingMessageId } from './ids';
 import { canEditMessage, isWithinDeleteWindow } from './editing';
-import type { Conversation, Message } from './types';
+import { isConversationBlocked } from './messageRequests';
+import type { Contact, Conversation, Message } from './types';
+
+/**
+ * Why nothing can be sent into this conversation right now, or undefined when something can: it is
+ * blocked, a group the user left, or an announcement group the user may not write in. One rule for
+ * the services (checked at the moment of sending) and for what the UI offers. A message request is
+ * not refused: writing to one accepts it. An unknown conversation is not refused either.
+ */
+export function sendRefusal(
+  conversation:
+    | (Pick<Conversation, 'id' | 'kind' | 'adminIds' | 'memberIds'> &
+        Partial<Pick<Conversation, 'left' | 'permissions' | 'blocked'>>)
+    | undefined,
+  contact: (id: string) => Contact | undefined,
+  selfId: string | null,
+): string | undefined {
+  if (!conversation) return undefined;
+  if (isConversationBlocked(conversation, contact))
+    return 'This chat is blocked. Unblock it to send anything here.';
+  if (conversation.kind === 'group' && conversation.left) return 'You left this group.';
+  if (!canSendToGroup(conversation, selfId)) return 'Only admins can send messages in this group.';
+  return undefined;
+}
 
 export interface MessagePermissions {
   own: boolean;
@@ -16,6 +39,8 @@ export interface MessagePermissions {
   pending: boolean;
   /** The chat has a composer to answer in (accepted, and the user may write there). */
   canCompose: boolean;
+  /** A failed send can be sent again (Retry, Review safety number): the chat is not blocked, left or read-only. */
+  canRetry: boolean;
   /** Reply fills the composer's quote, so it needs one (not a request, blocked or read-only chat). */
   canReply: boolean;
   canEdit: boolean;
@@ -47,6 +72,8 @@ export interface MessageActionFacts {
     | undefined;
   /** The conversation is accepted (not a message request, not blocked). */
   accepted: boolean;
+  /** The user blocked it (also not `accepted`): sending into it is off, forwarding out of it is not. */
+  blocked?: boolean;
   capabilities: { pin: boolean; adminDelete: boolean; polls: boolean };
   /** Epoch ms; edit limits depend on it. */
   now: number;
@@ -82,7 +109,7 @@ export function retryCopy(m: Pick<Message, 'sendUnconfirmed'>): RetryCopy {
 }
 
 export function messagePermissions(m: Message, facts: MessageActionFacts): MessagePermissions {
-  const { selfId, conversation, accepted, capabilities: caps } = facts;
+  const { selfId, conversation, accepted, blocked = false, capabilities: caps } = facts;
   const own = selfId !== null && m.authorId === selfId;
   const failed = m.status === 'failed' && own;
   const pending = isPendingMessageId(m.id);
@@ -90,6 +117,8 @@ export function messagePermissions(m: Message, facts: MessageActionFacts): Messa
   const normal = m.kind === 'normal' && !m.deleted;
   const deletable = isWithinDeleteWindow(m, facts.now, selfId);
   const canCompose = accepted && canSendToGroup(conversation, selfId);
+  // What the services refuse: a request is not (writing to it accepts it), a blocked chat is.
+  const sendable = !blocked && canSendToGroup(conversation, selfId);
   // Answering or ending a poll needs it to exist for everyone already: unsent and failed ones can't be.
   const openPoll = normal && m.poll !== undefined && m.poll.ended !== true && !pending && !failed;
   return {
@@ -97,13 +126,15 @@ export function messagePermissions(m: Message, facts: MessageActionFacts): Messa
     failed,
     pending,
     canCompose,
+    canRetry: failed && sendable,
     canReply: normal && !failed && canCompose,
     // Editing, reacting, pinning and deleting for everyone send something to the other side: not
     // before the user has accepted them (a message request is read-only), and not where the chat
     // cannot send (a group left or announcement-only, a blocked chat).
     canEdit: canCompose && canEditMessage(m, { selfId, now: facts.now }),
     canReact: normal && !failed && canCompose,
-    canForward: accepted && isForwardable(m),
+    // Forwarding sends elsewhere: a blocked chat's messages can go, a request's (media is held) cannot.
+    canForward: (accepted || blocked) && isForwardable(m),
     canCopy: normal && m.body !== '',
     canDelete: !failed,
     canDeleteForEveryone: own && normal && deletable && canCompose,
@@ -118,6 +149,7 @@ export function messagePermissions(m: Message, facts: MessageActionFacts): Messa
     canPin: normal && !failed && canCompose && caps.pin,
     canShowDetails: own && !failed && normal,
     canVotePoll: openPoll && accepted && caps.polls,
-    canEndPoll: openPoll && own && caps.polls,
+    // The author may end their own poll in a request, but it is sent into the chat: not where that is refused.
+    canEndPoll: openPoll && own && caps.polls && sendable,
   };
 }

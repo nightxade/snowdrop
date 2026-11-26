@@ -34,9 +34,12 @@ export const ConversationRow = memo(function ConversationRow({
 }: ConversationRowProps) {
   const app = useSnowdrop();
   const [dragging, setDragging] = useState(false);
-  const { view, unread, muted, typing, preview } = useRowState(id, variant === 'home');
+  const { view, unread, muted, typing: typed, preview } = useRowState(id, variant === 'home');
   const menu = useConversationMenu(id);
   const requestState = useMessageRequestState(id);
+  // A stranger's typing is not shown (Signal does not show it from a chat that is not accepted): the
+  // row keeps saying "Message request" (or "Blocked").
+  const typing = requestState === 'accepted' ? typed : undefined;
   if (!view) return null;
 
   const { hasUnread } = attentionOf(unread, muted, view.markedUnread === true);

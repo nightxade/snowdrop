@@ -545,3 +545,15 @@ def deleting_the_viewed_space_keeps_its_open_chat_open_in_home(page):
     quiet(page)
     page.expect('document.querySelector("[data-snowdrop=rail] [aria-current=page]")?.getAttribute("aria-label").startsWith("Home")', 'Home is not shown')
     page.expect(f'__journey.state().selected === {cousins!r} && !!document.querySelector({row_button(cousins)!r})', 'the chat is not open and listed in Home')
+
+
+@journey()
+def a_strangers_typing_does_not_replace_message_request_in_the_sidebar(page):
+    """A stranger's message request is typing: its sidebar row keeps saying "Message request" (Signal shows no typing from a chat that is not accepted), while a known contact typing still shows "typing…"."""
+    request = page.eval('__journey.conversationId("request-dm")')
+    priya = page.eval('__journey.conversationId("dm-priya")')
+    text = lambda conversation: f'document.querySelector(\'[data-conversation-id="{conversation}"]\').textContent'
+    page.eval('__journey.typing("request-dm", true)')
+    page.eval('__journey.typing("dm-priya", true)')
+    page.wait_for(f'{text(priya)}.includes("typing")', 3000)
+    page.expect(f'{text(request)}.includes("Message request") && !{text(request)}.includes("typing")', 'a stranger typing replaced "Message request" in the sidebar')

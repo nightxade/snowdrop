@@ -1,6 +1,7 @@
 import { AlertCircle } from 'lucide-react';
 import { retryCopy, type Message } from '@/core/domain';
 import { useSnowdrop } from '@/ui/hooks';
+import { useCanSendInto } from '@/ui/features/conversation';
 import { openSafetyReview } from '@/ui/features/safety';
 import { Tooltip } from '@/ui/primitives';
 import { EditedTag } from './EditedTag';
@@ -17,6 +18,9 @@ export function MessageNotes({
 }) {
   const app = useSnowdrop();
   const failed = m.status === 'failed';
+  // Nothing goes into a chat that was blocked (or left) since: Retry and Review safety number
+  // (whose Send anyway retries) go, Delete stays. Unblocking brings them back.
+  const canSend = useCanSendInto(m.conversationId);
   const retry = retryCopy(m);
   const failedTo = m.failedRecipients ?? [];
   if ((m.editedAt === undefined || m.body !== '') && !failed && failedTo.length === 0) return null;
@@ -33,7 +37,7 @@ export function MessageNotes({
           ) : (
             retry.status
           )}
-          {m.blockedByIdentity && m.nonce && (
+          {canSend && m.blockedByIdentity && m.nonce && (
             <>
               <span aria-hidden>·</span>
               <button
@@ -48,16 +52,20 @@ export function MessageNotes({
               </button>
             </>
           )}
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            className={styles.action}
-            onClick={() => {
-              act.retry(app, m);
-            }}
-          >
-            {retry.button}
-          </button>
+          {canSend && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                className={styles.action}
+                onClick={() => {
+                  act.retry(app, m);
+                }}
+              >
+                {retry.button}
+              </button>
+            </>
+          )}
           <span aria-hidden>·</span>
           <button
             type="button"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { directConversationId, groupConversationId, pendingMessageId } from './ids';
-import { messagePermissions, type MessageActionFacts } from './messageActions';
+import { messagePermissions, sendRefusal, type MessageActionFacts } from './messageActions';
 import { makeConversation, makeMessage } from './testing';
 import { DAY } from './time';
 
@@ -180,5 +180,73 @@ describe('messagePermissions', () => {
     expect(messagePermissions(theirs(), facts({ conversation: asAdmin })).canAdminDelete).toBe(
       false,
     );
+  });
+});
+
+describe('what stays and what goes where the chat cannot be sent to', () => {
+  const blocked = { accepted: false, blocked: true };
+  const withPoll = {
+    poll: { question: 'q?', options: ['a', 'b'], allowMultiple: false, votes: [] },
+  };
+
+  it('forwarding stays in a blocked chat (it sends elsewhere), and goes in a request', () => {
+    expect(messagePermissions(theirs(), facts(blocked)).canForward).toBe(true);
+    expect(messagePermissions(mine(), facts(blocked)).canForward).toBe(true);
+    expect(messagePermissions(theirs(), facts({ accepted: false })).canForward).toBe(false);
+  });
+
+  it('Retry is for a failed message in a chat that takes it: not blocked, not left, not read-only', () => {
+    const failed = mine({ status: 'failed' });
+    expect(messagePermissions(failed, facts()).canRetry).toBe(true);
+    expect(messagePermissions(failed, facts(blocked)).canRetry).toBe(false);
+    expect(
+      messagePermissions(
+        failed,
+        facts({ conversation: makeConversation({ ...group, left: true }) }),
+      ).canRetry,
+    ).toBe(false);
+    // A request is not refused: sending to it accepts it.
+    expect(messagePermissions(failed, facts({ accepted: false })).canRetry).toBe(true);
+  });
+
+  it('voting stays off in a blocked chat, and ending your own poll goes with it (it is sent into the chat)', () => {
+    const poll = mine(withPoll);
+    expect(messagePermissions(poll, facts()).canEndPoll).toBe(true);
+    expect(messagePermissions(poll, facts(blocked)).canEndPoll).toBe(false);
+    expect(messagePermissions(theirs(withPoll), facts(blocked)).canVotePoll).toBe(false);
+    // The author may still end it in a request (M6).
+    expect(messagePermissions(poll, facts({ accepted: false })).canEndPoll).toBe(true);
+  });
+
+  it('names why nothing can be sent: blocked, left, announcement-only; nothing for a request or an unknown chat', () => {
+    const peer = (blockedContact: boolean) => () => ({
+      id: 'ana',
+      name: 'Ana',
+      ...(blockedContact ? { blocked: true } : {}),
+    });
+    const dm = makeConversation({
+      id: directConversationId('ana'),
+      kind: 'direct',
+      memberIds: ['me', 'ana'],
+    });
+    expect(sendRefusal(dm, peer(true) as never, 'me')).toMatch(/blocked/u);
+    expect(sendRefusal(dm, peer(false) as never, 'me')).toBeUndefined();
+    expect(
+      sendRefusal(makeConversation({ ...group, blocked: true }), () => undefined, 'me'),
+    ).toMatch(/blocked/u);
+    expect(sendRefusal(makeConversation({ ...group, left: true }), () => undefined, 'me')).toMatch(
+      /left/u,
+    );
+    const announcement = makeConversation({
+      ...group,
+      permissions: {
+        sendMessages: 'only-admins',
+        addMember: 'every-member',
+        editDetails: 'every-member',
+      },
+    });
+    expect(sendRefusal(announcement, () => undefined, 'me')).toMatch(/admins/u);
+    expect(sendRefusal(announcement, () => undefined, 'ana')).toBeUndefined();
+    expect(sendRefusal(undefined, () => undefined, 'me')).toBeUndefined();
   });
 });

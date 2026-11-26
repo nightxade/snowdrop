@@ -9,7 +9,10 @@ import { voicePlayback } from './voice/voicePlayback';
 vi.mock('./MessagePane', () => ({ MessagePane: () => null }));
 vi.mock('./composer/Composer', () => ({ Composer: () => null }));
 vi.mock('./ChatController', () => ({ useChatController: () => ({}) }));
-vi.mock('@/ui/features/conversation', () => ({ useMessageRequestState: () => 'accepted' }));
+vi.mock('@/ui/features/conversation', () => ({
+  useMessageRequestState: () => 'accepted',
+  useCanSendInto: () => true,
+}));
 
 afterEach(cleanup);
 

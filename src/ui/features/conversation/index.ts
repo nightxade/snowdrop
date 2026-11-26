@@ -22,6 +22,7 @@ export {
   conversationAvatar,
   peerIdOf,
   usePeer,
+  useCanSendInto,
   useConversationView,
   useMessageRequestState,
   type AvatarLook,

@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import type { ConversationId, MessageRequestState } from '@/core/domain';
+import { uiSelectors, type UiStore } from '@/core/stores';
 import { useSnowdrop } from '@/ui/hooks';
 import {
   BlockDialog,
@@ -11,7 +12,7 @@ import {
   usePeer,
 } from '@/ui/features/conversation';
 import { Button, Modal } from '@/ui/primitives';
-import { useChatController } from '../ChatController';
+import { useChatController, type ChatController } from '../ChatController';
 import styles from './MessageRequestBar.module.css';
 
 type Action = 'accept' | 'delete';
@@ -21,6 +22,27 @@ const FAILED: Record<Action, string> = {
   accept: "Couldn't accept this request. Try again.",
   delete: "Couldn't delete this request. Try again.",
 };
+
+/**
+ * After an answer that turns the bar into the composer (Accept, Unblock), which finishes some time
+ * after the click: the composer takes focus only if focus is still where the user left it (on the
+ * bar's button, or nowhere because the bar went) and this chat is still the open one. A user who
+ * has moved on (opened another chat, clicked a row, is typing elsewhere) keeps their place (M15).
+ */
+function focusComposerIfLeftHere(
+  stores: { ui: UiStore },
+  chat: ChatController,
+  conversationId: ConversationId,
+): void {
+  if (uiSelectors.selectedConversation(stores.ui.getState()) !== conversationId) return;
+  const at = document.activeElement;
+  const left =
+    !(at instanceof HTMLElement) ||
+    at === document.body ||
+    !at.isConnected ||
+    at.closest('[data-snowdrop="message-request"]') !== null;
+  if (left) chat.focusComposer();
+}
 
 /**
  * Stands where the composer would be for a conversation the user hasn't
@@ -37,7 +59,7 @@ export function MessageRequestBar({
   conversationId: ConversationId;
   state: Exclude<MessageRequestState, 'accepted'>;
 }) {
-  const { requests } = useSnowdrop();
+  const { requests, stores } = useSnowdrop();
   const chat = useChatController();
   const view = useConversationView(conversationId);
   const peer = usePeer(view);
@@ -65,7 +87,7 @@ export function MessageRequestBar({
     // The composer replaces this bar once the chat is accepted.
     else if (action === 'accept')
       window.setTimeout(() => {
-        chat.focusComposer();
+        focusComposerIfLeftHere(stores, chat, conversationId);
       }, 0);
   };
   const working = busy !== null;
@@ -164,7 +186,7 @@ export function MessageRequestBar({
             // The composer replaces this bar once the chat is unblocked.
             if (confirm === 'unblock')
               window.setTimeout(() => {
-                chat.focusComposer();
+                focusComposerIfLeftHere(stores, chat, conversationId);
               }, 0);
           }}
         />

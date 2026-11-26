@@ -108,8 +108,14 @@ describe('ReadStateService', () => {
 });
 
 describe('appendLocalSystemLine', () => {
-  it('stores and shows the line and reads the chat up to it, without making it unread', async () => {
-    const { repository, stores, scheduler, conv, selfId } = await setup();
+  it('stores and shows the line, and leaves what is unread unread and the read position where it was', async () => {
+    const { backend, repository, stores, sync, scheduler, conv, peer, selfId } = await setup();
+    stores.ui.getState().setWindowFocused(false);
+    backend.deliver(incoming(conv, peer, NOW + 1));
+    await sync.idle();
+    const unread = stores.conversations.getState().unread[conv];
+    const cursor = stores.conversations.getState().readCursors[conv];
+    expect(unread?.count).toBeGreaterThan(0);
     await appendLocalSystemLine(
       { repository, stores, clock: scheduler },
       { conversationId: conv, authorId: selfId, text: 'You did a thing', tag: 'thing' },
@@ -117,6 +123,7 @@ describe('appendLocalSystemLine', () => {
     const last = stores.conversations.getState().lastMessage[conv];
     expect(last?.kind).toBe('system');
     expect(last?.systemText).toBe('You did a thing');
-    expect(stores.conversations.getState().readCursors[conv]).toBe(last?.seq);
+    expect(stores.conversations.getState().unread[conv]).toEqual(unread);
+    expect(stores.conversations.getState().readCursors[conv]).toBe(cursor);
   });
 });

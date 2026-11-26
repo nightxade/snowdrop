@@ -54,6 +54,7 @@ import {
   pollVoteOf,
   reopenPoll,
   restorePollVote,
+  sendRefusal,
   type BodyRange,
   type ConversationId,
   type LinkPreview,
@@ -243,6 +244,27 @@ export class SendService {
   }
 
   /**
+   * Why nothing may be sent into this conversation right now (it is blocked, a group left, or an
+   * announcement group the user cannot write in), or undefined. Read at the moment of sending, from
+   * the stores as they are then: every path that sends into a conversation asks it, and a request
+   * is not refused (writing to one accepts it). `requireSendable` is its throwing form.
+   */
+  private refusal(conversationId: ConversationId): string | undefined {
+    const { conversations, contacts, session } = this.deps.stores;
+    const byId = contacts.getState().byId;
+    return sendRefusal(
+      conversations.getState().byId[conversationId],
+      (id) => byId[id],
+      session.getState().self?.id ?? null,
+    );
+  }
+
+  private requireSendable(conversationId: ConversationId): void {
+    const reason = this.refusal(conversationId);
+    if (reason !== undefined) throw new AppError('user', reason, { outcome: 'not-sent' });
+  }
+
+  /**
    * The sender's own *image* custom emoji actually used (as `:name:`) in
    * `body`, deduplicated, for a backend that can deliver them (see
    * the `customEmojiDelivery` feature). A name with no matching local
@@ -302,6 +324,8 @@ export class SendService {
   async send(draft: OutgoingDraft): Promise<string | null> {
     const selfId = this.selfId();
     const transformed = await this.pipeline.transform(draft);
+    // Where the message really goes (a plugin may have moved it), as the chat is now.
+    this.requireSendable(transformed.conversationId);
     const { body, ranges } = this.compose(
       transformed.text,
       transformed.mentionIds,
@@ -374,6 +398,7 @@ export class SendService {
     quote?: Quote;
   }): Promise<string> {
     const selfId = this.selfId();
+    this.requireSendable(request.conversationId);
     const { repository, clock } = this.deps;
     const nonce = this.newNonce();
     const now = clock.now();
@@ -425,6 +450,7 @@ export class SendService {
   }): Promise<string | null> {
     if (!this.has('polls')) return null;
     const selfId = this.selfId();
+    this.requireSendable(request.conversationId);
     const poll = tidyPollDraft(request.poll);
     if (pollDraftProblem(poll) !== null) throw new Error("This poll can't be sent.");
     const { repository, clock } = this.deps;
@@ -614,6 +640,8 @@ export class SendService {
   async retry(conversationId: ConversationId, nonce: string): Promise<void> {
     const out = this.outgoing.get(nonce);
     if (!out || out.inFlight) return;
+    // A chat blocked (or left) since the failure: the message stays failed, nothing is sent.
+    this.requireSendable(out.conversationId);
     // Set synchronously, before any await: two overlapping retry() calls
     // (a double-click, or a manual retry racing an auto-retry) must not
     // both pass the guard above and both call attempt().
@@ -967,6 +995,8 @@ export class SendService {
     op: QueuedOp,
   ): Promise<void> {
     try {
+      // A change queued on a message that was still sending goes out only where the chat still allows it.
+      this.requireSendable(conversationId);
       await op.commit(target);
       await this.deps.repository.update(target.id, op.apply);
     } catch (error) {
@@ -1019,6 +1049,7 @@ export class SendService {
   ): Promise<boolean> {
     const original = this.findLoaded(conversationId, id);
     if (!original || original.authorId !== this.selfId() || original.deleted) return false;
+    if (this.refusal(conversationId) !== undefined) return false;
     const { body, ranges } = this.compose(text, mentionIds);
     if (body.trim() === '' || (body === original.body && sameRanges(ranges, original.ranges))) {
       return false;
@@ -1128,6 +1159,7 @@ export class SendService {
     remove = false,
   ): Promise<boolean> {
     const selfId = this.selfId();
+    if (this.refusal(conversationId) !== undefined) return false;
     const reaction = { emoji, authorId: selfId, at: this.deps.clock.now() };
     const previous = target.reactions.find((r) => r.authorId === selfId);
     return this.operate(conversationId, target.id, {
@@ -1170,6 +1202,7 @@ export class SendService {
     }
     // Recipients drop a later delete for everyone without a word, so don't send one.
     if (!isWithinDeleteWindow(target, this.deps.clock.now(), this.selfId())) return false;
+    if (this.refusal(conversationId) !== undefined) return false;
     return this.operate(conversationId, target.id, {
       context: 'delete failed',
       kind: 'delete',
@@ -1216,6 +1249,7 @@ export class SendService {
   ): Promise<PollActionResult> {
     if (!this.has('polls') || isPendingMessageId(target.id) || this.votingOn.has(target.id))
       return 'ignored';
+    if (this.refusal(conversationId) !== undefined) return 'failed';
     const selfId = this.selfId();
     // The newest copy: a vote or the end may have landed since `target` was read.
     const latest = this.findLoaded(conversationId, target.id) ?? target;
@@ -1264,6 +1298,7 @@ export class SendService {
    */
   async endPoll(conversationId: ConversationId, target: Message): Promise<PollActionResult> {
     if (!this.has('polls') || isPendingMessageId(target.id)) return 'ignored';
+    if (this.refusal(conversationId) !== undefined) return 'failed';
     const selfId = this.selfId();
     const latest = this.findLoaded(conversationId, target.id) ?? target;
     const poll = latest.poll;
@@ -1293,6 +1328,7 @@ export class SendService {
   /** Pins or unpins a message for everyone, when the transport supports pins. */
   async pin(conversationId: ConversationId, target: Message, pin: boolean): Promise<boolean> {
     if (!this.has('pins') || target.deleted || target.kind !== 'normal') return false;
+    if (this.refusal(conversationId) !== undefined) return false;
     const set =
       (value: boolean) =>
       (m: Message): Message => {
@@ -1334,6 +1370,7 @@ export class SendService {
   /** A group admin deleting someone else's message, when the transport supports it. */
   async adminDelete(conversationId: ConversationId, target: Message): Promise<boolean> {
     if (!this.has('adminDelete') || target.deleted || isPendingMessageId(target.id)) return false;
+    if (this.refusal(conversationId) !== undefined) return false;
     const selfId = this.selfId();
     if (!isWithinDeleteWindow(target, this.deps.clock.now(), selfId)) return false;
     return this.optimistic(conversationId, target.id, {

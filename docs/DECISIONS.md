@@ -267,9 +267,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 ### S17. Message request rows
 
 - **Rule**: A request row reads "Message request" instead of its preview; once accepted it shows the
-  real preview; a blocked request shows "Blocked".
+  real preview; a blocked request shows "Blocked". A stranger's typing does not replace either (Signal
+  shows no typing from a chat that is not accepted; the chat shows none either, as the request bar
+  stands where the composer and its typing line would).
 - **Why**: Signal parity.
-- **Pinned by**: ui/features/sidebar/ConversationRow.request.test.tsx (both).
+- **Pinned by**: ui/features/sidebar/ConversationRow.request.test.tsx (all three); journeys/
+  test_sidebar.py :: a_strangers_typing_does_not_replace_message_request_in_the_sidebar.
 
 ### S18. Keyboard row navigation
 
@@ -841,8 +844,21 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   everyone, an admin's delete) follow whether the chat can send (`canCompose`: accepted, not blocked,
   not a group you left, not an announcement group you cannot write in), the same in all three
   states, on the bar, the menu, the keys and Vim; Copy, Delete for me, Message details, Forward and
-  Reply where the chat allows it stay.
-- **Why**: Bug report: the surfaces disagreed about what was allowed.
+  Reply where the chat allows it stay. Forward stays in a blocked chat (it sends elsewhere); it is
+  off in a request, where media is held back.
+- **Nothing is sent into a chat that cannot be sent to**: blocked, a group left, an announcement
+  group the user may not write in (`sendRefusal`). Every `SendService` path that sends into a
+  conversation (a message, sticker or poll, Retry and Send anyway, an edit, a reaction, a pin, Delete
+  for everyone, an admin's delete, a poll vote, ending a poll, and a change queued on a message that
+  was still sending) asks at the moment of sending and refuses: the sends and Retry reject with a
+  user error that says why (the composer or a toast shows it, a failed message stays failed), the
+  others return false (or `failed` for a vote) and change nothing. A message request is not refused:
+  writing to it accepts it, and its author may still end their own poll. The UI follows the same
+  rule: a failed message in such a chat loses Retry and Review safety number (and the hover bar's and
+  menu's Retry), keeps Delete, and unblocking brings them back; ending your own poll goes. What
+  closes with the permission is in M15.
+- **Why**: Bug report: the surfaces disagreed about what was allowed; Retry, an open editor and a
+  Delete for everyone question all sent into a chat blocked on the phone meanwhile.
 - **Pinned by**: core/domain/messageActions.test.ts (all nine); ui/features/chat/message/
   actions.test.tsx :: drives the menu from the table entry, not from its own gate; ui/features/chat/
   message/MessageItem.rules.test.tsx :: offers reply from the key, the menu and the bar where there is
@@ -850,7 +866,13 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   core/domain/messageActions.test.ts :: offers no sending action where the chat cannot send;
   ui/features/chat/message/MessageItem.refusals.test.tsx :: offers no reaction, edit, pin or delete
   for everyone where you cannot send; journeys/test_dialogs.py ::
-  a_group_you_left_offers_no_sending_actions_on_a_message.
+  a_group_you_left_offers_no_sending_actions_on_a_message;
+  core/domain/messageActions.test.ts :: what stays and what goes where the chat cannot be sent to (all
+  four); core/services/sendRefusal.test.ts (all seven); ui/features/chat/message/actions.test.tsx ::
+  a blocked chat keeps Forward (it sends elsewhere) but offers nothing that sends into it, nor Retry;
+  ui/features/chat/message/MessageItem.blocked.test.tsx :: a failed message loses Retry and Review
+  safety number, keeps Delete; unblocking brings them back; journeys/test_dialogs.py ::
+  a_failed_send_offers_no_retry_once_the_chat_is_blocked.
 
 ### M2. Edit limits
 
@@ -949,7 +971,7 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 ### M6. Message request actions
 
 - **Rule**: Until a request is accepted you cannot reply, react, pin, vote or forward; the author can
-  still end their own poll.
+  still end their own poll (in a blocked chat they cannot: it is sent into the chat, M1).
 - **Why**: Signal parity.
 - **Pinned by**: ui/features/chat/message/messageRequestActions.test.ts (all four); ui/features/chat/
   message/actions.test.tsx :: offers no reply, react or forward in a message request.
@@ -1121,7 +1143,12 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   put elsewhere stays; the menu's trigger is forgotten when the menu closes), whatever opened the dialog (`fallbackFocus` in `primitives/openerFocus.tsx`: a
   request bar that the phone answered under its question, a member removed under their profile
   card). A dialog whose subject disappears closes: the delete-for-everyone question and Message
-  details of a message deleted for everyone meanwhile (the inline editor is a separate decision). Dialogs with a hidden header have no invisible Close; a drawer takes one Esc from any
+  details of a message deleted for everyone meanwhile (the inline editor is a separate decision). The
+  same for a chat that stops taking what is sent into it (blocked on the phone, a group left): the
+  delete-for-everyone question, the end-poll question, the reaction picker, the Safety Number Changes
+  dialog (its Send anyway retries into the chat) and an open inline editor close, do not come back
+  when the chat is unblocked, and focus in them goes on to the message list or the row, never the
+  page (the editor through `ConversationArea`'s hand-off, as the composer it replaces does). Dialogs with a hidden header have no invisible Close; a drawer takes one Esc from any
   descendant. A panel closed by its shortcut with focus inside hands focus on as its own close does:
   the search panel (a second Mod+F) to the composer, the wide member column (Mod+Shift+M) to its
   header toggle.
@@ -1160,6 +1187,11 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   sits inside another open dialog. Unblocking in Settings >
   Privacy hands focus to the next entry's Unblock, else the previous, else the empty state, never a
   row of the list behind Settings.
+- **An answer that finishes after the user moved on takes no focus**: Accept and Unblock on the
+  request bar finish some time after the click, and the composer that replaces the bar takes focus
+  only if focus is still on the bar's button (or nowhere because the bar went) and the same chat is
+  still the open one (`focusComposerIfLeftHere`). A user who opened another chat or focused something
+  else meanwhile keeps their place.
 - **A working button keeps focus**: `Button` takes `busy` (`aria-disabled` and `aria-busy`, ignoring
   activation) instead of `disabled` for a button that is working, since WebKit drops focus to the
   page when the focused button becomes `disabled`; the dialogs' buttons (`ConfirmDialog`, Safety
@@ -1272,7 +1304,14 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   dialogs_of_a_message_close_when_it_is_deleted_for_everyone,
   request_accepted_on_the_phone_under_its_focused_accept_button,
   request_blocked_on_the_phone_under_its_focused_block_button,
-  deleting_a_request_from_its_bar_keeps_focus_off_the_page,
+  edit_closes_when_the_chat_is_blocked_on_the_phone,
+  delete_for_everyone_question_closes_when_the_chat_is_blocked_on_the_phone,
+  reaction_picker_closes_when_the_chat_is_blocked_on_the_phone,
+  accepting_a_request_then_opening_another_chat_does_not_take_focus (the answer delayed by
+  `__journey.setAnswerDelay`); ui/features/chat/message/MessageItem.blocked.test.tsx (all four);
+  ui/features/chat/ConversationArea.blocked.test.tsx; ui/features/chat/request/MessageRequestBar.test.tsx
+  :: an Accept that finishes after the user has moved on takes no focus (all three);
+  journeys/test_dialogs.py :: deleting_a_request_from_its_bar_keeps_focus_off_the_page,
   group_made_admin_only_under_a_focused_composer,
   group_left_on_another_device_under_a_focused_composer,
   chat_blocked_on_the_phone_under_a_focused_composer,
@@ -2212,9 +2251,18 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   blocked with an Unblock that asks first; blocking syncs to the phone. A message from a blocked
   contact, or in a blocked group, never arrives: signal-cli drops it before storing or reporting it
   (`IncomingMessageHandler.isMessageBlocked`, in every configuration), and the demo backend does the
-  same, so the app has nothing of its own to drop.
-- **Why**: Signal Desktop parity.
-- **Pinned by**: ui/features/conversation/blocking.test.tsx (all seven); ui/features/settings/pages/
+  same, so the app has nothing of its own to drop. Blocking a direct chat clears its unread, as
+  blocking a group does through the "You left" line (the user's own message moves the read
+  position): on this device only, no read receipt to the blocked person and no read sync, whether the
+  block was made here or on the phone; the row's marker, the rail and the badge drop with it. Blocking
+  (or unblocking) a chat that already is, as when the dialog is confirmed after the phone blocked it,
+  adds no second "You blocked this person" ("You unblocked") line. Nothing can be sent into a blocked
+  chat (M1).
+- **Why**: Signal Desktop parity; a blocked person's messages could not be answered, so their badge
+  stayed.
+- **Pinned by**: core/services/messageRequests.test.ts :: describe "blocking a direct request" (all
+  four); journeys/test_dialogs.py :: blocking_a_message_request_from_its_row_clears_its_unread;
+  ui/features/conversation/blocking.test.tsx (all seven); ui/features/settings/pages/
   BlockedList.test.tsx (all four); core/services/messageRequests.test.ts (block cases);
   core/backend/mock/MockBackend.test.ts :: drops a message from a blocked contact or in a blocked
   group.
@@ -2236,10 +2284,16 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 - **Rule**: "You pinned a message", "{name} pinned a message", "{name} changed their profile name to
   {new}" (only for a known contact whose name really changed; a name first learned writes nothing),
   "You accepted the message request", "You blocked this person", "Secure session reset". Each has a
-  stable id so replays never duplicate; none notifies or counts as unread.
-- **Why**: Signal Desktop parity.
+  stable id so replays never duplicate; none notifies or counts as unread, and writing one never
+  changes what is unread or where the chat is read up to (`appendLocalSystemLine`, for every caller:
+  marking a safety number verified or clearing it, a pin, an ended poll, an answer to a request). A
+  line is not a message: reading the chat sends receipts and a read sync, which a line written by hand
+  does not.
+- **Why**: Signal Desktop parity; bug: marking a safety number verified marked that person's chat read.
 - **Pinned by**: core/services/timelineLines.test.ts (all 18); core/domain/misc.test.ts ::
-  round-trips a system message id through parseMessageId.
+  round-trips a system message id through parseMessageId; core/services/ReadStateService.test.ts ::
+  appendLocalSystemLine; core/services/syncedAnswers.test.ts :: a safety number marked or cleared
+  here; journeys/test_dialogs.py :: marking_verified_from_a_group_leaves_that_chats_unread_alone.
 
 ### V7. Safety numbers
 
@@ -2249,7 +2303,8 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   retries); it never verifies over an untrusted key. The dialog opens by itself only when that chat
   is still open and the user has pressed no key or pointer button since they sent (or retried) the
   message: it would take focus from what they are doing. Otherwise the failed message's own "Failed
-  to send" line, with Review safety number and Retry, is the way in. The viewer's "Not approved yet"
+  to send" line, with Review safety number and Retry, is the way in (not once the chat was blocked
+  meanwhile: nothing is sent into it, so both go and an open dialog closes, M1). The viewer's "Not approved yet"
   and its hint follow the live trust state, so they go once the number is marked verified, and the
   Mark as verified button keeps focus while it works.
 - **Why**: Signal Desktop parity; bug: the dialog opened asynchronously and took focus mid-typing.

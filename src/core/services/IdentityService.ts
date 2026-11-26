@@ -191,7 +191,7 @@ export class IdentityService {
   private async noteLine(
     contactId: string,
     change: 'verified' | 'not-verified',
-    /** Set when it was done on another device, and when: the line says so and does not mark the chat read. */
+    /** Set when it was done on another device, and when: the line says so, and is dated then. */
     otherDeviceAt?: number,
   ): Promise<void> {
     const { stores } = this.deps;
@@ -208,7 +208,7 @@ export class IdentityService {
         authorId: selfId,
         text: `You marked your Safety Number with ${name} as ${change === 'verified' ? 'verified' : 'not verified'}${other ? ' from another device' : ''}`,
         tag: other ? `identity-${change}-other` : `identity-${change}`,
-        ...(otherDeviceAt !== undefined ? { at: otherDeviceAt, keepUnread: true as const } : {}),
+        ...(otherDeviceAt !== undefined ? { at: otherDeviceAt } : {}),
       });
     } catch (error) {
       this.report(error, 'noting a safety number change failed');

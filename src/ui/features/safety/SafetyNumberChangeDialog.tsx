@@ -4,7 +4,8 @@ import { useStore } from 'zustand';
 import { directConversationId, initialsFor, type ConversationId } from '@/core/domain';
 import { stripBidiControls } from '@/core/lib';
 import { useSnowdrop } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
+import { PersonAvatar, useCanSendInto } from '@/ui/features/conversation';
+import { describeSendFailure } from '@/ui/lib/connectionErrors';
 import { Button, Modal } from '@/ui/primitives';
 import { SafetyNumberView } from './SafetyNumberView';
 import styles from './safety.module.css';
@@ -41,6 +42,13 @@ export function SafetyNumberChangeDialog({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Send anyway sends the message again, which the chat no longer takes once it is blocked (or
+  // left): the dialog goes with the permission.
+  const canSend = useCanSendInto(conversationId);
+  useEffect(() => {
+    if (!canSend) onClose();
+  }, [canSend, onClose]);
+
   const firstViewRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   // The button that moved on to the next step is gone: carry the keyboard to the new step.
@@ -65,7 +73,16 @@ export function SafetyNumberChangeDialog({
       return;
     }
     onClose();
-    await send.retry(conversationId, nonce);
+    try {
+      await send.retry(conversationId, nonce);
+    } catch (error) {
+      // Refused (the chat was blocked meanwhile): the message stays failed; the chat says why.
+      stores.ui.getState().pushToast({
+        message: describeSendFailure(error, "Couldn't send that message"),
+        kind: 'error',
+        source: 'core',
+      });
+    }
   };
 
   if (viewing !== null)

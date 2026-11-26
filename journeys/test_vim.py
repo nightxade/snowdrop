@@ -268,10 +268,11 @@ def vim_escape_in_an_emptied_message_editor_cancels_the_edit(page):
     page.key('Escape')
     page.wait_for(ON_LIST)
     page.key('e')
-    page.wait_for(f'!!document.querySelector({EDITOR!r})')
+    # Ctrl+A under load could arrive before the editor had focus: wait for it.
+    page.wait_for(f'document.activeElement === document.querySelector({EDITOR!r})')
     page.key('a', ['ctrl'])
     page.key('BackSpace')
-    page.expect(f'document.querySelector({EDITOR!r}).value === ""')
+    page.wait_for(f'document.querySelector({EDITOR!r}).value === ""')
     page.key('Escape')
     settle(page, 500)
     page.expect(f'!document.querySelector({EDITOR!r})', 'the edit was not cancelled')

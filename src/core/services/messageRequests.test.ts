@@ -342,6 +342,59 @@ describe('answering a request', () => {
   });
 });
 
+describe('blocking a direct request', () => {
+  const lines = async (
+    repository: MemoryMessageRepository,
+    id: ConversationId,
+  ): Promise<(string | undefined)[]> =>
+    (await repository.listAfter(id, 0)).filter((m) => m.kind === 'system').map((m) => m.systemText);
+
+  it('clears its unread, on this device only: no receipt, no read sync, the row and the total drop', async () => {
+    const { backend, stores, requests, dm } = await setup();
+    const unread = stores.conversations.getState().unread[dm]?.count ?? 0;
+    expect(unread).toBeGreaterThan(0);
+    stores.local.getState().setMarkedUnread(dm, true);
+    const markRead = vi.spyOn(backend, 'markRead');
+    expect(await requests.block(dm)).toBe(true);
+    expect(stores.conversations.getState().unread[dm]?.count ?? 0).toBe(0);
+    expect(stores.local.getState().conversations[dm]?.markedUnread).toBeUndefined();
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it('a block made on the phone clears it the same way', async () => {
+    const { backend, stores, requests, dm } = await setup();
+    expect(stores.conversations.getState().unread[dm]?.count ?? 0).toBeGreaterThan(0);
+    const markRead = vi.spyOn(backend, 'markRead');
+    await requests.applySynced({ conversationId: dm, answer: 'block', at: 4_000_000_000_000 });
+    expect(stores.conversations.getState().unread[dm]?.count ?? 0).toBe(0);
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it('blocking a chat that is already blocked adds no second "You blocked" line; nor does unblocking one that is not', async () => {
+    const { scheduler, repository, requests, dm } = await setup();
+    await requests.block(dm);
+    // A line's id carries the time, so a later answer is a line of its own.
+    scheduler.advance(1000);
+    await requests.block(dm);
+    expect(await lines(repository, dm)).toEqual(['You blocked this person']);
+    scheduler.advance(1000);
+    await requests.unblock(dm);
+    scheduler.advance(1000);
+    await requests.unblock(dm);
+    expect(await lines(repository, dm)).toEqual([
+      'You blocked this person',
+      'You unblocked this person',
+    ]);
+  });
+
+  it('a block already made on the phone, then confirmed here, adds no second line', async () => {
+    const { repository, requests, dm } = await setup();
+    await requests.applySynced({ conversationId: dm, answer: 'block', at: 4_000_000_000_000 });
+    await requests.block(dm);
+    expect(await lines(repository, dm)).toEqual(['You blocked this person']);
+  });
+});
+
 describe('blocking from anywhere', () => {
   it('blocking a group leaves it and keeps its messages; unblocking does not rejoin', async () => {
     const { backend, stores, repository, requests, group } = await setup();

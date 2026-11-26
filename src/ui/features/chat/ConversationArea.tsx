@@ -1,8 +1,8 @@
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { useStore } from 'zustand';
 import { canSendToGroup, type ConversationId } from '@/core/domain';
 import { sessionSelectors } from '@/core/stores';
-import { useMessageRequestState } from '@/ui/features/conversation';
+import { useCanSendInto, useMessageRequestState } from '@/ui/features/conversation';
 import { useHandOffWhenGone, useStores } from '@/ui/hooks';
 import { composerOrMessageList, messageListStop } from '@/ui/primitives';
 import { useChatController } from './ChatController';
@@ -15,6 +15,7 @@ import styles from './ConversationArea.module.css';
 
 const COMPOSER = '[data-snowdrop="composer"]';
 const BAR = '[data-snowdrop="message-request"]';
+const EDITOR = '[data-snowdrop="message"] textarea[aria-label="Edit message"]';
 
 /** Messages + composer of the open conversation, with the file drop target over both. */
 export const ConversationArea = memo(function ConversationArea({
@@ -37,6 +38,13 @@ export const ConversationArea = memo(function ConversationArea({
   );
   const left = useStore(stores.conversations, (s) => s.byId[conversationId]?.left === true);
   const writable = requestState === 'accepted' && canSend;
+  // An open inline edit is sent into the chat like a message: when the chat is blocked (or left)
+  // meanwhile the editor goes with the composer, not left to save into it.
+  const canSendInto = useCanSendInto(conversationId);
+  const editingHere = useStore(stores.ui, (s) => s.editing?.conversationId === conversationId);
+  useEffect(() => {
+    if (editingHere && !canSendInto) stores.ui.getState().setEditing(null);
+  }, [editingHere, canSendInto, stores]);
   // What had focus at the bottom of the chat is replaced: the composer by a notice or the request
   // bar (made admins-only, left, blocked), a request bar's button by the composer (answered on the
   // phone) or by another bar. Focus goes to the composer if one shows, else the message list, never
@@ -45,16 +53,20 @@ export const ConversationArea = memo(function ConversationArea({
     scope: conversationId,
     identify: (el) => {
       if (el.closest(COMPOSER)) return 'composer';
+      if (el.matches(EDITOR)) return 'editor';
       const button = el.closest(`${BAR} button`);
       return button ? `button:${button.textContent.trim()}` : null;
     },
     stillThere: (id) =>
       id === 'composer'
         ? document.querySelector(COMPOSER) !== null
-        : [...document.querySelectorAll(`${BAR} button`)].some(
-            (b) => `button:${b.textContent.trim()}` === id,
-          ),
-    replacement: (gone) => (gone === 'composer' ? messageListStop() : composerOrMessageList()),
+        : id === 'editor'
+          ? document.querySelector(EDITOR) !== null
+          : [...document.querySelectorAll(`${BAR} button`)].some(
+              (b) => `button:${b.textContent.trim()}` === id,
+            ),
+    replacement: (gone) =>
+      gone === 'composer' || gone === 'editor' ? messageListStop() : composerOrMessageList(),
   });
   const drop = useFileDrop((files) => {
     chat.addFiles(files);

@@ -246,6 +246,12 @@ export const MessageItem = memo(function MessageItem({
   // Only when focus was in the row (or its picker) until then: not after the reader clicked or
   // tabbed elsewhere.
   const deleted = m?.deleted === true;
+  // The reaction picker open when the chat stops taking reactions (blocked, or left, meanwhile)
+  // goes the same way: it closes, and focus in it goes to the row.
+  const reactGone = pickerOpen && perms !== undefined && !perms.canReact;
+  useEffect(() => {
+    if (reactGone) setPickerOpen(false);
+  }, [reactGone]);
   const focusHere = useRef(false);
   useLayoutEffect(() => {
     if (!(focused || entered || pickerOpen)) {
@@ -270,12 +276,12 @@ export const MessageItem = memo(function MessageItem({
     };
   }, [focused, entered, pickerOpen]);
   useLayoutEffect(() => {
-    if (!deleted || !focusHere.current) return;
+    if (!(deleted || reactGone) || !focusHere.current) return;
     const at = document.activeElement;
     if (at && at !== document.body) return;
     rows.enter(null);
     row.current?.focus();
-  }, [deleted, rows]);
+  }, [deleted, reactGone, rows]);
   // The bar going while focus is in it (an edit starts, the message is deleted): focus goes to the
   // row, never to the page; focus the user put elsewhere is left (`focusHere`, as above).
   const hadBar = useRef(false);
@@ -291,7 +297,7 @@ export const MessageItem = memo(function MessageItem({
 
   if (!m || !perms) return null;
   const name = nameFor(m.authorId);
-  const picker = pickerOpen && !m.deleted;
+  const picker = pickerOpen && !m.deleted && perms.canReact;
   const active = (hovered && !touch) || focused || menuOpen || contextOpen || picker;
   const mentionsMe = selfId !== null && m.authorId !== selfId && mentionsContact(m, selfId);
   const pending = isPendingMessageId(m.id) && m.status === 'pending';
@@ -440,7 +446,9 @@ export const MessageItem = memo(function MessageItem({
             const fromKey = pickerFromKey.current;
             pickerFromKey.current = false;
             // A message deleted under the picker: the row, whichever of this and the effect above runs first.
-            return fromKey || (m.deleted && focusHere.current) ? row.current : null;
+            return fromKey || ((m.deleted || !perms.canReact) && focusHere.current)
+              ? row.current
+              : null;
           }}
           menuOpen={menuOpen}
           onMenuOpenChange={setMenuOpen}

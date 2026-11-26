@@ -63,4 +63,34 @@ describe('sidebar rows for message requests', () => {
     expect(row().textContent).toContain('Here is my last attempt');
     expect(screen.getAllByRole('navigation').length).toBeGreaterThan(0);
   });
+
+  it('a stranger typing does not replace "Message request" (nor "Blocked"); a known contact typing still shows', async () => {
+    snowdrop = await bootSnowdrop();
+    const mock = (await snowdrop.backendReady) as MockBackend;
+    const dm = mock.world.conversationIds.get('request-dm')!;
+    const ines = mock.world.conversationIds.get('dm-ines')!;
+    renderWithSnowdrop(snowdrop, <ConversationList />);
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-conversation-id="${id}"]`)!.closest('li')!;
+    const peerOf = (id: string) =>
+      mock.world.conversations.get(id as never)!.memberIds.find((m) => m !== mock.world.self.id)!;
+    const type = async (id: string) => {
+      act(() => {
+        snowdrop!.stores.typing.getState().setTyping(id as never, peerOf(id), true, Date.now());
+      });
+      await settle(snowdrop ?? undefined);
+    };
+    await type(dm);
+    expect(within(row(dm)).getByText('Message request')).toBeTruthy();
+    expect(within(row(dm)).queryByText('typing…')).toBeNull();
+    await type(ines);
+    expect(within(row(ines)).getByText('typing…')).toBeTruthy();
+    await act(async () => {
+      await snowdrop!.requests.block(dm);
+    });
+    await settle(snowdrop);
+    await type(dm);
+    expect(within(row(dm)).getByText('Blocked')).toBeTruthy();
+    expect(within(row(dm)).queryByText('typing…')).toBeNull();
+  });
 });

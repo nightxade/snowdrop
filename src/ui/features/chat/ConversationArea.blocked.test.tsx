@@ -1,0 +1,56 @@
+/**
+ * An inline edit open in a chat is sent into it like a message: when the chat is blocked (on the
+ * phone, say) the editor goes with the composer, and does not come back with an unblock (M1, M15).
+ */
+import { act, cleanup } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import type { Snowdrop } from '@/app/createSnowdrop';
+import type { MockBackend } from '@/core/backend/mock';
+import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
+import { ChatController, ChatControllerProvider } from './ChatController';
+import { ConversationArea } from './ConversationArea';
+
+let snowdrop: Snowdrop | null = null;
+afterEach(async () => {
+  cleanup();
+  await snowdrop?.dispose();
+  snowdrop = null;
+});
+
+it('closes the inline editor of a chat that is blocked meanwhile, for good', async () => {
+  snowdrop = await bootSnowdrop();
+  const app = snowdrop;
+  const mock = (await app.backendReady) as MockBackend;
+  const dm = mock.world.conversationIds.get('dm-priya')!;
+  const other = mock.world.conversationIds.get('dm-ines')!;
+  renderWithSnowdrop(
+    app,
+    <ChatControllerProvider value={new ChatController()}>
+      <ConversationArea conversationId={dm} />
+    </ChatControllerProvider>,
+  );
+  await settle(app);
+  const ui = app.stores.ui.getState();
+  ui.setEditing({ conversationId: dm, messageId: 'x:1' as never });
+  expect(app.stores.ui.getState().editing).not.toBeNull();
+  await act(async () => {
+    await app.requests.applySynced({ conversationId: dm, answer: 'block', at: 4_000_000_000_000 });
+  });
+  await settle(app);
+  expect(app.stores.ui.getState().editing).toBeNull();
+  await act(async () => {
+    await app.requests.applySynced({
+      conversationId: dm,
+      answer: 'unblockAndAccept',
+      at: 4_000_000_001_000,
+    });
+  });
+  await settle(app);
+  expect(app.stores.ui.getState().editing).toBeNull();
+  // An edit parked for another chat is that chat's own business.
+  act(() => {
+    app.stores.ui.getState().setEditing({ conversationId: other, messageId: 'x:2' as never });
+  });
+  await settle(app);
+  expect(app.stores.ui.getState().editing).toMatchObject({ conversationId: other });
+});

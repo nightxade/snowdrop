@@ -75,6 +75,8 @@ export interface JourneyDriver {
   setLoadDelay(ms: number): void;
   /** Every send from now on takes this many ms before the backend takes it (a message stays pending). */
   setSendDelay(ms: number): void;
+  /** Every answer to a message request (accept, delete) from now on takes this many ms before the backend takes it. */
+  setAnswerDelay(ms: number): void;
   /** Shows an info toast; returns its id. */
   toast(message: string): string;
   dismissToast(id: string): void;
@@ -140,6 +142,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
     return author;
   };
   let sendDelayMs: number | null = null;
+  let answerDelayMs: number | null = null;
   return {
     conversationId: (key) => conv(key),
     deliver: async ({
@@ -220,6 +223,16 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
         };
       }
       sendDelayMs = ms;
+    },
+    setAnswerDelay: (ms) => {
+      if (answerDelayMs === null) {
+        const respond = backend.respondToMessageRequest.bind(backend);
+        backend.respondToMessageRequest = async (id, response) => {
+          await new Promise((r) => setTimeout(r, answerDelayMs ?? 0));
+          return respond(id, response);
+        };
+      }
+      answerDelayMs = ms;
     },
     toast: (message) =>
       snowdrop.stores.ui.getState().pushToast({ message, kind: 'info', source: 'core' }),

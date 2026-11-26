@@ -304,6 +304,79 @@ def chat_blocked_on_the_phone_under_a_focused_composer(page):
     page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the composer was replaced by the blocked bar')
 
 
+def block_on_the_phone(page, key):
+    conversation = page.eval(f'__journey.conversationId({key!r})')
+    emit(page, 'messageRequestResponse', {'conversationId': conversation, 'answer': 'block', 'at': 4000000000000})
+    page.wait_for(f'document.querySelector({REQUEST_BAR!r})?.getAttribute("data-state") === "blocked"')
+    quiet(page)
+
+
+FAILED_ACTIONS = '[...document.querySelectorAll("[data-snowdrop=message] button")].map((b) => b.textContent.trim()).filter((t) => ["Retry", "Review safety number", "Delete"].includes(t)).join()'
+
+
+@journey()
+def a_failed_send_offers_no_retry_once_the_chat_is_blocked(page):
+    """A send to Annika fails over her changed safety number; the phone then blocks her: nothing can be sent to a blocked chat (M1), so the failed message keeps only Delete, not Retry (or Review safety number, whose Send anyway retries it); when she is unblocked they come back."""
+    send_to_annika(page, 'hello')
+    page.wait_for(DIALOG, 5000)
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    forget_expected_send_failures(page)
+    page.expect(f'{FAILED_ACTIONS} === "Review safety number,Retry,Delete"', 'the failed message does not offer Retry before the block')
+    block_on_the_phone(page, 'dm-annika')
+    page.expect(f'{FAILED_ACTIONS} === "Delete"', 'a blocked chat still offers Retry or Review safety number on a failed message')
+    emit(page, 'messageRequestResponse', {'conversationId': page.eval('__journey.conversationId("dm-annika")'), 'answer': 'unblockAndAccept', 'at': 4000000001000})
+    page.wait_for(f'!!document.querySelector({COMPOSER!r})')
+    page.wait_for(f'{FAILED_ACTIONS} === "Review safety number,Retry,Delete"', 3000)
+
+
+@journey()
+def edit_closes_when_the_chat_is_blocked_on_the_phone(page):
+    """Your message is open in the inline editor with text typed; the phone blocks that person: an edit is sent to them like a message, so the editor goes with the composer (M1), not left to save into the blocked chat."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'to be edited')
+    page.key('ArrowUp')
+    page.wait_for('document.activeElement?.matches("[data-snowdrop=message] textarea")')
+    page.type(' more')
+    block_on_the_phone(page, 'dm-priya')
+    settle(page, 300)
+    page.expect('!document.querySelector("[data-snowdrop=message] textarea")', 'the editor is still open in a blocked chat')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the editor closed under the user')
+
+
+@journey()
+def delete_for_everyone_question_closes_when_the_chat_is_blocked_on_the_phone(page):
+    """Delete for everyone is asking about your message; the phone blocks that person: the delete is sent to them (M1), so the question goes with the permission, not left to confirm into the blocked chat."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'to be deleted')
+    page.key('Escape')
+    page.key('Delete')
+    page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
+    block_on_the_phone(page, 'dm-priya')
+    settle(page, 300)
+    page.expect('!document.querySelector("[role=alertdialog], [role=dialog]")', 'the question is still open in a blocked chat')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the question closed under the user')
+
+
+@journey()
+def reaction_picker_closes_when_the_chat_is_blocked_on_the_phone(page):
+    """The reaction picker is open on your message; the phone blocks that person: a reaction is sent to them (M1), so the picker goes with the permission, focus is not left on the page, and it does not come back by itself when they are unblocked."""
+    conversation = open_conversation(page, 'dm-priya')
+    send(page, 'to be reacted to')
+    page.key('Escape')
+    page.key('+')
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    block_on_the_phone(page, 'dm-priya')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the reaction picker closed under the user')
+    emit(page, 'messageRequestResponse', {'conversationId': conversation, 'answer': 'unblockAndAccept', 'at': 4000000001000})
+    page.wait_for(f'!!document.querySelector({COMPOSER!r})')
+    page.expect_stays('!document.querySelector("[role=dialog]")', 300)
+
+
 def open_group_dialog(page, action, dialog):
     """From the group's details popover (its name in the chat header), the action that opens `dialog`."""
     page.click('[data-snowdrop=chat-header] h1 button')
@@ -367,6 +440,54 @@ def verified_safety_number_stops_saying_it_is_not_approved(page):
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Clear verification")')
     quiet(page)
     page.expect('!/isn.t approved yet/.test(document.querySelector("[role=dialog]").textContent)', 'the viewer still says the verified key is not approved')
+
+
+@journey()
+def marking_verified_from_a_group_leaves_that_chats_unread_alone(page):
+    """Three messages from Mum wait unread in her chat; from the allotment group's member menu you open her safety number and mark it verified: the line goes into her chat, but her messages stay unread (reading sends receipts and a read sync; a line written by hand does not), as when the phone verifies."""
+    mum = page.eval('__journey.conversationId("dm-mum")').split(':', 1)[1]
+    group_details(page, 'allotment')
+    page.eval('__journey.deliver({ conversation: "dm-mum", count: 3, text: "waiting" })')
+    page.wait_for('__journey.state().conversations.find((c) => c.key === "dm-mum").unread === 3')
+    open_menu(page, f'[data-snowdrop=member-row][data-member-id="{mum}"]')
+    click_menu_item(page, 'View safety number')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Mark as verified")')
+    click_text(page, '[role=dialog] button', 'Mark as verified')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Clear verification")')
+    quiet(page)
+    page.expect('__journey.state().conversations.find((c) => c.key === "dm-mum").unread === 3', 'a verification marked from elsewhere cleared the unread')
+
+
+@journey()
+def accepting_a_request_then_opening_another_chat_does_not_take_focus(page):
+    """Accept is pressed on a message request and another chat is clicked straight away; when the accept completes focus stays where the click put it (the chat's row), not moved into the composer of the chat now open (M15: focus the user put elsewhere is never taken)."""
+    page.eval('__journey.setAnswerDelay(700)')
+    conversation = open_request(page)
+    click_text(page, f'{REQUEST_BAR} button', 'Accept')
+    other = page.eval('__journey.conversationId("dm-priya")')
+    page.click(f'[data-conversation-id="{other}"]')
+    page.wait_for(f'__journey.state().selected === {other!r}')
+    page.wait_for(f'!document.querySelector("[data-conversation-id=\\"{conversation}\\"]").closest("li").hasAttribute("data-request")', 5000)
+    quiet(page)
+    settle(page, 200)
+    page.expect(f'!({IN_COMPOSER})', "focus went into the other chat's composer")
+
+
+@journey()
+def blocking_a_message_request_from_its_row_clears_its_unread(page):
+    """A message request waits unread in the sidebar; Block from its row menu and confirm: the row's unread marker and the unread count go (it can't be answered, and the badge would stay), though the chat was never opened."""
+    conversation = page.eval('__journey.conversationId("request-dm")')
+    unread = '__journey.state().conversations.find((c) => c.key === "request-dm").unread'
+    row = f'[data-conversation-id="{conversation}"]'
+    page.expect(f'{unread} > 0', 'the request has nothing unread to clear')
+    page.expect(f'document.querySelector({row!r}).closest("li").hasAttribute("data-unread")', 'the request row has no unread marker to clear')
+    open_menu(page, row)
+    click_menu_item(page, 'Block')
+    page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
+    click_text(page, '[role=alertdialog] button, [role=dialog] button', 'Block')
+    page.wait_for(f'!document.querySelector("[role=alertdialog], [role=dialog]")')
+    page.wait_for(f'{unread} === 0', 3000)
+    page.expect(f'!document.querySelector({row!r}).closest("li").hasAttribute("data-unread")', 'the blocked request row still shows an unread marker')
 
 
 @journey()

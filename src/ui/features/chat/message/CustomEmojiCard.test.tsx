@@ -93,7 +93,10 @@ describe('CustomEmojiCard', () => {
   it('adds a new emoji to the collection, ready to use at once', async () => {
     const { snowdrop, reads } = await render();
     expect(screen.getByText(':partyblob:')).toBeTruthy();
-    expect(document.activeElement).toBe(addButton());
+    // The card focuses its action in an effect once the image is read: wait for it, not a render.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(addButton());
+    });
     fireEvent.click(addButton());
     expect(library(snowdrop)).toEqual([{ kind: 'image', name: 'partyblob', dataUrl: SUNNY }]);
     expect(screen.getByRole('status').textContent).toBe('Added. Type :partyblob: to use it.');
@@ -132,7 +135,9 @@ describe('CustomEmojiCard', () => {
     );
     const input = screen.getByLabelText<HTMLInputElement>('Name');
     expect(input.value).toBe('partyblob_2');
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
     expect(addButton().textContent).toBe('Add as :partyblob_2:');
 
     fireEvent.click(addButton());

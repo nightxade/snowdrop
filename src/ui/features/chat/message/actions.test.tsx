@@ -20,10 +20,12 @@ import { buildMessageMenu } from './messageMenu';
 const PEER = 'peer-aci';
 const id = directConversationId(PEER);
 
-function setup(accepted: boolean) {
+function setup(accepted: boolean, blocked = false) {
   const stores = createStores();
   stores.session.getState().setSelf({ id: 'me', name: 'Me', color: '#000', isSelf: true });
-  stores.contacts.getState().upsert({ id: PEER, name: 'Peer', color: '#111' });
+  stores.contacts
+    .getState()
+    .upsert({ id: PEER, name: 'Peer', color: '#111', ...(blocked ? { blocked: true } : {}) });
   stores.conversations.getState().upsert({
     id,
     kind: 'direct',
@@ -105,6 +107,20 @@ describe('the message action table', () => {
     expect(ids).not.toContain('reply');
     expect(ids).not.toContain('react');
     expect(ids).toContain('delete-me');
+  });
+
+  it('a blocked chat keeps Forward (it sends elsewhere) but offers nothing that sends into it, nor Retry', () => {
+    const app = setup(true, true);
+    const p = permissionsFor(app, base);
+    expect(messageActionEnabled('forward', p, base)).toBe(true);
+    for (const a of ['reply', 'react', 'pin'] as const)
+      expect(messageActionEnabled(a, p, base), a).toBe(false);
+    const ids = menuIds(app, base);
+    expect(ids).toContain('forward');
+    expect(ids).not.toContain('react');
+    const failed: Message = { ...base, id: messageId('me', 2), authorId: 'me', status: 'failed' };
+    expect(messageActionEnabled('retry', permissionsFor(app, failed), failed)).toBe(false);
+    expect(menuIds(app, failed)).not.toContain('retry');
   });
 
   it.each([
