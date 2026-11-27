@@ -195,7 +195,7 @@ describe('<MessageItem /> keyboard', () => {
     row.focus();
     fireEvent.keyDown(row, { key: 'Delete' });
     await settle();
-    const dialog = screen.getByRole('dialog', { name: 'Delete for everyone' });
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete for everyone' });
     const confirm = within(dialog).getByRole('button', { name: 'Delete for everyone' });
     expect(document.activeElement).toBe(confirm);
     fireEvent.click(confirm);
@@ -215,9 +215,9 @@ describe('<MessageItem /> keyboard', () => {
     row.focus();
     fireEvent.keyDown(row, { key: 'Delete' });
     await settle();
-    expect(screen.getByRole('dialog', { name: 'Delete for everyone' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Delete for everyone' })).toBeTruthy();
     await remoteDelete();
-    expect(screen.queryByRole('dialog', { name: 'Delete for everyone' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
   });
 
   it('closes Message details when the message is deleted for everyone meanwhile', async () => {
@@ -238,7 +238,7 @@ describe('<MessageItem /> keyboard', () => {
     expect(screen.queryByRole('button', { name: 'Delete for everyone' })).toBeNull();
     fireEvent.keyDown(row, { key: 'Delete', shiftKey: true });
     await settle(snowdrop);
-    expect(screen.queryByRole('dialog', { name: 'Delete for everyone' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
     expect(current(snowdrop, conv, own.id)?.deleted).toBe(true);
   });
 });

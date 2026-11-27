@@ -132,7 +132,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin {
+  :root:not([data-reduced-motion='off']) .spin {
     animation: none;
   }
+}
+
+:root[data-reduced-motion='on'] .spin {
+  animation: none;
 }

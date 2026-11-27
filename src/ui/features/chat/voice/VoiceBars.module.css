@@ -33,7 +33,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dot {
+  :root:not([data-reduced-motion='off']) .dot {
     animation: none;
   }
 }

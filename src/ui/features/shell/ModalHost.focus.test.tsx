@@ -5,6 +5,7 @@ import type { Snowdrop } from '@/app/createSnowdrop';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { DropdownMenu } from '@/ui/primitives';
 import { ModalHost } from './ModalHost';
+import { expectNoDialog, findAnyDialog } from '@/test/anyDialog';
 
 const live: Snowdrop[] = [];
 afterEach(async () => {
@@ -60,14 +61,14 @@ describe('ModalHost: focus follows a chain of dialogs', () => {
     const { snowdrop, opener } = await host();
     opener.focus();
     await openModal(snowdrop, 'newMessage');
-    const first = await screen.findByRole('dialog', { name: 'New message' });
+    const first = await findAnyDialog({ name: 'New message' });
     expect(first.contains(document.activeElement)).toBe(true);
     await openModal(snowdrop, 'newGroup');
-    const second = await screen.findByRole('dialog', { name: 'New group' });
+    const second = await findAnyDialog({ name: 'New group' });
     // Not on <body>, and not on the old dialog's destroyed field.
     expect(second.contains(document.activeElement)).toBe(true);
     await closeBy(snowdrop, document.activeElement!);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     expect(snowdrop.stores.ui.getState().modal).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -76,15 +77,15 @@ describe('ModalHost: focus follows a chain of dialogs', () => {
     const { snowdrop, opener, group } = await host();
     opener.focus();
     await openModal(snowdrop, 'groupLink', { conversationId: group.id });
-    const link = await screen.findByRole('dialog', { name: 'Group link' });
+    const link = await findAnyDialog({ name: 'Group link' });
     await press(snowdrop, within(link).getByRole('button', { name: /Reset link/u }));
-    const confirm = await screen.findByRole('dialog', { name: 'Reset the group link?' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Reset the group link?' });
     expect(confirm.contains(document.activeElement)).toBe(true);
     await press(snowdrop, within(confirm).getByRole('button', { name: 'Cancel' }));
-    const back = await screen.findByRole('dialog', { name: 'Group link' });
+    const back = await findAnyDialog({ name: 'Group link' });
     expect(back.contains(document.activeElement)).toBe(true);
     await press(snowdrop, within(back).getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     expect(document.activeElement).toBe(opener);
   });
 
@@ -92,10 +93,10 @@ describe('ModalHost: focus follows a chain of dialogs', () => {
     const { snowdrop, opener, group } = await host();
     opener.focus();
     await openModal(snowdrop, 'groupLink', { conversationId: group.id });
-    const first = await screen.findByRole('dialog', { name: 'Group link' });
+    const first = await findAnyDialog({ name: 'Group link' });
     await openModal(snowdrop, 'groupPermissions', { conversationId: group.id });
     expect(first.isConnected).toBe(false);
-    const next = await screen.findByRole('dialog', { name: 'Permissions' });
+    const next = await findAnyDialog({ name: 'Permissions' });
     expect(next.contains(document.activeElement)).toBe(true);
     await closeBy(snowdrop, document.activeElement!);
     expect(document.activeElement).toBe(opener);
@@ -105,9 +106,9 @@ describe('ModalHost: focus follows a chain of dialogs', () => {
     const { snowdrop, group } = await host();
     const rules = { 'color-contrast': { enabled: false }, region: { enabled: false } };
     await openModal(snowdrop, 'newGroup');
-    expect((await axe(await screen.findByRole('dialog'), { rules })).violations).toEqual([]);
+    expect((await axe(await findAnyDialog(), { rules })).violations).toEqual([]);
     await openModal(snowdrop, 'groupLink', { conversationId: group.id });
-    await screen.findByRole('dialog', { name: 'Group link' });
+    await findAnyDialog({ name: 'Group link' });
     expect((await axe(screen.getByRole('dialog'), { rules })).violations).toEqual([]);
   });
 });
@@ -133,14 +134,14 @@ describe('ModalHost: a dialog whose subject is gone', () => {
     await waitFor(() => {
       expect(snowdrop.stores.ui.getState().modal).toBeNull();
     });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
   });
 
   it('closes a dialog whose group disappears while it is open', async () => {
     const { snowdrop, group, opener } = await host();
     opener.focus();
     await openModal(snowdrop, 'leaveGroup', { conversationId: group.id });
-    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(await findAnyDialog()).toBeTruthy();
     act(() => {
       const { [group.id]: _gone, ...rest } = snowdrop.stores.conversations.getState().byId;
       snowdrop.stores.conversations.setState({ byId: rest });
@@ -148,7 +149,7 @@ describe('ModalHost: a dialog whose subject is gone', () => {
     await waitFor(() => {
       expect(snowdrop.stores.ui.getState().modal).toBeNull();
     });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
   });
 });
 
@@ -156,7 +157,7 @@ describe('dialogs that move between steps', () => {
   it('New group: Next goes to the name field and Back to the contact search', async () => {
     const { snowdrop } = await host();
     await openModal(snowdrop, 'newGroup');
-    const dialog = await screen.findByRole('dialog', { name: 'New group' });
+    const dialog = await findAnyDialog({ name: 'New group' });
     const search = within(dialog).getByRole('searchbox', {
       name: 'Search contacts for the new group',
     });
@@ -178,7 +179,7 @@ describe('dialogs that move between steps', () => {
       nonce: 'n1',
       contactIds,
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Safety Number Changes' });
+    const dialog = await findAnyDialog({ name: 'Safety Number Changes' });
     await press(snowdrop, within(dialog).getByRole('button', { name: 'Review' }));
     expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^View safety number/u);
     await press(snowdrop, screen.getByRole('button', { name: 'Done' }));
@@ -196,12 +197,12 @@ describe('dialogs that move between steps', () => {
       nonce: 'n2',
       contactIds,
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Safety Number Changes' });
+    const dialog = await findAnyDialog({ name: 'Safety Number Changes' });
     await press(
       snowdrop,
       within(dialog).getAllByRole('button', { name: /^View safety number/u })[0]!,
     );
-    const viewer = await screen.findByRole('dialog', { name: 'Verify Safety Number' });
+    const viewer = await findAnyDialog({ name: 'Verify Safety Number' });
     // On a control of the viewer, not on the dialog container.
     await waitFor(() => {
       expect(document.activeElement).toBe(
@@ -213,7 +214,7 @@ describe('dialogs that move between steps', () => {
     const back = within(viewer).getByRole('button', { name: 'Back' });
     expect(back.closest('footer')).not.toBeNull();
     await press(snowdrop, back);
-    await screen.findByRole('dialog', { name: 'Safety Number Changes' });
+    await findAnyDialog({ name: 'Safety Number Changes' });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     await closeBy(snowdrop, document.activeElement!);
     expect(document.activeElement).toBe(opener);
@@ -225,7 +226,7 @@ describe('Group link', () => {
     const { snowdrop, group } = await host();
     const update = vi.spyOn(snowdrop.groups, 'update');
     await openModal(snowdrop, 'groupLink', { conversationId: group.id });
-    await screen.findByRole('dialog', { name: 'Group link' });
+    await findAnyDialog({ name: 'Group link' });
     const toggle = () => screen.getByRole('switch', { name: /Group link/u });
     const linkOn = () => toggle().getAttribute('aria-checked') === 'true';
     if (!linkOn()) await press(snowdrop, toggle());
@@ -242,15 +243,15 @@ describe('ModalHost: a dialog opened from a surface that closes with it', () => 
     const { snowdrop, opener } = await host();
     opener.focus();
     await openModal(snowdrop, 'switcher');
-    await screen.findByRole('dialog');
+    await findAnyDialog();
     // What the palette does for a command: close itself, then run it.
     act(() => {
       snowdrop.stores.ui.getState().closeModal();
       snowdrop.stores.ui.getState().openModal({ type: 'newMessage' });
     });
-    await screen.findByRole('dialog', { name: 'New message' });
+    await findAnyDialog({ name: 'New message' });
     await closeBy(snowdrop, document.activeElement!);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     expect(document.activeElement).toBe(opener);
   });
 
@@ -289,12 +290,12 @@ describe('ModalHost: a dialog opened from a surface that closes with it', () => 
       item.focus();
       fireEvent.click(item);
     });
-    await screen.findByRole('dialog');
+    await findAnyDialog();
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     await closeBy(snowdrop, document.activeElement!);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     expect(document.activeElement).toBe(trigger);
   });
 });
@@ -303,10 +304,10 @@ describe('ModalHost: reopening the same dialog', () => {
   it('still closes it when its subject goes', async () => {
     const { snowdrop, group } = await host();
     await openModal(snowdrop, 'leaveGroup', { conversationId: group.id });
-    await screen.findByRole('dialog');
+    await findAnyDialog();
     // The same dialog asked for again: another object, the same content.
     await openModal(snowdrop, 'leaveGroup', { conversationId: group.id });
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
     act(() => {
       const { [group.id]: _gone, ...rest } = snowdrop.stores.conversations.getState().byId;
       snowdrop.stores.conversations.setState({ byId: rest });

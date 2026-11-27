@@ -145,3 +145,44 @@ def a_message_in_the_open_chat_behind_the_photo_viewer_is_not_taken_as_seen(page
     settle(page, 1000)
     page.expect("__journey.state().conversations.find((c) => c.key === 'orchard-design').unread === 1", 'the message behind the photo viewer was read unseen')
     page.expect(SAYS('behind the photo'), 'the message behind the photo viewer was not announced')
+
+
+# The screen-reader announcements: the message list's pair of polite live regions (the bar is not one).
+ANNOUNCER = '[data-announcer]'
+WATCH = lambda selector: f"""
+const node = document.querySelector({selector!r});
+window.__announced = [];
+new MutationObserver(() => window.__announced.push(node.textContent)).observe(node, {{ childList: true, characterData: true, subtree: true }});
+return 1;"""
+
+
+@journey()
+def two_identical_messages_are_both_announced(page):
+    """Priya says "ok", and again "ok" a few seconds later: a screen reader hears both (the region's text must change, or be cleared between, for an announcement to fire)."""
+    open_conversation(page, 'dm-priya')
+    page.eval(WATCH(ANNOUNCER))
+    for _ in range(2):
+        page.eval("return (__journey.deliver({ conversation: 'dm-priya', count: 1, text: 'ok', exact: true }), 1)")
+        settle(page, 2200)
+    page.wait_for('window.__announced.length === 2', 1000)
+
+
+NEW_BAR = '[data-snowdrop=new-messages-bar]'
+
+
+@journey()
+def a_burst_below_the_new_messages_bar_is_announced_once_or_twice(page):
+    """Opened at 80 unread and scrolled past the divider: ten more messages arrive 150 ms apart. The announcements stay batched (the announcer says one line; the bar is not a live region and may not speak ten times)."""
+    page.eval("__journey.deliver({ conversation: 'dm-ines', count: 80, text: 'while away' })")
+    settle(page, 2500)
+    open_conversation(page, 'dm-ines')
+    page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
+    settle(page, 1500)
+    page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 700, 1)')
+    settle(page, 600)
+    page.wait_for(f'!!document.querySelector({NEW_BAR!r})', 3000)
+    page.expect(f'!document.querySelector({NEW_BAR!r}).closest("[role=status], [aria-live]")', 'the new-messages bar is a live region')
+    page.eval(WATCH(ANNOUNCER))
+    page.eval("return (__journey.deliver({ conversation: 'dm-ines', count: 10, spacingMs: 150, text: 'burst' }), 1)")
+    settle(page, 4500)
+    page.expect('window.__announced.length >= 1 && window.__announced.length <= 2', 'the announcer changed ' + str(page.eval('window.__announced.length')) + ' times for ten messages')

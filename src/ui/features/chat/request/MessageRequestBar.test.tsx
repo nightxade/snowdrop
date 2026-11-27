@@ -278,7 +278,7 @@ describe('MessageRequestBar in the conversation', () => {
     const { snowdrop: app, conversationId } = await open('request-dm');
     const setBlocked = vi.spyOn(app.backend, 'setBlocked');
     fireEvent.click(screen.getByRole('button', { name: 'Block' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Block Marlowe Quist?')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Block' }));
     await settle(app);
@@ -314,7 +314,7 @@ describe('MessageRequestBar in the conversation', () => {
     const kept = await app.repository.count(conversationId);
     expect(kept).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Block' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Block and Leave Thursday Wheel Club?')).toBeTruthy();
     expect(leave).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Block' }));
@@ -355,7 +355,7 @@ describe('MessageRequestBar in the conversation', () => {
     const rules = { 'color-contrast': { enabled: false }, region: { enabled: false } };
     expect((await axe(bar()!, { rules })).violations.map((v) => v.id)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Block' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect((await axe(dialog, { rules })).violations.map((v) => v.id)).toEqual([]);
   });
 });

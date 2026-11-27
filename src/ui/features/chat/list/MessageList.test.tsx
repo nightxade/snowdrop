@@ -491,9 +491,10 @@ describe('reactions', () => {
     );
     const target = screen.getByRole('button', { name: /^🎯 2/u });
     const eyes = screen.getByRole('button', { name: /^👀 1/u });
-    expect(target.getAttribute('aria-pressed')).toBe('true');
+    expect(target.hasAttribute('aria-pressed')).toBe(false);
     expect(target.hasAttribute('data-mine')).toBe(true);
-    expect(eyes.getAttribute('aria-pressed')).toBe('false');
+    expect(eyes.hasAttribute('data-mine')).toBe(false);
+    expect(eyes.hasAttribute('aria-pressed')).toBe(false);
     fireEvent.click(eyes);
     expect(onToggle).toHaveBeenCalledWith('👀');
   });

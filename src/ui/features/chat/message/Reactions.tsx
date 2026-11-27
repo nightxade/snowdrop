@@ -79,7 +79,6 @@ export const Reactions = memo(function Reactions({
               className={styles.pill}
               data-reaction={pill.emoji}
               data-mine={mine ? '' : undefined}
-              aria-pressed={mine}
               aria-label={`${pill.emoji} ${pill.authorIds.length}: ${who}. ${mine ? 'Remove your reaction' : 'React with this'}`}
               onClick={() => {
                 onToggle(pill.emoji);

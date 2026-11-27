@@ -26,6 +26,18 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement?.textContent).toBe('Save');
   });
 
+  it('is an alertdialog when it asks about something destructive, a dialog otherwise', () => {
+    render(
+      <ConfirmDialog title="Delete" confirmLabel="Delete" danger run={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole('alertdialog', { name: 'Delete' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    render(<ConfirmDialog title="Save" confirmLabel="Save" run={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Save' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('shows it is working, can’t be dismissed meanwhile, and closes once done', async () => {
     const user = userEvent.setup();
     const pending = deferred();

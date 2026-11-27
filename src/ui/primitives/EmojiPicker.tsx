@@ -81,7 +81,7 @@ export function EmojiPickerPopover({
           }}
         >
           {customContent && (
-            <div className={styles.modes} aria-label="Emoji collection">
+            <div className={styles.modes} role="group" aria-label="Emoji collection">
               <Button
                 size="sm"
                 variant="ghost"

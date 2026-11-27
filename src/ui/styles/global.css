@@ -99,7 +99,8 @@ a:hover {
 /*
  * Reduced motion, in one place: the duration tokens already drop to 0 (see
  * tokens.css); this also stops keyframe animations (spinners, shimmer,
- * typing dots) that don't use those tokens, whether the preference comes
+ * typing dots) and every transition (including third-party ones such as
+ * toasts) that don't use those tokens, whether the preference comes
  * from the OS or from Settings.
  */
 @media (prefers-reduced-motion: reduce) {
@@ -108,6 +109,8 @@ a:hover {
   :root:not([data-reduced-motion='off']) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -117,6 +120,8 @@ a:hover {
 :root[data-reduced-motion='on'] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
 

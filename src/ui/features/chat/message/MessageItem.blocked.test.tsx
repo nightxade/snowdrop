@@ -93,11 +93,11 @@ describe('a chat blocked while its rows are on screen', () => {
     row.focus();
     fireEvent.keyDown(row, { key: 'Delete' });
     await settle();
-    expect(screen.getByRole('dialog', { name: 'Delete for everyone' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Delete for everyone' })).toBeTruthy();
     await answer('block', AT);
-    expect(screen.queryByRole('dialog', { name: 'Delete for everyone' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
     await answer('unblockAndAccept', AT + 1000);
-    expect(screen.queryByRole('dialog', { name: 'Delete for everyone' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
     // Nothing was deleted by any of it.
     expect(
       messagesSelectors.message(dm, own.id)(snowdrop.stores.messages.getState())?.deleted,

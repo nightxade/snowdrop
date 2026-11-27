@@ -282,7 +282,7 @@ describe('<MessageItem /> with a poll', () => {
     const { snowdrop, conv, poll } = await withPoll('me');
     fireEvent.contextMenu(screen.getByRole('article'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'End poll' }));
-    const dialog = await screen.findByRole('dialog', { name: 'End poll' });
+    const dialog = await screen.findByRole('alertdialog', { name: 'End poll' });
     expect(within(dialog).getByText('Where to eat?')).toBeTruthy();
     // Cancel changes nothing.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -291,7 +291,7 @@ describe('<MessageItem /> with a poll', () => {
     // Confirm ends it.
     fireEvent.contextMenu(screen.getByRole('article'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'End poll' }));
-    const again = await screen.findByRole('dialog', { name: 'End poll' });
+    const again = await screen.findByRole('alertdialog', { name: 'End poll' });
     fireEvent.click(within(again).getByRole('button', { name: 'End poll' }));
     await settle(snowdrop);
     expect(current(snowdrop, conv, poll.id)?.poll?.ended).toBe(true);
@@ -306,7 +306,7 @@ describe('<MessageItem /> with a poll', () => {
     const { snowdrop, backend, conv, poll, selfId } = await withPoll('me');
     fireEvent.contextMenu(screen.getByRole('article'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'End poll' }));
-    await screen.findByRole('dialog', { name: 'End poll' });
+    await screen.findByRole('alertdialog', { name: 'End poll' });
     act(() => {
       backend.emit('pollTerminate', {
         conversationId: conv,
@@ -317,7 +317,7 @@ describe('<MessageItem /> with a poll', () => {
     });
     await settle(snowdrop);
     expect(screen.getByText('Poll · Final results')).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'End poll' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'End poll' })).toBeNull();
   });
 
   it('lets the author end it from the poll details too', async () => {
@@ -328,7 +328,7 @@ describe('<MessageItem /> with a poll', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View votes' }));
     const details = await screen.findByRole('dialog', { name: 'Poll details' });
     fireEvent.click(within(details).getByRole('button', { name: 'End poll' }));
-    const confirm = await screen.findByRole('dialog', { name: 'End poll' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'End poll' });
     expect(screen.queryByRole('dialog', { name: 'Poll details' })).toBeNull();
     fireEvent.click(within(confirm).getByRole('button', { name: 'End poll' }));
     await settle(snowdrop);
@@ -340,7 +340,7 @@ describe('<MessageItem /> with a poll', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     fireEvent.contextMenu(screen.getByRole('article'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'End poll' }));
-    const dialog = await screen.findByRole('dialog', { name: 'End poll' });
+    const dialog = await screen.findByRole('alertdialog', { name: 'End poll' });
     backend.failNext();
     fireEvent.click(within(dialog).getByRole('button', { name: 'End poll' }));
     await settle(snowdrop);

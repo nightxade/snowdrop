@@ -12,12 +12,22 @@ const MAX_TEXT = 140;
  * The virtualised log itself is not a live region: rows mounting while you
  * scroll history would otherwise be read out as if they had just arrived.
  * Bursts are batched so a busy group doesn't flood the speech queue.
+ *
+ * A live region only speaks when its text changes, so two identical messages
+ * in a row would be silent. Two regions take turns: each announcement is
+ * written into the one that is currently empty while the other is emptied,
+ * so the written region always goes from "" to text. That is a plain DOM
+ * change on every engine (WebKitGTK/Orca included) and needs no timer between
+ * a clear and a set, which a single region would (React batches the two).
  */
 export function LiveAnnouncer({ conversationId }: { conversationId: ConversationId }) {
   const { sync, stores } = useSnowdrop();
-  const [text, setText] = useState('');
+  const [said, setSaid] = useState({ turn: 0, text: '' });
 
   useEffect(() => {
+    const setText = (text: string) => {
+      setSaid((prev) => ({ turn: prev.turn + 1, text }));
+    };
     let queue: Message[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const flush = () => {
@@ -57,8 +67,12 @@ export function LiveAnnouncer({ conversationId }: { conversationId: Conversation
   }, [sync, stores, conversationId]);
 
   return (
-    <div className={styles.hidden} role="status" aria-live="polite" aria-atomic="true">
-      {text}
+    <div className={styles.hidden} data-announcer="">
+      {[0, 1].map((slot) => (
+        <div key={slot} role="status" aria-live="polite" aria-atomic="true">
+          {said.turn % 2 === slot ? said.text : ''}
+        </div>
+      ))}
     </div>
   );
 }

@@ -36,6 +36,8 @@ export interface ModalProps {
   dismissible?: boolean;
   /** An Escape or outside click was ignored because `dismissible` is false. */
   onDismissAttempt?: () => void;
+  /** `alertdialog` for a question about something destructive (the confirm dialog's `danger`). */
+  role?: 'dialog' | 'alertdialog';
 }
 
 /** First element marked `data-autofocus`, else the first field, else the dialog itself. */
@@ -64,6 +66,7 @@ export function Modal({
   returnFocus,
   dismissible = true,
   onDismissAttempt,
+  role,
 }: ModalProps) {
   const focus = useOpenerFocus(open);
   return (
@@ -73,6 +76,7 @@ export function Modal({
         <RadixDialog.Content
           className={[styles.content, className].filter(Boolean).join(' ')}
           data-modal-dialog=""
+          {...(role ? { role } : {})}
           data-size={size}
           data-placement={placement}
           {...(description ? {} : { 'aria-describedby': undefined })}

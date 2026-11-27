@@ -274,7 +274,7 @@ describe('Vim mode: navigation', () => {
     press('j');
     keys('dd');
     await settle();
-    expect(screen.getByRole('dialog', { name: /Delete for/u })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: /Delete for/u })).toBeTruthy();
   });
 });
 

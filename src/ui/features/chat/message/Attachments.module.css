@@ -70,7 +70,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile[data-state='loading'] {
+  :root:not([data-reduced-motion='off']) .tile[data-state='loading'] {
     animation: none;
   }
 }
@@ -116,7 +116,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin {
+  :root:not([data-reduced-motion='off']) .spin {
     animation: none;
   }
 }

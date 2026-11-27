@@ -5,6 +5,7 @@ import type { Snowdrop } from '@/app/createSnowdrop';
 import type { Conversation } from '@/core/domain';
 import { HOME } from '@/core/stores';
 import { bootDemo, disposeAll, key, settle, setViewport } from '@/test/bootDemo';
+import { expectNoDialog, findAnyDialog } from '@/test/anyDialog';
 
 beforeEach(() => {
   setViewport(1440);
@@ -54,14 +55,14 @@ const click = async (el: HTMLElement) => {
   });
   await settle();
 };
-const dialog = () => screen.findByRole('dialog');
+const dialog = () => findAnyDialog();
 
 async function details(s: Snowdrop, c: Conversation) {
   open(s, c);
   await settle();
   const header = document.querySelector<HTMLElement>('[data-snowdrop="chat-header"]')!;
   await click(header.querySelector<HTMLElement>('h1 button')!);
-  return await screen.findByRole('dialog', { name: `About ${c.title}` });
+  return await findAnyDialog({ name: `About ${c.title}` });
 }
 
 describe('group details popover', () => {
@@ -101,7 +102,7 @@ describe('group details popover', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    expect(await screen.findByRole('dialog', { name: 'Edit group' })).toBeTruthy();
+    expect(await findAnyDialog({ name: 'Edit group' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /^About/u })).toBeNull();
   });
 });
@@ -135,7 +136,7 @@ describe('Edit group', () => {
     expect(save.disabled).toBe(false);
     await click(save);
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expectNoDialog();
     });
     expect(current(snowdrop, admin).title).toBe('Brand new name');
     expect(current(snowdrop, admin).description).toBe('Fresh topic');
@@ -219,7 +220,7 @@ describe('a group dialog whose action became impossible', () => {
       await dialog();
       demote(snowdrop, admin);
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expectNoDialog();
       });
       expect(toasts(snowdrop)).toEqual(['You can no longer change this group.']);
     },
@@ -248,7 +249,7 @@ describe('a group dialog whose action became impossible', () => {
             .upsert({ ...current(snowdrop, admin), memberIds: without(admin.memberIds, who) });
         });
         await waitFor(() => {
-          expect(screen.queryByRole('dialog')).toBeNull();
+          expectNoDialog();
         });
         expect(toasts(snowdrop)).toHaveLength(1);
         expect(toasts(snowdrop)[0]).toMatch(/^That person is no longer in this group/u);
@@ -270,7 +271,7 @@ describe('a group dialog whose action became impossible', () => {
           .upsert({ ...current(snowdrop, admin), adminIds: [...admin.adminIds, who] });
       });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expectNoDialog();
       });
       await openModal(snowdrop, 'groupMemberAction', {
         conversationId: admin.id,
@@ -285,7 +286,7 @@ describe('a group dialog whose action became impossible', () => {
         });
       });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expectNoDialog();
       });
     });
 
@@ -305,7 +306,7 @@ describe('a group dialog whose action became impossible', () => {
         });
       });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expectNoDialog();
       });
       expect(toasts(snowdrop)).toEqual(['That request is no longer there.']);
     });
@@ -330,7 +331,7 @@ describe('a group dialog whose action became impossible', () => {
           .upsert({ ...current(snowdrop, admin), pendingMemberIds: [] });
       });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expectNoDialog();
       });
       expect(toasts(snowdrop)).toEqual(['That invite is no longer there.']);
     });
@@ -358,7 +359,7 @@ describe('a group dialog whose action became impossible', () => {
       snowdrop.stores.conversations.getState().upsert({ ...current(snowdrop, admin), left: true });
     });
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expectNoDialog();
     });
     expect(toasts(snowdrop)).toEqual(['You are no longer in this group.']);
   });
@@ -369,7 +370,7 @@ describe('a group dialog whose action became impossible', () => {
     const d = await dialog();
     await click(within(d).getByRole('button', { name: 'Leave group' }));
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expectNoDialog();
     });
     expect(current(snowdrop, member).left).toBe(true);
     expect(toasts(snowdrop)).toEqual([]);
@@ -404,7 +405,7 @@ describe('Add members', () => {
     expect(within(d).getByText('1 selected')).toBeTruthy();
     await click(within(d).getByRole('button', { name: 'Add 1 member' }));
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expectNoDialog();
     });
     expect(current(snowdrop, admin).memberIds).toContain(outsider.id);
   });
@@ -469,14 +470,14 @@ describe('Group link', () => {
     expect(writeText).toHaveBeenCalledWith(link);
 
     await click(within(d).getByRole('button', { name: 'Reset link' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Reset the group link?' });
+    const confirm = await findAnyDialog({ name: 'Reset the group link?' });
     await noAxe(confirm);
     await click(within(confirm).getByRole('button', { name: 'Reset link' }));
     await waitFor(() => {
       expect(current(snowdrop, admin).inviteLink).not.toBe(link);
     });
 
-    const again = await screen.findByRole('dialog', { name: 'Group link' });
+    const again = await findAnyDialog({ name: 'Group link' });
     await click(within(again).getByRole('switch', { name: /Group link/u }));
     await waitFor(() => {
       expect(current(snowdrop, admin).inviteLink).toBeUndefined();
@@ -581,7 +582,7 @@ describe('Members panel', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const confirm = await screen.findByRole('dialog', { name: `Approve request from ${name}?` });
+    const confirm = await findAnyDialog({ name: `Approve request from ${name}?` });
     await noAxe(confirm);
     await click(within(confirm).getByRole('button', { name: 'Approve request' }));
     await waitFor(() => {
@@ -603,7 +604,7 @@ describe('Members panel', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const confirm = await screen.findByRole('dialog', { name: `Approve request from ${name}?` });
+    const confirm = await findAnyDialog({ name: `Approve request from ${name}?` });
     await click(within(confirm).getByRole('button', { name: 'Approve request' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: `Approve request from ${name}?` })).toBeNull();
@@ -643,7 +644,7 @@ describe('Members panel', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const confirm = await screen.findByRole('dialog', { name: `Remove ${name} from the group?` });
+    const confirm = await findAnyDialog({ name: `Remove ${name} from the group?` });
     expect(document.activeElement?.textContent).toBe('Cancel');
     await click(within(confirm).getByRole('button', { name: 'Remove from group' }));
     await waitFor(() => {
@@ -685,7 +686,7 @@ describe('Leave group', () => {
       expect(current(snowdrop, member).left).toBe(true);
     });
     await settle();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     expect(document.querySelector('[data-snowdrop="composer"]')).toBeNull();
     const notice = document.querySelector<HTMLElement>('[data-state="left"]')!;
     expect(notice.textContent).toBe('You are no longer a member of the group.');
@@ -745,13 +746,13 @@ describe('New group', () => {
     const input = await screen.findByRole('combobox', { name: 'Name, username or number' });
     expect(input).toBeTruthy();
     await click(await screen.findByRole('option', { name: /New group/u }));
-    const d = await screen.findByRole('dialog', { name: 'New group' });
+    const d = await findAnyDialog({ name: 'New group' });
     await noAxe(d);
     const boxes = within(d).getAllByRole('checkbox');
     await click(boxes[0]!);
     await click(boxes[1]!);
     await click(within(d).getByRole('button', { name: 'Next' }));
-    const named = await screen.findByRole('dialog', { name: 'Name this group' });
+    const named = await findAnyDialog({ name: 'Name this group' });
     await noAxe(named);
     const create = within(named).getByRole<HTMLButtonElement>('button', { name: 'Create group' });
     expect(create.disabled).toBe(true);
@@ -762,7 +763,7 @@ describe('New group', () => {
     });
     await click(create);
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expectNoDialog();
     });
     const made = Object.values(snowdrop.stores.conversations.getState().byId).find(
       (c) => c.title === 'Fresh group',
@@ -776,7 +777,7 @@ describe('New group', () => {
     await openModal(snowdrop, 'newGroup', {});
     const d = await dialog();
     await click(within(d).getByRole('button', { name: /^Next/u }));
-    await click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back' }));
-    expect(await screen.findByRole('dialog', { name: 'New group' })).toBeTruthy();
+    await click(within(await findAnyDialog()).getByRole('button', { name: 'Back' }));
+    expect(await findAnyDialog({ name: 'New group' })).toBeTruthy();
   });
 });

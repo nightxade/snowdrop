@@ -90,6 +90,19 @@ const tab = (panel: HTMLElement, name: string) => within(panel).getByRole('tab',
 const tiles = (panel: HTMLElement) => within(panel).queryAllByRole('button', { name: /^Open / });
 
 describe('Media, files & links', () => {
+  it('has no aria-pressed on the header buttons whose label changes with their state', async () => {
+    await boot();
+    const search = screen.getByRole('button', { name: 'Search this conversation' });
+    act(() => {
+      fireEvent.click(search);
+    });
+    const close = await screen.findByRole('button', { name: 'Close search' });
+    expect(close.hasAttribute('aria-pressed')).toBe(false);
+    expect(
+      screen.getByRole('button', { name: 'Media, files & links' }).hasAttribute('aria-pressed'),
+    ).toBe(false);
+  });
+
   it('opens from the header with four tabs, Media first, and closes on Esc', async () => {
     const snowdrop = await boot();
     await seed(snowdrop, [{ attachments: [img('p1', 'beach.png')] }]);
@@ -102,7 +115,17 @@ describe('Media, files & links', () => {
     expect(tab(panel, 'Media').getAttribute('aria-selected')).toBe('true');
     expect(tiles(panel).length).toBeGreaterThan(0);
     const toggle = screen.getByRole('button', { name: 'Hide media, files & links' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    // The label says what pressing does and changes with the state, so no aria-pressed besides it.
+    expect(toggle.hasAttribute('aria-pressed')).toBe(false);
+    expect(
+      within(panel)
+        .getAllByRole('tab')
+        .filter((t) => t.hasAttribute('aria-controls'))
+        .map((t) => t.textContent),
+    ).toEqual(['Media']);
+    expect(
+      document.getElementById(tab(panel, 'Media').getAttribute('aria-controls')!),
+    ).not.toBeNull();
     key({ key: 'Escape' }, tab(panel, 'Media'));
     await settle();
     expect(screen.queryByRole('complementary', { name: 'Media, files and links' })).toBeNull();
@@ -119,9 +142,9 @@ describe('Media, files & links', () => {
         document.querySelector<HTMLElement>('[data-snowdrop="chat-header"] h1 button')!,
       );
     });
-    // The header's own button is a toggle (aria-pressed); the popover's entry is not.
+    // The header's own button is the one with data-snowdrop; the popover's entry is the other.
     const entry = (await screen.findAllByRole('button', { name: 'Media, files & links' })).find(
-      (b) => !b.hasAttribute('aria-pressed'),
+      (b) => !b.hasAttribute('data-snowdrop'),
     );
     act(() => {
       fireEvent.click(entry!);

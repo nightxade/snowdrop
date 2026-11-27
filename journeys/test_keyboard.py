@@ -660,7 +660,7 @@ def react_from_the_bar(page):
     page.hover(row)
     page.wait_for(f'!!document.querySelector({HOVER_BAR!r})')
     page.click(f'{HOVER_BAR} button[aria-label^="React with"]')
-    pill = f'{row} [aria-label=Reactions] button[aria-pressed=true]'
+    pill = f'{row} [aria-label=Reactions] button[data-mine]'
     page.wait_for(f'!!document.querySelector({pill!r})')
     return row, pill
 

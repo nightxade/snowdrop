@@ -6,6 +6,7 @@ import type { MockBackend } from '@/core/backend/mock';
 import { directConversationId, type ConversationId } from '@/core/domain';
 import { HOME } from '@/core/stores';
 import { bootDemo, disposeAll, settle, setViewport } from '@/test/bootDemo';
+import { expectNoDialog, findAnyDialog } from '@/test/anyDialog';
 
 beforeEach(() => {
   setViewport(1440);
@@ -63,7 +64,7 @@ describe('block and unblock from the sidebar menu', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const dialog = await screen.findByRole('dialog', { name: `Block ${name}?` });
+    const dialog = await findAnyDialog({ name: `Block ${name}?` });
     expect(
       within(dialog).getByText("Blocked people won't be able to call you or send you messages."),
     ).toBeTruthy();
@@ -75,7 +76,7 @@ describe('block and unblock from the sidebar menu', () => {
       expect(setBlocked).toHaveBeenCalledWith(dm, true);
     });
     await settle();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expectNoDialog();
     const peer = directConversationId(
       snowdrop.stores.conversations
         .getState()
@@ -87,7 +88,7 @@ describe('block and unblock from the sidebar menu', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const confirm = await screen.findByRole('dialog', { name: `Unblock ${name}?` });
+    const confirm = await findAnyDialog({ name: `Unblock ${name}?` });
     expect(
       within(confirm).getByText('You will be able to message and call each other.'),
     ).toBeTruthy();
@@ -105,7 +106,7 @@ describe('block and unblock from the sidebar menu', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    await click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await click(within(await findAnyDialog()).getByRole('button', { name: 'Cancel' }));
     expect(setBlocked).not.toHaveBeenCalled();
   });
 
@@ -128,7 +129,7 @@ describe('block and unblock from the sidebar menu', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const dialog = await screen.findByRole('dialog', { name: `Block and Leave ${title}?` });
+    const dialog = await findAnyDialog({ name: `Block and Leave ${title}?` });
     await click(within(dialog).getByRole('button', { name: 'Block' }));
     await waitFor(() => {
       expect(leave).toHaveBeenCalledWith(group, []);
@@ -158,7 +159,7 @@ describe('block and unblock from the sidebar menu', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await findAnyDialog();
     expect(within(dialog).getByText(/only admin of this group/u)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Block' }).hasAttribute('disabled')).toBe(
       true,
@@ -185,13 +186,13 @@ describe('block and unblock from the header details and the profile', () => {
     await settle();
     const header = document.querySelector<HTMLElement>('[data-snowdrop="chat-header"]')!;
     await click(header.querySelector<HTMLElement>('h1 button')!);
-    const pop = await screen.findByRole('dialog', { name: /^About/u });
+    const pop = await findAnyDialog({ name: /^About/u });
     await noAxe(pop);
     await click(within(pop).getByRole('button', { name: 'Block' }));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
     });
-    const dialog = await screen.findByRole('dialog', { name: /^Block /u });
+    const dialog = await findAnyDialog({ name: /^Block /u });
     await click(within(dialog).getByRole('button', { name: 'Block' }));
     await settle();
     await waitFor(() => {
@@ -199,7 +200,7 @@ describe('block and unblock from the header details and the profile', () => {
     });
     await click(document.querySelector<HTMLElement>('[data-snowdrop="chat-header"] h1 button')!);
     expect(
-      within(await screen.findByRole('dialog', { name: /^About/u })).getByRole('button', {
+      within(await findAnyDialog({ name: /^About/u })).getByRole('button', {
         name: 'Unblock',
       }),
     ).toBeTruthy();

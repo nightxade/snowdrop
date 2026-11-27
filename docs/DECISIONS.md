@@ -29,7 +29,8 @@ without a visible effect belong in [ARCHITECTURE.md](ARCHITECTURE.md), the short
 Entries are grouped by area: **S** sidebar, rail and switcher; **C** chat list and scrolling;
 **M** message actions and keyboard; **P** composer; **N** notifications and catch-up; **D** media
 and avatars; **T** settings, themes and appearance; **V** privacy, requests and phone sync; **H**
-desktop shell and startup; **G** signal-cli patches and their wire rules; **R** data integrity.
+desktop shell and startup; **G** signal-cli patches and their wire rules; **R** data integrity; **A**
+accessibility.
 
 ---
 
@@ -2936,6 +2937,62 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   typing and honours the setting and guards; expires typing indicators and clears them when the
   author’s message lands; ui/features/chat/lib/lib.test.ts :: describes one, two and several typers by
   first name, never yourself.
+
+---
+
+## A. Accessibility
+
+### A1. The app's Reduce motion wins over the OS, both ways
+
+- **Rule**: Settings > Accessibility > Reduce motion has three values (system, on, off). On stops
+  all motion; Off keeps it even when the OS asks for less; system follows the OS. The rule lives in
+  one place: `global.css` zeroes `animation-duration`, `transition-duration` and `transition-delay`
+  (so third-party transitions such as the toasts' slide and fade stop too), and the duration tokens
+  drop to 0 (`tokens.css`). A stylesheet that answers the OS preference puts
+  `:root:not([data-reduced-motion='off'])` on every selector in its
+  `@media (prefers-reduced-motion: reduce)` block, and also stops for `[data-reduced-motion='on']`
+  (or is covered by the global block). The bare media query is never used.
+- **Pinned by**: ui/styles/reducedMotion.test.ts (all);
+  journeys/test_appearance.py::toast_does_not_move_with_reduce_motion_on,
+  journeys/test_appearance.py::reduce_motion_on_leaves_no_element_with_a_transition.
+
+### A2. Every new message is announced once, and by one region
+
+- **Rule**: New messages are announced by `LiveAnnouncer` alone, batched (a burst is one line). Its
+  two polite regions take turns: each announcement is written into the empty one while the other is
+  cleared, so the region changes (empty to text) even when the words equal the last announcement
+  (no timer between a clear and a set, which a single region would need, and which React batches
+  away). The "N new messages" bar is an ordinary reachable control, not a live region, so its count
+  changing does not speak again. The announcer follows the conversation whether or not the list is
+  scrolled past the divider.
+- **Pinned by**: ui/features/chat/list/LiveAnnouncer.test.tsx (all);
+  ui/features/chat/list/NewMessagesBar.test.tsx (all);
+  journeys/test_notifications.py::two_identical_messages_are_both_announced,
+  journeys/test_notifications.py::a_burst_below_the_new_messages_bar_is_announced_once_or_twice.
+
+### A3. A toggle says its state one way
+
+- **Rule**: A button whose label changes with its state and says what pressing does (mute,
+  chat-header search, member list and media panel buttons, a reaction pill's "React with this" /
+  "Remove your reaction") has no `aria-pressed`. `IconButton` takes `labelSaysState` for this; a
+  toggle whose label stays the same (the Emoji / My emoji switch, filter tags, "Pinned" entries) keeps
+  `aria-pressed`.
+- **Pinned by**: ui/primitives/IconButton.test.tsx (all); ui/features/sidebar/UserPanel.test.tsx ::
+  has a mute button whose label says what it does; ui/features/chat/gallery/GalleryPanel.test.tsx ::
+  has no aria-pressed on the header buttons whose label changes with their state;
+  ui/features/chat/list/MessageList.test.tsx :: outlines own reactions and toggles on click.
+
+### A4. Small ARIA rules
+
+- **Rule**: Gallery tabs name `aria-controls` only on the tab whose panel is rendered. The emoji
+  picker's "Emoji collection" switch is a `role="group"`. The shared confirm dialog is an
+  `alertdialog` when it is `danger` (decided in the `Modal` primitive's `role`, not per caller) and a
+  `dialog` otherwise. Left as they are: the composer's caret-only focus, `aria-modal` (Radix hides the
+  rest), and no forced-colours rules, skip link or zoom shortcut.
+- **Pinned by**: ui/features/chat/gallery/GalleryPanel.test.tsx :: opens from the header with four
+  tabs; ui/primitives/EmojiPicker.test.tsx (all); ui/primitives/ConfirmDialog.test.tsx :: is an
+  alertdialog when it asks about something destructive;
+  journeys/test_dialogs.py::leave_group_asks_in_an_alertdialog.
 
 ---
 

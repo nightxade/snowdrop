@@ -469,3 +469,27 @@ def custom_css_edits_stay_only_on_keep(page):
     click_text(page, '[role=dialog] nav button', 'Appearance')
     page.wait_for(f'!{CSS_TAG}.includes("33px")')
     page.expect(f'{CSS_TAG}.includes("11px")', 'leaving the page lost the kept CSS')
+
+
+@journey()
+def toast_does_not_move_with_reduce_motion_on(page):
+    """The app's Reduce motion is on (as in every journey): a toast that appears has no transition (0 s), like the rest of the app."""
+    open_conversation(page, 'dm-priya')
+    page.eval("return (__journey.toast('hello'), 1)")
+    page.wait_for('!!document.querySelector("[data-sonner-toast]")')
+    page.eval(
+        'const secs = (s) => Math.max(...s.split(",").map((x) => parseFloat(x) * (x.trim().endsWith("ms") ? 0.001 : 1)));'
+        ' window.__toastMotion = secs(getComputedStyle(document.querySelector("[data-sonner-toast]")).transitionDuration); return 1;'
+    )
+    page.expect('window.__toastMotion === 0', 'the toast still has a ' + str(page.eval('window.__toastMotion')) + ' s transition')
+
+
+@journey()
+def reduce_motion_on_leaves_no_element_with_a_transition(page):
+    """The app's Reduce motion is on (as in every journey): no element in the open chat, the sidebar or the header has a transition or an animation longer than a frame."""
+    open_conversation(page, 'dm-priya')
+    page.eval(
+        'const secs = (s) => Math.max(...s.split(",").map((x) => parseFloat(x) * (x.trim().endsWith("ms") ? 0.001 : 1)));'
+        ' window.__slowest = Math.max(...[...document.querySelectorAll("*")].map((e) => { const c = getComputedStyle(e); return Math.max(secs(c.transitionDuration), secs(c.animationDuration)); })); return 1;'
+    )
+    page.expect('window.__slowest < 0.001', 'something still moves for ' + str(page.eval('window.__slowest')) + ' s')

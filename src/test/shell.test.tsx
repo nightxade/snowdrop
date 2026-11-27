@@ -5,6 +5,7 @@ import type { ConversationId } from '@/core/domain';
 import { spacesSelectors, uiSelectors } from '@/core/stores';
 import { buildMemberSections } from '@/ui/features/members';
 import { bootDemo, disposeAll, key, settle, setViewport } from './bootDemo';
+import { findAnyDialog } from './anyDialog';
 
 beforeEach(() => {
   setViewport(1440);
@@ -188,7 +189,7 @@ describe('spaces', () => {
     act(() => {
       ui.getState().openModal({ type: 'deleteSpace', props: { spaceId: created } });
     });
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await findAnyDialog();
     // The safe action has focus.
     expect(document.activeElement?.textContent).toBe('Cancel');
     act(() => {

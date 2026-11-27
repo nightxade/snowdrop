@@ -67,7 +67,7 @@ export function NewMessagesBar({
   const show = !dismissed && count > 0 && marker !== undefined && (dividerAbove || !dividerLoaded);
   if (!show) return null;
   return (
-    <div className={styles.bar} role="status" data-snowdrop="new-messages-bar">
+    <div className={styles.bar} data-snowdrop="new-messages-bar">
       <button
         type="button"
         className={styles.barJump}

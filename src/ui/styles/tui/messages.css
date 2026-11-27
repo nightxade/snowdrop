@@ -216,7 +216,7 @@
   margin-top: 0;
 }
 
-:root[data-shell='tui'] [role='group'][aria-label='Reactions'] button[aria-pressed] {
+:root[data-shell='tui'] [role='group'][aria-label='Reactions'] button[data-reaction] {
   height: var(--snowdrop-tui-row);
   padding: 0 4px;
   border: 1px solid transparent;
@@ -224,7 +224,7 @@
   background: none;
 }
 
-:root[data-shell='tui'] [role='group'][aria-label='Reactions'] button[aria-pressed='true'] {
+:root[data-shell='tui'] [role='group'][aria-label='Reactions'] button[data-mine] {
   border-color: var(--snowdrop-accent);
   background: none;
 }

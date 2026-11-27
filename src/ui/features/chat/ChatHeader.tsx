@@ -110,6 +110,7 @@ export const ChatHeader = memo(function ChatHeader({
             label={membersOpen ? 'Hide member list' : 'Show member list'}
             icon={<Users />}
             active={membersOpen}
+            labelSaysState
             data-snowdrop="member-toggle"
             {...(membersKey ? { shortcut: membersKey } : {})}
             onClick={() => {
@@ -122,6 +123,7 @@ export const ChatHeader = memo(function ChatHeader({
             label={galleryOpen ? 'Hide media, files & links' : 'Media, files & links'}
             icon={<Images />}
             active={galleryOpen}
+            labelSaysState
             tooltipSide="bottom"
             data-snowdrop="gallery-toggle"
             onClick={() => {
@@ -134,6 +136,7 @@ export const ChatHeader = memo(function ChatHeader({
             label={searchOpen ? 'Close search' : 'Search this conversation'}
             icon={<Search />}
             active={searchOpen}
+            labelSaysState
             tooltipSide="bottom"
             {...(searchKey ? { shortcut: searchKey } : {})}
             onClick={() => {

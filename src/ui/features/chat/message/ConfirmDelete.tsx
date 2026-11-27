@@ -53,6 +53,7 @@ export function ConfirmDelete({
         if (!open) onCancel();
       }}
       size="sm"
+      role="alertdialog"
       title={copy.title}
       description={copy.body}
       footer={

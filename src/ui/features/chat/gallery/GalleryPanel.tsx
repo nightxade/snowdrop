@@ -198,7 +198,7 @@ export function GalleryPanel({
             id={`gallery-tab-${t.kind}`}
             data-tab={t.kind}
             aria-selected={t.kind === kind}
-            aria-controls={`gallery-panel-${t.kind}`}
+            {...(t.kind === kind ? { 'aria-controls': `gallery-panel-${t.kind}` } : {})}
             tabIndex={t.kind === kind ? 0 : -1}
             className={styles.tab}
             onClick={() => {

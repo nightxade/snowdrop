@@ -7,8 +7,13 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   label: string;
   icon: ReactNode;
   shortcut?: string;
-  /** Toggle state; also sets aria-pressed. */
+  /** Toggle state; also sets aria-pressed (unless `labelSaysState`). */
   active?: boolean;
+  /**
+   * The label already says what pressing does and changes with the state
+   * ("Show…"/"Hide…"): the state is then spoken once, so no aria-pressed.
+   */
+  labelSaysState?: boolean;
   size?: 'sm' | 'md';
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left';
   /** Hide the tooltip (e.g. when the label is visible elsewhere). */
@@ -21,6 +26,7 @@ export function IconButton({
   icon,
   shortcut,
   active,
+  labelSaysState,
   size = 'md',
   tooltipSide = 'top',
   noTooltip,
@@ -34,7 +40,7 @@ export function IconButton({
       ref={ref}
       type={type}
       aria-label={label}
-      {...(active !== undefined ? { 'aria-pressed': active } : {})}
+      {...(active !== undefined && !labelSaysState ? { 'aria-pressed': active } : {})}
       className={[styles.button, className].filter(Boolean).join(' ')}
       data-size={size}
       data-icon-button

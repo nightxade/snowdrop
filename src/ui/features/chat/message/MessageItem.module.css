@@ -104,7 +104,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row[data-flash] {
+  :root:not([data-reduced-motion='off']) .row[data-flash] {
     animation: none;
     background: var(--snowdrop-highlight-bg);
   }

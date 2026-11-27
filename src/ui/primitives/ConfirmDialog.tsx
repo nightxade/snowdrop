@@ -52,6 +52,7 @@ export function ConfirmDialog({
     <Modal
       open
       size="sm"
+      {...(danger ? { role: 'alertdialog' as const } : {})}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}

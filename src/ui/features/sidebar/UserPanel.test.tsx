@@ -25,6 +25,19 @@ describe('UserPanel', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
+  it('has a mute button whose label says what it does, with no aria-pressed besides it', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <UserPanel />);
+    const turnOff = screen.getByRole('button', { name: 'Turn off notifications' });
+    expect(turnOff.hasAttribute('aria-pressed')).toBe(false);
+    act(() => {
+      turnOff.click();
+    });
+    expect(
+      screen.getByRole('button', { name: 'Turn on notifications' }).hasAttribute('aria-pressed'),
+    ).toBe(false);
+  });
+
   it('shows an unobtrusive progress indicator while importing', async () => {
     snowdrop = await bootSnowdrop();
     renderWithSnowdrop(snowdrop, <UserPanel />);

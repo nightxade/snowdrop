@@ -18,6 +18,7 @@ export function ConfirmEndPoll({
         if (!open) onCancel();
       }}
       size="sm"
+      role="alertdialog"
       title="End poll"
       description="Nobody will be able to vote after this, and everyone will see the results as final."
       footer={

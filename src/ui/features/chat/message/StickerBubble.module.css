@@ -47,7 +47,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .placeholder {
+  :root:not([data-reduced-motion='off']) .placeholder {
     animation: none;
     opacity: 0.5;
   }

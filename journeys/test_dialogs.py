@@ -382,7 +382,7 @@ def open_group_dialog(page, action, dialog):
     page.click('[data-snowdrop=chat-header] h1 button')
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', action)
-    page.wait_for(f'[...document.querySelectorAll("[role=dialog]")].some((d) => d.textContent.includes({dialog!r}))')
+    page.wait_for(f'[...document.querySelectorAll("[role=dialog], [role=alertdialog]")].some((d) => d.textContent.includes({dialog!r}))')
 
 
 TOAST = '[data-sonner-toast]'
@@ -1009,3 +1009,12 @@ def my_profile_follows_a_name_changed_on_the_phone(page):
     quiet(page)
     settle(page, 300)
     page.expect('[...document.querySelectorAll("[role=dialog] input")].some((i) => i.value === "Phone")', 'My profile still shows the old name after the phone changed it')
+
+
+@journey()
+def leave_group_asks_in_an_alertdialog(page):
+    """Leave group asks about something destructive: the question is an alertdialog (a screen reader reads it out at once), and Cancel has focus."""
+    group_details(page, 'allotment')
+    open_group_dialog(page, 'Leave group', 'You will no longer be able to send')
+    page.expect('!!document.querySelector("[role=alertdialog]")', 'the confirmation is not an alertdialog')
+    page.expect('document.activeElement.textContent.trim() === "Cancel"', 'focus is not on Cancel')

@@ -85,6 +85,7 @@ export function UserPanel() {
           label={notify ? 'Turn off notifications' : 'Turn on notifications'}
           icon={notify ? <Bell /> : <BellOff />}
           active={!notify}
+          labelSaysState
           className={notify ? undefined : styles.off}
           onClick={() => {
             stores.settings.getState().update('notifications', { enabled: !notify });
