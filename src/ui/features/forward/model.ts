@@ -243,20 +243,49 @@ export function draftOf(m: Message, nameFor: (id: string) => string): ForwardDra
   }
   draft.plain = bodyToPlainText(m.body, m.ranges, nameFor).trim();
   draft.text = toMarkdown(m.body, m.ranges, (id) => escapeMarkdown(nameFor(id))).text;
-  const voice = m.attachments.some(isVoiceNote);
-  draft.files = m.attachments.map((attachment, i) => ({
-    key: attachment.id,
-    attachment,
-    fileName: attachment.fileName ?? (voice ? 'voice-message' : `attachment-${i + 1}`),
-    contentType: attachment.contentType,
-    voiceNote: voice,
-    ...(attachment.size !== undefined ? { size: attachment.size } : {}),
-    ...(attachment.width !== undefined ? { width: attachment.width } : {}),
-    ...(attachment.height !== undefined ? { height: attachment.height } : {}),
-  }));
+  draft.files = m.attachments.map((attachment, i) => {
+    // Each file is a voice message or not on its own: a photo sent beside one stays a photo.
+    const voice = isVoiceNote(attachment);
+    return {
+      key: attachment.id,
+      attachment,
+      fileName: attachment.fileName ?? (voice ? 'voice-message' : `attachment-${i + 1}`),
+      contentType: attachment.contentType,
+      voiceNote: voice,
+      ...(attachment.size !== undefined ? { size: attachment.size } : {}),
+      ...(attachment.width !== undefined ? { width: attachment.width } : {}),
+      ...(attachment.height !== undefined ? { height: attachment.height } : {}),
+    };
+  });
   const preview = carriedPreview(m);
   if (preview) draft.preview = preview;
   return draft;
+}
+
+/**
+ * What the user changed in a draft; nothing else is kept, so what they did not change follows the
+ * message (an edit that arrives while the dialog is open is what gets forwarded, M5).
+ */
+export interface ForwardEdit {
+  /** The text as the user typed it; absent while they have not changed it. */
+  text?: string;
+  /** Keys of the files they took out. */
+  removedFiles?: readonly string[];
+  /** They took the link preview out. */
+  previewRemoved?: boolean;
+}
+
+/** The draft of the message as it is now, with the user's changes on top. */
+export function draftWithEdit(draft: ForwardDraft, edit: ForwardEdit | undefined): ForwardDraft {
+  if (!edit) return draft;
+  const { preview, ...rest } = draft;
+  const removed = edit.removedFiles ?? [];
+  return {
+    ...rest,
+    ...(edit.text !== undefined ? { text: edit.text } : {}),
+    files: draft.files.filter((f) => !removed.includes(f.key)),
+    ...(preview && edit.previewRemoved !== true ? { preview } : {}),
+  };
 }
 
 /** Whether the draft still has something to send. */

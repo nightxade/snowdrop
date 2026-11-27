@@ -237,6 +237,7 @@ export function buildMessage(data: WireDataMessage, meta: MessageMeta): Message 
   if (previews.length > 0) message.previews = previews;
   if (sticker) message.sticker = sticker;
   if (poll) message.poll = poll;
+  if (data.viewOnce) message.viewOnce = true;
   const expires = data.expiresInSeconds ?? 0;
   // Signal starts the timer when the message is read, so a message from
   // someone else only records how long it lasts; SyncService starts it once

@@ -177,7 +177,8 @@ export interface Snowdrop {
   /** Gesture-triggered native paste fallback; null in browsers. */
   readClipboardFiles: (() => Promise<File[]>) | null;
   /** Settings → Behaviour → "Link previews" (desktop only); null in browsers. */
-  linkPreviewFetch: ((url: string) => Promise<OutgoingLinkPreview | undefined>) | null;
+  linkPreviewFetch:
+    ((url: string, signal?: AbortSignal) => Promise<OutgoingLinkPreview | undefined>) | null;
   admin: AppAdmin;
   /** The desktop app's signal-cli management; null in the browser. */
   desktop: DesktopAdmin | null;

@@ -447,6 +447,11 @@ export interface Message {
    * the timeline. Set when the line is created; lines without it behave as before.
    */
   previewless?: true;
+  /**
+   * Sent as view-once media. Its media is never kept, so the message is only a note to open it on
+   * the phone; Signal does not let it be forwarded.
+   */
+  viewOnce?: true;
   /** Recipients the send failed for (partial group sends); status stays 'sent'. */
   failedRecipients?: string[];
   /** Why a `failed` status happened, when it's more specific than "send failed". */

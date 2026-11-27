@@ -12,6 +12,7 @@ import {
   buildForwardTargets,
   draftHasContent,
   draftOf,
+  draftWithEdit,
   previewStillApplies,
   searchForwardTargets,
 } from './model';
@@ -240,6 +241,46 @@ describe('draftOf: what is carried', () => {
       names,
     );
     expect(bare.files[0]?.voiceNote).toBe(true);
+  });
+
+  it('marks each attachment as a voice message on its own', () => {
+    const draft = draftOf(
+      message({
+        body: '',
+        attachments: [
+          { id: 'p1', contentType: 'image/png', fileName: 'pic.png' },
+          { id: 'v1', contentType: 'audio/aac', voiceNote: true },
+          { id: 'f1', contentType: 'application/pdf', fileName: 'a.pdf' },
+        ],
+      }),
+      names,
+    );
+    expect(draft.files.map((f) => [f.key, f.voiceNote, f.fileName])).toEqual([
+      ['p1', false, 'pic.png'],
+      ['v1', true, 'voice-message'],
+      ['f1', false, 'a.pdf'],
+    ]);
+  });
+
+  it('puts only the user’s changes on top of the message as it is now', () => {
+    const preview = { url: 'https://example.org/a', title: 'Example' };
+    const before = message({
+      body: 'see https://example.org/a',
+      previews: [preview],
+      attachments: [
+        { id: 'p1', contentType: 'image/png', fileName: 'a.png' },
+        { id: 'p2', contentType: 'image/png', fileName: 'b.png' },
+      ],
+    });
+    expect(draftWithEdit(draftOf(before, names), undefined).text).toBe('see https://example.org/a');
+    // An edit of the message shows through while the user has not typed.
+    const after = draftOf({ ...before, body: 'seen https://example.org/a' }, names);
+    expect(draftWithEdit(after, { removedFiles: ['p1'] }).text).toBe('seen https://example.org/a');
+    expect(draftWithEdit(after, { removedFiles: ['p1'] }).files.map((f) => f.key)).toEqual(['p2']);
+    // Their own text wins over it.
+    expect(draftWithEdit(after, { text: 'mine' }).text).toBe('mine');
+    expect(draftWithEdit(after, { previewRemoved: true }).preview).toBeUndefined();
+    expect(draftWithEdit(after, {}).preview).toEqual(preview);
   });
 
   it('sends a sticker on its own, not editable', () => {

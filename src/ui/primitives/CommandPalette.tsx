@@ -251,6 +251,10 @@ export function CommandPaletteItem({
       className={styles.item}
       value={value}
       onSelect={onSelect}
+      // A click picks without taking focus from the search field, so typing carries on there.
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
       disabled={disabled ?? false}
       {...(checked !== undefined ? { 'aria-checked': checked } : {})}
       {...(position ? { 'aria-posinset': position.index + 1, 'aria-setsize': position.size } : {})}

@@ -310,6 +310,15 @@ export async function desktopClipboardFiles(): Promise<File[]> {
  */
 export async function desktopLinkPreviewFetch(
   url: string,
+  signal?: AbortSignal,
 ): Promise<OutgoingLinkPreview | undefined> {
-  return (await platform()).linkPreviewFetch(url);
+  signal?.throwIfAborted();
+  const preview = await (await platform()).linkPreviewFetch(url);
+  // The Rust fetch itself cannot be cancelled (no cancellation in the command), so an aborted one
+  // finishes unseen: its picture's object URL is released here, as nobody will show it.
+  if (signal?.aborted) {
+    if (preview?.image?.previewUrl) URL.revokeObjectURL(preview.image.previewUrl);
+    signal.throwIfAborted();
+  }
+  return preview;
 }

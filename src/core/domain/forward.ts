@@ -2,7 +2,7 @@
  * What of a message can be forwarded, as Signal Desktop's forward action
  * decides it: ordinary content only. Polls, deleted messages and system
  * notices are never forwarded, and neither is anything with nothing in it.
- * (Signal's view-once media and gift badges, which Desktop also refuses,
+ * (View-once media, which Desktop also refuses, is marked `viewOnce`; gift badges
  * don't exist in this model.) Messages of ours that haven't gone out yet, or
  * failed to, have nothing to forward from.
  */
@@ -16,10 +16,11 @@ export const MAX_FORWARD_TARGETS = 5;
 export function isForwardable(
   m: Pick<
     Message,
-    'id' | 'kind' | 'deleted' | 'poll' | 'status' | 'sticker' | 'attachments' | 'body'
+    'id' | 'kind' | 'deleted' | 'poll' | 'status' | 'sticker' | 'attachments' | 'body' | 'viewOnce'
   >,
 ): boolean {
   if (m.kind !== 'normal' || m.deleted === true || m.poll !== undefined) return false;
+  if (m.viewOnce === true) return false;
   if (isPendingMessageId(m.id) || m.status === 'failed') return false;
   return m.sticker !== undefined || m.attachments.length > 0 || m.body.trim() !== '';
 }

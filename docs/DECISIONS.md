@@ -971,13 +971,30 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   nothing else went, the dialog stays open with the reason. A message being forwarded that is deleted
   for everyone or expires meanwhile closes the dialog with a "This message was deleted" toast (M15);
   nothing deleted is ever forwarded.
+- **Picking and un-picking**: a picked chat always comes off again, also one that became unavailable
+  since (the unavailable notice is only for picking one); a chat archived while the dialog is open
+  stays pickable (archived chats are chats). Clicking a row picks it and leaves focus in the search
+  field, so the next letters go on searching; this is the one shared list (`CommandPalette`), so
+  the quick switcher, New message and search rows behave the same.
+- **Edited meanwhile**: until the user changes the forward text it follows the message's current text
+  (and its link preview, while its link is in the text); once they have changed it, their text is
+  kept. Only the user's changes are held (text, files and preview taken out); everything else is read
+  from the message.
+- **Per file**: each attachment is a voice message or not on its own (a photo sent beside a voice
+  message stays a photo). A view-once message (`viewOnce`, kept only as a note to open it on the
+  phone) is not forwardable, so it is not offered on the bar, menu or keys.
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/domain/forward.test.ts; ui/features/forward/model.test.ts, media.test.ts and
   send.test.ts (including forwardToTarget re-checks the chat at send); ui/features/forward/
-  ForwardDialog.test.tsx (all, including its message goes and a picked chat that becomes
-  unavailable); ui/features/chat/message/MessageItem.forward.test.tsx (all); journeys/test_dialogs.py ::
-  forward_closes_when_its_message_is_deleted_for_everyone,
-  forward_does_not_send_to_a_group_left_after_it_was_picked.
+  ForwardDialog.test.tsx (all, including its message goes, its message is edited while it is open,
+  taking a picked chat off again, and Home and End); ui/primitives/CommandPalette.test.tsx (all);
+  core/domain/forward.test.ts :: refuses view-once messages; ui/features/forward/model.test.ts ::
+  marks each attachment as a voice message on its own, puts only the user's changes on top of the
+  message as it is now; ui/features/chat/message/MessageItem.forward.test.tsx (all);
+  journeys/test_dialogs.py :: forward_closes_when_its_message_is_deleted_for_everyone,
+  forward_does_not_send_to_a_group_left_after_it_was_picked,
+  forward_can_unpick_a_chat_that_became_unavailable,
+  forward_search_keeps_taking_typing_after_a_chat_is_clicked.
 
 ### M6. Message request actions
 
@@ -1652,6 +1669,10 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
   description and image as you type and sends it. Nothing is fetched when the phone has previews off
   (even if the local setting is on) or while the phone's value is still being read; no preview on
   messages with files; edits carry the preview, refreshed or dropped when the link changes.
+- **Fetches are aborted**: a fetch still running when its link is dismissed, edited away or changed,
+  when the composer goes away or when previews are turned off is aborted through the signal the fetch
+  function takes, not only ignored. The desktop command itself cannot be cancelled (nothing on the
+  Rust side takes a cancellation), so there the answer is dropped and its picture released.
 - **Why**: Signal parity; an old default was wrong.
 - **Pinned by**: ui/features/chat/composer/ComposerLinkPreview.test.tsx (all); core/stores/
   settings.test.ts :: defaults linkPreviews to on; migrates v3 settings to v4, turning linkPreviews

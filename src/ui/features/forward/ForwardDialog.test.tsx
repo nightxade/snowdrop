@@ -731,3 +731,118 @@ describe('Forward dialog: a picked chat that becomes unavailable', () => {
     );
   });
 });
+
+describe('Forward dialog: taking a picked chat off again', () => {
+  it('un-picks a group left after it was picked, and a contact blocked after it was picked', async () => {
+    const { snowdrop, chat } = await open();
+    pick('Allotment');
+    expect(checked(/Allotment/u)).toBe('true');
+    pick('Ines');
+    expect(checked(/Ines/u)).toBe('true');
+    const group = chat('allotment');
+    const ines = snowdrop.stores.conversations
+      .getState()
+      .byId[chat('dm-ines')]!.memberIds.find(
+        (id) => id !== snowdrop.stores.session.getState().self!.id,
+      )!;
+    act(() => {
+      snowdrop.stores.conversations.setState((s) => ({
+        byId: { ...s.byId, [group]: { ...s.byId[group]!, left: true } },
+      }));
+      snowdrop.stores.contacts.setState((s) => ({
+        byId: { ...s.byId, [ines]: { ...s.byId[ines]!, blocked: true } },
+      }));
+    });
+    await flush(snowdrop);
+    expect(screen.getByText(/will be skipped/u)).toBeTruthy();
+    pick('Allotment');
+    expect(checked(/Allotment/u)).toBe('false');
+    pick('Ines');
+    expect(checked(/Ines/u)).toBe('false');
+    expect(screen.queryByText(/will be skipped/u)).toBeNull();
+    // Picking one that is unavailable still only explains why.
+    pick('Allotment');
+    expect(checked(/Allotment/u)).toBe('false');
+    expect(
+      screen.getAllByRole('status').some((n) => /Allotment.*You left/u.test(n.textContent)),
+    ).toBe(true);
+  });
+
+  it('keeps a chat pickable when it is archived while the dialog is open', async () => {
+    const { snowdrop, chat } = await open();
+    pick('Ines');
+    act(() => {
+      snowdrop.stores.local.setState((s) => ({
+        conversations: {
+          ...s.conversations,
+          [chat('dm-ines')]: { ...s.conversations[chat('dm-ines')]!, archived: true },
+        },
+      }));
+    });
+    await flush(snowdrop);
+    expect(checked(/Ines/u)).toBe('true');
+    pick('Ines');
+    expect(checked(/Ines/u)).toBe('false');
+    pick('Ines');
+    expect(checked(/Ines/u)).toBe('true');
+  });
+});
+
+describe('Forward dialog: its message is edited while it is open', () => {
+  const edit = (kit: ForwardKit, body: string) => {
+    act(() => {
+      kit.snowdrop.stores.messages
+        .getState()
+        .update(kit.conversationId, kit.message.id, (m) => ({ ...m, body, edits: 1 }));
+    });
+  };
+  const forwardEditorText = async (kit: ForwardKit) => {
+    pick('Ines');
+    fireEvent.click(primary());
+    await flush(kit.snowdrop);
+    return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value;
+  };
+
+  it('forwards the edit while the forward text is untouched', async () => {
+    const kit = await open();
+    edit(kit, 'fixed words');
+    await flush(kit.snowdrop);
+    expect(await forwardEditorText(kit)).toBe('fixed words');
+    edit(kit, 'fixed again');
+    await flush(kit.snowdrop);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
+      'fixed again',
+    );
+  });
+
+  it('keeps the user’s own text once they have changed it', async () => {
+    const kit = await open();
+    expect(await forwardEditorText(kit)).toBe('worth keeping');
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    act(() => {
+      fireEvent.change(field, { target: { value: 'my own words' } });
+    });
+    edit(kit, 'their edit');
+    await flush(kit.snowdrop);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe(
+      'my own words',
+    );
+  });
+});
+
+describe('Forward dialog: Home and End', () => {
+  it('move the highlight to the first and the last chat', async () => {
+    await open();
+    search().focus();
+    const options = () => screen.getAllByRole('option');
+    const selected = () => options().findIndex((o) => o.getAttribute('aria-selected') === 'true');
+    act(() => {
+      fireEvent.keyDown(search(), { key: 'End' });
+    });
+    expect(selected()).toBe(options().length - 1);
+    act(() => {
+      fireEvent.keyDown(search(), { key: 'Home' });
+    });
+    expect(selected()).toBe(0);
+  });
+});

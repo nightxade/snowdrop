@@ -58,8 +58,7 @@ export function useLinkPreview(
   const textUrl = firstUrlInText(text);
   const kept = existing !== undefined && textUrl === existing.url ? existing : undefined;
   // Nothing is fetched for a link that already has its preview.
-  const url = kept ? undefined : fetchPreview ? textUrl : undefined;
-  const shownUrl = kept ? textUrl : url;
+  const wanted = kept ? undefined : fetchPreview ? textUrl : undefined;
 
   const [loaded, setLoaded] = useState<Loaded>(NONE);
   const [ownDismissedUrl, setOwnDismissedUrl] = useState<string | null>(null);
@@ -67,6 +66,9 @@ export function useLinkPreview(
   // the same link is a new one and may show its preview again.
   if (!textUrl && ownDismissedUrl !== null) setOwnDismissedUrl(null);
   const dismissedUrl = dismissal ? (dismissal.url ?? null) : ownDismissedUrl;
+  // A dismissed link is not fetched (an unfinished fetch is aborted when it is dismissed).
+  const url = wanted !== undefined && wanted === dismissedUrl ? undefined : wanted;
+  const shownUrl = kept ? textUrl : wanted;
   // Mirrors `loaded` for the debounce effect below, so it can read the
   // latest fetch without re-running every time `loaded` itself changes
   // (only `url`/`fetchPreview` changing should restart the debounce).
@@ -86,8 +88,9 @@ export function useLinkPreview(
     }
     if (loadedRef.current.url === url) return;
     let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetchPreview(url)
+      fetchPreview(url, controller.signal)
         .then((preview) => {
           if (cancelled) return;
           revokePreview(loadedRef.current.preview);
@@ -100,6 +103,7 @@ export function useLinkPreview(
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [url, fetchPreview]);
 

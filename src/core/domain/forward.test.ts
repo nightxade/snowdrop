@@ -27,6 +27,12 @@ describe('isForwardable', () => {
     expect(isForwardable(base({ body: '', sticker: { packId: 'ab', stickerId: 1 } }))).toBe(true);
   });
 
+  it('refuses view-once messages (only a note to open them on the phone)', () => {
+    expect(
+      isForwardable(base({ body: 'View-once media — open it on your phone.', viewOnce: true })),
+    ).toBe(false);
+  });
+
   it('refuses polls, deleted messages, system lines and empty ones', () => {
     expect(
       isForwardable(

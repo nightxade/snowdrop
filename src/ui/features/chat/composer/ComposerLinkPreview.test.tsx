@@ -22,7 +22,9 @@ function wait(ms: number): Promise<void> {
   return act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 }
 
-async function setup(fetchPreview: (url: string) => Promise<OutgoingLinkPreview | undefined>) {
+async function setup(
+  fetchPreview: (url: string, signal?: AbortSignal) => Promise<OutgoingLinkPreview | undefined>,
+) {
   const snowdrop = await bootSnowdrop();
   snowdrops.push(snowdrop);
   snowdrop.stores.settings.getState().update('behaviour', { linkPreviews: true });
@@ -37,7 +39,7 @@ async function setup(fetchPreview: (url: string) => Promise<OutgoingLinkPreview 
     await snowdrop.history.open(conv.id);
   });
   const chat = new ChatController();
-  renderWithSnowdrop(
+  const { unmount } = renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={chat}>
       <Composer conversationId={conv.id} />
@@ -47,7 +49,7 @@ async function setup(fetchPreview: (url: string) => Promise<OutgoingLinkPreview 
   const typeText = (value: string) => {
     fireEvent.change(input, { target: { value } });
   };
-  return { snowdrop, conv, input, typeText };
+  return { snowdrop, conv, input, typeText, unmount };
 }
 
 function lastOwnPreview(
@@ -73,7 +75,10 @@ describe('Composer: link preview', () => {
     expect(fetchPreview).not.toHaveBeenCalled();
 
     await wait(300 + 200);
-    expect(fetchPreview).toHaveBeenCalledExactlyOnceWith('https://example.com/a');
+    expect(fetchPreview).toHaveBeenCalledExactlyOnceWith(
+      'https://example.com/a',
+      expect.any(AbortSignal),
+    );
     expect(await screen.findByText('Example')).toBeTruthy();
     expect(input.value).toContain('https://example.com/a');
   }, 10_000);
@@ -157,7 +162,7 @@ describe('Composer: link preview', () => {
 
     typeText('https://example.com/slow');
     await wait(DEBOUNCE_MS + 200);
-    expect(fetchPreview).toHaveBeenCalledWith('https://example.com/slow');
+    expect(fetchPreview).toHaveBeenCalledWith('https://example.com/slow', expect.any(AbortSignal));
 
     // Edits the url before the slow fetch resolves.
     typeText('https://example.com/fast');
@@ -172,6 +177,78 @@ describe('Composer: link preview', () => {
     expect(screen.queryByText('Slow (stale)')).toBeNull();
     expect(screen.getByText('Fast (current)')).toBeTruthy();
   }, 10_000);
+
+  describe('aborts a fetch that is no longer wanted', () => {
+    /** A fetch that never finishes, and the signals it was given. */
+    const hanging = () => {
+      const signals: AbortSignal[] = [];
+      const fetchPreview = vi.fn((_url: string, signal?: AbortSignal) => {
+        if (signal) signals.push(signal);
+        return new Promise<OutgoingLinkPreview | undefined>(() => {});
+      });
+      return { fetchPreview, signals };
+    };
+
+    it('when the link is edited away', async () => {
+      const { fetchPreview, signals } = hanging();
+      const { typeText } = await setup(fetchPreview);
+      typeText('https://example.com/a');
+      await vi.waitFor(() => {
+        expect(signals).toHaveLength(1);
+      });
+      expect(signals[0]!.aborted).toBe(false);
+      typeText('no link now');
+      expect(signals[0]!.aborted).toBe(true);
+    }, 10_000);
+
+    it('when the link is changed to another', async () => {
+      const { fetchPreview, signals } = hanging();
+      const { typeText } = await setup(fetchPreview);
+      typeText('https://example.com/a');
+      await vi.waitFor(() => {
+        expect(signals).toHaveLength(1);
+      });
+      typeText('https://example.com/b');
+      expect(signals[0]!.aborted).toBe(true);
+    }, 10_000);
+
+    it('when its card is dismissed while it loads', async () => {
+      const { fetchPreview, signals } = hanging();
+      const { typeText } = await setup(fetchPreview);
+      typeText('https://example.com/a');
+      await vi.waitFor(() => {
+        expect(signals).toHaveLength(1);
+      });
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Remove link preview' }));
+      });
+      expect(signals[0]!.aborted).toBe(true);
+    }, 10_000);
+
+    it('when the composer goes away', async () => {
+      const { fetchPreview, signals } = hanging();
+      const { typeText, unmount } = await setup(fetchPreview);
+      typeText('https://example.com/a');
+      await vi.waitFor(() => {
+        expect(signals).toHaveLength(1);
+      });
+      unmount();
+      expect(signals[0]!.aborted).toBe(true);
+    }, 10_000);
+
+    it('when link previews are turned off', async () => {
+      const { fetchPreview, signals } = hanging();
+      const { snowdrop, typeText } = await setup(fetchPreview);
+      typeText('https://example.com/a');
+      await vi.waitFor(() => {
+        expect(signals).toHaveLength(1);
+      });
+      act(() => {
+        snowdrop.stores.settings.getState().update('behaviour', { linkPreviews: false });
+      });
+      expect(signals[0]!.aborted).toBe(true);
+    }, 10_000);
+  });
 
   it('attaches the resolved preview to the sent message', async () => {
     const fetchPreview = vi.fn().mockResolvedValue({

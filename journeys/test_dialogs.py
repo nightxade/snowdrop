@@ -721,6 +721,32 @@ def forward_does_not_send_to_a_group_left_after_it_was_picked(page):
 
 
 @journey()
+def forward_can_unpick_a_chat_that_became_unavailable(page):
+    """A group is picked in Forward, then you leave it on the phone: picking it again (Enter on its row) takes it off the list, so it does not keep one of the five places or the footer's "will be skipped" line."""
+    details = group_details(page, 'allotment')
+    open_forward_on_incoming(page, 'forward then unpick')
+    page.type('allotment')
+    page.key('Enter')
+    page.wait_for(f'{FORWARD_DIALOG}.textContent.includes("1 of 5 chosen")')
+    update_group(page, details, [], {}, left=True)
+    quiet(page)
+    page.key('Enter')
+    quiet(page)
+    page.expect(f'!{FORWARD_DIALOG}.textContent.includes("of 5 chosen")', 'a chat that became unavailable stays picked and cannot be taken off')
+
+
+@journey()
+def forward_search_keeps_taking_typing_after_a_chat_is_clicked(page):
+    """In Forward, a chat is picked with the mouse and the user types to find the next one: the letters go to the search field, as they did before the click."""
+    open_forward_on_incoming(page, 'forward click then type')
+    page.click('[role=dialog] [role=option]')
+    quiet(page)
+    page.type('ines')
+    quiet(page)
+    page.expect(f'{FORWARD_DIALOG}.querySelector("input").value === "ines"', 'typing after clicking a chat did not reach the search field')
+
+
+@journey()
 def a_group_you_left_offers_no_sending_actions_on_a_message(page):
     """In a group you left, a message's menu keeps Copy and Delete for me but offers no sending action: no reaction, pin, reply or edit (M1)."""
     details = group_details(page, 'allotment')

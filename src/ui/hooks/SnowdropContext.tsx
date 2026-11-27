@@ -168,7 +168,8 @@ export interface AppServices {
    * metadata from this device. Desktop only (null in the browser build,
    * which has no backend for it); resolves to `undefined` for "no preview".
    */
-  linkPreviewFetch: ((url: string) => Promise<OutgoingLinkPreview | undefined>) | null;
+  linkPreviewFetch:
+    ((url: string, signal?: AbortSignal) => Promise<OutgoingLinkPreview | undefined>) | null;
   admin: AppAdmin;
   /** The desktop app's signal-cli management (Settings → Connection, About); null in the browser. */
   desktop: DesktopAdmin | null;

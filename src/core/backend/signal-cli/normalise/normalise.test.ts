@@ -261,6 +261,7 @@ describe('normaliseReceive: messages', () => {
     const viewOnce = only(run(fixtures.viewOnce).events, 'message').payload;
     expect(viewOnce.attachments).toEqual([]);
     expect(viewOnce.body).toContain('View-once');
+    expect(viewOnce.viewOnce).toBe(true);
   });
 });
 

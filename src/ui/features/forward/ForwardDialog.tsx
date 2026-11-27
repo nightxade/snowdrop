@@ -9,6 +9,7 @@ import {
   MAX_FORWARD_TARGETS,
   messageRequestState,
   type ConversationId,
+  type Message,
   type MessageId,
 } from '@/core/domain';
 import { selectConversationViews, sessionSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
@@ -29,9 +30,11 @@ import {
   buildForwardTargets,
   draftHasContent,
   draftOf,
+  draftWithEdit,
   previewStillApplies,
   searchForwardTargets,
   type ForwardDraft,
+  type ForwardEdit,
   type ForwardFileRef,
   type ForwardTarget,
   type TargetMatch,
@@ -81,17 +84,36 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
   const self = useStore(stores.session, sessionSelectors.self);
   const selfId = self?.id ?? null;
 
-  const [drafts, setDrafts] = useState<ForwardDraft[]>(() => {
+  // Only what the user changed is state; the rest follows the messages as they are now (an edit
+  // that arrives while the dialog is open is what gets forwarded). A message that leaves the
+  // window meanwhile is kept as it last was.
+  const [edits, setEdits] = useState<Record<string, ForwardEdit>>({});
+  const windowById = useStore(stores.messages, (s) => s.windows[conversationId]?.byId);
+  const [lastSeen, setLastSeen] = useState<Record<string, Message>>(() => {
     const window = stores.messages.getState().windows[conversationId];
-    const contacts = stores.contacts.getState().byId;
-    const names = (id: string) => contacts[id]?.name ?? UNKNOWN_CONTACT_NAME;
+    return Object.fromEntries(
+      messageIds.flatMap((id) => (window?.byId[id] ? [[id, window.byId[id]]] : [])),
+    );
+  });
+  if (messageIds.some((id) => windowById?.[id] !== undefined && windowById[id] !== lastSeen[id])) {
+    setLastSeen(
+      Object.fromEntries(
+        messageIds.flatMap((id) => {
+          const m = windowById?.[id] ?? lastSeen[id];
+          return m ? [[id, m]] : [];
+        }),
+      ),
+    );
+  }
+  const drafts = useMemo<ForwardDraft[]>(() => {
+    const names = (id: string) => contactsById[id]?.name ?? UNKNOWN_CONTACT_NAME;
     return messageIds
       .flatMap((id) => {
-        const m = window?.byId[id];
-        return m && isForwardable(m) ? [draftOf(m, names)] : [];
+        const m = windowById?.[id] ?? lastSeen[id];
+        return m && isForwardable(m) ? [draftWithEdit(draftOf(m, names), edits[id])] : [];
       })
       .sort((a, b) => a.order - b.order);
-  });
+  }, [windowById, lastSeen, messageIds, contactsById, edits]);
   const nameFor = (id: string) => contactsById[id]?.name ?? UNKNOWN_CONTACT_NAME;
   const lonely = drafts.length === 1 ? drafts[0] : undefined;
 
@@ -181,11 +203,12 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
 
   const toggle = (target: ForwardTarget) => {
     setFailure(null);
-    if (target.unavailable) {
-      setNotice(`${target.title}: ${target.unavailable}.`);
-    } else if (selected.includes(target.id)) {
+    if (selected.includes(target.id)) {
+      // A picked chat always comes off, even one that became unavailable since (M5).
       setNotice(null);
       setSelected(selected.filter((id) => id !== target.id));
+    } else if (target.unavailable) {
+      setNotice(`${target.title}: ${target.unavailable}.`);
     } else if (selected.length >= MAX_FORWARD_TARGETS) {
       setNotice(`You can forward to ${MAX_FORWARD_TARGETS} chats at most.`);
     } else {
@@ -194,17 +217,20 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
     }
   };
 
-  const editDraft = (draft: ForwardDraft, patch: Partial<ForwardDraft>) => {
-    setDrafts((current) =>
-      current.map((d) => (d.messageId === draft.messageId ? { ...d, ...patch } : d)),
-    );
+  const editDraft = (draft: ForwardDraft, change: (edit: ForwardEdit) => ForwardEdit) => {
+    setEdits((current) => ({
+      ...current,
+      [draft.messageId]: change(current[draft.messageId] ?? {}),
+    }));
   };
   const removeFile = (draft: ForwardDraft, file: ForwardFileRef) => {
-    editDraft(draft, { files: draft.files.filter((f) => f.key !== file.key) });
+    editDraft(draft, (edit) => ({
+      ...edit,
+      removedFiles: [...(edit.removedFiles ?? []), file.key],
+    }));
   };
   const removePreview = (draft: ForwardDraft) => {
-    const { preview: _gone, ...rest } = draft;
-    setDrafts((current) => current.map((d) => (d.messageId === draft.messageId ? rest : d)));
+    editDraft(draft, (edit) => ({ ...edit, previewRemoved: true }));
   };
 
   /** What goes out, with every file's bytes in hand. */
@@ -545,7 +571,8 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
                 value={lonely.text}
                 disabled={sending}
                 onChange={(e) => {
-                  editDraft(lonely, { text: e.target.value });
+                  const text = e.target.value;
+                  editDraft(lonely, (edit) => ({ ...edit, text }));
                   setFailure(null);
                 }}
               />

@@ -311,7 +311,7 @@ describe('<MessageEditor />', () => {
       // Not the old card, and not yet the new one.
       expect(screen.queryByText('A page')).toBeNull();
       await wait(DEBOUNCE_MS + 200);
-      expect(fetchPreview).toHaveBeenCalledWith(URL_B);
+      expect(fetchPreview).toHaveBeenCalledWith(URL_B, expect.any(AbortSignal));
       expect(await screen.findByText('Another page')).toBeTruthy();
       save();
       expect(edit.mock.calls[0]?.[4]).toMatchObject(fetched);
