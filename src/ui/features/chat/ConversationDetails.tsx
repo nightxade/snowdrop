@@ -102,7 +102,7 @@ export function ConversationDetails({ conversation }: { conversation: Conversati
           </p>
           <p className={styles.meta}>
             {isGroup
-              ? `Group, ${conversation.memberIds.length} members`
+              ? `Group, ${conversation.memberIds.length} ${conversation.memberIds.length === 1 ? 'member' : 'members'}`
               : (peer?.number ?? 'Direct message')}
           </p>
         </div>

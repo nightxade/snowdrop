@@ -32,14 +32,14 @@ const focusedOnMessageList = (): boolean => {
 
 describe('buildMemberSections', () => {
   const contact = (id: string, name: string) => ({ id, name, color: 'x' });
-  it('puts admins first, sorts by name and skips unknown ids', () => {
+  it('puts admins first, sorts by name and shows unknown ids as unknown contacts', () => {
     const sections = buildMemberSections(
       { memberIds: ['c', 'a', 'b', 'ghost'], adminIds: ['b'] },
       { a: contact('a', 'Zed'), b: contact('b', 'Mia'), c: contact('c', 'Ada') },
     );
     expect(sections.map((s) => [s.title, s.members.map((m) => m.name)])).toEqual([
       ['Admins', ['Mia']],
-      ['Members', ['Ada', 'Zed']],
+      ['Members', ['Ada', 'Unknown contact', 'Zed']],
     ]);
     expect(
       buildMemberSections({ memberIds: ['a'], adminIds: [] }, { a: contact('a', 'A') }),

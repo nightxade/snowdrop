@@ -1,9 +1,20 @@
 import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
-import { canAddMembers, canManageGroup, type Contact, type ConversationId } from '@/core/domain';
+import {
+  canAddMembers,
+  canManageGroup,
+  colorForId,
+  type Contact,
+  type ConversationId,
+} from '@/core/domain';
 import { sessionSelectors } from '@/core/stores';
-import { openGroupModal } from '@/ui/features/conversation';
+import {
+  memberListTabStop,
+  memberRowButton,
+  openGroupModal,
+  pendingRowControl,
+} from '@/ui/features/conversation';
 import { useHandOffRow, useRovingFocus, useSnowdrop } from '@/ui/hooks';
 import { Button, Scroller } from '@/ui/primitives';
 import {
@@ -27,10 +38,10 @@ export function buildMemberSections(
 ): MemberSection[] {
   const byName = (a: Contact, b: Contact) => a.name.localeCompare(b.name);
   const admins = new Set(conversation.adminIds);
-  const all = conversation.memberIds.flatMap((id) => {
-    const c = contacts[id];
-    return c ? [c] : [];
-  });
+  // A member we have no contact for (never heard of, or not yet synced) is still a member.
+  const all = conversation.memberIds.map(
+    (id): Contact => contacts[id] ?? { id, name: 'Unknown contact', color: colorForId(id) },
+  );
   const sections: MemberSection[] = [
     { title: 'Admins', members: all.filter((c) => admins.has(c.id)).sort(byName) },
     { title: 'Members', members: all.filter((c) => !admins.has(c.id)).sort(byName) },
@@ -135,6 +146,14 @@ export function MemberList({ conversationId }: { conversationId: ConversationId 
         : [],
     [windowed, sections, requests, pendingIds, canManage],
   );
+  // Whose profile card is open. Kept here, not in the row: a promoted or demoted member's row is
+  // rebuilt under the other heading, and the card stays open for them.
+  const [cardId, setCardId] = useState<string | null>(null);
+  const openCard = cardId !== null && memberIds.includes(cardId) ? cardId : null;
+  if (cardId !== null && openCard === null) setCardId(null);
+  const onCardOpenChange = useCallback((id: string, open: boolean) => {
+    setCardId((current) => (open ? id : current === id ? null : current));
+  }, []);
   const handle = useRef<VirtualListHandle | null>(null);
   const container = useRef<HTMLDivElement | null>(null);
   const [lastFocused, setLastFocused] = useState<string | null>(null);
@@ -157,26 +176,30 @@ export function MemberList({ conversationId }: { conversationId: ConversationId 
           .slice(range.first, range.last + 1)
           .flatMap((row) => (row.type === 'member' ? [row.contact.id] : []))[0];
   const tabStopId = mountedMember(lastFocused) ? lastFocused : (firstShown ?? firstId);
-  // A member removed while their row has focus: the next member's row, else the previous, else
-  // the list's tab stop.
-  const memberIdsShown = useMemo(
-    () => sections.flatMap((section) => section.members.map((c) => c.id)),
-    [sections],
+  // A member removed, or a request or invite taken away, while its row has focus: the next row's
+  // control, else the previous, else the list's tab stop. A request that became a member goes to
+  // that member's row once there is no request row after it.
+  const handOffIds = useMemo(
+    () => [
+      ...sections.flatMap((section) => section.members.map((c) => `m:${c.id}`)),
+      ...requests.map((id) => `p:${id}`),
+      ...pendingIds.map((id) => `p:${id}`),
+    ],
+    [sections, requests, pendingIds],
   );
   useHandOffRow({
-    ids: memberIdsShown,
+    ids: handOffIds,
     scope: conversationId,
-    identify: (el) =>
-      el.closest('[data-snowdrop="members"] [data-member-id]')?.getAttribute('data-member-id') ??
-      null,
-    find: (id) =>
-      document.querySelector<HTMLElement>(
-        `[data-snowdrop="members"] [data-member-id="${CSS.escape(id)}"]`,
-      ),
-    tabStop: () =>
-      document.querySelector<HTMLElement>(
-        '[data-snowdrop="members"] [data-roving-item][tabindex="0"]',
-      ),
+    identify: (el) => {
+      const member = el.closest('[data-snowdrop="members"] [data-member-id]');
+      if (member) return `m:${member.getAttribute('data-member-id')}`;
+      const pending = el.closest('[data-snowdrop="members"] [data-pending-id]');
+      return pending ? `p:${pending.getAttribute('data-pending-id')}` : null;
+    },
+    find: (key) =>
+      key.startsWith('m:') ? memberRowButton(key.slice(2)) : pendingRowControl(key.slice(2)),
+    movedTo: (key) => (key.startsWith('p:') ? `m:${key.slice(2)}` : undefined),
+    tabStop: memberListTabStop,
   });
   const onRange = useCallback((first: number, last: number) => {
     setRange((prev) => (prev?.first === first && prev.last === last ? prev : { first, last }));
@@ -290,6 +313,8 @@ export function MemberList({ conversationId }: { conversationId: ConversationId 
                   conversationId={conversationId}
                   tabStop={row.contact.id === tabStopId}
                   label={labels?.[row.contact.id]}
+                  cardOpen={row.contact.id === openCard}
+                  onCardOpenChange={onCardOpenChange}
                 />
               );
             }
@@ -336,6 +361,8 @@ export function MemberList({ conversationId }: { conversationId: ConversationId 
                 conversationId={conversationId}
                 tabStop={contact.id === firstId}
                 label={labels?.[contact.id]}
+                cardOpen={contact.id === openCard}
+                onCardOpenChange={onCardOpenChange}
               />
             ))}
           </ul>

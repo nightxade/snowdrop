@@ -29,6 +29,11 @@ export interface DrawerProps {
    * narrows): focus stays where it was.
    */
   autoFocus?: boolean | (() => boolean);
+  /**
+   * The element that takes focus when opening moves focus in, instead of the panel itself (a card's
+   * primary action). Nothing, or an element that is not there, leaves it on the panel.
+   */
+  initialFocus?: (panel: HTMLElement) => HTMLElement | null | undefined;
 }
 
 const SWIPE_CLOSE_PX = 60;
@@ -63,6 +68,7 @@ export function Drawer({
   returnFocus,
   closeTarget,
   autoFocus = true,
+  initialFocus,
 }: DrawerProps) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
@@ -127,8 +133,11 @@ export function Drawer({
             // Focus the panel itself rather than its first button, so opening
             // the drawer doesn't pop that button's tooltip; Tab/arrows go on from here.
             e.preventDefault();
-            if (typeof autoFocus === 'function' ? autoFocus() : autoFocus)
-              (e.currentTarget as HTMLElement | null)?.focus();
+            if (typeof autoFocus === 'function' ? autoFocus() : autoFocus) {
+              const panelEl = e.currentTarget as HTMLElement | null;
+              const first = panelEl ? initialFocus?.(panelEl) : undefined;
+              (first?.isConnected ? first : panelEl)?.focus();
+            }
           }}
           onCloseAutoFocus={(e) => {
             // Restored by the effect above (it also covers unmounting while open).

@@ -73,6 +73,18 @@ describe('group details popover', () => {
     await noAxe(pop);
   });
 
+  it('says "1 member" for a group of one', async () => {
+    const { snowdrop, admin, selfId } = await boot();
+    act(() => {
+      snowdrop.stores.conversations
+        .getState()
+        .upsert({ ...current(snowdrop, admin), memberIds: [selfId] });
+    });
+    const pop = await details(snowdrop, admin);
+    expect(pop.textContent).toContain('Group, 1 member');
+    expect(pop.textContent).not.toContain('1 members');
+  });
+
   it('hides what a plain member cannot do, but still lets them leave', async () => {
     const { snowdrop, member } = await boot();
     const pop = await details(snowdrop, member);
@@ -213,6 +225,117 @@ describe('a group dialog whose action became impossible', () => {
     },
   );
 
+  describe('a member action whose subject went', () => {
+    const plain = (c: Conversation, selfId: string) =>
+      c.memberIds.find((m) => m !== selfId && !c.adminIds.includes(m))!;
+    const without = (list: readonly string[] | undefined, id: string) =>
+      (list ?? []).filter((x) => x !== id);
+
+    it.each(['remove', 'make-admin'])(
+      '%s closes when the person left the group',
+      async (action) => {
+        const { snowdrop, admin, selfId } = await boot();
+        const who = plain(admin, selfId);
+        await openModal(snowdrop, 'groupMemberAction', {
+          conversationId: admin.id,
+          memberId: who,
+          action,
+        });
+        await dialog();
+        act(() => {
+          snowdrop.stores.conversations
+            .getState()
+            .upsert({ ...current(snowdrop, admin), memberIds: without(admin.memberIds, who) });
+        });
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog')).toBeNull();
+        });
+        expect(toasts(snowdrop)).toHaveLength(1);
+        expect(toasts(snowdrop)[0]).toMatch(/^That person is no longer in this group/u);
+      },
+    );
+
+    it('make-admin closes when the person is already an admin, remove-admin when they no longer are', async () => {
+      const { snowdrop, admin, selfId } = await boot();
+      const who = plain(admin, selfId);
+      await openModal(snowdrop, 'groupMemberAction', {
+        conversationId: admin.id,
+        memberId: who,
+        action: 'make-admin',
+      });
+      await dialog();
+      act(() => {
+        snowdrop.stores.conversations
+          .getState()
+          .upsert({ ...current(snowdrop, admin), adminIds: [...admin.adminIds, who] });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      await openModal(snowdrop, 'groupMemberAction', {
+        conversationId: admin.id,
+        memberId: who,
+        action: 'remove-admin',
+      });
+      await dialog();
+      act(() => {
+        snowdrop.stores.conversations.getState().upsert({
+          ...current(snowdrop, admin),
+          adminIds: without(current(snowdrop, admin).adminIds, who),
+        });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    });
+
+    it.each(['approve', 'deny'])('%s closes when the request is gone', async (action) => {
+      const { snowdrop, admin } = await boot();
+      const asking = admin.requestingMemberIds![0]!;
+      await openModal(snowdrop, 'groupMemberAction', {
+        conversationId: admin.id,
+        memberId: asking,
+        action,
+      });
+      await dialog();
+      act(() => {
+        snowdrop.stores.conversations.getState().upsert({
+          ...current(snowdrop, admin),
+          requestingMemberIds: without(admin.requestingMemberIds, asking),
+        });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(toasts(snowdrop)).toEqual(['That request is no longer there.']);
+    });
+
+    it('revoke closes when the invite is gone', async () => {
+      const { snowdrop, admin } = await boot();
+      const invited = 'invited-person';
+      act(() => {
+        snowdrop.stores.conversations
+          .getState()
+          .upsert({ ...current(snowdrop, admin), pendingMemberIds: [invited] });
+      });
+      await openModal(snowdrop, 'groupMemberAction', {
+        conversationId: admin.id,
+        memberId: invited,
+        action: 'revoke',
+      });
+      await dialog();
+      act(() => {
+        snowdrop.stores.conversations
+          .getState()
+          .upsert({ ...current(snowdrop, admin), pendingMemberIds: [] });
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(toasts(snowdrop)).toEqual(['That invite is no longer there.']);
+    });
+  });
+
   it('a read-only Group link opened by a plain member stays open', async () => {
     const { snowdrop, member } = await boot();
     await openModal(snowdrop, 'groupLink', { conversationId: member.id });
@@ -284,6 +407,50 @@ describe('Add members', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(current(snowdrop, admin).memberIds).toContain(outsider.id);
+  });
+});
+
+describe('Add members: a contact joins meanwhile', () => {
+  it('keeps focus on the checkbox, and drops them from the picks', async () => {
+    const { snowdrop, admin, selfId } = await boot();
+    const outsider = Object.values(snowdrop.stores.contacts.getState().byId).find(
+      (c) =>
+        !c.isSelf &&
+        c.id !== selfId &&
+        !c.blocked &&
+        !c.hidden &&
+        !admin.memberIds.includes(c.id) &&
+        !admin.pendingMemberIds?.includes(c.id) &&
+        !admin.requestingMemberIds?.includes(c.id),
+    )!;
+    await openModal(snowdrop, 'addMembers', { conversationId: admin.id });
+    const d = await dialog();
+    const box = within(d).getByRole<HTMLInputElement>('checkbox', {
+      name: new RegExp(outsider.name, 'u'),
+    });
+    await click(box);
+    expect(within(d).getByText('1 selected')).toBeTruthy();
+    act(() => {
+      box.focus();
+    });
+    act(() => {
+      snowdrop.stores.conversations
+        .getState()
+        .upsert({ ...current(snowdrop, admin), memberIds: [...admin.memberIds, outsider.id] });
+    });
+    await settle();
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    expect(within(d).getByText('0 selected')).toBeTruthy();
+    expect(within(d).queryByRole('button', { name: /^Add \d/u })).toBeNull();
+    // Inert while it has focus: a click does not tick it again.
+    await click(box);
+    expect(within(d).getByText('0 selected')).toBeTruthy();
+    // Once focus leaves it is disabled for real.
+    act(() => {
+      within(d).getByLabelText('Search contacts to add').focus();
+    });
+    expect(box.disabled).toBe(true);
   });
 });
 
@@ -423,6 +590,27 @@ describe('Members panel', () => {
     expect(
       within(panel).queryByRole('button', { name: `Approve request from ${name}` }),
     ).toBeNull();
+  });
+
+  it('puts focus back in the member list after a request is approved, not on the sidebar', async () => {
+    const { snowdrop, admin } = await boot();
+    open(snowdrop, admin);
+    await settle();
+    const panel = document.querySelector<HTMLElement>('[data-snowdrop="members"]')!;
+    const asking = admin.requestingMemberIds![0]!;
+    const name = snowdrop.stores.contacts.getState().byId[asking]!.name;
+    await click(within(panel).getByRole('button', { name: `Approve request from ${name}` }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    const confirm = await screen.findByRole('dialog', { name: `Approve request from ${name}?` });
+    await click(within(confirm).getByRole('button', { name: 'Approve request' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: `Approve request from ${name}?` })).toBeNull();
+    });
+    await waitFor(() => {
+      expect(panel.contains(document.activeElement)).toBe(true);
+    });
   });
 
   it('hides requests and member actions from a non-admin', async () => {

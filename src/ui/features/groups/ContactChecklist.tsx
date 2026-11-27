@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useMemo, useState, type Ref } from 'react';
 import { fuzzyMatch, initialsFor, type Contact } from '@/core/domain';
+import { stripBidiControls } from '@/core/lib';
 import { formatPhone, PersonAvatar } from '@/ui/features/conversation';
 import { Checkbox, SearchInput } from '@/ui/primitives';
 import { VirtualList } from '@/ui/primitives/VirtualList';
@@ -97,7 +98,7 @@ export function ContactChecklist({
               <button
                 type="button"
                 className={styles.chipRemove}
-                aria-label={`Remove ${c.name}`}
+                aria-label={`Remove ${stripBidiControls(c.name)}`}
                 disabled={disabled ?? false}
                 onClick={() => {
                   toggle(c.id, false);

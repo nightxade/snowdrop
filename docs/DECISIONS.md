@@ -1414,7 +1414,55 @@ desktop shell and startup; **G** signal-cli patches and their wire rules; **R** 
 
 - **Rule**: Choosing "Message" in a profile card focuses the opened chat, not the member row.
 - **Why**: Bug report.
-- **Pinned by**: ui/features/members/ProfileTrigger.test.tsx (all three).
+- **Pinned by**: ui/features/members/ProfileTrigger.test.tsx (the Message tests).
+- **The card is open for a person, not for a row**: the member list owns whose card is open, so a
+  member promoted or demoted (their row is rebuilt under the other heading) keeps the card open, as
+  a rename does; it closes when they leave the group and does not come back if they rejoin. In the
+  bottom sheet, as in the popout, opening focuses the card's primary action ("Message"), never the
+  private note. Every text line of the card (name, profile name, about, role, number) wraps
+  anywhere, so a long unbroken name stays inside it. Pinned by ui/features/members/
+  MemberList.rows.test.tsx :: keeps the card open when its member is made an admin; ... demoted;
+  closes the card when its member leaves the group, and does not bring it back;
+  ProfileTrigger.test.tsx :: focuses the Message button when the sheet opens, not the private note;
+  journeys/test_dialogs.py :: profile_card_stays_open_when_its_member_is_made_admin,
+  a_long_unbroken_profile_name_stays_inside_the_card.
+- **A member we have no contact for is listed** as "Unknown contact" (as a request or invite is), so
+  the section counts match the header's count. Counts read "1 member", not "1 members" (group
+  details, the space picker). Names in accessible labels ("... options", "...'s profile", "Remove
+  ...") have bidi controls stripped, like every other label built from a name. Pinned by
+  src/test/shell.test.tsx :: buildMemberSections; MemberList.rows.test.tsx :: shows them as "Unknown
+  contact", so the section counts add up; leaves bidi controls out of the card label and the row
+  menu label; ui/features/groups/groups.test.tsx :: says "1 member" for a group of one.
+- **Requests and invites hand focus on like member rows** (M15), in the member list's one hand-off
+  (`useHandOffRow`): a request or invite row with focus that goes (answered on the phone, revoked)
+  hands focus to the next row's control, else the previous, else the list's tab stop; a request that
+  became a member goes to that member's row when no row follows it. Approve or Deny through their
+  dialog, and Revoke, hand focus the same way once the dialog has closed (next request or invite,
+  else the approved person's row, else the tab stop), never to the sidebar's open conversation.
+  Cancel still returns to the button that opened the question. Pinned by
+  MemberList.rows.test.tsx (the requests and invites tests); groups.test.tsx :: puts focus back in
+  the member list after a request is approved, not on the sidebar; journeys/test_dialogs.py ::
+  request_answered_on_the_phone_under_a_focused_approve_button.
+- **Add members: a contact who joins meanwhile**: their checkbox, if it has focus, stays focusable
+  while inert (`aria-disabled`, ignoring clicks, `useSoftDisabled` as `Button` and `Switch` do) and
+  turns `disabled` once focus leaves; they are dropped from the picks, so the count and the button
+  are right. Pinned by groups.test.tsx :: keeps focus on the checkbox, and drops them from the picks;
+  journeys/test_dialogs.py :: contact_added_on_the_phone_under_a_focused_add_members_checkbox.
+- **A member action question closes when it no longer applies** (M15: a dialog whose subject
+  disappears), with a short toast: Remove, Make admin and Remove admin when the person is no longer
+  a member (or the role already is the one asked), Approve and Deny when the request is gone, Revoke
+  when the invite is gone. A question whose own answer is running stays. Pinned by groups.test.tsx
+  :: a member action whose subject went (all); journeys/test_dialogs.py ::
+  make_admin_question_closes_when_its_member_leaves_the_group.
+- **My profile follows what is stored**: only the fields the user has edited are kept in the editor;
+  the others follow the stored profile (a name changed on the phone shows), and Save is on only when
+  the draft differs from what is stored now, so it never writes an old value back. Saving clears the
+  edits. Pinned by ui/features/settings/pages/ProfilePage.test.tsx :: follows a change made
+  elsewhere in the fields that were not edited, and keeps an edit; leaves Save off when nothing was
+  edited and the profile changed elsewhere; turns Save off when the stored profile catches up with
+  the edit; journeys/test_dialogs.py :: my_profile_follows_a_name_changed_on_the_phone. Whether the
+  phone's profile edit reaches the app depends on signal-cli forwarding it (a contacts or directory
+  sync event refreshes self through the contact list); the app does not poll for it.
 
 ### M18. Delete for me syncs with your other devices
 

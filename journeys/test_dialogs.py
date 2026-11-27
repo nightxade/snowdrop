@@ -876,3 +876,110 @@ def adding_a_received_emoji_keeps_focus_off_the_page(page):
     page.wait_for('document.querySelector("[data-snowdrop=custom-emoji-card]")?.textContent.includes("Added")')
     quiet(page)
     page.expect(FOCUS_ON_PAGE, 'focus fell to the page after Add to my emoji')
+
+
+# ------------------------------------------------------------------ profiles and members
+
+MEMBER_ROW = '[data-snowdrop=members] [data-snowdrop=member-row]'
+PROFILE_CARD = '[role=dialog][aria-label$="profile"]'
+
+
+def make_me_admin_of(page, details):
+    """The phone makes the user the group's only admin; waits for the member list to show its Admins section."""
+    update_group(page, details, [details[3]], {})
+    page.wait_for('!!document.querySelector("[data-snowdrop=members] section[aria-label=Admins]")')
+    quiet(page)
+
+
+def open_member_card(page, member):
+    """Focuses a member's row and presses Enter: their profile card opens."""
+    page.eval(f'(document.querySelector(\'{MEMBER_ROW}[data-member-id="{member}"]\').focus(), 1)')
+    page.key('Enter')
+    page.wait_for(f'!!document.querySelector({PROFILE_CARD!r})')
+    quiet(page)
+
+
+@journey()
+def profile_card_stays_open_when_its_member_is_made_admin(page):
+    """A member's profile card is open from the member list and the phone makes that member an admin: the card stays (it only gains the "Group admin" badge), as it does when the member is renamed; it must not close under the reader."""
+    details = group_details(page, 'allotment')
+    make_me_admin_of(page, details)
+    target = next(m for m in details[2] if m != details[3])
+    open_member_card(page, target)
+    update_group(page, details, [details[3], target], {})
+    page.wait_for(f'!!document.querySelector("[data-snowdrop=members] section[aria-label=Admins] [data-member-id=\\"{target}\\"]")')
+    quiet(page)
+    page.expect(f'!!document.querySelector({PROFILE_CARD!r})', 'the profile card closed when its member was made an admin')
+
+
+@journey()
+def request_answered_on_the_phone_under_a_focused_approve_button(page):
+    """An admin has a join request's Approve button focused in the member list and the phone answers that request: the row goes and focus goes to the next row's button (else the list), never the page (M15, a focused row that disappears)."""
+    details = group_details(page, 'allotment')
+    make_me_admin_of(page, details)
+    ines = page.eval('__journey.conversationId("dm-ines")').split(':', 1)[1]
+    mum = page.eval('__journey.conversationId("dm-mum")').split(':', 1)[1]
+    update_group(page, details, [details[3]], {}, requestingMemberIds=[ines, mum])
+    page.wait_for('document.querySelectorAll("[data-snowdrop=pending-row]").length === 2')
+    quiet(page)
+    page.eval('const b = document.querySelector("[data-snowdrop=pending-row] button"); b.focus(); return 1')
+    update_group(page, details, [details[3]], {}, requestingMemberIds=[mum])
+    page.wait_for('document.querySelectorAll("[data-snowdrop=pending-row]").length === 1')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the request that had focus was answered on the phone')
+
+
+@journey()
+def contact_added_on_the_phone_under_a_focused_add_members_checkbox(page):
+    """Add members is open with a contact's checkbox focused and that contact is added to the group on the phone: their row turns "In this group" (disabled), and focus is not left on the page (M15)."""
+    details = group_details(page, 'allotment')
+    ines = page.eval('__journey.conversationId("dm-ines")').split(':', 1)[1]
+    click_text(page, '[data-snowdrop=members] button', 'Add members')
+    page.wait_for('!!document.querySelector("[role=dialog] input[aria-label=\\"Search contacts to add\\"]")')
+    page.click('[role=dialog] input[aria-label="Search contacts to add"]')
+    page.type('Ines')
+    quiet(page)
+    page.eval('const l = [...document.querySelectorAll("[role=dialog] li")].find((e) => /Ines/.test(e.textContent)); const i = l.querySelector("input"); i.focus(); return 1')
+    page.expect('document.activeElement?.type === "checkbox"', 'the probe did not focus the checkbox')
+    update_group(page, (details[0], details[1], details[2] + [ines], details[3]), [], {})
+    page.wait_for('/In this group/.test([...document.querySelectorAll("[role=dialog] li")].find((e) => /Ines/.test(e.textContent)).textContent)')
+    quiet(page)
+    page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the focused contact joined the group meanwhile')
+
+
+@journey()
+def make_admin_question_closes_when_its_member_leaves_the_group(page):
+    """The Make admin question is open for a member and that member is removed from the group (by another admin): the question closes with a short toast, as any dialog whose subject disappeared (M15), instead of staying open to ask about someone who is not there."""
+    details = group_details(page, 'allotment')
+    make_me_admin_of(page, details)
+    target = next(m for m in details[2] if m != details[3])
+    open_menu(page, f'{MEMBER_ROW}[data-member-id="{target}"]')
+    click_menu_item(page, 'Make admin')
+    page.wait_for('!!document.querySelector("[data-modal-dialog][data-state=open]")')
+    quiet(page)
+    update_group(page, (details[0], details[1], [m for m in details[2] if m != target], details[3]), [details[3]], {})
+    page.wait_for(f'!document.querySelector("{MEMBER_ROW}[data-member-id=\\"{target}\\"]")')
+    quiet(page)
+    page.expect('!document.querySelector("[data-modal-dialog][data-state=open]")', 'the dialog stayed open for a member who is no longer in the group')
+
+
+@journey()
+def a_long_unbroken_profile_name_stays_inside_the_card(page):
+    """A member whose profile name is 26 wide capitals without a space (the longest Signal allows) and who is saved under another name: the card shows the whole profile name, wrapped, not cut off at the card's edge."""
+    details = group_details(page, 'allotment')
+    target = next(m for m in details[2] if m != details[3])
+    emit(page, 'contactUpdated', {'id': target, 'name': 'Nickname', 'profileName': 'W' * 26, 'color': '#336699'})
+    quiet(page)
+    open_member_card(page, target)
+    page.expect(f'(() => {{ const c = document.querySelector({PROFILE_CARD!r}); const p = c.querySelector("[class*=_profileName_]"); return p.getBoundingClientRect().right <= c.firstElementChild.getBoundingClientRect().right + 1; }})()', 'a profile name of 26 wide letters runs out of the card')
+
+
+@journey()
+def my_profile_follows_a_name_changed_on_the_phone(page):
+    """Settings > My profile is open with nothing edited and the phone changes the user's name: the fields show the new name, and Save stays off (nothing was edited here), so Save cannot write the old name back over the phone's."""
+    me = page.eval('__journey.state().selfId')
+    open_settings_page(page, 'My profile')
+    emit(page, 'contactUpdated', {'id': me, 'name': 'Phone Renamed', 'profileName': 'Phone Renamed', 'profileGivenName': 'Phone', 'profileFamilyName': 'Renamed', 'color': '#336699', 'isSelf': True})
+    quiet(page)
+    settle(page, 300)
+    page.expect('[...document.querySelectorAll("[role=dialog] input")].some((i) => i.value === "Phone")', 'My profile still shows the old name after the phone changed it')

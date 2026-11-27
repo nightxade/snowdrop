@@ -76,6 +76,13 @@ describe('ProfileTrigger: the Message button', () => {
     expect(document.activeElement).toBe(list);
   });
 
+  it('focuses the Message button when the sheet opens, not the private note', async () => {
+    await openCard(500);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Message' }));
+    });
+  });
+
   it('still returns focus to the member row when the card is just dismissed', async () => {
     await openCard(1440);
     const trigger = screen.getByRole('button', { name: 'Open card' });

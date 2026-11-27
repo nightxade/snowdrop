@@ -21,7 +21,7 @@ export function AddMembersDialog({
   const { group, selfId, canAdd } = useGroup(conversationId);
   useCloseWhenImpossible(canAdd, onClose);
   const contactsById = useStore(app.stores.contacts, (s) => s.byId);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [chosen, setPicked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +34,12 @@ export function AddMembersDialog({
     for (const id of group?.memberIds ?? []) out[id] = 'In this group';
     return out;
   }, [group]);
+  // Someone who became a member (or was banned, or asked to join) while ticked is no longer a pick.
+  const picked = useMemo(
+    () => new Set([...chosen].filter((id) => unavailable[id] === undefined)),
+    [chosen, unavailable],
+  );
+  if (picked.size !== chosen.size) setPicked(picked);
   if (!group) return null;
 
   const add = async () => {

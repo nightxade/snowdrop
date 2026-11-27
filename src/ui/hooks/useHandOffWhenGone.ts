@@ -160,6 +160,11 @@ export interface HandOffRow {
   find: (id: string) => HTMLElement | null | undefined;
   /** The list's own tab stop, for when no row is left. */
   tabStop?: () => HTMLElement | null | undefined;
+  /**
+   * Where a row that is gone went to, when it became another row of the list (a request that
+   * turned into a member): tried after the rows that follow it and before the ones before it.
+   */
+  movedTo?: (gone: string) => string | undefined;
   scope?: string;
 }
 
@@ -167,14 +172,21 @@ export interface HandOffRow {
  * A focused row that disappears hands focus to its neighbour: the next row in the same list,
  * else the previous, else the list's own tab stop, else the shared fallback (the composer).
  */
-export function useHandOffRow({ ids, identify, find, tabStop, scope }: HandOffRow): void {
+export function useHandOffRow({ ids, identify, find, tabStop, movedTo, scope }: HandOffRow): void {
   const previous = useRef(ids);
   const there = new Set(ids);
   useHandOffWhenGone({
     identify,
     stillThere: (id) => there.has(id),
     replacement: (gone) => {
-      const next = neighbourOf(previous.current, ids, gone, (id) => !!find(id));
+      const usable = (id: string) => !!find(id);
+      const order = previous.current;
+      const at = order.indexOf(gone);
+      const after = at === -1 ? undefined : neighbourOf(order.slice(at), ids, gone, usable);
+      const moved = movedTo?.(gone);
+      const before =
+        at === -1 ? undefined : neighbourOf(order.slice(0, at + 1).reverse(), ids, gone, usable);
+      const next = after ?? (moved !== undefined && usable(moved) ? moved : undefined) ?? before;
       return (next === undefined ? undefined : find(next)) ?? tabStop?.();
     },
     // A row that stays but is mounted anew (filed under another heading) gets its focus back.

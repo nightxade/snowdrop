@@ -275,4 +275,42 @@ describe('Settings → Profile photo after a restart', () => {
     expect(screen.getByRole('button', { name: 'Add photo' })).toBeTruthy();
     vi.unstubAllGlobals();
   });
+  it('follows a change made elsewhere in the fields that were not edited, and keeps an edit', () => {
+    open();
+    type('About', 'Typed here');
+    act(() => {
+      snowdrop!.stores.session.getState().setSelf({
+        ...self(),
+        profileGivenName: 'Phone',
+        profileName: 'Phone',
+        about: 'Set on the phone',
+      });
+    });
+    expect(input('First name').value).toBe('Phone');
+    expect(input('About').value).toBe('Typed here');
+    expect(save().disabled).toBe(false);
+  });
+
+  it('leaves Save off when nothing was edited and the profile changed elsewhere', () => {
+    open();
+    act(() => {
+      snowdrop!.stores.session.getState().setSelf({
+        ...self(),
+        profileGivenName: 'Phone',
+        profileName: 'Phone',
+      });
+    });
+    expect(input('First name').value).toBe('Phone');
+    expect(save().disabled).toBe(true);
+  });
+
+  it('turns Save off when the stored profile catches up with the edit', () => {
+    open();
+    type('About', 'Same words');
+    expect(save().disabled).toBe(false);
+    act(() => {
+      snowdrop!.stores.session.getState().setSelf({ ...self(), about: 'Same words' });
+    });
+    expect(save().disabled).toBe(true);
+  });
 });

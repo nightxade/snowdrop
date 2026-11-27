@@ -90,7 +90,9 @@ export function ConversationChecklist({ selected, onChange, spaceId }: Conversat
     const elsewhere = otherSpace(id);
     const meta = [
       hint,
-      view.kind === 'group' ? `${view.memberIds.length} members` : 'Direct message',
+      view.kind === 'group'
+        ? `${view.memberIds.length} ${view.memberIds.length === 1 ? 'member' : 'members'}`
+        : 'Direct message',
       elsewhere ? `moves from ${elsewhere.name}` : null,
     ]
       .filter(Boolean)

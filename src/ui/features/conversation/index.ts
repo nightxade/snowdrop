@@ -30,6 +30,7 @@ export {
 export { useConversationMenu } from './useConversationMenu';
 export { pluginMenuEntries } from './pluginMenu';
 export { formatPhone } from './formatPhone';
+export { memberListTabStop, memberRowButton, pendingRowControl } from './memberListTargets';
 export { BlockDialog } from './BlockDialog';
 export { blockMenuEntries } from './blockMenu';
 export {

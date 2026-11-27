@@ -101,6 +101,7 @@ export function ProfilePopout({
               variant="primary"
               fullWidth
               icon={<MessageSquare size={16} />}
+              data-card-primary=""
               onClick={() => {
                 onClose(openDirectConversation(app, contact));
               }}

@@ -77,7 +77,10 @@ export function ProfilePage() {
 function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
   const app = useSnowdrop();
   const saved = draftFrom(self);
-  const [draft, setDraft] = useState<ProfileDraft>(saved);
+  // Only what the user has typed is kept here; every other field follows the stored profile, so a
+  // change made on the phone shows, and Save never writes the old value back over it.
+  const [edits, setEdits] = useState<Partial<ProfileDraft>>({});
+  const draft: ProfileDraft = { ...saved, ...edits };
   const [avatar, setAvatar] = useState<StagedAvatar>(undefined);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
@@ -100,7 +103,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
   const valid = normalized.givenName !== '';
 
   const edit = (patch: Partial<ProfileDraft>) => {
-    setDraft((d) => ({ ...d, ...patch }));
+    setEdits((e) => ({ ...e, ...patch }));
     setDone(false);
     setError(null);
   };
@@ -126,7 +129,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
   };
 
   const discard = () => {
-    setDraft(saved);
+    setEdits({});
     setAvatar(undefined);
     setError(null);
     setDone(false);
@@ -148,6 +151,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
       return;
     }
     setAvatar(undefined);
+    setEdits({});
     setDone(true);
     // The Save button is about to disable; keep keyboard focus on the form.
     if (document.activeElement === document.body || document.activeElement?.tagName === 'BUTTON') {

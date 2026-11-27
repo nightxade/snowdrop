@@ -5,6 +5,7 @@ import {
   type ConversationId,
   type GroupMemberLabel,
 } from '@/core/domain';
+import { stripBidiControls } from '@/core/lib';
 import { useSnowdrop } from '@/ui/hooks';
 import { PersonAvatar } from '@/ui/features/conversation';
 import { afterMenusClosed, ContextMenu } from '@/ui/primitives';
@@ -18,6 +19,8 @@ export const MemberRow = memo(function MemberRow({
   tabStop,
   label,
   bare = false,
+  cardOpen,
+  onCardOpenChange,
 }: {
   contact: Contact;
   conversationId: ConversationId;
@@ -26,6 +29,9 @@ export const MemberRow = memo(function MemberRow({
   label?: GroupMemberLabel | undefined;
   /** Rendered inside a list item that already exists (a windowed list), so no `li` of its own. */
   bare?: boolean;
+  /** Whether this person's profile card is open; the list owns that, so it survives the row moving. */
+  cardOpen: boolean;
+  onCardOpenChange: (id: string, open: boolean) => void;
 }) {
   const app = useSnowdrop();
   const button = useRef<HTMLButtonElement | null>(null);
@@ -45,8 +51,12 @@ export const MemberRow = memo(function MemberRow({
         conversationId={conversationId}
         side="left"
         sideOffset={12}
+        open={cardOpen}
+        onOpenChange={(open) => {
+          onCardOpenChange(contact.id, open);
+        }}
         trigger={
-          <ContextMenu entries={menu} label={`${contact.name} options`}>
+          <ContextMenu entries={menu} label={`${stripBidiControls(contact.name)} options`}>
             <button
               ref={button}
               type="button"

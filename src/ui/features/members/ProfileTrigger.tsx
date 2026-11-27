@@ -1,5 +1,6 @@
 import { cloneElement, useRef, useState, type MouseEvent, type ReactElement } from 'react';
 import type { Contact, ConversationId } from '@/core/domain';
+import { stripBidiControls } from '@/core/lib';
 import { focusConversation, useBelowBreakpoint, useSnowdrop } from '@/ui/hooks';
 import { Drawer, Popover } from '@/ui/primitives';
 import { ProfilePopout } from './ProfilePopout';
@@ -23,16 +24,29 @@ export function ProfileTrigger({
   trigger,
   side = 'right',
   sideOffset = 8,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   contact: Contact;
   conversationId?: ConversationId | undefined;
   trigger: ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
   sideOffset?: number;
+  /**
+   * Whether the card is open, when the caller owns that (a list whose rows can be rebuilt under
+   * an open card: the card is open for the person, wherever their row is now).
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const app = useSnowdrop();
   const sheet = useBelowBreakpoint('drawer');
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   /** The chat the card opened (its "Message" button): focus goes there when the card has closed. */
   const opened = useRef<ConversationId | null>(null);
   const focusOpened = (): boolean => {
@@ -42,7 +56,7 @@ export function ProfileTrigger({
     focusConversation(id, app.stores.settings.getState().behaviour.focusComposerOnOpen);
     return true;
   };
-  const label = `${contact.name}'s profile`;
+  const label = `${stripBidiControls(contact.name)}'s profile`;
   const card = (
     <ProfilePopout
       contact={contact}
@@ -71,7 +85,13 @@ export function ProfileTrigger({
             if (!e.defaultPrevented) setOpen(true);
           },
         })}
-        <Drawer side="bottom" open={open} onOpenChange={setOpen} label={label}>
+        <Drawer
+          side="bottom"
+          open={open}
+          onOpenChange={setOpen}
+          label={label}
+          initialFocus={(panel) => panel.querySelector<HTMLElement>('[data-card-primary]')}
+        >
           {card}
         </Drawer>
       </>

@@ -35,7 +35,7 @@ export function PendingRow({
   };
   const Row = bare ? 'div' : 'li';
   return (
-    <Row className={styles.row} data-snowdrop="pending-row">
+    <Row className={styles.row} data-snowdrop="pending-row" data-pending-id={id}>
       <PersonAvatar
         contactId={id}
         conversationId={conversationId}
