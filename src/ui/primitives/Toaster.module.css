@@ -51,3 +51,25 @@
 .info {
   border-left-color: var(--snowdrop-accent);
 }
+
+.action {
+  flex: none;
+  margin-left: auto;
+  padding: var(--snowdrop-space-1) var(--snowdrop-space-3);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: transparent;
+  color: var(--snowdrop-text-strong);
+  font: inherit;
+  font-weight: var(--snowdrop-font-weight-medium);
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--snowdrop-accent);
+  outline-offset: 1px;
+}

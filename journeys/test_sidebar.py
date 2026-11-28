@@ -557,3 +557,80 @@ def a_strangers_typing_does_not_replace_message_request_in_the_sidebar(page):
     page.eval('__journey.typing("dm-priya", true)')
     page.wait_for(f'{text(priya)}.includes("typing")', 3000)
     page.expect(f'{text(request)}.includes("Message request") && !{text(request)}.includes("typing")', 'a stranger typing replaced "Message request" in the sidebar')
+
+
+ARCHIVE_ENTRY = '[data-snowdrop=sidebar] button[class*="_archiveEntry_"]'
+ARCHIVE_BACK = '[data-snowdrop=sidebar] button[aria-label="Back to conversations"]'
+
+
+@journey()
+def back_from_an_emptied_archive_keeps_focus_off_the_page(page):
+    """The only archived chat is unarchived from the Archived chats view and Back is pressed: the entry that normally takes focus again is gone with the last archived chat, and focus is not left on the page (M15)."""
+    page.click(ARCHIVE_ENTRY)
+    page.wait_for(f'!!document.querySelector({ARCHIVE_BACK!r})')
+    archived = page.eval('document.querySelector("[data-snowdrop=sidebar] [data-row-id] [data-conversation-id]").getAttribute("data-conversation-id")')
+    open_menu(page, row_button(archived))
+    click_menu_item(page, 'Unarchive')
+    page.wait_for('!document.querySelector("[data-snowdrop=sidebar] [data-row-id]")')
+    quiet(page)
+    page.eval(f'(document.querySelector({ARCHIVE_BACK!r}).focus(), 1)')
+    page.key('Enter')
+    page.wait_for(f'!document.querySelector({ARCHIVE_BACK!r})')
+    quiet(page)
+    page.expect(NOT_BODY, 'focus fell to the page when Back left the emptied archive')
+
+
+@journey()
+def a_chat_jumping_to_the_top_leaves_the_rows_a_scrolled_sidebar_shows_in_place(page):
+    """The sidebar is scrolled down in a short window and a chat below the fold gets a message and jumps to the top: the rows the user is looking at stay where they are on screen, so a click lands on the row it was aimed at."""
+    page.resize(1200, 320)
+    quiet(page)
+    page.eval('const l = document.querySelector("[data-snowdrop=conversation-list]"); l.scrollTop = 150; return 1')
+    quiet(page)
+    rows = page.eval('[...document.querySelectorAll("[data-snowdrop=sidebar] [data-conversation-id][data-roving-item]")].map((e) => e.getAttribute("data-conversation-id"))')
+    page.expect('document.querySelector("[data-snowdrop=conversation-list]").scrollTop > 100', 'the list did not scroll')
+    watched = rows[3]
+    top_of_watched = f'Math.round(document.querySelector({row_button(watched)!r}).getBoundingClientRect().top)'
+    before = page.eval(top_of_watched)
+    last_key = page.eval(f'__journey.state().conversations.find((c) => c.id === {rows[-1]!r}).key')
+    page.eval(f'__journey.deliver({{ conversation: {last_key!r}, count: 1, text: "hello" }})')
+    page.wait_for(f'document.querySelector({row_button(rows[-1])!r}) === [...document.querySelectorAll("[data-snowdrop=sidebar] [data-conversation-id][data-roving-item]")][1]', 3000)
+    quiet(page)
+    page.expect(f'Math.abs({top_of_watched} - {before}) < 3', 'the rows moved under the user')
+
+
+@journey()
+def the_archive_view_survives_the_sidebar_moving_into_the_drawer_and_back(page):
+    """The Archived chats view is open, the window narrowed below 760 px (the sidebar moves into the drawer) and widened again: the drawer opens on the archive, and the archive is still open when the sidebar comes back."""
+    open_conversation(page, 'dm-priya')
+    page.click(ARCHIVE_ENTRY)
+    page.wait_for(f'!!document.querySelector({ARCHIVE_BACK!r})')
+    page.resize(700, 800)
+    page.click(HAMBURGER)
+    page.wait_for(DRAWER)
+    page.expect(f'!!document.querySelector({ARCHIVE_BACK!r})', 'the drawer did not open on the archive')
+    page.resize(1280, 800)
+    page.wait_for(f'!({DRAWER})')
+    page.expect(f'!!document.querySelector({ARCHIVE_BACK!r})', 'the archive closed when the sidebar came back')
+
+
+@journey()
+def a_chat_jumping_to_the_top_leaves_the_rows_the_drawer_shows_in_place(page):
+    """The same in the navigation drawer of a narrow, short window: scrolled down, a chat below the fold jumps to the top and the rows in view stay put."""
+    open_conversation(page, 'dm-priya')
+    page.resize(700, 320)
+    page.click(HAMBURGER)
+    page.wait_for(DRAWER)
+    quiet(page)
+    page.eval('const l = document.querySelector("[data-snowdrop=drawer] [data-snowdrop=conversation-list]"); l.scrollTop = 150; return 1')
+    quiet(page)
+    rows = page.eval('[...document.querySelectorAll("[data-snowdrop=drawer] [data-conversation-id][data-roving-item]")].map((e) => e.getAttribute("data-conversation-id"))')
+    page.expect('document.querySelector("[data-snowdrop=drawer] [data-snowdrop=conversation-list]").scrollTop > 100', 'the drawer list did not scroll')
+    watched = rows[3]
+    top_of_watched = f'Math.round(document.querySelector("[data-snowdrop=drawer] " + {row_button(watched)!r}).getBoundingClientRect().top)'
+    before = page.eval(top_of_watched)
+    last_key = page.eval(f'__journey.state().conversations.find((c) => c.id === {rows[-1]!r}).key')
+    page.eval(f'__journey.deliver({{ conversation: {last_key!r}, count: 1, text: "hello" }})')
+    page.wait_for(f'document.querySelector("[data-snowdrop=drawer] " + {row_button(rows[-1])!r}) === [...document.querySelectorAll("[data-snowdrop=drawer] [data-conversation-id][data-roving-item]")][1]', 3000)
+    quiet(page)
+    page.expect(f'Math.abs({top_of_watched} - {before}) < 3', 'the drawer rows moved under the user')

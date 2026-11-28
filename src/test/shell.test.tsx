@@ -363,6 +363,23 @@ function resizableViewport(initial: number): (width: number) => void {
 }
 
 describe('navigation drawer across resizes', () => {
+  it('the archive view opened in the drawer is still open when the sidebar comes back', async () => {
+    const resize = resizableViewport(390);
+    await bootDemo();
+    const drawer = await screen.findByRole('dialog', { name: 'Navigation' });
+    await act(async () => {
+      fireEvent.click(within(drawer).getByRole('button', { name: /^Archived chats/u }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(within(drawer).getByRole('navigation', { name: 'Archived chats' })).toBeTruthy();
+    act(() => {
+      resize(1440);
+    });
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'Navigation' })).toBeNull();
+    expect(within(sidebar()).getByRole('navigation', { name: 'Archived chats' })).toBeTruthy();
+  });
+
   it('a drawer left open when the window is widened does not come back when it is narrowed again', async () => {
     const resize = resizableViewport(390);
     await bootDemo();

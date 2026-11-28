@@ -222,7 +222,8 @@ describe('next/previous unread', () => {
     expect(wantsAttention({ count: 1, mentions: 0 }, false)).toBe(true);
     expect(wantsAttention(undefined, false)).toBe(false);
     expect(wantsAttention(undefined, false, true)).toBe(true);
-    expect(wantsAttention(undefined, true, true)).toBe(false);
+    // A mark set by hand shows on a muted chat too (S6), so the walk stops there.
+    expect(wantsAttention(undefined, true, true)).toBe(true);
   });
 });
 

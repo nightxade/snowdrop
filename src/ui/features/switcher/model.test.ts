@@ -228,6 +228,36 @@ describe('switcher model', () => {
     expect(sections.find((s) => s.id === 'unread')).toBeUndefined();
   });
 
+  it('puts a chat marked unread in the unread group with its dot, muted or not (S6)', () => {
+    const views = [
+      view('group:climb', 'Climbing Club', 'group', 50, { markedUnread: true }),
+      view('group:lib', 'Cool Library', 'group', 90, { markedUnread: true, muted: true }),
+      view('dm:ana', 'Ana Lima', 'direct', 80),
+      view('dm:cleo', 'Cleo Bright', 'direct', 70),
+    ];
+    const data = input({ views, isMuted: (v) => v.muted === true });
+    const sections = searchSwitcher('', data);
+    expect(sections.map((s) => s.id)).toEqual(['unread', 'recent']);
+    expect(sections[0]?.items.map((i) => i.key)).toEqual([
+      'conversation:group:lib',
+      'conversation:group:climb',
+    ]);
+    // Recent stays by recency alone.
+    expect(sections[1]?.items.map((i) => i.key)).toEqual([
+      'conversation:dm:ana',
+      'conversation:dm:cleo',
+    ]);
+    const dots = sections
+      .flatMap((s) => s.items)
+      .map((i) => [i.key, i.kind === 'conversation' && i.attention]);
+    expect(dots).toEqual([
+      ['conversation:group:lib', true],
+      ['conversation:group:climb', true],
+      ['conversation:dm:ana', false],
+      ['conversation:dm:cleo', false],
+    ]);
+  });
+
   it('unread can only reorder near-equal matches (S2)', () => {
     const views = [
       view('group:a', 'Garden', 'group', 1),

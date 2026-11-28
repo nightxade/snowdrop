@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationId } from '@/core/domain';
-import { attentionOf, needsAttention, totalUnread, unreadConversationIds } from './views';
+import {
+  attentionOf,
+  needsAttention,
+  nextMuteEnd,
+  totalUnread,
+  unreadConversationIds,
+} from './views';
 import type { LocalState } from './local';
 
 const id = (key: string) => key as ConversationId;
@@ -32,6 +38,14 @@ describe('attentionOf', () => {
     expect(needsAttention(attentionOf({ count: 0, mentions: 1 }, false, true))).toBe(true);
   });
 
+  it('shows a mark the user set by hand on a muted chat, with no count', () => {
+    const muted = attentionOf(undefined, true, true);
+    expect(muted).toEqual({ count: 0, mentions: 0, hasUnread: true });
+    expect(needsAttention(muted)).toBe(true);
+    // What arrived in a muted chat still shows nothing.
+    expect(attentionOf({ count: 3, mentions: 0 }, true, false).hasUnread).toBe(false);
+  });
+
   it('is quiet for a read chat', () => {
     expect(needsAttention(attentionOf(undefined, false, false))).toBe(false);
     expect(needsAttention(attentionOf({ count: 0, mentions: 0 }, false, false))).toBe(false);
@@ -61,6 +75,15 @@ describe('totalUnread and unreadConversationIds', () => {
     });
   });
 
+  it('lights the dot for a muted chat marked unread but adds no count', () => {
+    const only = { [id('m')]: { ...base, muted: true, markedUnread: true } };
+    expect(totalUnread({}, only, [id('m')], NOW)).toEqual({
+      count: 0,
+      mentions: 0,
+      hasUnread: true,
+    });
+  });
+
   it('lists unread or marked chats, muted included; archived ones only when asked', () => {
     expect(unreadConversationIds(unread, local, ids)).toEqual([id('a'), id('muted'), id('marked')]);
     expect(unreadConversationIds(unread, local, ids, { includeArchived: true })).toEqual([
@@ -69,5 +92,20 @@ describe('totalUnread and unreadConversationIds', () => {
       id('marked'),
       id('old'),
     ]);
+  });
+});
+
+describe('nextMuteEnd', () => {
+  const base = { pinned: false, archived: false };
+  it('is the earliest timed mute still running, else null', () => {
+    const local = {
+      [id('a')]: { ...base, muted: { until: 9_000 } },
+      [id('b')]: { ...base, muted: { until: 5_000 } },
+      [id('old')]: { ...base, muted: { until: 500 } },
+      [id('forever')]: { ...base, muted: true },
+      [id('archived')]: { ...base, archived: true, muted: { until: 2_000 } },
+    } as LocalState['conversations'];
+    expect(nextMuteEnd(local, NOW)).toBe(5_000);
+    expect(nextMuteEnd({}, NOW)).toBeNull();
   });
 });

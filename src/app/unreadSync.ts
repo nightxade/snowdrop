@@ -18,6 +18,18 @@ export interface UnreadTotal {
  * burst of incoming messages (or a bulk mark-as-read) sends once. */
 export const UNREAD_DEBOUNCE_MS = 250;
 
+/** The longest delay a timer is armed with; a farther expiry re-arms when this one fires. */
+const MAX_WAKE_MS = 2 ** 31 - 1;
+
+/**
+ * A change nothing in the stores announces: a timed mute ending. `next` is the earliest
+ * future moment (ms) the total can change by itself, or null.
+ */
+export interface UnreadExpiry {
+  next: () => number | null;
+  now: () => number;
+}
+
 /**
  * Call `notify()` on every store change that might affect the total; it
  * coalesces bursts into a single `compute()` + `send()` roughly
@@ -27,12 +39,14 @@ export const UNREAD_DEBOUNCE_MS = 250;
 export class UnreadSync {
   private pending: Cancel | null = null;
   private last: UnreadTotal | null = null;
+  private wake: Cancel | null = null;
 
   constructor(
     private readonly scheduler: Scheduler,
     private readonly compute: () => UnreadTotal,
     private readonly send: (total: UnreadTotal) => void,
     private readonly debounceMs: number = UNREAD_DEBOUNCE_MS,
+    private readonly expiry?: UnreadExpiry,
   ) {}
 
   /** Schedules a flush unless one's already pending (further calls before it fires are free). */
@@ -46,6 +60,7 @@ export class UnreadSync {
 
   /** Computes now and sends immediately, but only if the total actually changed. */
   flush(): void {
+    this.arm();
     const total = this.compute();
     if (this.last && this.last.count === total.count && this.last.mentions === total.mentions) {
       return;
@@ -54,9 +69,25 @@ export class UnreadSync {
     this.send(total);
   }
 
-  /** Cancels a pending debounce (composition-root teardown); safe to call repeatedly. */
+  /** Re-arms the one timer at the earliest moment the total changes by itself (a mute ending). */
+  private arm(): void {
+    if (!this.expiry) return;
+    this.wake?.();
+    this.wake = null;
+    const at = this.expiry.next();
+    if (at === null) return;
+    const delay = Math.min(MAX_WAKE_MS, Math.max(0, at - this.expiry.now()));
+    this.wake = this.scheduler.setTimeout(() => {
+      this.wake = null;
+      this.flush();
+    }, delay);
+  }
+
+  /** Cancels a pending debounce and the mute timer (composition-root teardown); safe to call repeatedly. */
   dispose(): void {
     this.pending?.();
     this.pending = null;
+    this.wake?.();
+    this.wake = null;
   }
 }

@@ -71,6 +71,21 @@ describe('archived chats in the sidebar', () => {
     expect(entry()).toBeNull();
   });
 
+  it('Back from an archive emptied meanwhile hands focus to the list, not the page (M15)', async () => {
+    const { mock } = await boot();
+    const tavi = mock.world.conversationIds.get('dm-tavi')!;
+    await click(entry()!);
+    const back = screen.getByRole('button', { name: 'Back to conversations' });
+    await click(within(row(tavi)!.closest('li')!).getByRole('button', { name: 'Unarchive' }));
+    // The entry that takes focus again is gone with the last archived chat.
+    await click(back);
+    expect(entry()).toBeNull();
+    const active = document.activeElement as HTMLElement;
+    expect(active).not.toBe(document.body);
+    expect(active.closest('[data-snowdrop="conversation-list"]')).not.toBeNull();
+    expect(active.closest('[data-row-id]')).not.toBeNull();
+  });
+
   it('Archive from the row menu moves a chat under the entry and closes it if open', async () => {
     const { snowdrop, mock } = await boot();
     const ines = mock.world.conversationIds.get('dm-ines')!;
@@ -91,6 +106,69 @@ describe('archived chats in the sidebar', () => {
     });
     const again = await screen.findByRole('menu');
     expect(within(again).getByRole('menuitem', { name: 'Unarchive' })).toBeTruthy();
+  });
+
+  describe('the Archive toast', () => {
+    const archiveButton = (id: string) =>
+      within(row(id)!.closest('li')!).getByRole('button', { name: 'Archive' });
+    const toasts = (snowdrop: Awaited<ReturnType<typeof boot>>['snowdrop']) =>
+      snowdrop.stores.ui.getState().toasts;
+
+    it('offers Undo, which restores the chat and its pin without touching focus', async () => {
+      const { snowdrop, mock } = await boot();
+      const ines = mock.world.conversationIds.get('dm-ines')!;
+      snowdrop.stores.local.getState().setPinned(ines, true);
+      await settle();
+      await click(archiveButton(ines));
+      expect(snowdrop.stores.local.getState().conversations[ines]).toMatchObject({
+        archived: true,
+        pinned: false,
+      });
+      const [toast] = toasts(snowdrop);
+      expect(toast?.action?.label).toBe('Undo');
+      const focused = document.activeElement;
+      act(() => {
+        toast!.action!.run();
+      });
+      await settle();
+      expect(snowdrop.stores.local.getState().conversations[ines]).toMatchObject({
+        archived: false,
+        pinned: true,
+      });
+      expect(row(ines)).not.toBeNull();
+      expect(document.activeElement).toBe(focused);
+    });
+
+    it('stands for every chat archived while it shows: one toast, Undo restores them all', async () => {
+      const { snowdrop, mock } = await boot();
+      const ines = mock.world.conversationIds.get('dm-ines')!;
+      const priya = mock.world.conversationIds.get('dm-priya')!;
+      await click(archiveButton(ines));
+      await click(archiveButton(priya));
+      expect(toasts(snowdrop)).toHaveLength(1);
+      expect(toasts(snowdrop)[0]?.message).toMatch(/^2 chats archived/u);
+      // One of them came back by itself meanwhile (a new message): Undo leaves it alone.
+      snowdrop.stores.local.getState().setArchived(ines, false);
+      act(() => {
+        toasts(snowdrop)[0]!.action!.run();
+      });
+      await settle();
+      expect(snowdrop.stores.local.getState().conversations[priya]?.archived).toBe(false);
+      expect(snowdrop.stores.local.getState().conversations[ines]?.archived).toBe(false);
+    });
+
+    it('starts a new count once the toast is gone', async () => {
+      const { snowdrop, mock } = await boot();
+      const ines = mock.world.conversationIds.get('dm-ines')!;
+      const priya = mock.world.conversationIds.get('dm-priya')!;
+      await click(archiveButton(ines));
+      act(() => {
+        snowdrop.stores.ui.getState().dismissToast(toasts(snowdrop)[0]!.id);
+      });
+      await click(archiveButton(priya));
+      expect(toasts(snowdrop)).toHaveLength(1);
+      expect(toasts(snowdrop)[0]?.message).toMatch(/^Conversation archived/u);
+    });
   });
 
   it('archiving a pinned chat unpins it', async () => {

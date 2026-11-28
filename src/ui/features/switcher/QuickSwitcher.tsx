@@ -298,8 +298,7 @@ function ItemMeta({
       {item.mentions > 0 ? (
         <Badge variant="mention" count={item.mentions} label={`${item.mentions} mentions`} />
       ) : (
-        item.unread > 0 &&
-        !item.muted && <span className={styles.dot} role="img" aria-label="Unread" />
+        item.attention && <span className={styles.dot} role="img" aria-label="Unread" />
       )}
     </>
   );

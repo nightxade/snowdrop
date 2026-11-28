@@ -23,6 +23,9 @@ export function ToastBridge() {
         id: toast.id,
         message: toast.message,
         tone: toast.kind,
+        ...(toast.action
+          ? { action: { label: toast.action.label, onClick: toast.action.run } }
+          : {}),
         ...(plugin ? { source: `From ${plugin.definition.name}` } : {}),
         onDismiss: () => {
           stores.ui.getState().dismissToast(toast.id);

@@ -11,6 +11,8 @@ export interface ToastOptions {
   tone: ToastTone;
   /** Attribution line ("from Keyword Alerts"). */
   source?: string;
+  /** A button on the toast (Undo); pressing it closes the toast. */
+  action?: { label: string; onClick: () => void };
   onDismiss?: () => void;
 }
 
@@ -41,16 +43,18 @@ export function Toaster() {
           success: styles.success ?? '',
           error: styles.error ?? '',
           info: styles.info ?? '',
+          actionButton: styles.action ?? '',
         },
       }}
     />
   );
 }
 
-export function showToast({ id, message, tone, source, onDismiss }: ToastOptions): void {
+export function showToast({ id, message, tone, source, action, onDismiss }: ToastOptions): void {
   const options = {
     id,
     ...(source ? { description: source } : {}),
+    ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}),
     ...(onDismiss ? { onDismiss, onAutoClose: onDismiss } : {}),
     duration: tone === 'error' ? 8000 : 4500,
   };

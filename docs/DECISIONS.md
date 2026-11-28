@@ -127,24 +127,35 @@ accessibility.
 ### S6. A collapsed section shows what its badges count
 
 - **Rule**: A collapsed section still shows the open chat, unread rows, marked-unread rows and muted
-  rows that mention you; muted unread rows hide. One attention rule (`attentionOf`) drives row dots,
-  collapsed sections, the switcher's space dot and mark-all-read.
+  rows that mention you; muted unread rows hide. A chat the user marked unread by hand shows that
+  mark even when muted (a dot, in the row's muted styling, and no count). One attention rule
+  (`attentionOf`) drives row dots, collapsed sections, Alt+Shift+Up/Down, the switcher's dots and its
+  Unread group, the space dot and mark-all-read.
 - **Why**: Bug report: collapsed sections hid what the badge counted.
 - **Pinned by**: ui/features/sidebar/model.test.ts :: shows the open and unread rows of a collapsed
   section only; keeps in step with the row: a muted unread row hides, a marked-unread one and a muted
   mention show; ui/features/sidebar/ConversationList.collapsed.test.tsx :: follows the row: muted
-  unread hides, marked unread and muted mentions show; core/stores/views.test.ts :: gives a muted chat
-  no count and no dot, but keeps its mentions.
+  unread hides, marked unread and muted mentions show; shows a mark set by hand on a muted chat, in
+  the muted styling; core/stores/views.test.ts :: gives a muted chat no count and no dot, but keeps
+  its mentions; shows a mark the user set by hand on a muted chat, with no count; lights the dot for a
+  muted chat marked unread but adds no count; ui/features/switcher/model.test.ts :: puts a chat marked
+  unread in the unread group with its dot, muted or not (S6); ui/features/sidebar/model.test.ts ::
+  muted conversations only count when they mention you (a marked one does too).
 
 ### S7. Unread totals
 
 - **Rule**: Muted chats add only their mentions; a chat marked unread counts as one (unless something
-  in it is already unread); archived chats add nothing. The same total feeds the badge, the rail and
-  the tray.
+  in it is already unread; muted, it adds no count but still lights the dot); archived chats add
+  nothing. The same total feeds the badge, the rail and the tray. A timed mute that ends changes the
+  total with no store change: the tray, taskbar and title count is re-taken at the earliest end
+  (`UnreadSync`'s expiry timer, re-armed on every change and cancelled on teardown).
 - **Why**: Signal parity and user request.
 - **Pinned by**: core/stores/views.test.ts :: adds up what the rows show: muted adds mentions only,
   marked adds one, archived nothing; core/stores/conversations.test.ts :: counts nothing for an
-  archived chat; counts a chat marked unread as one only when nothing in it is unread.
+  archived chat; counts a chat marked unread as one only when nothing in it is unread; app/
+  unreadSync.test.ts :: re-counts when the earliest mute ends, with no store change; re-arms to the new
+  earliest end when the mutes change, and stops with none left; is cancelled on dispose;
+  core/stores/views.test.ts :: nextMuteEnd.
 
 ### S8. Mark as unread
 
@@ -172,12 +183,22 @@ accessibility.
 ### S10. Archive
 
 - **Rule**: An "Archived chats" entry at the bottom of each list opens that space's archive, with a
-  way back (the entry takes focus again). Archiving unpins; a new message unarchives (pinned or
+  way back (the entry takes focus again; when the last archived chat was unarchived from the view the
+  entry is gone, so focus goes to the list's first row, else its tab stop, else the shared fallback,
+  M15, never the page). The open archive survives the sidebar moving into the navigation drawer and
+  back (S20), like the search text. Archiving says so in a toast with Undo, which restores the chat
+  and its pin without opening it or moving focus; one toast stands for every chat archived while it
+  is still showing ("N chats archived", Undo restores them all that are still archived), so archiving
+  in a row never stacks toasts and one Undo undoes exactly what the toast names. Archiving unpins; a new message unarchives (pinned or
   muted or not; a read-state change or a system line does not). Archived chats add nothing to counts.
   Archive is local only, as signal-cli cannot write it. Chats archived on the phone start archived
   here unless Snowdrop already has local state for them.
 - **Why**: Signal Desktop parity; the phone-archive rule came from a bug report.
-- **Pinned by**: ui/features/sidebar/ConversationList.archive.test.tsx (all six); core/services/
+- **Pinned by**: ui/features/sidebar/ConversationList.archive.test.tsx (all of it, the Archive toast
+  and the emptied archive's Back included); test/shell.test.tsx :: the archive view opened in the
+  drawer is still open when the sidebar comes back; journeys/test_sidebar.py ::
+  back_from_an_emptied_archive_keeps_focus_off_the_page,
+  the_archive_view_survives_the_sidebar_moving_into_the_drawer_and_back; core/services/
   services.test.ts :: a new message brings an archived chat back to the list, pinned or muted or not;
   read state and system lines do not; seeds the phone archived flag for a conversation with no local
   state yet; never overrides local state already set for a conversation archived on the phone;
@@ -279,8 +300,8 @@ accessibility.
 
 - **Rule**: Alt+Up/Down walks the rendered sidebar rows (clamped at the ends); in the Archived chats
   view those are the archive's rows. Alt+Shift+Up/Down walks
-  Home, then spaces in rail order, wrapping and switching space, stopping only at unread, non-muted
-  (or mentioning) chats. Focus follows. During a held catch-up (S1) the walk still fires and goes by
+  Home, then spaces in rail order, wrapping and switching space, stopping only at chats the row shows
+  attention for (S6): unread and not muted, marked unread (muted or not) or mentioning you. Focus follows. During a held catch-up (S1) the walk still fires and goes by
   the real unread state and order, not the held badges: it is the user's own action, applied at once.
 - **Why**: User request (keyboard-first).
 - **Pinned by**: ui/features/sidebar/model.test.ts :: walks exactly the rendered rows and clamps at
@@ -325,7 +346,8 @@ accessibility.
   `useBreakpointAttributes` from the same window-limit-times-zoom queries; not `@container`, whose
   container on `body` changed how WebKit lays out the message list and so where a chat opens), the
   code with `belowBreakpoint` / `useBelowBreakpoint`; at 100% both equal the old window-width rules. The search text typed in the chat's search panel stays when it moves
-  between the page and a sheet at either breakpoint. Picking a result in the sheet (below 1100 px) closes it so the message is in view, with focus on that message; opening the search again shows the same query and results.
+  between the page and a sheet at either breakpoint, and so does the sidebar's open "Archived chats"
+  view (S10): the drawer opens on it. Picking a result in the sheet (below 1100 px) closes it so the message is in view, with focus on that message; opening the search again shows the same query and results.
 - **Why**: Responsive rules from the plan, plus bug reports (re-picking the open chat left the
   drawer up; at 150% zoom the wide layout was used in a window too narrow for it, so header buttons
   ran out of the window; narrowing the window emptied the search field).
@@ -338,19 +360,23 @@ accessibility.
   belowBreakpoint; journeys/test_list.py :: scrolling_up_loads_older_messages_without_a_jump (a container on body broke it); ui/features/chat/SearchSlot.test.tsx (all); journeys/test_appearance.py ::
   zoomed_header_buttons_stay_inside_the_window; journeys/test_sidebar.py ::
   drawer_pick_lands_on_the_message_list, drawer_pick_lands_on_the_composer_when_that_is_the_setting,
-  narrowing_hides_the_focused_sidebar_row_and_focus_goes_to_the_composer; ui/features/chat/SearchSlot.test.tsx (picking a result closes the sheet); journeys/test_sidebar.py :: picking_a_search_result_in_the_narrow_sheet_closes_it_and_focuses_the_message.
+  narrowing_hides_the_focused_sidebar_row_and_focus_goes_to_the_composer,
+  the_archive_view_survives_the_sidebar_moving_into_the_drawer_and_back; ui/features/chat/SearchSlot.test.tsx (picking a result closes the sheet); journeys/test_sidebar.py :: picking_a_search_result_in_the_narrow_sheet_closes_it_and_focuses_the_message.
 - **Not pinned**: the stylesheets' `data-below-*` rules themselves (only the 760 px rules show in the
   zoom journey); a drawer left open while zooming.
 
 ### S21. Quick switcher
 
 - **Rule**: Mod+K opens it. Prefixes: `>` commands, `@` DMs, `#` groups, `*` spaces. An empty query
-  shows unread chats (mentions first) then recent ones. Archived chats are findable but rank after
+  shows unread chats (mentions first) then recent ones; "unread" is the sidebar row's own rule (S6),
+  so a chat marked unread is in that group and has its dot, muted or not, while Recent stays by
+  recency alone. Archived chats are findable but rank after
   live ones of equal score and are hidden from empty lists; weak tail matches (under 40% of the best)
   are dropped. Enter opens the chat and focuses the message list (it stays there when the list
   remounts as the chat's messages load, see C11); Escape returns focus.
 - **Why**: User request; archived search added later.
-- **Pinned by**: ui/features/switcher/model.test.ts (all); test/shell.test.tsx :: highlights matches,
+- **Pinned by**: ui/features/switcher/model.test.ts (all; puts a chat marked unread in the unread
+  group with its dot, muted or not); test/shell.test.tsx :: highlights matches,
   opens with Enter and focuses the message list; returns focus to where it was when dismissed;
   journeys/test_keyboard.py :: switcher_enter_into_a_new_chat, switcher_enter_into_a_slow_loading_chat.
 
@@ -416,6 +442,21 @@ accessibility.
   new_group_made_inside_a_space_opens_in_home.
 
 ---
+
+### S26. A scrolled sidebar keeps the rows in view in place
+
+- **Rule**: When the list is scrolled down and rows come, go or move above what is in view (a chat
+  below the fold gets a message and jumps to the top), `scrollTop` follows in the same frame
+  (`useScrollAnchor`, a layout effect: no flicker), so the rows the user sees stay where they are and
+  a click lands on the row it was aimed at. The shift most of the rows in view share decides it, so a
+  chat that was in view and jumps to the top does not drag the others; the first fully visible row
+  breaks a tie. At the top (scrollTop 0) nothing is compensated, so a new top row shows. A change
+  the user makes (collapsing a section, opening the archive) is left alone, and keyboard focus still
+  scrolls its row into view as before. The navigation drawer's list is the same list.
+- **Why**: Decision: without scroll anchoring the rows moved by a row under the pointer.
+- **Pinned by**: ui/features/sidebar/useScrollAnchor.test.tsx (all); journeys/test_sidebar.py ::
+  a_chat_jumping_to_the_top_leaves_the_rows_a_scrolled_sidebar_shows_in_place,
+  a_chat_jumping_to_the_top_leaves_the_rows_the_drawer_shows_in_place.
 
 ## C. Chat list and scrolling
 
@@ -1216,7 +1257,10 @@ accessibility.
   page (the editor through `ConversationArea`'s hand-off, as the composer it replaces does). Dialogs with a hidden header have no invisible Close; a drawer takes one Esc from any
   descendant. A panel closed by its shortcut with focus inside hands focus on as its own close does:
   the search panel (a second Mod+F) to the composer, the wide member column (Mod+Shift+M) to its
-  header toggle.
+  header toggle. Back from the Archived chats view (S10) hands focus to the "Archived chats" entry, or
+  with the archive emptied meanwhile to the list's first row, else its tab stop, else the fallback
+  (ui/features/sidebar/ConversationList.archive.test.tsx; journeys/test_sidebar.py ::
+  back_from_an_emptied_archive_keeps_focus_off_the_page).
 - **Focus in a surface opened from a message row is the row's** (`PortalOwnerProvider`, one place
   in `MessageList`'s hand-off): a message menu, the reaction picker or any other menu or popover
   portalled out of a row stamps its owner (`usePortalOwnerAttrs`), so the message list hands focus on

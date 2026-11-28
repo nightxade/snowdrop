@@ -94,21 +94,52 @@ export function markUnread(app: AppServices, id: ConversationId): void {
     .pushToast({ message: 'Conversation marked as unread', kind: 'info', source: 'core' });
 }
 
+/** The chats archived while one archive toast has been on screen, so Undo restores all of them. */
+interface ArchiveBatch {
+  toastId: string;
+  entries: { id: ConversationId; pinned: boolean }[];
+}
+const archiveBatches = new WeakMap<object, ArchiveBatch>();
+
+/**
+ * Archives or unarchives a chat. Archiving says so with an Undo: one toast stands for every chat
+ * archived while it is still showing ("N chats archived", Undo restores them all, pins included),
+ * so archiving in a row never stacks toasts, and one Undo undoes what the toast names. Undo only
+ * restores; it opens nothing and moves no focus.
+ */
 export function archive(app: AppServices, id: ConversationId, archived: boolean): void {
-  app.stores.local.getState().setArchived(id, archived);
-  if (archived) {
-    // Archiving the open conversation shouldn't leave you staring at it.
-    const ui = app.stores.ui.getState();
-    if (uiSelectors.selectedConversation(ui) === id) {
-      const { [ui.selectedSpace]: _closed, ...rest } = ui.selectedConversationBySpace;
-      app.stores.ui.setState({ selectedConversationBySpace: rest });
-    }
-    app.stores.ui.getState().pushToast({
-      message: 'Conversation archived. Find it under Archived chats at the bottom of the list.',
-      kind: 'info',
-      source: 'core',
-    });
+  const local = app.stores.local;
+  const pinned = local.getState().conversations[id]?.pinned === true;
+  local.getState().setArchived(id, archived);
+  if (!archived) return;
+  // Archiving the open conversation shouldn't leave you staring at it.
+  const ui = app.stores.ui.getState();
+  if (uiSelectors.selectedConversation(ui) === id) {
+    const { [ui.selectedSpace]: _closed, ...rest } = ui.selectedConversationBySpace;
+    app.stores.ui.setState({ selectedConversationBySpace: rest });
   }
+  const previous = archiveBatches.get(app.stores.ui);
+  const showing = previous && ui.toasts.some((t) => t.id === previous.toastId);
+  const entries = [...(showing ? previous.entries : []), { id, pinned }];
+  if (showing) ui.dismissToast(previous.toastId);
+  const several = entries.length > 1;
+  const toastId = app.stores.ui.getState().pushToast({
+    message: several
+      ? `${entries.length} chats archived. Find them under Archived chats at the bottom of the list.`
+      : 'Conversation archived. Find it under Archived chats at the bottom of the list.',
+    kind: 'info',
+    source: 'core',
+    action: {
+      label: 'Undo',
+      run: () => {
+        for (const entry of entries) {
+          if (local.getState().conversations[entry.id]?.archived !== true) continue;
+          local.getState().patchConversation(entry.id, { archived: false, pinned: entry.pinned });
+        }
+      },
+    },
+  });
+  archiveBatches.set(app.stores.ui, { toastId, entries });
 }
 
 export async function copyText(app: AppServices, text: string, what: string): Promise<void> {

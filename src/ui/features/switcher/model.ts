@@ -6,7 +6,7 @@
  * below places, since most switcher use is navigation.
  */
 import { fuzzyMatch, type ConversationId, type ConversationView } from '@/core/domain';
-import { attentionOf, type UnreadState } from '@/core/stores';
+import { attentionOf, needsAttention, type UnreadState } from '@/core/stores';
 
 export type SwitcherScope = 'all' | 'commands' | 'direct' | 'groups' | 'spaces';
 
@@ -47,6 +47,8 @@ export type SwitcherItem =
       spaceName: string | null;
       unread: number;
       mentions: number;
+      /** The sidebar row's dot (`attentionOf`): unread and not muted, or marked unread. */
+      attention: boolean;
       muted: boolean;
       /** Shown when searching only; the empty-query lists leave archived chats out. */
       archived: boolean;
@@ -127,6 +129,7 @@ function conversationItem(
 ): Extract<SwitcherItem, { kind: 'conversation' }> {
   const space = view.kind === 'group' ? spaceOf.get(view.id) : undefined;
   const u = input.unread[view.id];
+  const attention = attentionOf(u, input.isMuted(view), view.markedUnread === true);
   return {
     kind: 'conversation',
     key: `conversation:${view.id}`,
@@ -137,6 +140,7 @@ function conversationItem(
     spaceName: space?.name ?? null,
     unread: u?.count ?? 0,
     mentions: u?.mentions ?? 0,
+    attention: attention.hasUnread,
     muted: input.isMuted(view),
     archived: view.archived,
     indices,
@@ -329,10 +333,9 @@ function emptyQuery(
   }
   // Unread first (mentions, then most recent), then recent activity.
   const attention = views
-    .filter((v) => {
-      const u = input.unread[v.id];
-      return (u?.mentions ?? 0) > 0 || ((u?.count ?? 0) > 0 && !input.isMuted(v));
-    })
+    .filter((v) =>
+      needsAttention(attentionOf(input.unread[v.id], input.isMuted(v), v.markedUnread === true)),
+    )
     .sort(
       (a, b) =>
         (input.unread[b.id]?.mentions ?? 0) - (input.unread[a.id]?.mentions ?? 0) ||

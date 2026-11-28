@@ -48,9 +48,10 @@ export interface Attention extends UnreadState {
 /**
  * The one rule for "does this conversation want attention", used by every
  * badge, dot and "next unread" stop. Mentions always count, muted or not. A
- * muted conversation adds no unread count and no dot. One the user marked
- * unread that has nothing unread counts as one (unless a mention already
- * says so).
+ * muted conversation adds no unread count and no dot for what arrived in it,
+ * but one the user marked unread by hand still shows that mark (a dot, in the
+ * row's muted styling) and adds no count. One that is not muted and has
+ * nothing unread counts as one when marked (unless a mention already says so).
  */
 export function attentionOf(
   unread: UnreadState | undefined,
@@ -58,7 +59,7 @@ export function attentionOf(
   markedUnread: boolean,
 ): Attention {
   const mentions = unread?.mentions ?? 0;
-  if (muted) return { count: 0, mentions, hasUnread: false };
+  if (muted) return { count: 0, mentions, hasUnread: markedUnread && mentions === 0 };
   const count = unread?.count ?? 0;
   if (count > 0) return { count, mentions, hasUnread: true };
   if (markedUnread && mentions === 0) return { count: 1, mentions, hasUnread: true };
@@ -94,6 +95,17 @@ export function totalUnread(
     if (one.hasUnread) hasUnread = true;
   }
   return { count, mentions, hasUnread };
+}
+
+/** The earliest future moment a timed mute ends (ms), or null: when `totalUnread` changes on its own. */
+export function nextMuteEnd(local: LocalById, now: number): number | null {
+  let next: number | null = null;
+  for (const state of Object.values(local)) {
+    if (state.archived || typeof state.muted === 'boolean') continue;
+    if (state.muted.until > now && (next === null || state.muted.until < next))
+      next = state.muted.until;
+  }
+  return next;
 }
 
 /**

@@ -57,6 +57,7 @@ import {
   createStores,
   localSchema,
   mergeLocalData,
+  nextMuteEnd,
   mergeSpacesData,
   selectLocalData,
   selectSettingsData,
@@ -388,6 +389,12 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       },
       ({ count, mentions }) => {
         desktopSetUnread(count, mentions);
+      },
+      undefined,
+      // A timed mute ending changes the total with no store change: re-count when the earliest ends.
+      {
+        now: () => clock.now(),
+        next: () => nextMuteEnd(stores.local.getState().conversations, clock.now()),
       },
     );
     unreadSync.flush();

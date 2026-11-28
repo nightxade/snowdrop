@@ -51,6 +51,8 @@ export interface Toast {
   kind: ToastKind;
   /** Plugin id or "core", shown for attribution. */
   source: string;
+  /** A button on the toast (Undo): runs `run`, then the toast closes. */
+  action?: { label: string; run: () => void };
 }
 
 /** Oldest toasts are dropped beyond this, so a chatty plugin can't flood the screen. */
@@ -95,6 +97,11 @@ export interface UiState {
   /** Consumed (and cleared) by the chat column, which owns the message list. */
   revealRequest: RevealRequest | null;
   toasts: Toast[];
+  /**
+   * The space whose "Archived chats" view the sidebar shows, or null. Held here so the view
+   * survives the sidebar moving into the navigation drawer and back.
+   */
+  archiveOpenIn: string | null;
   /**
    * Read-cursor snapshot taken when a conversation is opened. The "new
    * messages" divider uses this, so auto-marking read while the user looks at
@@ -144,6 +151,7 @@ export interface UiState {
   setUnreadMarker(conversationId: ConversationId, seq: number | null): void;
   setScrolledUp(conversationId: ConversationId, scrolledUp: boolean): void;
   setSigningOut(signingOut: boolean): void;
+  setArchiveOpenIn(space: string | null): void;
   pushToast(toast: Omit<Toast, 'id'>): string;
   dismissToast(id: string): void;
 }
@@ -171,6 +179,7 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     windowFocused: true,
     covers: 0,
     toasts: [],
+    archiveOpenIn: null,
     unreadMarkers: {},
     scrolledUp: {},
     signingOut: false,
@@ -320,6 +329,9 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     },
     setSigningOut: (signingOut) => {
       set({ signingOut });
+    },
+    setArchiveOpenIn: (space) => {
+      set({ archiveOpenIn: space });
     },
     pushToast: (toast) => {
       const id = newId();

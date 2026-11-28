@@ -1,16 +1,17 @@
 import { Archive, ArrowLeft, ChevronRight, Inbox } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef } from 'react';
 import { useStore } from 'zustand';
 import { markStartup } from '@/core/lib';
 import { HOME, sessionSelectors, type HomeSection } from '@/core/stores';
 import { useHandOffRow, useInView, useRovingFocus, useStores } from '@/ui/hooks';
-import { EmptyState, IconButton, Scroller, Skeleton } from '@/ui/primitives';
+import { EmptyState, fallbackFocus, IconButton, Scroller, Skeleton } from '@/ui/primitives';
 import { CategoryHeader } from './CategoryHeader';
 import { ConversationRow } from './ConversationRow';
 import { useCategoryDrop } from './useCategoryDrop';
 import { visibleIds } from './model';
 import { SectionHeader } from './SectionHeader';
 import { useRenderedOrder, useSidebarModel } from './useSidebarModel';
+import { useScrollAnchor } from './useScrollAnchor';
 import styles from './ConversationList.module.css';
 
 export function ConversationList() {
@@ -19,8 +20,14 @@ export function ConversationList() {
   const { space, sections, archived, selected, catchingUp, attention } = useSidebarModel();
   const onKeyDown = useRovingFocus('vertical');
   // The archive is a view of its own, entered from the entry under the list; each space has its own.
-  const [archiveOpenIn, setArchiveOpenIn] = useState<string | null>(null);
+  // Kept in the ui store, not here: the list is a new mount when the sidebar moves into the drawer
+  // and back, and the archive stays open through that.
+  const archiveOpenIn = useStore(stores.ui, (s) => s.archiveOpenIn);
+  const setArchiveOpenIn = (open: string | null) => {
+    stores.ui.getState().setArchiveOpenIn(open);
+  };
   const archiveOpen = archiveOpenIn === space;
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const entryRef = useRef<HTMLButtonElement | null>(null);
   const backRef = useRef<HTMLButtonElement | null>(null);
   const focusAfterSwitch = useRef<'back' | 'entry' | null>(null);
@@ -35,10 +42,26 @@ export function ConversationList() {
     const target = focusAfterSwitch.current;
     focusAfterSwitch.current = null;
     if (target === 'back') backRef.current?.focus();
-    else if (target === 'entry') entryRef.current?.focus();
+    else if (target === 'entry') {
+      // The entry is there only while something is archived (the last one may have been
+      // unarchived from the view): then the first row, else the list's tab stop, else the fallback.
+      const root = '[data-snowdrop="conversation-list"]';
+      const el =
+        entryRef.current ??
+        document.querySelector<HTMLElement>(`${root} [data-row-id] [data-roving-item]`) ??
+        document.querySelector<HTMLElement>(`${root} [data-roving-item][tabindex="0"]`) ??
+        fallbackFocus();
+      el?.focus();
+    }
   }, [archiveOpen]);
 
   const variant = space === HOME ? 'home' : 'channel';
+  // Rows that come or go above a scrolled list leave what it shows in place; a collapse or the
+  // archive opening is the user's own change and is left alone.
+  const anchor = useScrollAnchor(
+    scrollerRef,
+    `${space}|${archiveOpen}|${sections.map((s) => (s.collapsed ? 1 : 0)).join('')}`,
+  );
   const rows = sections.map((section) => ({
     section,
     ids: visibleIds(section, selected, attention),
@@ -101,7 +124,12 @@ export function ConversationList() {
 
   if (archiveOpen) {
     return (
-      <Scroller className={styles.scroller} data-snowdrop="conversation-list">
+      <Scroller
+        ref={scrollerRef}
+        className={styles.scroller}
+        data-snowdrop="conversation-list"
+        onScroll={anchor.onScroll}
+      >
         <nav aria-label="Archived chats" onKeyDown={onKeyDown}>
           <div className={styles.archiveHeader}>
             <IconButton
@@ -145,7 +173,12 @@ export function ConversationList() {
   }
 
   return (
-    <Scroller className={styles.scroller} data-snowdrop="conversation-list">
+    <Scroller
+      ref={scrollerRef}
+      className={styles.scroller}
+      data-snowdrop="conversation-list"
+      onScroll={anchor.onScroll}
+    >
       <nav
         aria-label={space === HOME ? 'Home conversations' : 'Space conversations'}
         aria-busy={catchingUp}

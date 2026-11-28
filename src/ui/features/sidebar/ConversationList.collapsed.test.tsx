@@ -79,6 +79,19 @@ describe('Collapsed section: what stays visible', () => {
     expect(row('dee')?.textContent).toMatch(/1/u);
   });
 
+  it('shows a mark set by hand on a muted chat, in the muted styling (S6)', async () => {
+    const { stores, shown } = await boot();
+    act(() => {
+      stores.local.getState().setMuted(idOf('ana'), true);
+      stores.local.getState().setMarkedUnread(idOf('ana'), true);
+    });
+    await settle(snowdrop!);
+    expect(shown()).toEqual(['ana']);
+    const row = document.querySelector(`[data-conversation-id="${idOf('ana')}"]`)?.closest('li');
+    expect(row?.getAttribute('data-unread')).toBe('');
+    expect(row?.getAttribute('data-muted')).toBe('');
+  });
+
   it('holds still while catching up, then follows the live state', async () => {
     const { stores, shown } = await boot();
     act(() => {
