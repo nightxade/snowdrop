@@ -88,6 +88,8 @@ function envelope(i, account) {
 
 const methods = {
   version: () => ({ version: '0.0.0-fake' }),
+  // Where this process was started (tests check the working directory).
+  cwd: () => ({ cwd: process.cwd() }),
   listAccounts: () => {
     if (single) throw { code: -32601, message: 'Method not implemented' };
     return accounts;

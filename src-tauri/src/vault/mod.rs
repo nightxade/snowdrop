@@ -9,15 +9,19 @@
 //! on-demand media and eviction around all of that (`session`).
 //!
 //! Layout, all under the vault directory (`dir`, mode `0700`):
-//! - `manifest`, `manifest.prev`: sealed, serde-encoded [`manifest::Manifest`]s.
+//! - `manifest`, `manifest.prev`: sealed, serde-encoded [`manifest::Manifest`]s
+//!   (`manifest` exists from the moment the vault is created).
 //! - `blobs/<32 hex chars>`: one sealed file per tracked path, each under its
 //!   own random id. A blob is written once and never overwritten, so
 //!   `manifest.prev` always has something to fall back to.
 //!
 //! Everything on disk is sealed with [`crate::aead`]; see `manifest.rs` and
-//! `blobs.rs` for the exact AAD each uses. The only plaintext that ever
-//! touches the vault directory is the transient SQLite backup temp file
-//! `copy.rs` creates and deletes on every path, including an error.
+//! `blobs.rs` for the exact AAD each uses. No plaintext touches the vault
+//! directory: `copy.rs` backs a SQLite database up into a transient temp
+//! file in the RAM-backed runtime dir (never persistent disk), deleted on
+//! every path, including an error. A new vault starts with an empty,
+//! committed generation-0 manifest, so a missing manifest next to blobs
+//! always means loss.
 
 mod blobs;
 mod copy;
@@ -99,13 +103,38 @@ pub struct Vault {
 }
 
 impl Vault {
-    /// Opens (creating if needed) the vault at `dir`. Doesn't touch
-    /// `manifest`/`manifest.prev`: a vault that's never been synced has
-    /// neither, and that's a valid, empty vault (see [`restore`](Vault::restore)).
+    /// Opens (creating if needed) the vault at `dir`. A vault that has no
+    /// manifest, no `manifest.prev` and no blobs is new: it gets an empty
+    /// generation-0 manifest right here, before any blob can exist, so that
+    /// "no manifest" next to blobs can only mean the manifests were lost (see
+    /// `manifest::load_with_fallback`) and never "the first sync was
+    /// interrupted". An existing vault's manifests are never touched.
     pub fn open(dir: &Path, key: Key32, vault_id: [u8; VAULT_ID_LEN]) -> Result<Self, Error> {
         create_secure_dir(dir)?;
         create_secure_dir(&blobs_dir(dir))?;
+        manifest::commit_genesis_if_new(dir, &key, &vault_id)?;
         Ok(Self { dir: dir.to_path_buf(), key, vault_id })
+    }
+
+    /// Whether the vault holds anything: a committed generation above 0, or
+    /// any entry. An unreadable manifest counts as data (never as empty).
+    pub(crate) fn has_data(&self) -> bool {
+        match manifest::load_with_fallback(&self.dir, &self.key, &self.vault_id) {
+            Ok((manifest, _)) => manifest.generation > 0 || !manifest.entries.is_empty(),
+            Err(_) => true,
+        }
+    }
+
+    /// For a vault made before the empty generation 0 existed whose first
+    /// sync never committed: with no `manifest`, no `manifest.prev` and blobs
+    /// on disk, `session::VaultSession::start` calls this once it knows the
+    /// runtime dir was restored from an empty vault (marker generation 0), so
+    /// the blobs can only be uncommitted leftovers. Commits an empty
+    /// generation 0 and garbage-collects them. Returns whether it did.
+    /// Anything else, in particular a vault whose manifests really went
+    /// missing, is left exactly as it is.
+    pub(crate) fn adopt_if_never_committed(&self) -> Result<bool, Error> {
+        sync::adopt_if_never_committed(self)
     }
 
     /// Decrypts the manifest (falling back to `manifest.prev`) and writes
@@ -190,6 +219,8 @@ pub(crate) fn create_secure_dir(path: &Path) -> Result<(), Error> {
 
 /// Writes `contents` as a brand new file at `path` (mode `0600`) and fsyncs
 /// it. Used for manifests and blobs alike; never appends or edits in place.
+/// A write that fails part way removes what it wrote, so a full disk doesn't
+/// leave a partial file behind.
 pub(crate) fn write_secure_file(path: &Path, contents: &[u8]) -> Result<(), Error> {
     use std::io::Write;
     let mut options = fs::OpenOptions::new();
@@ -200,16 +231,22 @@ pub(crate) fn write_secure_file(path: &Path, contents: &[u8]) -> Result<(), Erro
         options.mode(0o600);
     }
     let mut file = options.open(path).map_err(|e| io_err(path, e))?;
-    file.write_all(contents).map_err(|e| io_err(path, e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perm = file.metadata().map_err(|e| io_err(path, e))?.permissions();
-        perm.set_mode(0o600);
-        file.set_permissions(perm).map_err(|e| io_err(path, e))?;
+    let written = (|| {
+        file.write_all(contents).map_err(|e| io_err(path, e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = file.metadata().map_err(|e| io_err(path, e))?.permissions();
+            perm.set_mode(0o600);
+            file.set_permissions(perm).map_err(|e| io_err(path, e))?;
+        }
+        file.sync_all().map_err(|e| io_err(path, e))
+    })();
+    if written.is_err() {
+        drop(file);
+        let _ = fs::remove_file(path);
     }
-    file.sync_all().map_err(|e| io_err(path, e))?;
-    Ok(())
+    written
 }
 
 /// fsyncs `dir` itself, so a rename just performed inside it survives a crash.
@@ -315,7 +352,157 @@ mod tests {
         let runtime = runtime.path();
         let report = vault.restore(runtime, |_| true).unwrap();
         assert_eq!(report.restored, 0);
-        assert_eq!(report.source, ManifestSource::Empty);
+        assert_eq!(report.source, ManifestSource::Current);
+    }
+
+    #[test]
+    fn a_new_vault_commits_an_empty_generation_zero_manifest() {
+        let (_vault, dir, key, id) = open_vault("genesis");
+        let dir = dir.path();
+        assert!(manifest_path(dir).exists(), "a new vault must have a committed manifest before any blob exists");
+        let (loaded, source) = manifest::load_with_fallback(dir, &key, &id).unwrap();
+        assert_eq!(source, ManifestSource::Current);
+        assert_eq!(loaded.generation, 0);
+        assert!(loaded.entries.is_empty());
+        assert!(!manifest_prev_path(dir).exists());
+    }
+
+    #[test]
+    fn reopening_a_vault_does_not_touch_its_manifest() {
+        let (vault, dir, key, id) = open_vault("reopen");
+        let dir = dir.path();
+        let runtime = temp_dir("reopen-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"hello");
+        vault.sync(runtime).unwrap();
+        let before = fs::read(manifest_path(dir)).unwrap();
+        let again = Vault::open(dir, key, id).unwrap();
+        assert_eq!(fs::read(manifest_path(dir)).unwrap(), before);
+        let restored = temp_dir("reopen-restored");
+        assert_eq!(again.restore(restored.path(), |_| true).unwrap().restored, 1);
+    }
+
+    #[test]
+    fn blobs_written_before_the_first_commit_do_not_wedge_a_new_vault() {
+        let (vault, dir, key, id) = open_vault("first-sync-interrupted");
+        let dir = dir.path();
+        let runtime = temp_dir("first-sync-interrupted-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/account.json", b"{\"linked\":true}");
+        // What a crash after the first sync's blob writes, before its manifest
+        // commit, leaves behind.
+        blobs::write(dir, &key, &id, b"sealed-but-uncommitted").unwrap();
+
+        let report = vault.sync(runtime).expect("the next sync must not see a vault without a manifest");
+        assert!(report.wrote);
+        assert_eq!(report.removed_blobs, 1, "the orphan blob is garbage collected");
+        let restored = temp_dir("first-sync-interrupted-restored");
+        let restored = restored.path();
+        vault.restore(restored, |_| true).unwrap();
+        assert_eq!(read_file(restored, "data/account.json"), b"{\"linked\":true}");
+    }
+
+    #[test]
+    fn lost_manifests_next_to_committed_blobs_stay_corrupt() {
+        let (vault, dir, _key, _id) = open_vault("lost-manifests");
+        let dir = dir.path();
+        let runtime = temp_dir("lost-manifests-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"committed once");
+        vault.sync(runtime).unwrap();
+        let _ = fs::remove_file(manifest_path(dir));
+        let _ = fs::remove_file(manifest_prev_path(dir));
+
+        let err = vault.sync(runtime).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::VaultCorrupt);
+        let restored = temp_dir("lost-manifests-restored");
+        assert_eq!(vault.restore(restored.path(), |_| true).unwrap_err().kind, ErrorKind::VaultCorrupt);
+        assert_eq!(fs::read_dir(blobs_dir(dir)).unwrap().count(), 1, "nothing may be deleted");
+    }
+
+    #[test]
+    fn an_old_vault_with_only_a_leftover_manifest_tmp_counts_as_never_committed() {
+        // Vaults created before the empty generation existed: no manifest at
+        // all, uncommitted blobs, and a `manifest.tmp` from a commit that
+        // died before its rename (the first commit ever, since a later one
+        // always leaves a manifest or prev).
+        let (vault, dir, key, id) = open_vault("old-vault-tmp");
+        let dir = dir.path();
+        let _ = fs::remove_file(manifest_path(dir));
+        blobs::write(dir, &key, &id, b"sealed-but-uncommitted").unwrap();
+        fs::write(manifest_tmp_path(dir), b"half written").unwrap();
+        let runtime = temp_dir("old-vault-tmp-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"fresh");
+
+        let report = vault.sync(runtime).unwrap();
+        assert!(report.wrote);
+        assert_eq!(fs::read_dir(blobs_dir(dir)).unwrap().count(), 1, "only the new blob is left");
+    }
+
+    #[test]
+    fn a_failed_sync_removes_the_blobs_it_wrote() {
+        let (vault, dir, _key, _id) = open_vault("failed-sync-cleanup");
+        let dir = dir.path();
+        let runtime = temp_dir("failed-sync-cleanup-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"one");
+        write_file(runtime, "data/b.txt", b"two");
+        // The commit can't write `manifest.tmp`, after both blobs are down.
+        fs::create_dir(manifest_tmp_path(dir)).unwrap();
+
+        assert!(vault.sync(runtime).is_err());
+        assert_eq!(fs::read_dir(blobs_dir(dir)).unwrap().count(), 0, "a failed sync must not leave blobs behind");
+    }
+
+    #[test]
+    fn a_failed_sync_keeps_the_blobs_of_the_committed_generation() {
+        let (vault, dir, _key, _id) = open_vault("failed-sync-keeps-committed");
+        let dir = dir.path();
+        let runtime = temp_dir("failed-sync-keeps-committed-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"one");
+        vault.sync(runtime).unwrap();
+        fs::write(runtime.join("data/a.txt"), b"two, longer").unwrap();
+        touch_mtime_forward(&runtime.join("data/a.txt"));
+        fs::create_dir(manifest_tmp_path(dir)).unwrap();
+
+        assert!(vault.sync(runtime).is_err());
+        assert_eq!(fs::read_dir(blobs_dir(dir)).unwrap().count(), 1, "only the committed generation's blob remains");
+        let restored = temp_dir("failed-sync-keeps-committed-restored");
+        let restored = restored.path();
+        vault.restore(restored, |_| true).unwrap();
+        assert_eq!(read_file(restored, "data/a.txt"), b"one");
+    }
+
+    #[test]
+    fn blobs_are_fsynced_before_the_manifest_commit() {
+        let (vault, dir, _key, _id) = open_vault("fsync-order");
+        let dir = dir.path();
+        let runtime = temp_dir("fsync-order-runtime");
+        let runtime = runtime.path();
+        write_file(runtime, "data/a.txt", b"one");
+        let order = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = order.clone();
+        sync::test_hooks::set(dir, move |point, _| {
+            if point == "fsync-blobs" || point == "commit" {
+                sink.lock().unwrap().push(point.to_string());
+            }
+        });
+        vault.sync(runtime).unwrap();
+        sync::test_hooks::clear(dir);
+        assert_eq!(*order.lock().unwrap(), vec!["fsync-blobs".to_string(), "commit".to_string()]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_failed_secure_write_leaves_no_partial_file() {
+        let dir = temp_dir("partial-write");
+        let target = dir.path().join("blob");
+        // /dev/full accepts the open and refuses every write (ENOSPC).
+        std::os::unix::fs::symlink("/dev/full", &target).unwrap();
+        assert!(write_secure_file(&target, b"some sealed bytes").is_err());
+        assert!(fs::symlink_metadata(&target).is_err(), "the failed file must be removed");
     }
 
     #[test]

@@ -137,6 +137,7 @@ async fn process_matches_responses_and_forwards_notifications() {
             fallback: None,
             args: snowdrop_lib::config::spawn_args(&dir, None),
             envs: Vec::new(),
+            current_dir: None,
             backoff: fast_backoff(),
             grace: Duration::from_secs(2),
         },
@@ -186,6 +187,7 @@ async fn process_restarts_after_a_crash() {
             fallback: None,
             args: snowdrop_lib::config::spawn_args(&dir, None),
             envs: Vec::new(),
+            current_dir: None,
             backoff: fast_backoff(),
             grace: Duration::from_secs(2),
         },
@@ -196,6 +198,30 @@ async fn process_restarts_after_a_crash() {
     process.request("version", None, Duration::from_secs(10)).await.unwrap();
     eventually("a restart", || states.lock().unwrap().iter().any(|s| matches!(s, ProcessState::Running { generation: 2 }))).await;
     assert!(states.lock().unwrap().iter().any(|s| matches!(s, ProcessState::Restarting { attempt: 1, .. })));
+    process.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn process_runs_in_the_directory_it_is_given() {
+    require_node!();
+    let dir = temp_dir("process-cwd");
+    let cwd = temp_dir("process-cwd-run");
+    let process = RpcProcess::start(
+        ProcessOptions {
+            program: fake(),
+            fallback: None,
+            args: snowdrop_lib::config::spawn_args(&dir, None),
+            envs: Vec::new(),
+            current_dir: Some(cwd.clone()),
+            backoff: fast_backoff(),
+            grace: Duration::from_secs(2),
+        },
+        Arc::new(|_, _| {}),
+        Arc::new(|_| {}),
+    );
+    process.wait_running(Duration::from_secs(10)).await.unwrap();
+    let reply = process.request("cwd", None, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(PathBuf::from(reply["result"]["cwd"].as_str().unwrap()), cwd.canonicalize().unwrap());
     process.shutdown().await;
 }
 
@@ -594,6 +620,25 @@ async fn real_signal_cli_speaks_json_rpc_over_stdio() {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
+/// Without a vault the child still doesn't inherit the app's working
+/// directory: it runs in the app data dir.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_vault_the_child_runs_in_the_app_data_dir() {
+    require_node!();
+    let dir = temp_dir("cwd-no-vault");
+    std::fs::create_dir_all(dir.join("app-data")).unwrap();
+    let svc = Service::with_timeouts(
+        Paths { app_data_dir: dir.join("app-data"), data_dir: dir.join("signal-cli-data"), bundled: None },
+        Arc::new(Recorder::default()),
+        Timeouts { backoff: fast_backoff(), grace: Duration::from_secs(2), ..Timeouts::default() },
+        VaultBridge::disabled(),
+    );
+    svc.connect(spawn_config()).await.unwrap();
+    let cwd = svc.request("cwd", None, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(PathBuf::from(cwd["result"]["cwd"].as_str().unwrap()), dir.join("app-data").canonicalize().unwrap());
+    svc.shutdown().await;
+}
+
 /// One pre-populated vault plus the `(Vault, PathBuf, InstanceLock)` triple a
 /// real `StorageService::vault_session_parts()` would hand over — built
 /// straight from `Vault`/`InstanceLock`, so this test never needs a real
@@ -629,6 +674,10 @@ async fn vault_backed_service_spawns_into_the_runtime_dir_and_stops_signal_cli_b
         vault,
     );
     svc.connect(spawn_config()).await.unwrap();
+    // It also runs there, so a crash dump (JVM `hs_err_pid*.log`, GraalVM
+    // `svm_err_*.md`) lands in RAM and not in the app's own working directory.
+    let cwd = svc.request("cwd", None, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(PathBuf::from(cwd["result"]["cwd"].as_str().unwrap()), dir.join("runtime").canonicalize().unwrap());
     // The managed child's pid file landed in the vault's runtime dir, never
     // in the plaintext fallback (docs/ENCRYPTION.md: "Snowdrop never lets
     // its folder exist on disk in plaintext").
@@ -1117,6 +1166,7 @@ async fn a_missing_native_program_falls_back_at_the_process_level() {
             }),
             args: snowdrop_lib::config::spawn_args(&dir, None),
             envs: Vec::new(),
+            current_dir: None,
             backoff: fast_backoff(),
             grace: Duration::from_secs(2),
         },

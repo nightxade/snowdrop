@@ -72,9 +72,15 @@ const KINDS: Record<CommandError['kind'], SignalCliErrorKind> = {
   'last-unlock-method': 'internal',
   'keys-file-corrupt': 'internal',
   'recovery-code-typo': 'internal',
-  'vault-corrupt': 'internal',
-  'vault-blob-corrupt': 'internal',
-  'no-ram-dir': 'internal',
+  // `connect` itself returns these while it builds the vault session
+  // (`vault-corrupt`, `no-ram-dir`), and `getAttachment` returns
+  // `vault-blob-corrupt` when one blob can't be read. Kept as they are: the UI
+  // has its own copy for each (src/ui/lib/connectionErrors.ts), where
+  // `internal` would read as "signal-cli ran into an internal problem" and
+  // send the reconnect loop round again.
+  'vault-corrupt': 'vault-corrupt',
+  'vault-blob-corrupt': 'vault-blob-corrupt',
+  'no-ram-dir': 'no-ram-dir',
   'already-running': 'internal',
   // Returned by `connect` itself (not just the storage_* commands) when
   // storage is locked/needs setup: mapped to 'config' so a subscription
@@ -217,6 +223,22 @@ const UNSUBSCRIBE_WAIT_MS = 1_000;
 
 const DEFAULT_RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
+/**
+ * Failures of a subscribe that a retry cannot fix: signal-cli missing, a
+ * setting or locked storage that needs the user (`config`, which is also what
+ * `storage-locked` maps to), a local vault that cannot be read, or no
+ * RAM-backed directory to run in. Everything else is signal-cli restarting
+ * or the like, and is retried with a growing delay.
+ */
+function isPermanent(kind: SignalCliErrorKind): boolean {
+  return (
+    kind === 'not-installed' ||
+    kind === 'config' ||
+    kind === 'vault-corrupt' ||
+    kind === 'no-ram-dir'
+  );
+}
+
 class TauriSubscription implements EventSubscription {
   private running = false;
   private unlisten: (() => void)[] = [];
@@ -337,7 +359,7 @@ class TauriSubscription implements EventSubscription {
         return;
       } catch (error) {
         const failure = toSignalCliError(error);
-        if (failure.kind === 'not-installed' || failure.kind === 'config') {
+        if (isPermanent(failure.kind)) {
           this.options.onState({ kind: 'failed', error: failure });
           this.running = false;
           // `stop()` returns early once not running, so nothing else lets go of these.

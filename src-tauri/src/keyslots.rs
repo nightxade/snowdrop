@@ -500,6 +500,20 @@ impl Unlocked {
     pub fn save(&self) -> Result<(), Error> {
         write_atomic(&self.path, &self.file)
     }
+
+    /// Runs `change` (one of the slot-changing methods above) and then
+    /// [`save`](Self::save)s, as one step: if either fails, the in-memory
+    /// key file is put back exactly as it was, so what the UI is told matches
+    /// `keys.json` on disk and a later, unrelated save can't persist a change
+    /// that was reported as failed.
+    pub fn change_and_save<R>(&mut self, change: impl FnOnce(&mut Self) -> Result<R, Error>) -> Result<R, Error> {
+        let before = self.file.clone();
+        let result = change(self).and_then(|value| self.save().map(|()| value));
+        if result.is_err() {
+            self.file = before;
+        }
+        result
+    }
 }
 
 fn io_err(path: &Path, e: io::Error) -> Error {

@@ -245,9 +245,10 @@ struct Inner {
 ///   `maintenance` lock) and retries once against the settled vault: the
 ///   retry either finds the entry gone (reported as absent, as if it had been
 ///   deleted first) or the new blob, and a real corruption fails twice.
-/// - *Hydrating while the first-ever sync has written blobs but no manifest.*
-///   The manifest loader would call that "manifests missing, blobs remain";
-///   the same wait-and-retry resolves it.
+/// - *Hydrating while a first sync has written blobs.* Only a vault from
+///   before the empty generation 0 existed has no manifest then, and the
+///   manifest loader would call that "manifests missing, blobs remain"; the
+///   same wait-and-retry resolves it.
 /// - *Eviction during hydration.* Hydration records the access before it
 ///   looks at the file; eviction re-checks the access time under the `state`
 ///   lock right before each `unlink`, and unlinks and updates the
@@ -550,6 +551,20 @@ impl VaultSession {
 
     /// Everything [`start`](Self::start) does that can fail, borrowing its inputs.
     fn prepare(vault: &Vault, runtime_dir: &Path) -> Result<StartKind, Error> {
+        let marker = read_marker(runtime_dir);
+        let matches_vault =
+            marker.as_ref().and_then(|m| from_hex(&m.vault_id)).is_some_and(|id| id.as_slice() == vault.vault_id.as_slice());
+
+        // A vault from before the empty generation 0 whose first sync never
+        // committed has blobs and no manifest at all. A marker for this vault
+        // with generation 0 says this runtime dir was restored from an empty
+        // vault, so those blobs can only be that sync's leftovers: start from
+        // an empty generation instead of failing as if the manifests were
+        // lost (a later marker with no manifests is still a loss).
+        if matches_vault && marker.as_ref().is_some_and(|m| m.generation == 0) {
+            vault.adopt_if_never_committed()?;
+        }
+
         // Clean up any manifest entry left over from before `ALLOWED_TOP_DIRS`
         // existed — in particular one pointing at an installed signal-cli
         // binary rather than its data (docs/ENCRYPTION.md, "Migration") —
@@ -560,10 +575,6 @@ impl VaultSession {
             Ok(removed) => log::info!("vault: purged {removed} non-allowlisted manifest entr(y/ies) and their blobs."),
             Err(e) => log::warn!("vault: couldn't purge non-allowlisted manifest entries: {e}"),
         }
-
-        let marker = read_marker(runtime_dir);
-        let matches_vault =
-            marker.as_ref().and_then(|m| from_hex(&m.vault_id)).is_some_and(|id| id.as_slice() == vault.vault_id.as_slice());
 
         let kind = if marker.is_some() && matches_vault {
             StartKind::Recovered
@@ -705,6 +716,71 @@ mod tests {
         assert_eq!(session.last_start(), StartKind::Fresh);
         assert_eq!(fs::read(runtime.join("data/account")).unwrap(), b"account data");
         assert!(read_marker(&runtime).is_some());
+    }
+
+    fn plant_marker(runtime: &Path, vault_id: [u8; VAULT_ID_LEN], generation: u64) {
+        fs::create_dir_all(runtime).unwrap();
+        write_marker(runtime, &vault_id, generation).unwrap();
+    }
+
+    /// A vault made by the code that predates the empty generation 0: no
+    /// manifest, one blob from a first sync that never committed.
+    fn wedged_old_vault(base: &Path, key: &Key32, vault_id: [u8; VAULT_ID_LEN]) -> Vault {
+        let vault = Vault::open(&base.join("vault"), Key32::from_slice(key.as_bytes()).unwrap(), vault_id).unwrap();
+        let _ = fs::remove_file(base.join("vault/manifest"));
+        super::super::blobs::write(&base.join("vault"), key, &vault_id, b"sealed-but-uncommitted").unwrap();
+        vault
+    }
+
+    #[test]
+    fn recovering_a_runtime_dir_whose_vault_never_committed_adopts_the_orphan_blobs() {
+        let base = temp_dir("recover-never-committed");
+        let base = base.path();
+        let key = Key32::random();
+        let vault = wedged_old_vault(base, &key, [30u8; VAULT_ID_LEN]);
+        let runtime = base.join("runtime");
+        write_file(&runtime, "data/account.json", b"{\"linked\":true}");
+        plant_marker(&runtime, [30u8; VAULT_ID_LEN], 0);
+
+        let mut session = VaultSession::start(vault, runtime.clone(), lock(base)).expect("a session that started from an empty vault never lost a manifest");
+        assert_eq!(session.last_start(), StartKind::Recovered);
+        assert_eq!(fs::read_dir(base.join("vault/blobs")).unwrap().count(), 1, "the orphan is gone, the account's blob is in");
+        session.sync().unwrap();
+        session.shutdown().unwrap();
+
+        let reopened = Vault::open(&base.join("vault"), key, [30u8; VAULT_ID_LEN]).unwrap();
+        let _again = VaultSession::start(reopened, runtime.clone(), lock(&base.join("again"))).unwrap();
+        assert_eq!(fs::read(runtime.join("data/account.json")).unwrap(), b"{\"linked\":true}");
+    }
+
+    #[test]
+    fn recovering_with_a_later_marker_and_no_manifests_is_still_corrupt() {
+        let base = temp_dir("recover-lost");
+        let base = base.path();
+        let vault = wedged_old_vault(base, &Key32::random(), [31u8; VAULT_ID_LEN]);
+        let runtime = base.join("runtime");
+        write_file(&runtime, "data/account.json", b"{\"linked\":true}");
+        plant_marker(&runtime, [31u8; VAULT_ID_LEN], 4);
+
+        let err = VaultSession::start(vault, runtime, lock(base)).err().expect("a lost manifest is not an empty vault");
+        assert_eq!(err.kind, ErrorKind::VaultCorrupt);
+        assert_eq!(fs::read_dir(base.join("vault/blobs")).unwrap().count(), 1, "nothing may be deleted");
+    }
+
+    #[test]
+    fn start_sweeps_leftover_sqlite_backup_files_from_the_runtime_dir() {
+        let base = temp_dir("sweep-backup");
+        let base = base.path();
+        let vault = new_vault(base, [32u8; VAULT_ID_LEN]);
+        let runtime = base.join("runtime");
+        write_file(&runtime, "data/account", b"account data");
+        plant_marker(&runtime, [32u8; VAULT_ID_LEN], 0);
+        write_file(&runtime, ".sqlite-backup-1-2.tmp", b"plaintext");
+        write_file(&runtime, ".sqlite-backup-1-2.tmp-journal", b"plaintext");
+
+        let _session = VaultSession::start(vault, runtime.clone(), lock(base)).unwrap();
+        assert!(!runtime.join(".sqlite-backup-1-2.tmp").exists());
+        assert!(!runtime.join(".sqlite-backup-1-2.tmp-journal").exists());
     }
 
     #[test]
@@ -1149,11 +1225,36 @@ mod tests {
     }
 
     /// A hydration that runs while the very first sync has written blobs but
-    /// not yet its manifest used to see "manifests missing, blobs remain". It
-    /// waits for the sync instead of failing.
+    /// not yet its manifest used to see "manifests missing, blobs remain".
+    /// With the empty generation 0 it just finds nothing, at once.
     #[test]
-    fn hydration_during_the_first_ever_sync_waits_instead_of_failing() {
+    fn hydration_during_the_first_ever_sync_finds_nothing_at_once() {
         let fx = Fx::start("conc-first-sync", 41, &[]);
+        write_file(&fx.runtime, "data/account", b"first data");
+        let mut park = test_hooks::park_at(&fx.vault_dir, "commit");
+        let syncing = {
+            let handle = fx.handle.clone();
+            thread::spawn(move || handle.sync())
+        };
+        assert!(park.wait_entered(WAIT));
+
+        let (tx, rx) = mpsc::channel();
+        let hydrating = {
+            let handle = fx.handle.clone();
+            thread::spawn(move || tx.send(handle.ensure_media("attachments/x.bin")).unwrap())
+        };
+        assert!(!rx.recv_timeout(WAIT).expect("must not wait for the sync").expect("must not report corruption"));
+        park.release();
+        hydrating.join().unwrap();
+        assert!(syncing.join().unwrap().unwrap().wrote);
+    }
+
+    /// The same for a vault from before the empty generation 0, which has no
+    /// manifest until its first commit: the failed attempt waits for the sync.
+    #[test]
+    fn hydration_during_the_first_sync_of_an_old_vault_waits_instead_of_failing() {
+        let fx = Fx::start("conc-first-sync-old", 43, &[]);
+        fs::remove_file(fx.vault_dir.join("manifest")).unwrap();
         write_file(&fx.runtime, "data/account", b"first data");
         let mut park = test_hooks::park_at(&fx.vault_dir, "commit");
         let syncing = {

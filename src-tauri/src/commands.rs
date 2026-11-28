@@ -38,7 +38,7 @@ const MAX_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// rejected before it reaches signal-cli. Keep this in sync with those call
 /// sites; if the UI needs a new method, add it here deliberately. A test
 /// checks both ways: every call is listed, and every entry is still called.
-const ALLOWED_METHODS: &[&str] = &[
+pub(crate) const ALLOWED_METHODS: &[&str] = &[
     // Sending messages and conversation actions (SignalCliBackend.ts).
     "send",
     "sendTyping",
@@ -56,6 +56,10 @@ const ALLOWED_METHODS: &[&str] = &[
     "sendPollVote",
     "sendPollTerminate",
     "remoteDelete",
+    // "Delete for me" synced to the user's other devices (patch 0027,
+    // SignalCliBackend.ts: syncDeleteForMe). A recipient or group id and
+    // author/timestamp pairs only, so it passes rpc_guard.rs as is.
+    "sendDeleteForMeSync",
     "updateContact",
     // Groups (SignalCliBackend.ts: updateGroup, createGroup, leaveGroup): edit
     // details, members, admins, permissions and the link; with no groupId it
@@ -586,6 +590,7 @@ pub struct EraseResult {
     pub status: StorageStatus,
     /// Best-effort: every item is attempted regardless, and anything that
     /// failed is named here rather than left for the user to discover later.
+    #[serde(serialize_with = "crate::redact::serialize_home_redacted_all")]
     pub failures: Vec<String>,
 }
 

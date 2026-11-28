@@ -35,9 +35,18 @@ pub enum StreamState {
     Connecting { attempt: u32 },
     Open,
     #[serde(rename_all = "camelCase")]
-    Waiting { attempt: u32, delay_ms: u64, reason: String },
+    Waiting {
+        attempt: u32,
+        delay_ms: u64,
+        #[serde(serialize_with = "crate::redact::serialize_home_redacted")]
+        reason: String,
+    },
     #[serde(rename_all = "camelCase")]
-    Failed { error_kind: ErrorKind, message: String },
+    Failed {
+        error_kind: ErrorKind,
+        #[serde(serialize_with = "crate::redact::serialize_home_redacted")]
+        message: String,
+    },
     Closed,
 }
 
@@ -435,11 +444,18 @@ impl Service {
                         }),
                     }
                 });
+                // Where a crash dump would land: the RAM-backed runtime dir with
+                // the vault on, the app data dir otherwise; never the cwd the
+                // app was started from.
+                let current_dir = if self.vault.is_enabled() { config_dir.clone() } else { self.paths.app_data_dir.clone() };
+                std::fs::create_dir_all(&current_dir)
+                    .map_err(|e| Error::new(ErrorKind::Internal, format!("Couldn't create {}: {e}", current_dir.display())))?;
                 let options = ProcessOptions {
                     program: binary.path.clone(),
                     fallback,
                     args: config::spawn_args(&config_dir, account.as_deref()),
                     envs: config::spawn_env(std::env::var_os("MALLOC_ARENA_MAX").as_deref()),
+                    current_dir: Some(current_dir),
                     backoff: self.timeouts.backoff.clone(),
                     grace: self.timeouts.grace,
                 };
@@ -979,6 +995,17 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, Error> + Send
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_state_messages_do_not_carry_the_home_directory() {
+        let Some(home) = std::env::var("HOME").ok().map(|h| h.trim_end_matches('/').to_string()).filter(|h| h.len() > 1) else {
+            return;
+        };
+        let failed = StreamState::Failed { error_kind: ErrorKind::NotInstalled, message: format!("Couldn't start signal-cli ({home}/bin/signal-cli): no") };
+        assert_eq!(serde_json::to_value(&failed).unwrap()["message"], "Couldn't start signal-cli (~/bin/signal-cli): no");
+        let waiting = StreamState::Waiting { attempt: 1, delay_ms: 10, reason: format!("{home}/x: gone") };
+        assert_eq!(serde_json::to_value(&waiting).unwrap()["reason"], "~/x: gone");
+    }
 
     #[derive(Default)]
     struct FakeSink {

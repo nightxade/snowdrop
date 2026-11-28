@@ -57,12 +57,36 @@ const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 
 /// The methods a successful `signal_cli_request` should mark the vault dirty
 /// for (docs/ENCRYPTION.md, "When to sync"): any `send*` except `sendTyping`,
-/// plus `updateGroup`/`updateContact`/`finishLink`. Receipts and the
-/// contacts-sync request advance session state like any other send, so they
-/// count; typing indicators are frequent and the one send that is worth
-/// skipping, since each sync is a pass over every changed database.
+/// plus every other call that writes signal-cli state: groups and contacts
+/// (`updateGroup`, `updateContact`, `quitGroup`, `block`, `unblock`),
+/// `remoteDelete`, the profile (`updateProfile`, and `getAvatar`, which
+/// refreshes a stale one), safety numbers (`trust`), the phone-synced privacy
+/// settings (`updateConfiguration`), stickers (`registerHistoryStickerPack`,
+/// `installKnownStickerPack`), `requestAttachmentBackfill` and `finishLink`.
+/// Receipts and the contacts-sync request advance session state like any
+/// other send, so they count; typing indicators are frequent and the one send
+/// that is worth skipping, since each sync is a pass over every changed
+/// database. A test classifies every allow-listed method, so a new one has to
+/// be put on one side.
 pub fn triggers_sync(method: &str) -> bool {
-    (method.starts_with("send") && method != "sendTyping") || matches!(method, "updateGroup" | "updateContact" | "finishLink")
+    (method.starts_with("send") && method != "sendTyping")
+        || matches!(
+            method,
+            "updateGroup"
+                | "updateContact"
+                | "finishLink"
+                | "remoteDelete"
+                | "block"
+                | "unblock"
+                | "quitGroup"
+                | "updateProfile"
+                | "trust"
+                | "updateConfiguration"
+                | "registerHistoryStickerPack"
+                | "installKnownStickerPack"
+                | "requestAttachmentBackfill"
+                | "getAvatar"
+        )
 }
 
 /// Maps a `getAttachment` request's `id` param to the manifest relpath
@@ -171,6 +195,12 @@ impl VaultBridge {
                 Err(error)
             }
         }
+    }
+
+    /// Whether signal-cli's data lives in the vault's runtime dir (the vault
+    /// isn't switched off by an external data-dir override).
+    pub fn is_enabled(&self) -> bool {
+        !self.inner.disabled
     }
 
     /// Whether a managed child could be spawned right now without asking the
@@ -398,25 +428,80 @@ mod tests {
         )
     }
 
+    /// Every allow-listed call that writes signal-cli state (the account
+    /// database, the profile or sticker stores, trust, configuration) and so
+    /// has to reach the vault soon, not on whatever sync happens to follow.
+    const SYNC_TRIGGERS: &[&str] = &[
+        "send",
+        "sendReaction",
+        "sendAdminDelete",
+        "sendPinMessage",
+        "sendUnpinMessage",
+        "sendPollCreate",
+        "sendPollVote",
+        "sendPollTerminate",
+        "sendMessageRequestResponse",
+        "sendReceipt",
+        "sendSyncRequest",
+        "sendDeleteForMeSync",
+        "updateGroup",
+        "updateContact",
+        "finishLink",
+        "remoteDelete",
+        "block",
+        "unblock",
+        "quitGroup",
+        "updateProfile",
+        "trust",
+        "updateConfiguration",
+        "registerHistoryStickerPack",
+        "installKnownStickerPack",
+        "requestAttachmentBackfill",
+        // A profile avatar fetch refreshes a stale profile in the database.
+        "getAvatar",
+    ];
+
+    /// Allow-listed calls that only read (or only detect something), or that
+    /// are skipped on purpose.
+    const NOT_TRIGGERS: &[&str] = &[
+        "sendTyping",
+        "listContacts",
+        "listGroups",
+        "getUserStatus",
+        "getAttachment",
+        "getSticker",
+        "listStickerPacks",
+        "getHistoryDirectory",
+        "getHistoryChat",
+        "readHistory",
+        "getHistoryReadState",
+        "startLink",
+        "listAccounts",
+        "getConfiguration",
+        "version",
+        "listIdentities",
+    ];
+
     #[test]
-    fn only_calls_that_store_something_trigger_a_sync() {
-        for method in [
-            "send",
-            "sendReaction",
-            "sendAdminDelete",
-            "sendPinMessage",
-            "sendPollVote",
-            "sendMessageRequestResponse",
-            "sendReceipt",
-            "sendSyncRequest",
-            "updateGroup",
-            "updateContact",
-            "finishLink",
-        ] {
+    fn calls_that_change_signal_cli_state_trigger_a_sync() {
+        for method in SYNC_TRIGGERS {
             assert!(triggers_sync(method), "{method}");
         }
-        for method in ["sendTyping", "listContacts", "version", "getAttachment"] {
+        for method in NOT_TRIGGERS {
             assert!(!triggers_sync(method), "{method}");
+        }
+    }
+
+    #[test]
+    fn every_allowed_method_is_classified_as_trigger_or_not() {
+        for method in crate::commands::ALLOWED_METHODS {
+            assert!(
+                SYNC_TRIGGERS.contains(method) || NOT_TRIGGERS.contains(method),
+                "{method} is allow-listed but neither listed as a sync trigger nor as read-only; decide which"
+            );
+        }
+        for method in SYNC_TRIGGERS.iter().chain(NOT_TRIGGERS) {
+            assert!(crate::commands::ALLOWED_METHODS.contains(method), "{method} is no longer allow-listed");
         }
     }
 

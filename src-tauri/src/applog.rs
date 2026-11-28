@@ -53,6 +53,16 @@ pub fn install(log_path: PathBuf) {
     let _ = log::set_logger(logger);
 }
 
+/// Stops writing to `snowdrop.log` for the rest of the process (stderr
+/// logging goes on). Erase calls this before it deletes the log files:
+/// `LogFile` opens its file with `create`, so any later line would bring the
+/// file straight back.
+pub fn stop_file_logging() {
+    if let Some(logger) = LOGGER.get() {
+        logger.stop_file();
+    }
+}
+
 /// The tail of `snowdrop.log` (plus `snowdrop.log.1` if more is needed to
 /// fill the request), already redacted because it was written redacted.
 /// `max_bytes` is capped server-side at 256 KiB regardless of what's asked.
@@ -128,11 +138,17 @@ pub struct Logger {
     file: LogFile,
     path: PathBuf,
     base_level: LevelFilter,
+    /// Set once an erase begins: nothing is written to the file any more.
+    file_stopped: AtomicBool,
 }
 
 impl Logger {
     fn new(path: PathBuf, base_level: LevelFilter) -> Self {
-        Self { file: LogFile::new(path.clone()), path, base_level }
+        Self { file: LogFile::new(path.clone()), path, base_level, file_stopped: AtomicBool::new(false) }
+    }
+
+    fn stop_file(&self) {
+        self.file_stopped.store(true, Ordering::SeqCst);
     }
 
     /// The formatting/redaction/writing core, independent of the `log::Log`
@@ -141,7 +157,9 @@ impl Logger {
     fn record(&self, level: Level, target: &str, message: &str) {
         let line = format_line(level, target, &redact(message));
         echo_line(&mut std::io::stderr(), &line);
-        self.file.append(&line);
+        if !self.file_stopped.load(Ordering::SeqCst) {
+            self.file.append(&line);
+        }
     }
 
     fn tail(&self, cap: usize) -> String {
@@ -240,6 +258,19 @@ mod tests {
         assert!(written.contains("rust:vault"), "{written}");
         assert!(written.contains("<phone>"), "{written}");
         assert!(!written.contains("15551234567"), "{written}");
+    }
+
+    #[test]
+    fn after_stop_file_logging_the_file_is_not_recreated() {
+        let dir = temp_dir("stopped");
+        let path = dir.path().join("snowdrop.log");
+        let logger = Logger::new(path.clone(), LevelFilter::Warn);
+        logger.record(Level::Warn, "snowdrop_lib::vault", "before");
+        assert!(path.exists());
+        logger.stop_file();
+        std::fs::remove_file(&path).unwrap(); // what erase does
+        logger.record(Level::Warn, "snowdrop_lib::vault", "after the erase");
+        assert!(!path.exists(), "a log line after erase recreated the log file");
     }
 
     #[test]

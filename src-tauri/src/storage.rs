@@ -488,10 +488,7 @@ impl<S: SecretStore> StorageService<S> {
             UnlockMethod::Passphrase => locked.unlock_passphrase(secret)?,
         };
         if remember {
-            match unlocked.enroll_keyring(&self.keyring_slot).and_then(|old_entry| {
-                unlocked.save()?;
-                Ok(old_entry)
-            }) {
+            match unlocked.change_and_save(|u| u.enroll_keyring(&self.keyring_slot)) {
                 Ok(Some(old_entry)) => {
                     if let Err(e) = self.keyring_slot.delete(&old_entry) {
                         log::warn!("storage: couldn't remove the superseded keyring entry: {e}");
@@ -512,8 +509,7 @@ impl<S: SecretStore> StorageService<S> {
         let StorageState::Unlocked { unlocked } = &mut self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked to create a recovery code."));
         };
-        let code = unlocked.add_recovery()?;
-        unlocked.save()?;
+        let code = unlocked.change_and_save(|u| u.add_recovery())?;
         Ok((code, self.build_status()))
     }
 
@@ -522,8 +518,7 @@ impl<S: SecretStore> StorageService<S> {
         let StorageState::Unlocked { unlocked } = &mut self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked."));
         };
-        unlocked.remove_recovery()?;
-        unlocked.save()?;
+        unlocked.change_and_save(|u| u.remove_recovery())?;
         Ok(self.build_status())
     }
 
@@ -532,8 +527,7 @@ impl<S: SecretStore> StorageService<S> {
         let StorageState::Unlocked { unlocked } = &mut self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked."));
         };
-        unlocked.set_passphrase(passphrase)?;
-        unlocked.save()?;
+        unlocked.change_and_save(|u| u.set_passphrase(passphrase))?;
         Ok(self.build_status())
     }
 
@@ -542,8 +536,7 @@ impl<S: SecretStore> StorageService<S> {
         let StorageState::Unlocked { unlocked } = &mut self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked."));
         };
-        let old_entry = unlocked.enroll_keyring(&self.keyring_slot)?;
-        unlocked.save()?;
+        let old_entry = unlocked.change_and_save(|u| u.enroll_keyring(&self.keyring_slot))?;
         if let Some(old_entry) = old_entry {
             if let Err(e) = self.keyring_slot.delete(&old_entry) {
                 log::warn!("storage: couldn't remove the superseded keyring entry: {e}");
@@ -603,6 +596,9 @@ impl<S: SecretStore> StorageService<S> {
         if confirm != "ERASE" {
             return Err(Error::new(ErrorKind::Config, "Type ERASE to confirm erasing all local data."));
         }
+        // From here on nothing may write `snowdrop.log` again: the next log
+        // line would recreate the file `finish_erase` deletes.
+        crate::applog::stop_file_logging();
         Ok(ErasePrep { keyring_entry: self.current_keyring_entry(), hooks: self.on_erase.clone() })
     }
 
@@ -764,12 +760,14 @@ impl<S: SecretStore> StorageService<S> {
         if !is_legacy_signal_cli_dir(&self.paths.app_data_dir) {
             return Ok(());
         }
-        // Never migrate into a vault that already has a manifest: that
-        // means an account was already linked and synced through Snowdrop,
-        // and blindly importing a second, unrelated plaintext directory on
-        // top of it could only corrupt or shadow real data. Leave the
-        // legacy dir exactly as it is.
-        if self.paths.vault_dir.join("manifest").exists() || self.paths.vault_dir.join("manifest.prev").exists() {
+        // Never migrate into a vault that already has data: that means an
+        // account was already linked and synced through Snowdrop, and blindly
+        // importing a second, unrelated plaintext directory on top of it
+        // could only corrupt or shadow real data. Leave the legacy dir
+        // exactly as it is. (A new vault's empty generation 0 is not data;
+        // an unreadable manifest is.)
+        let vault = Vault::open(&self.paths.vault_dir, vault_key, vault_id)?;
+        if vault.has_data() {
             log::warn!(
                 "storage: a legacy plaintext signal-cli directory exists at {} but the vault already has a manifest; leaving it untouched.",
                 legacy_dir.display()
@@ -777,7 +775,6 @@ impl<S: SecretStore> StorageService<S> {
             return Ok(());
         }
 
-        let vault = Vault::open(&self.paths.vault_dir, vault_key, vault_id)?;
         vault.sync(&legacy_dir)?;
 
         let runtime_dir = (self.resolve_runtime_dir)()?;
@@ -1634,6 +1631,130 @@ mod tests {
             b"an existing sealed manifest",
             "the existing manifest must not be overwritten by the skipped migration"
         );
+    }
+
+    #[test]
+    fn migration_still_runs_when_the_vault_only_has_its_empty_first_generation() {
+        let fx = Fixture::new("migration-genesis-only");
+        let store = Arc::new(FakeStore::new());
+        let mut first = fx.service_with(store.clone());
+        first.setup().unwrap();
+        first.setup_new(SetupMode::Keyring, None).unwrap();
+        // Connecting once creates the vault, with its empty generation 0.
+        first.vault_session_parts().unwrap();
+        let paths = fx.paths();
+        assert!(paths.vault_dir.join("manifest").exists());
+        drop(first);
+
+        let legacy_dir = legacy_signal_cli_dir(&paths.app_data_dir);
+        fs::create_dir_all(legacy_dir.join("data")).unwrap();
+        fs::write(legacy_dir.join("data/account"), b"the account file").unwrap();
+
+        let mut second = fx.service_with(store);
+        second.setup().unwrap();
+        assert_eq!(second.status().state, "unlocked");
+        assert!(!legacy_dir.join("data").exists(), "an empty first generation is not a linked account: the legacy data is migrated");
+        let (vault, _runtime_dir, _lock) = second.vault_session_parts().unwrap();
+        let restored = fx.base.path().join("migration-genesis-check");
+        vault.restore(&restored, |_| true).unwrap();
+        assert_eq!(fs::read(restored.join("data/account")).unwrap(), b"the account file");
+    }
+
+    /// Makes the app data dir read-only (so `keys.json` can't be rewritten)
+    /// until dropped, which also lets the temp dir be cleaned up.
+    #[cfg(unix)]
+    struct ReadOnlyDir(PathBuf);
+
+    #[cfg(unix)]
+    impl ReadOnlyDir {
+        fn new(dir: &Path) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
+            Self(dir.to_path_buf())
+        }
+
+        fn lift(&self) {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for ReadOnlyDir {
+        fn drop(&mut self) {
+            self.lift();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_keys_json_save_leaves_the_status_and_the_next_save_unchanged() {
+        let fx = Fixture::new("failed-keys-save");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Passphrase, Some("old-passphrase-1")).unwrap();
+        let before = svc.status();
+        let on_disk = fs::read(&paths.keys_path).unwrap();
+
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        assert!(svc.set_passphrase(Some("new-passphrase-2")).is_err());
+        assert!(svc.create_recovery().is_err());
+        assert!(svc.enroll_keyring().is_err());
+        assert!(svc.set_passphrase(None).is_err());
+        let after = svc.status();
+        assert_eq!((after.has_passphrase, after.has_recovery, after.has_keyring), (before.has_passphrase, before.has_recovery, before.has_keyring));
+        assert!(!after.has_recovery && !after.has_keyring && after.has_passphrase);
+        ro.lift();
+
+        // An unrelated change that does save must not carry the failed ones along.
+        svc.create_recovery().unwrap();
+        let locked = keyslots::load(&paths.keys_path).unwrap().unwrap();
+        assert!(locked.unlock_passphrase("old-passphrase-1").is_ok(), "the old passphrase still unlocks");
+        assert!(locked.unlock_passphrase("new-passphrase-2").is_err(), "the failed new passphrase was never persisted");
+        assert!(!locked.has_keyring());
+        assert_ne!(fs::read(&paths.keys_path).unwrap(), on_disk);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_remove_recovery_save_keeps_the_recovery_slot() {
+        let fx = Fixture::new("failed-remove-recovery");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        svc.create_recovery().unwrap();
+
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        assert!(svc.remove_recovery().is_err());
+        assert!(svc.status().has_recovery, "still on disk, so still shown");
+        ro.lift();
+        svc.enroll_keyring().unwrap();
+        assert!(keyslots::load(&paths.keys_path).unwrap().unwrap().has_recovery());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_remember_save_does_not_claim_a_keyring_slot() {
+        let fx = Fixture::new("failed-remember");
+        let store = Arc::new(FakeStore::new());
+        let paths = fx.paths();
+        let mut first = fx.service_with(store);
+        first.setup().unwrap();
+        first.setup_new(SetupMode::Passphrase, Some("a passphrase")).unwrap();
+        drop(first);
+
+        let mut second = fx.service();
+        second.setup().unwrap();
+        assert_eq!(second.status().state, "locked");
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        let status = second.unlock(UnlockMethod::Passphrase, "a passphrase", true).unwrap();
+        assert_eq!(status.state, "unlocked");
+        assert!(!status.has_keyring, "the keyring slot was never saved");
+        ro.lift();
+        second.create_recovery().unwrap();
+        assert!(!keyslots::load(&paths.keys_path).unwrap().unwrap().has_keyring());
     }
 
     #[test]

@@ -14,8 +14,9 @@ use super::{blobs, create_secure_dir, is_allowlisted, to_hex, validate_relpath, 
 /// What a [`Vault::restore`] did.
 #[derive(Debug, Clone)]
 pub struct RestoreReport {
-    /// Which manifest generation was used — [`ManifestSource::Empty`] for a
-    /// vault that's never been synced.
+    /// Which manifest generation was used — [`ManifestSource::Empty`] only
+    /// for an old vault that never committed (a new one has an empty
+    /// generation 0).
     pub source: ManifestSource,
     /// How many entries `filter` accepted and were written.
     pub restored: usize,

@@ -75,10 +75,24 @@ pub enum ErrorKind {
     Internal,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     pub kind: ErrorKind,
     pub message: String,
+}
+
+/// What the UI receives. The one place an error leaves Rust: the message goes
+/// through `redact::redact_home_dir`, so an OS error that names a path under
+/// the user's home directory doesn't carry the username into the webview.
+/// (`message` itself stays as is, for the log, which redacts on its own.)
+impl Serialize for Error {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("Error", 2)?;
+        state.serialize_field("kind", &self.kind)?;
+        state.serialize_field("message", &crate::redact::redact_home_dir(&self.message))?;
+        state.end()
+    }
 }
 
 impl Error {
@@ -94,3 +108,31 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The user's real home directory, if it's one that can be redacted.
+    fn home() -> Option<String> {
+        std::env::var("HOME").ok().map(|h| h.trim_end_matches('/').to_string()).filter(|h| h.len() > 1)
+    }
+
+    #[test]
+    fn the_home_directory_never_crosses_ipc_in_an_error_message() {
+        let Some(home) = home() else { return };
+        let error = Error::new(ErrorKind::Internal, format!("{home}/.local/share/x/.keys.json.1.tmp: Permission denied"));
+        let json = serde_json::to_value(&error).unwrap();
+        assert_eq!(json["kind"], "internal");
+        assert_eq!(json["message"], "~/.local/share/x/.keys.json.1.tmp: Permission denied");
+        // Only the serialized form is rewritten; the log still gets the real text to redact itself.
+        assert!(error.message.starts_with(&home));
+    }
+
+    #[test]
+    fn errors_without_a_home_path_serialize_unchanged() {
+        let error = Error::new(ErrorKind::Config, "Not a valid account: +15550001");
+        let json = serde_json::to_value(&error).unwrap();
+        assert_eq!(json, serde_json::json!({ "kind": "config", "message": "Not a valid account: +15550001" }));
+    }
+}

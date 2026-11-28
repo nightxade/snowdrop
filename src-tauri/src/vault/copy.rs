@@ -2,10 +2,14 @@
 //!
 //! - **`*.db` (SQLite):** [`copy_sqlite`] uses the online backup API, so a
 //!   consistent snapshot comes out even while signal-cli still has the
-//!   database open and writing, folding in any WAL content. It backs up
-//!   into a temp file inside the vault dir and deletes it on every path,
-//!   including an error, via [`TempFileGuard`] — the only plaintext ever
-//!   allowed to touch the vault directory.
+//!   database open and writing, folding in any WAL content. The whole
+//!   database goes over in one step (`step(-1)`): SQLite restarts a stepped
+//!   backup whenever another connection writes between steps, which a busy
+//!   signal-cli does faster than a large database can be walked. It backs up
+//!   into a temp file directly in the RAM-backed runtime dir — outside the
+//!   allow-listed top-level dirs, so a walk never sees it, like the hydrate
+//!   temp files — and deletes it on every path, including an error, via
+//!   [`TempFileGuard`]. Nothing plaintext reaches persistent disk.
 //! - **Everything else:** [`copy_locked`] takes a shared OFD `fcntl` lock —
 //!   the same kind `java.nio.channels.FileChannel.lock` takes on Linux, so
 //!   the two interoperate — copies the file, releases the lock, then, if the
@@ -36,16 +40,21 @@ impl std::fmt::Display for Retry {
     }
 }
 
-/// Deletes its path on drop, on every path out of the function that creates
-/// it — a plain `?` early return included. The SQLite backup temp file is
-/// the one plaintext file ever allowed to exist in the vault directory, and
-/// only transiently.
+/// Deletes its path, and SQLite's `-journal` sibling, on drop, on every path
+/// out of the function that creates it — a plain `?` early return included.
 struct TempFileGuard(PathBuf);
 
 impl Drop for TempFileGuard {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_file(journal_of(&self.0));
     }
+}
+
+fn journal_of(path: &Path) -> PathBuf {
+    let mut journal = path.as_os_str().to_owned();
+    journal.push("-journal");
+    PathBuf::from(journal)
 }
 
 fn random_suffix() -> u64 {
@@ -56,29 +65,39 @@ fn random_suffix() -> u64 {
 
 /// The temp-file naming convention [`copy_sqlite`] uses, so a leftover from
 /// a hard crash (no chance for `TempFileGuard::drop` to run) is recognizable
-/// as a stray file during `gc`, rather than mistaken for vault state.
+/// as a stray file: in the runtime dir the start-up sweep removes it (nothing
+/// there is allow-listed but signal-cli's own dirs), and in the vault dir
+/// [`gc_stray_tmp`] removes the ones older versions wrote there.
 pub(crate) const SQLITE_TMP_PREFIX: &str = ".sqlite-backup-";
 
-fn sqlite_tmp_path(vault_dir: &Path) -> PathBuf {
-    vault_dir.join(format!("{SQLITE_TMP_PREFIX}{}-{}.tmp", std::process::id(), random_suffix()))
+fn sqlite_tmp_path(runtime_dir: &Path) -> PathBuf {
+    runtime_dir.join(format!("{SQLITE_TMP_PREFIX}{}-{}.tmp", std::process::id(), random_suffix()))
 }
 
-/// Backs an SQLite database at `path` up through the online backup API into
-/// a fresh temp file inside `vault_dir`, reads the result back, and deletes
-/// the temp file. `-wal`/`-shm` sidecars are never read directly: the backup
-/// API folds any WAL content into the single `.db` snapshot itself.
-pub(crate) fn copy_sqlite(path: &Path, vault_dir: &Path) -> Result<Vec<u8>, Retry> {
-    let tmp_path = sqlite_tmp_path(vault_dir);
+/// Backs an SQLite database at `path` up through the online backup API,
+/// whole, in a single step, into a fresh temp file directly in `runtime_dir`
+/// (RAM-backed), reads the result back, and deletes the temp file.
+/// `-wal`/`-shm` sidecars are never read directly: the backup API folds any
+/// WAL content into the single `.db` snapshot itself.
+pub(crate) fn copy_sqlite(path: &Path, runtime_dir: &Path) -> Result<Vec<u8>, Retry> {
+    let tmp_path = sqlite_tmp_path(runtime_dir);
     let _guard = TempFileGuard(tmp_path.clone());
 
     let src = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| Retry::Io(format!("vault: couldn't open {} for backup: {e}", path.display())))?;
+    // A write lock held on a rollback-journal database makes `step` wait for it.
+    src.busy_timeout(Duration::from_secs(5)).map_err(|e| Retry::Io(format!("vault: couldn't set up a SQLite backup: {e}")))?;
     let mut dst = rusqlite::Connection::open(&tmp_path).map_err(|e| Retry::Io(format!("vault: couldn't create a backup target: {e}")))?;
     {
         let backup = rusqlite::backup::Backup::new(&src, &mut dst).map_err(|e| Retry::Io(format!("vault: couldn't start a SQLite backup: {e}")))?;
         backup
-            .run_to_completion(64, Duration::from_millis(10), None)
-            .map_err(|e| Retry::Io(format!("vault: SQLite backup of {} failed: {e}", path.display())))?;
+            .step(-1)
+            .map_err(|e| Retry::Io(format!("vault: SQLite backup of {} failed: {e}", path.display())))
+            .and_then(|state| match state {
+                rusqlite::backup::StepResult::Done => Ok(()),
+                // Busy/Locked: another connection holds the source locked; the caller's retry handles it.
+                other => Err(Retry::Io(format!("vault: SQLite backup of {} didn't finish: {other:?}", path.display()))),
+            })?;
     }
     drop(dst);
     drop(src);
@@ -165,9 +184,9 @@ fn lock_shared(_file: &fs::File) -> Result<(), Retry> {
 #[cfg(not(target_os = "linux"))]
 fn unlock(_file: &fs::File) {}
 
-/// Removes any leftover SQLite backup temp file in `vault_dir` — only
-/// possible after a hard crash, since [`TempFileGuard`] deletes it on every
-/// normal return path.
+/// Removes any leftover SQLite backup temp file (and its `-journal`) in
+/// `vault_dir`: what versions that backed up inside the vault dir left behind
+/// after a hard crash.
 pub(crate) fn gc_stray_tmp(vault_dir: &Path) -> Result<usize, crate::error::Error> {
     let entries = match fs::read_dir(vault_dir) {
         Ok(e) => e,
@@ -179,7 +198,7 @@ pub(crate) fn gc_stray_tmp(vault_dir: &Path) -> Result<usize, crate::error::Erro
         let entry = entry.map_err(|e| super::io_err(vault_dir, e))?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with(SQLITE_TMP_PREFIX) && name.ends_with(".tmp") {
+        if name.starts_with(SQLITE_TMP_PREFIX) && (name.ends_with(".tmp") || name.ends_with(".tmp-journal")) {
             fs::remove_file(entry.path()).map_err(|e| super::io_err(&entry.path(), e))?;
             removed += 1;
         }
@@ -282,9 +301,10 @@ mod tests {
         let dir = temp_dir("stray");
         let dir = dir.path();
         fs::write(dir.join(format!("{SQLITE_TMP_PREFIX}1234-5678.tmp")), b"x").unwrap();
+        fs::write(dir.join(format!("{SQLITE_TMP_PREFIX}1234-5678.tmp-journal")), b"x").unwrap();
         fs::write(dir.join("manifest"), b"keep").unwrap();
         let removed = gc_stray_tmp(dir).unwrap();
-        assert_eq!(removed, 1);
+        assert_eq!(removed, 2);
         assert!(dir.join("manifest").exists());
     }
 }

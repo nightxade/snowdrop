@@ -26,7 +26,7 @@ use crate::error::Error;
 use super::blobs::{self, BlobId};
 use super::copy;
 use super::manifest::{self, Manifest, ManifestEntry};
-use super::{io_err, is_allowlisted, to_hex, validate_relpath, Vault};
+use super::{blobs_dir, fsync_dir, io_err, is_allowlisted, to_hex, validate_relpath, Vault};
 
 /// A file `sync` couldn't copy after exhausting its retries. The previous
 /// manifest entry for it (if any) was left unchanged this round, so it'll
@@ -261,18 +261,26 @@ fn walk_into(root: &Path, dir: &Path, out: &mut Vec<WalkEntry>) -> Result<(), Er
     Ok(())
 }
 
+/// The runtime dir a walk entry came from: its path minus its relpath.
+fn runtime_root(entry: &WalkEntry) -> PathBuf {
+    let depth = Path::new(&entry.relpath).components().count();
+    entry.path.ancestors().nth(depth).map(Path::to_path_buf).unwrap_or_default()
+}
+
 /// Copies one changed file with the strategy its name picks, retrying up to
 /// 3 times with backoff on a lock timeout or a JSON parse failure (the only
 /// two [`copy::Retry`] reasons for non-database files; a SQLite backup
 /// failure is retried the same way for consistency, though it isn't
 /// normally transient).
-fn copy_one(path: &Path, vault_dir: &Path) -> Result<Vec<u8>, String> {
+#[cfg_attr(not(test), allow(unused_variables))]
+fn copy_one(entry: &WalkEntry, vault_dir: &Path) -> Result<Vec<u8>, String> {
+    let path = entry.path.as_path();
     let is_db = is_db(path);
     let mut last_err = String::new();
     for attempt in 0..3u32 {
         #[cfg(test)]
         test_hooks::fire(vault_dir, "copy", &path.to_string_lossy());
-        let result = if is_db { copy::copy_sqlite(path, vault_dir) } else { copy::copy_locked(path) };
+        let result = if is_db { copy::copy_sqlite(path, &runtime_root(entry)) } else { copy::copy_locked(path) };
         match result {
             Ok(bytes) => return Ok(bytes),
             Err(e) => {
@@ -323,6 +331,39 @@ pub(crate) fn sync_walked_with(
     keep_if_absent: impl Fn(&str) -> bool,
     prints: &mut DbPrints,
 ) -> Result<SyncReport, Error> {
+    let mut written: Vec<BlobId> = Vec::new();
+    let result = sync_walked_inner(vault, walked, keep_if_absent, prints, &mut written);
+    if result.is_err() {
+        discard_uncommitted_blobs(vault, &written);
+    }
+    result
+}
+
+/// After a failed pass, removes the blobs it wrote (a retry writes fresh ones,
+/// so they would only pile up, on a disk that is probably already full) —
+/// except any the manifest on disk references: the failure may have come after
+/// the commit's rename. If the manifest can't be read at all, nothing is
+/// removed.
+fn discard_uncommitted_blobs(vault: &Vault, written: &[BlobId]) {
+    if written.is_empty() {
+        return;
+    }
+    let Ok((manifest, _source)) = manifest::load_with_fallback(&vault.dir, &vault.key, &vault.vault_id) else {
+        return;
+    };
+    let referenced: HashSet<BlobId> = manifest.entries.values().filter_map(|e| blobs::id_from_hex(&e.blob)).collect();
+    for id in written.iter().filter(|id| !referenced.contains(*id)) {
+        blobs::remove(&vault.dir, id);
+    }
+}
+
+fn sync_walked_inner(
+    vault: &Vault,
+    walked: &[WalkEntry],
+    keep_if_absent: impl Fn(&str) -> bool,
+    prints: &mut DbPrints,
+    written: &mut Vec<BlobId>,
+) -> Result<SyncReport, Error> {
     let (old_manifest, _source) = manifest::load_with_fallback(&vault.dir, &vault.key, &vault.vault_id)?;
 
     let mut new_entries = old_manifest.entries.clone();
@@ -354,7 +395,7 @@ pub(crate) fn sync_walked_with(
             }
         }
 
-        match copy_one(&entry.path, &vault.dir) {
+        match copy_one(entry, &vault.dir) {
             Ok(plaintext) => {
                 if db {
                     // Taken from the walk, i.e. from before the copy: a write
@@ -374,6 +415,7 @@ pub(crate) fn sync_walked_with(
                     continue;
                 }
                 let id = blobs::write(&vault.dir, &vault.key, &vault.vault_id, &plaintext)?;
+                written.push(id);
                 new_entries.insert(
                     entry.relpath.clone(),
                     ManifestEntry { blob: blobs::id_to_hex(&id), size: entry.len, mtime_ns: entry.mtime_ns, sha256 },
@@ -395,6 +437,11 @@ pub(crate) fn sync_walked_with(
     }
 
     let new_manifest = Manifest { generation: old_manifest.generation + 1, entries: new_entries };
+    // The blobs' own directory entries must be durable before a manifest that
+    // names them is: each file was fsynced, but not the directory holding them.
+    #[cfg(test)]
+    test_hooks::fire(&vault.dir, "fsync-blobs", "");
+    fsync_dir(&blobs_dir(&vault.dir))?;
     #[cfg(test)]
     test_hooks::fire(&vault.dir, "commit", "");
     manifest::commit(&vault.dir, &vault.key, &vault.vault_id, &new_manifest)?;
@@ -418,6 +465,17 @@ pub(crate) fn sync_walked_with(
         skipped,
         removed_blobs,
     })
+}
+
+/// See [`Vault::adopt_if_never_committed`].
+pub(crate) fn adopt_if_never_committed(vault: &Vault) -> Result<bool, Error> {
+    if super::manifest_path(&vault.dir).exists() || super::manifest_prev_path(&vault.dir).exists() {
+        return Ok(false);
+    }
+    manifest::commit(&vault.dir, &vault.key, &vault.vault_id, &Manifest::default())?;
+    let removed = blobs::gc(&vault.dir, &HashSet::new())?;
+    log::warn!("vault: a first sync never committed; discarded {removed} uncommitted blob(s) and started from an empty generation.");
+    Ok(true)
 }
 
 /// Drops any manifest entry outside [`super::ALLOWED_TOP_DIRS`] and garbage-
@@ -521,6 +579,107 @@ mod tests {
         assert_eq!(report.skipped.len(), 1);
         assert_eq!(report.skipped[0].relpath, "data/bad.json");
         assert!(!report.wrote); // nothing ever successfully copied, so nothing to commit
+    }
+
+    /// A WAL-mode database of about `rows` KiB, every row carrying `marker`.
+    fn big_db(path: &Path, rows: usize, marker: &str) -> rusqlite::Connection {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE msgs (id INTEGER PRIMARY KEY, body TEXT);").unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        let filler = "x".repeat(1000 - marker.len());
+        for _ in 0..rows {
+            conn.execute("INSERT INTO msgs (body) VALUES (?1)", [format!("{marker}{filler}")]).unwrap();
+        }
+        conn.execute_batch("COMMIT").unwrap();
+        conn
+    }
+
+    fn names_in(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir).map(|it| it.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_sqlite_backup_never_puts_a_plaintext_file_on_the_vault_disk() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let base = temp_dir("no-plaintext");
+        let base = base.path();
+        let vault_dir = base.join("vault");
+        let vault = Vault::open(&vault_dir, Key32::random(), [8u8; VAULT_ID_LEN]).unwrap();
+        let runtime = base.join("runtime");
+        let _writer = big_db(&runtime.join("data/account.db"), 6000, "PLAINTEXT-MARKER-");
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let seen = Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::<String>::new()));
+        let watcher = {
+            let (stop, seen, dir) = (stop.clone(), seen.clone(), vault_dir.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    seen.lock().unwrap().extend(names_in(&dir).into_iter().filter(|n| n.starts_with(".sqlite-backup")));
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        };
+        let report = sync(&vault, &runtime, |_| false).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        watcher.join().unwrap();
+
+        assert!(report.wrote);
+        assert!(seen.lock().unwrap().is_empty(), "plaintext backup seen in the vault dir: {:?}", seen.lock().unwrap());
+        assert!(names_in(&runtime).iter().all(|n| !n.starts_with(".sqlite-backup")), "the backup target must be gone afterwards");
+    }
+
+    #[test]
+    fn the_sqlite_backup_finishes_while_signal_cli_keeps_writing() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{mpsc, Arc};
+        let base = temp_dir("no-starvation");
+        let base = base.path();
+        let vault_dir = base.join("vault");
+        let vault = Arc::new(Vault::open(&vault_dir, Key32::random(), [9u8; VAULT_ID_LEN]).unwrap());
+        let runtime = base.join("runtime");
+        let db_path = runtime.join("data/account.db");
+        drop(big_db(&db_path, 6000, "row-"));
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let writer = {
+            let (stop, db_path) = (stop.clone(), db_path.clone());
+            std::thread::spawn(move || {
+                let conn = rusqlite::Connection::open(db_path).unwrap();
+                conn.busy_timeout(Duration::from_secs(5)).unwrap();
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = conn.execute("INSERT INTO msgs (body) VALUES ('tick')", []);
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+            })
+        };
+        let (tx, rx) = mpsc::channel();
+        {
+            let (vault, runtime) = (vault.clone(), runtime.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(sync(&vault, &runtime, |_| false).map(|r| r.wrote).map_err(|e| e.message));
+            });
+        }
+        let outcome = rx.recv_timeout(Duration::from_secs(30));
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        assert_eq!(outcome.expect("the backup never finished: every write restarted it"), Ok(true));
+    }
+
+    /// Not a check: prints how long a first sync of a ~39 MiB WAL database
+    /// takes. `cargo test --lib sync_timing_of_a_39_mib_database -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn sync_timing_of_a_39_mib_database() {
+        let base = temp_dir("timing");
+        let base = base.path();
+        let vault = Vault::open(&base.join("vault"), Key32::random(), [10u8; VAULT_ID_LEN]).unwrap();
+        let runtime = base.join("runtime");
+        let _db = big_db(&runtime.join("data/account.db"), 40_000, "PLAINTEXT-MARKER-");
+        let started = std::time::Instant::now();
+        let report = sync(&vault, &runtime, |_| false).unwrap();
+        println!("TIMING first sync of the 39 MiB database: {:?} (wrote={})", started.elapsed(), report.wrote);
     }
 
     /// A real SQLite database in WAL mode, with an open writer connection

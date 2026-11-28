@@ -298,6 +298,31 @@ fn home_dir() -> Option<&'static str> {
     HOME.get_or_init(|| std::env::var("HOME").ok().filter(|h| !h.is_empty())).as_deref()
 }
 
+/// The user's home directory replaced with `~` in `input`, nothing else
+/// touched: for error text that crosses IPC to the UI (see
+/// [`serialize_home_redacted`]), where an account number or a path the user
+/// typed must stay readable but the username in `/home/<user>/…` must not
+/// travel. Same rule as the log's own step 5.
+pub fn redact_home_dir(input: &str) -> String {
+    redact_home(input, home_dir())
+}
+
+/// `#[serde(serialize_with = "...")]` for a `String` that goes to the UI as
+/// error text: written through [`redact_home_dir`].
+pub fn serialize_home_redacted<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&redact_home_dir(value))
+}
+
+/// [`serialize_home_redacted`] for a list of strings.
+pub fn serialize_home_redacted_all<S: serde::Serializer>(values: &[String], serializer: S) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut seq = serializer.serialize_seq(Some(values.len()))?;
+    for value in values {
+        seq.serialize_element(&redact_home_dir(value))?;
+    }
+    seq.end()
+}
+
 fn cap(input: &str, max_chars: usize) -> String {
     if input.chars().count() <= max_chars {
         return input.to_string();
@@ -539,6 +564,25 @@ mod tests {
         ] {
             assert_eq!(redact(safe), safe, "false positive on {safe:?}");
         }
+    }
+
+    #[test]
+    fn ui_error_text_helpers_replace_only_the_home_directory() {
+        let Some(home) = std::env::var("HOME").ok().map(|h| h.trim_end_matches('/').to_string()).filter(|h| h.len() > 1) else {
+            return;
+        };
+        #[derive(serde::Serialize)]
+        struct Shape {
+            #[serde(serialize_with = "serialize_home_redacted")]
+            one: String,
+            #[serde(serialize_with = "serialize_home_redacted_all")]
+            many: Vec<String>,
+        }
+        let shape = Shape { one: format!("{home}/a +15551234567"), many: vec![format!("{home}/b"), "plain".into()] };
+        let json = serde_json::to_value(&shape).unwrap();
+        assert_eq!(json["one"], "~/a +15551234567", "numbers are not the home path's business");
+        assert_eq!(json["many"], serde_json::json!(["~/b", "plain"]));
+        assert_eq!(redact_home_dir(&format!("x {home}")), "x ~");
     }
 
     #[test]

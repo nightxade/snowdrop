@@ -83,6 +83,10 @@ pub struct ProcessOptions {
     /// Extra environment variables for the child only (e.g. `MALLOC_ARENA_MAX`
     /// on Linux, `config::spawn_env`); the child otherwise inherits ours.
     pub envs: Vec<(OsString, OsString)>,
+    /// The child's working directory. Without one it inherits the app's, and a
+    /// JVM or GraalVM crash dump (command line, environment, memory) would be
+    /// written there, outside the vault. `None` keeps the inherited directory.
+    pub current_dir: Option<PathBuf>,
     pub backoff: Backoff,
     /// How long `shutdown` waits after closing stdin before killing.
     pub grace: Duration,
@@ -331,6 +335,9 @@ async fn supervise(shared: Arc<Shared>, options: ProcessOptions, mut shutdown: w
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        if let Some(dir) = &options.current_dir {
+            command.current_dir(dir);
+        }
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {

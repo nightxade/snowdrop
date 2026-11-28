@@ -56,6 +56,12 @@ pub(crate) fn write(vault_dir: &Path, key: &Key32, vault_id: &[u8; VAULT_ID_LEN]
     Ok(id)
 }
 
+/// Best-effort removal of blob `id` (a blob a failed sync wrote and no
+/// manifest references).
+pub(crate) fn remove(vault_dir: &Path, id: &BlobId) {
+    let _ = fs::remove_file(path(vault_dir, id));
+}
+
 /// Reads and opens blob `id`. [`ErrorKind::VaultBlobCorrupt`] covers a
 /// missing file, a tampered one, and one whose ciphertext was swapped from a
 /// different id or a different vault — the AAD binds both, and restore

@@ -51,7 +51,15 @@ export type SignalCliErrorKind =
   | 'send-failed'
   | 'aborted'
   /** The file is bigger than we'll pull through JSON; rejected locally, before any RPC call. */
-  | 'too-large';
+  | 'too-large'
+  // Desktop app: the local, encrypted signal-cli data (src-tauri/src/vault/). `connect`
+  // returns the first and third; `getAttachment` the second, for that one file only.
+  /** The vault's manifests can't be read: nothing was touched, and a retry changes nothing. */
+  | 'vault-corrupt'
+  /** One blob in the vault is missing or fails to decrypt. */
+  | 'vault-blob-corrupt'
+  /** No RAM-backed directory to run signal-cli in. */
+  | 'no-ram-dir';
 
 export interface SignalCliErrorInit {
   code?: number;

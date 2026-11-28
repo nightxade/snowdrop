@@ -282,6 +282,53 @@ describe('TauriTransport', () => {
     expect(states.map((s) => s.kind)).toEqual(['connecting', 'closed']);
   });
 
+  it.each(['vault-corrupt', 'vault-blob-corrupt', 'no-ram-dir'] as const)(
+    'keeps the %s kind a connect or request fails with, for the UI to show its own copy',
+    async (kind) => {
+      const transport = new TauriTransport({ desktop: spawn });
+      ipc.invoke.mockRejectedValueOnce({ kind, message: 'raw detail' });
+      await expect(transport.check(call)).rejects.toMatchObject({ kind, message: 'raw detail' });
+      ipc.invoke.mockRejectedValueOnce({ kind, message: 'raw detail' });
+      await expect(transport.request('getAttachment', undefined, call)).rejects.toMatchObject({
+        kind,
+      });
+    },
+  );
+
+  it('fails only the attachment whose blob is unreadable, not the next request', async () => {
+    const transport = new TauriTransport({ desktop: spawn });
+    ipc.invoke.mockRejectedValueOnce({ kind: 'vault-blob-corrupt', message: 'blob missing' });
+    await expect(transport.request('getAttachment', { id: 'a' }, call)).rejects.toMatchObject({
+      kind: 'vault-blob-corrupt',
+    });
+    ipc.invoke.mockResolvedValueOnce({ jsonrpc: '2.0', id: 1, result: { data: 'AAAA' } });
+    await expect(transport.request('getAttachment', { id: 'b' }, call)).resolves.toMatchObject({
+      result: { data: 'AAAA' },
+    });
+  });
+
+  it.each(['vault-corrupt', 'no-ram-dir'] as const)(
+    'stops retrying a subscription that fails with %s: a retry cannot fix it',
+    async (kind) => {
+      const states: { kind: string; error?: unknown }[] = [];
+      ipc.invoke.mockRejectedValueOnce({ kind, message: 'cannot be fixed by retrying' });
+      const sub = new TauriTransport({ desktop: spawn, retryDelaysMs: [1] }).subscribe({
+        account: null,
+        resumeFrom: '',
+        onEvent: () => undefined,
+        onState: (s) => states.push(s),
+      });
+      sub.start();
+      await vi.waitFor(() => {
+        expect(states.at(-1)?.kind).toBe('failed');
+      });
+      expect(states.at(-1)).toMatchObject({ kind: 'failed', error: { kind } });
+      expect(states.map((s) => s.kind)).toEqual(['connecting', 'failed']);
+      expect(ipc.invoke).toHaveBeenCalledTimes(1);
+      for (const set of ipc.listeners.values()) expect(set.size).toBe(0);
+    },
+  );
+
   it('retries a subscription while signal-cli is restarting, and gives up when it is missing', async () => {
     const states: { kind: string }[] = [];
     ipc.invoke

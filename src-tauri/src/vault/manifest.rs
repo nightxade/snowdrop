@@ -44,8 +44,9 @@ pub(crate) struct ManifestEntry {
 pub enum ManifestSource {
     Current,
     Previous,
-    /// Neither `manifest` nor `manifest.prev` exists: a vault that's never
-    /// been synced. A valid, empty restore, not an error.
+    /// Neither `manifest` nor `manifest.prev` exists and the vault never
+    /// committed anything: an old vault from before the empty generation 0
+    /// existed. A valid, empty restore, not an error.
     Empty,
 }
 
@@ -72,7 +73,7 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, Error> {
 /// Loads the manifest, falling back to `manifest.prev` if the current one is
 /// missing, or exists but fails to decrypt or parse. `Err(VaultCorrupt)`
 /// only when both are unreadable and at least one of the two files exists;
-/// both missing is a valid, empty vault.
+/// both missing is a valid, empty vault unless blobs remain (see below).
 pub(crate) fn load_with_fallback(vault_dir: &Path, key: &Key32, vault_id: &[u8; VAULT_ID_LEN]) -> Result<(Manifest, ManifestSource), Error> {
     let current = read(&manifest_path(vault_dir))?;
     if let Some(bytes) = &current {
@@ -89,8 +90,12 @@ pub(crate) fn load_with_fallback(vault_dir: &Path, key: &Key32, vault_id: &[u8; 
     if current.is_none() && prev.is_none() {
         // No manifest but existing blobs means the manifests were lost, not
         // that the vault is new: treating it as empty would let the next
-        // sync's GC delete every blob.
-        if has_blobs(vault_dir)? {
+        // sync's GC delete every blob. The exception is a `manifest.tmp`:
+        // every commit ends by renaming it to `manifest`, so one left behind
+        // with neither manifest present is the very first commit of a vault
+        // from before the empty generation 0, which died before that rename.
+        // Its blobs were never part of any generation.
+        if has_blobs(vault_dir)? && !manifest_tmp_path(vault_dir).exists() {
             return Err(Error::new(ErrorKind::VaultCorrupt, "vault: the manifests are missing but encrypted data remains. Nothing was touched."));
         }
         return Ok((Manifest::default(), ManifestSource::Empty));
@@ -107,11 +112,28 @@ fn has_blobs(vault_dir: &Path) -> Result<bool, Error> {
     }
 }
 
+/// Writes the empty generation-0 manifest into a brand new vault (no
+/// `manifest`, no `manifest.prev`, no blobs). Does nothing otherwise.
+pub(crate) fn commit_genesis_if_new(vault_dir: &Path, key: &Key32, vault_id: &[u8; VAULT_ID_LEN]) -> Result<(), Error> {
+    if manifest_path(vault_dir).exists() || manifest_prev_path(vault_dir).exists() || has_blobs(vault_dir)? {
+        return Ok(());
+    }
+    commit(vault_dir, key, vault_id, &Manifest::default())
+}
+
 /// Commits `manifest` as the vault's new current generation: write
 /// `manifest.tmp`, fsync it, rename the existing `manifest` to
-/// `manifest.prev` (if any), rename `manifest.tmp` to `manifest`, then fsync
-/// the directory. A crash at any point up to the final fsync leaves either
-/// the old generation or the new one fully intact — never a mix.
+/// `manifest.prev`, rename `manifest.tmp` to `manifest`, then fsync the
+/// directory. A crash at any point up to the final fsync leaves either the
+/// old generation or the new one fully intact — never a mix (a crash between
+/// the two renames loses the newest generation and falls back to `prev`, by
+/// design).
+///
+/// The current manifest only becomes `prev` if it decrypts: one that doesn't
+/// is exactly why [`load_with_fallback`] was using a good `prev`, and
+/// rotating it in would destroy that. It is replaced directly instead. The
+/// empty generation 0 isn't rotated either: kept as `prev`, it would turn a
+/// damaged generation 1 into a silent fall back to an empty vault.
 pub(crate) fn commit(vault_dir: &Path, key: &Key32, vault_id: &[u8; VAULT_ID_LEN], manifest: &Manifest) -> Result<(), Error> {
     let json = serde_json::to_vec(manifest).map_err(|e| Error::new(ErrorKind::Internal, format!("vault: couldn't encode the manifest: {e}")))?;
     let sealed = aead::seal(key, &json, &aad(vault_id));
@@ -120,7 +142,10 @@ pub(crate) fn commit(vault_dir: &Path, key: &Key32, vault_id: &[u8; VAULT_ID_LEN
 
     let current = manifest_path(vault_dir);
     let prev = manifest_prev_path(vault_dir);
-    if current.exists() {
+    let rotate = read(&current)?
+        .and_then(|bytes| decode(key, vault_id, &bytes))
+        .is_some_and(|m| m.generation > 0 || !m.entries.is_empty());
+    if rotate {
         fs::rename(&current, &prev).map_err(|e| io_err(&prev, e))?;
     }
     fs::rename(&tmp, &current).map_err(|e| io_err(&current, e))?;
@@ -189,5 +214,68 @@ mod tests {
         assert!(manifest_prev_path(dir).exists());
         let (current, _) = load_with_fallback(dir, &key, &vault_id).unwrap();
         assert_eq!(current.generation, 2);
+    }
+
+    #[test]
+    fn commit_does_not_rotate_a_corrupt_current_over_a_good_prev() {
+        let dir = temp_dir("corrupt-current");
+        let dir = dir.path();
+        let key = Key32::random();
+        let vault_id = [4u8; VAULT_ID_LEN];
+        for generation in 1..=2 {
+            commit(dir, &key, &vault_id, &Manifest { generation, entries: BTreeMap::new() }).unwrap();
+        }
+        let mut bytes = fs::read(manifest_path(dir)).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xFF;
+        fs::write(manifest_path(dir), bytes).unwrap();
+
+        commit(dir, &key, &vault_id, &Manifest { generation: 3, entries: BTreeMap::new() }).unwrap();
+
+        let prev = decode(&key, &vault_id, &fs::read(manifest_prev_path(dir)).unwrap()).expect("manifest.prev must still be the good generation 1");
+        assert_eq!(prev.generation, 1);
+        let (current, source) = load_with_fallback(dir, &key, &vault_id).unwrap();
+        assert_eq!((current.generation, source), (3, ManifestSource::Current));
+    }
+
+    #[test]
+    fn commit_after_a_crash_between_the_two_renames_still_has_a_fallback() {
+        // The documented loss of the newest generation in that window stays:
+        // `manifest` is gone, `prev` is generation 1.
+        let dir = temp_dir("between-renames");
+        let dir = dir.path();
+        let key = Key32::random();
+        let vault_id = [5u8; VAULT_ID_LEN];
+        for generation in 1..=2 {
+            commit(dir, &key, &vault_id, &Manifest { generation, entries: BTreeMap::new() }).unwrap();
+        }
+        fs::remove_file(manifest_path(dir)).unwrap();
+        let (loaded, source) = load_with_fallback(dir, &key, &vault_id).unwrap();
+        assert_eq!((loaded.generation, source), (1, ManifestSource::Previous));
+    }
+
+    #[test]
+    fn the_empty_generation_zero_is_replaced_not_kept_as_prev() {
+        // Were it kept, a damaged generation 1 would silently fall back to an
+        // empty vault instead of being reported as corrupt.
+        let dir = temp_dir("genesis-not-prev");
+        let dir = dir.path();
+        let key = Key32::random();
+        let vault_id = [6u8; VAULT_ID_LEN];
+        commit(dir, &key, &vault_id, &Manifest::default()).unwrap();
+        commit(dir, &key, &vault_id, &Manifest { generation: 1, entries: BTreeMap::new() }).unwrap();
+        assert!(!manifest_prev_path(dir).exists());
+    }
+
+    #[test]
+    fn a_manifest_tmp_with_no_manifest_and_no_prev_is_a_never_committed_vault() {
+        let dir = temp_dir("tmp-signal");
+        let dir = dir.path();
+        fs::create_dir_all(blobs_dir(dir)).unwrap();
+        fs::write(blobs_dir(dir).join("00112233445566778899aabbccddeeff"), b"x").unwrap();
+        fs::write(manifest_tmp_path(dir), b"half written").unwrap();
+        let (manifest, source) = load_with_fallback(dir, &Key32::random(), &[1u8; VAULT_ID_LEN]).unwrap();
+        assert_eq!(source, ManifestSource::Empty);
+        assert!(manifest.entries.is_empty());
     }
 }
