@@ -17,6 +17,19 @@ describe('settingsStore', () => {
     expect(store.getState().behaviour).toBe(before);
   });
 
+  it('resets a plugin to its defaults but keeps the keys it is told to', () => {
+    const store = createSettingsStore();
+    store.getState().setPluginSetting('p', 'x', 1);
+    store.getState().setPluginSetting('p', 'seen', true);
+    store.getState().resetPluginSettings('p', ['seen']);
+    expect(store.getState().plugins.p?.settings).toEqual({ seen: true });
+    const after = store.getState().plugins;
+    store.getState().resetPluginSettings('p', ['seen']);
+    expect(store.getState().plugins).toBe(after);
+    store.getState().resetPluginSettings('p');
+    expect(store.getState().plugins.p?.settings).toEqual({});
+  });
+
   it('manages plugin entries and keybinds', () => {
     const store = createSettingsStore();
     store.getState().setPluginSetting('p', 'x', 1);

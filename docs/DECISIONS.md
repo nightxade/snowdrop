@@ -1080,10 +1080,12 @@ accessibility.
 ### M10. Vim mode is opt-in
 
 - **Rule**: Vim mode is off by default and the app keeps its default keys; disabling it restores
-  default behaviour completely; an intro toast shows once.
+  default behaviour completely; an intro toast shows once, also after Reset to defaults in the
+  plugin's settings (hidden plugin state is not a setting to reset).
 - **Why**: User request.
 - **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: is off by default and the app keeps its
-  default keys; restores default behaviour completely when disabled; shows a one-time intro toast.
+  default keys; restores default behaviour completely when disabled; shows a one-time intro toast;
+  journeys/test_dialogs.py :: resetting_vim_settings_does_not_bring_the_intro_toast_back.
 
 ### M11. Vim: opening a conversation never lands in the composer
 
@@ -1157,11 +1159,16 @@ accessibility.
 
 - **Rule**: `5j`, `3J` and `d2w` work; a sequence waits for the sequence timeout (1000 ms default);
   Esc clears it; counts on app keys run one after another; Space and Enter are never swallowed on
-  buttons; letters are inert in plain text inputs.
+  buttons; letters are inert in plain text inputs. In the composer's Normal mode the leader key runs
+  the leader sequences (`<leader>s` ...) even when it is `;` or `,`, as long as the engine has
+  nothing pending (no operator, count, register or find in progress); with such a leader that key no
+  longer repeats a find (the setting's help says so).
 - **Why**: User request.
 - **Pinned by**: ui/plugins/vim/VimController.test.ts (all); core/commands/keyLayer.test.ts (all);
   ui/plugins/vim/vim.integration.test.tsx :: clears a pending sequence with Esc and drops it after the
-  timeout; never blocks Space or Enter on a focused button.
+  timeout; never blocks Space or Enter on a focused button; ui/plugins/vim/VimController.test.ts ::
+  the leader in the composer's Normal mode (all); journeys/test_vim.py ::
+  vim_semicolon_leader_opens_settings_from_the_composers_normal_mode.
 
 ### M15. Dialogs return focus to their opener
 
@@ -1795,7 +1802,9 @@ accessibility.
 - **Rule**: CommonMark-style inline styles (bold, italic, strike, mono, spoiler `||`); `~~` and `||`
   never intraword; fenced code; URLs atomic. Offsets are UTF-16 code units (Signal's wire units); body
   ranges are capped at 500; mentions attach after markdown parsing; the draft format is honoured
-  regardless of the markdown setting. Only a member picked from the "@" list is a mention: a typed
+  regardless of the markdown setting. Slash commands follow the setting for what the user typed
+  after them (with "Convert markdown" off it stays literal) and keep their own formatting (the
+  faces, `/me`'s italics, `/spoiler`'s range). Only a member picked from the "@" list is a mention: a typed
   "@Name" is plain text. The picked mentions are saved with the draft (not worked out again from its
   text), so a restored draft has exactly the mentions it had; emptying the field forgets them.
 - **Why**: Plan; security audit.
@@ -1806,7 +1815,9 @@ accessibility.
   mentions when the draft is emptied; core/stores/local.test.ts :: keeps the mentions picked for a
   draft, and drops them with it; round-trips a draft with its picked mentions, and ignores malformed
   ones; journeys/test_composer.py :: picked_mention_stays_a_mention_when_the_draft_comes_back,
-  typed_name_stays_plain_text_even_when_the_draft_comes_back.
+  typed_name_stays_plain_text_even_when_the_draft_comes_back; core/plugins/plugins.test.ts :: Slash
+  Basics keeps the typed text literal with markdown off, and keeps its own styling; journeys/
+  test_composer.py :: slash_command_keeps_typed_text_literal_with_markdown_off.
 
 ### P16. The wheel stays inside a popover
 
@@ -1925,12 +1936,16 @@ accessibility.
 
 - **Rule**: Group title and author prefix; an attachment-only message reads "Photo", "Voice message"
   or the file name; previews off hides the text; a message request shows the sender and "Message
-  Request", never the text; spoilers are masked.
+  Request", never the text; spoilers are masked. A keyword alert adds its keyword to the body only
+  where the text itself would show: with previews off, or for a message request, the body stays
+  "New message" / "Message Request" (the alert still fires).
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/services/NotificationService.test.ts :: notifies for a new message with group
   title and author prefix; summarises attachment-only messages; shows the sender and "Message
   Request", never the text, for an unaccepted direct chat; hides text when previews are off and never
-  reveals spoilers; names the sender and the group in the title for an unaccepted group.
+  reveals spoilers; names the sender and the group in the title for an unaccepted group; a keyword
+  alert never names the keyword when previews are off or for a message request;
+  journeys/test_notifications.py :: a_keyword_alert_does_not_name_the_keyword_when_previews_are_off.
 
 ### N6. Reaction and poll notifications
 
@@ -2256,10 +2271,36 @@ accessibility.
 
 - **Rule**: A plugin's crash is contained per plugin (failure chip, retry); a failing plugin never
   stops others or the app. Vim mode, Clear URLs, Silent Typing, Keyword Alerts and Slash Basics are
-  built in; Silent Typing migrates to `sendTypingIndicators`.
-- **Why**: Plan (plugin platform).
-- **Pinned by**: core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts; ui/features/settings/
-  plugins/*.test.tsx; core/stores/settings.p4.test.ts.
+  built in; Silent Typing migrates to `sendTypingIndicators`. A typing guard, notification booster
+  or send transform that keeps throwing is reported once (log and the plugin's card), not on every
+  call, until Retry or the plugin is switched off and on. Reset to defaults in a plugin's settings
+  resets the settings the form shows and keeps the plugin's hidden state; the button is off when
+  only hidden state is stored. Send transforms run on a message edit's text as on a new message's
+  (Clear URLs cleans a link added in an edit); Slash Basics is not a transform (its commands are
+  composer-only, so `/shrug` in an edit stays literal text). Clear URLs removes only the tracking
+  `key=value` pairs (and a `?` left empty) and leaves URLs inside code spans and fenced blocks as
+  typed. The plugins' decorations in the message list (note badge, keyword chip) are not tab stops;
+  their text is in the message row for screen readers. No permission model for plugins (only
+  built-ins exist); `si` stays in the Clear URLs list.
+- **Why**: Plan (plugin platform); bug reports.
+- **Pinned by**: core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
+  booster or transform that keeps throwing once, until Retry; ui/features/settings/
+  plugins/*.test.tsx (Reset to defaults); core/stores/settings.test.ts :: resets a plugin to its
+  defaults but keeps the keys it is told to; core/stores/settings.p4.test.ts; core/services/
+  services.test.ts :: runs the draft pipeline on an edit too; core/plugins/plugins.test.ts :: Clear
+  URLs touches only the tracking parameters, and not URLs in code; ui/plugins/badges.test.tsx;
+  journeys/test_keyboard.py :: clear_urls_also_cleans_a_link_added_in_an_edit.
+
+### T13a. Keyword Alerts matching
+
+- **Rule**: A keyword matches case-insensitively as a whole word, except that a keyword written in a
+  script without spaces between words (Han, Hiragana, Katakana, Thai, Lao, Khmer, Myanmar) matches
+  as a substring (Hangul uses spaces and stays whole-word). The keyword setting holds at most 1000
+  characters. Each keyword's RegExp is built once, not per message per render. The highlight in the
+  message body uses the same matching.
+- **Why**: Bug found by review (no word boundaries in those scripts, a RegExp per message).
+- **Pinned by**: core/plugins/plugins.test.ts :: Keyword Alerts matches whole words and toasts; Keyword
+  Alerts caps the keyword setting and compiles each keyword once.
 
 ### T14. Render errors are contained to the area
 

@@ -202,6 +202,43 @@ describe('plugin API (P6)', () => {
     expect(runtime.get('p')?.runtimeError).toBeUndefined();
   });
 
+  it('reports a typing guard, booster or transform that keeps throwing once, until Retry', async () => {
+    const { runtime, registries, onError } = setup((ctx) => {
+      ctx.send.addTypingGuard(() => {
+        throw new Error('guard');
+      });
+      ctx.notifications.addBooster(() => {
+        throw new Error('boost');
+      });
+      ctx.send.addTransform(() => {
+        throw new Error('transform');
+      });
+    });
+    await runtime.startAll();
+    const draft = { conversationId: conv, text: 'x', mentionIds: [], attachments: [] };
+    const message = makeMessage({ conversationId: conv, body: 'x' });
+    const notified = vi.fn();
+    runtime.subscribe(notified);
+    for (let i = 0; i < 3; i++) {
+      expect(registries.allowsTyping(conv)).toBe(true);
+      expect(registries.boostReason(message)).toBeNull();
+      expect((await registries.transform(draft)).text).toBe('x');
+    }
+    expect(onError).toHaveBeenCalledTimes(3);
+    expect(onError.mock.calls.map((c: unknown[]) => String(c[2])).sort()).toEqual([
+      'notification booster',
+      'send transform',
+      'typing guard',
+    ]);
+    expect(notified).toHaveBeenCalledTimes(3);
+    expect(runtime.get('p')?.runtimeError).toBeDefined();
+    // A restart registers fresh hooks, which are reported again if they still fail.
+    await runtime.retry('p');
+    expect(registries.allowsTyping(conv)).toBe(true);
+    expect(registries.allowsTyping(conv)).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(4);
+  });
+
   it('attributes command failures to the owning plugin', async () => {
     const { runtime, registries, onError } = setup((ctx) => {
       ctx.commands.register({

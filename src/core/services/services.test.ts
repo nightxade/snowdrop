@@ -1710,6 +1710,51 @@ describe('SendService', () => {
     expect(list(id).at(-1)?.body).toBe('QUIET');
   });
 
+  it('runs the draft pipeline on an edit too, for the edited text and the backend', async () => {
+    const seen: string[] = [];
+    const pipeline: DraftPipeline = {
+      transform: (d) => {
+        seen.push(d.text);
+        return Promise.resolve({ ...d, text: d.text.replaceAll('tracked', 'clean') });
+      },
+      allowsTyping: () => true,
+    };
+    const { send, backend, conv, list, history } = await setup({ pipeline });
+    const id = conv('dm-ines');
+    await history.open(id);
+    await send.send(draft(id, 'first'));
+    const mine = list(id).at(-1)!;
+    const edit = vi.spyOn(backend, 'edit');
+    expect(await send.edit(id, mine.id, 'first, tracked')).toBe(true);
+    expect(seen).toContain('first, tracked');
+    expect(edit.mock.calls[0]?.[0].body).toBe('first, clean');
+    expect(list(id).at(-1)?.body).toBe('first, clean');
+  });
+
+  it("keeps an edit's link preview when a transform cleans its link in the text", async () => {
+    const pipeline: DraftPipeline = {
+      transform: (d) =>
+        Promise.resolve({
+          ...d,
+          text: d.text.replaceAll('?t=1', ''),
+          ...(d.preview
+            ? { preview: { ...d.preview, url: d.preview.url.replace('?t=1', '') } }
+            : {}),
+        }),
+      allowsTyping: () => true,
+    };
+    const { send, backend, conv, list, history } = await setup({ pipeline });
+    const id = conv('dm-ines');
+    await history.open(id);
+    await send.send(draft(id, 'first'));
+    const mine = list(id).at(-1)!;
+    const edit = vi.spyOn(backend, 'edit');
+    const url = 'https://example.org/post?t=1';
+    expect(await send.edit(id, mine.id, `see ${url}`, [], { url, title: 'A post' })).toBe(true);
+    expect(edit.mock.calls[0]?.[0].body).toBe('see https://example.org/post');
+    expect(edit.mock.calls[0]?.[0].preview?.url).toBe('https://example.org/post');
+  });
+
   it('passes the original quote with an edit (signal-cli rebuilds the whole message)', async () => {
     const { send, backend, conv, list, history, memberOf } = await setup();
     const id = conv('dm-ines');

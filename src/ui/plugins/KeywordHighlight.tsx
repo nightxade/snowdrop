@@ -1,7 +1,8 @@
 import { BellRing } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Message } from '@/core/domain';
-import { Tooltip } from '@/ui/primitives';
+import { keywordSpans } from '@/core/plugins';
+import { Tooltip, VisuallyHidden } from '@/ui/primitives';
 import styles from './plugins.module.css';
 
 const HIGHLIGHT = 'snowdrop-keyword';
@@ -23,22 +24,15 @@ function registry(): { highlights: HighlightRegistry; create: () => unknown } | 
   return css?.highlights && Ctor ? { highlights: css.highlights, create: () => new Ctor() } : null;
 }
 
-/** Ranges of every whole-word occurrence of `keyword` in the text under `root`. */
+/** Ranges of every occurrence of `keyword` (as the alert matches it) in the text under `root`. */
 function keywordRanges(root: Node, keyword: string): Range[] {
-  const needle = keyword.toLowerCase();
-  if (!needle) return [];
   const ranges: Range[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const word = /[\p{L}\p{N}]/u;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = (node.nodeValue ?? '').toLowerCase();
-    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
-      const before = text.charAt(at - 1);
-      const after = text.charAt(at + needle.length);
-      if ((before && word.test(before)) || (after && word.test(after))) continue;
+    for (const [start, end] of keywordSpans(node.nodeValue ?? '', keyword)) {
       const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
+      range.setStart(node, start);
+      range.setEnd(node, end);
       ranges.push(range);
     }
   }
@@ -69,8 +63,9 @@ export function makeKeywordChip(matcher: (message: Message) => string | null) {
     if (!hit) return null;
     return (
       <Tooltip label={`Matches your keyword “${hit}”`}>
-        <span ref={ref} className={styles.keyword} data-keyword-hit="" tabIndex={0}>
+        <span ref={ref} className={styles.keyword} data-keyword-hit="">
           <BellRing size={11} aria-hidden />
+          <VisuallyHidden>Matches your keyword </VisuallyHidden>
           {hit}
         </span>
       </Tooltip>

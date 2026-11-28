@@ -17,8 +17,8 @@ const filledInputCtx: KeyLayerContext = { ...inputCtx, inputHasValue: true };
 /** Waits for a host.execute() fire-and-forget promise (outside the counted-run queue) to settle. */
 const flush = () => new Promise((r) => setTimeout(r, 5));
 
-function controller(opts: { focusMessagesEnabled?: boolean } = {}) {
-  const { focusMessagesEnabled = true } = opts;
+function controller(opts: { focusMessagesEnabled?: boolean; leader?: string } = {}) {
+  const { focusMessagesEnabled = true, leader = ' ' } = opts;
   const log: string[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
@@ -28,7 +28,7 @@ function controller(opts: { focusMessagesEnabled?: boolean } = {}) {
       navigation: true,
       composer: true,
       startInInsert: true,
-      leader: ' ',
+      leader,
       timeoutMs: 1000,
     }),
     // An async command, like a conversation switch that awaits history.
@@ -170,5 +170,74 @@ describe('VimController: Esc returns to the message list from anywhere', () => {
     expect(vim.onKey(stroke('i'), emptyInputCtx)).toBe(false);
     expect(vim.onKey(stroke('j'), filledInputCtx)).toBe(false);
     expect(log).toHaveLength(0);
+  });
+});
+
+describe("VimController: the leader in the composer's Normal mode", () => {
+  function surfaceOf(text: string) {
+    let state = { text, selectionStart: 0, selectionEnd: 1 };
+    return {
+      surface: {
+        id: 'c1',
+        read: () => state,
+        write: (next: typeof state) => {
+          state = next;
+        },
+        submit: () => undefined,
+        escape: () => 'none' as const,
+        setSuggestionsEnabled: () => undefined,
+      },
+      text: () => state.text,
+      caret: () => state.selectionStart,
+    };
+  }
+
+  it.each([';', ','])(
+    'runs <leader>s with "%s" as the leader and leaves the draft alone',
+    async (leader) => {
+      const { vim, log } = controller({ leader });
+      const { surface, text } = surfaceOf('hello world');
+      const ctx: KeyLayerContext = { target: 'composer', overlay: false, surface };
+      // Insert mode first (startInInsert), then Esc to Normal.
+      vim.onKey(stroke('<Esc>'), ctx);
+      expect(vim.onKey(stroke(leader), ctx)).toBe(true);
+      expect(vim.onKey(stroke('s'), ctx)).toBe(true);
+      await vim.idle();
+      await flush();
+      expect(text()).toBe('hello world');
+      expect(log).toContain('start core.openSettings');
+    },
+  );
+
+  it('still repeats a find on ; when the leader is something else', () => {
+    const { vim } = controller({ leader: ' ' });
+    const { surface, caret } = surfaceOf('a.b.c');
+    const ctx: KeyLayerContext = { target: 'composer', overlay: false, surface };
+    vim.onKey(stroke('<Esc>'), ctx);
+    for (const t of ['0', 'f', '.', ';']) vim.onKey(stroke(t), ctx);
+    expect(caret()).toBe(3);
+  });
+
+  it('gives ; to the engine while a find is half typed, even as the leader', () => {
+    const { vim, log } = controller({ leader: ';' });
+    const { surface, caret } = surfaceOf('a;b');
+    const ctx: KeyLayerContext = { target: 'composer', overlay: false, surface };
+    vim.onKey(stroke('<Esc>'), ctx);
+    for (const t of ['0', 'f', ';']) vim.onKey(stroke(t), ctx);
+    expect(caret()).toBe(1);
+    expect(log).toEqual([]);
+  });
+
+  it('keeps Space as the leader', async () => {
+    const { vim, log } = controller();
+    const { surface, text } = surfaceOf('hello');
+    const ctx: KeyLayerContext = { target: 'composer', overlay: false, surface };
+    vim.onKey(stroke('<Esc>'), ctx);
+    vim.onKey(stroke(' '), ctx);
+    vim.onKey(stroke('s'), ctx);
+    await vim.idle();
+    await flush();
+    expect(text()).toBe('hello');
+    expect(log).toContain('start core.openSettings');
   });
 });

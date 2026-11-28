@@ -7,6 +7,7 @@ export { clearUrlsPlugin, cleanUrl, stripTrackingParams } from './clearUrls';
 export {
   createKeywordAlertsPlugin,
   keywordAlertsPlugin,
+  keywordSpans,
   matchKeyword,
   type KeywordAlertsUi,
 } from './keywordAlerts';

@@ -1,17 +1,62 @@
 import { defineExtension } from '../types';
 import { defineSettings } from '../settings';
 
-/** Case-insensitive whole-word match; returns the first keyword found. */
+/** The most a keyword list may hold (the setting's `maxLength`). */
+export const KEYWORDS_MAX_LENGTH = 1000;
+
+// Scripts written without spaces between words: a keyword there matches inside a run of text.
+const UNSPACED =
+  /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]$/u;
+const WORD = '[\\p{L}\\p{N}]';
+
+/** One keyword's RegExp, built once (a bounded cache); null for a blank keyword. */
+const compiled = new Map<string, RegExp | null>();
+function regexFor(raw: string): RegExp | null {
+  const key = raw.trim().toLowerCase();
+  if (compiled.has(key)) return compiled.get(key) ?? null;
+  let re: RegExp | null = null;
+  if (key) {
+    // A boundary is needed at an end only where the keyword is in a script that uses spaces.
+    const first = /^./su.exec(key)?.[0] ?? '';
+    const last = /.$/su.exec(key)?.[0] ?? '';
+    const before = UNSPACED.test(first) ? '' : `(?<!${WORD})`;
+    const after = UNSPACED.test(last) ? '' : `(?!${WORD})`;
+    re = new RegExp(`${before}${key.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}${after}`, 'gu');
+  }
+  if (compiled.size >= 500) compiled.clear();
+  compiled.set(key, re);
+  return re;
+}
+
+/**
+ * Where a keyword occurs in `text`, as `[start, end)` offsets: whole words, except that a keyword
+ * in a script written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) matches as a substring.
+ */
+export function keywordSpans(text: string, keyword: string): [number, number][] {
+  const re = regexFor(keyword);
+  if (!re) return [];
+  return [...text.toLowerCase().matchAll(re)].map((m) => [m.index, m.index + m[0].length]);
+}
+
+/** Case-insensitive match (see `keywordSpans`); returns the first keyword found. */
 export function matchKeyword(text: string, keywords: readonly string[]): string | null {
   const lower = text.toLowerCase();
   for (const raw of keywords) {
-    const k = raw.trim().toLowerCase();
-    if (!k) continue;
-    const escaped = k.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(lower))
-      return raw.trim();
+    const re = regexFor(raw);
+    if (re && lower.search(re) !== -1) return raw.trim();
   }
   return null;
+}
+
+// The setting's text split once per value, not once per message per render.
+let lastRaw: string | null = null;
+let lastList: string[] = [];
+function keywordList(raw: string): string[] {
+  if (raw !== lastRaw) {
+    lastRaw = raw;
+    lastList = raw.split(',');
+  }
+  return lastList;
 }
 
 import type { ConversationId, Message } from '@/core/domain';
@@ -44,8 +89,10 @@ export function createKeywordAlertsPlugin(ui: KeywordAlertsUi = {}) {
       keywords: {
         type: 'string',
         label: 'Keywords',
-        description: 'Comma-separated words or phrases. Matching ignores case.',
+        description:
+          'Comma-separated words or phrases (up to 1000 characters). Matching ignores case. Chinese, Japanese, Thai, Lao, Khmer and Burmese words match inside a run of text.',
         default: '',
+        maxLength: KEYWORDS_MAX_LENGTH,
         placeholder: 'deploy, lunch, climbing',
       },
       highlight: {
@@ -66,7 +113,7 @@ export function createKeywordAlertsPlugin(ui: KeywordAlertsUi = {}) {
       const matcher = (message: Message): string | null => {
         if (message.authorId === selfId() || message.kind !== 'normal' || message.deleted)
           return null;
-        return matchKeyword(message.body, ctx.settings.get('keywords').split(','));
+        return matchKeyword(message.body, keywordList(ctx.settings.get('keywords')));
       };
       ctx.notifications.addBooster((message) => {
         const hit = matcher(message);

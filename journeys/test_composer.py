@@ -456,3 +456,14 @@ def removing_an_emoji_keeps_it_in_the_messages_already_sent(page):
     page.wait_for('!document.querySelector("[data-settings-nav]")')
     quiet(page)
     page.expect(f'{body}.querySelectorAll("img").length === 1', 'the sent message lost its emoji image')
+
+
+@journey(settings={'behaviour': {'markdown': False}})
+def slash_command_keeps_typed_text_literal_with_markdown_off(page):
+    """With "Convert markdown" off, text typed after /shrug is sent exactly as typed, as in a message without a command."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.type('/shrug keep *these* literal')
+    page.key('Enter')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("literal") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
+    page.expect(f'{LAST_MESSAGE}.querySelector("em") === null', 'the typed *these* was turned into italics')

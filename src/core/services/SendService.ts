@@ -1091,10 +1091,27 @@ export class SendService {
     mentionIds: readonly string[] = [],
     preview?: OutgoingLinkPreview | null,
   ): Promise<boolean> {
+    const editable = (m: Message | undefined): m is Message =>
+      m !== undefined && m.authorId === this.selfId() && !m.deleted;
+    if (!editable(this.findLoaded(conversationId, id))) return false;
+    // The text goes through the send transforms as a new message's does (Clear URLs cleans a link
+    // added in an edit). An edit has no files or quote of its own to offer them.
+    const transformed = await this.pipeline.transform({
+      conversationId,
+      text,
+      mentionIds: [...mentionIds],
+      attachments: [],
+      ...(preview ? { preview } : {}),
+    });
+    // The message may have changed while a plugin ran.
     const original = this.findLoaded(conversationId, id);
-    if (!original || original.authorId !== this.selfId() || original.deleted) return false;
+    if (!editable(original)) return false;
     if (this.refusal(conversationId) !== undefined) return false;
-    const { body, ranges } = this.compose(text, mentionIds);
+    const { body, ranges } = this.compose(
+      transformed.text,
+      transformed.mentionIds,
+      transformed.format,
+    );
     if (body.trim() === '' || (body === original.body && sameRanges(ranges, original.ranges))) {
       return false;
     }
@@ -1125,7 +1142,12 @@ export class SendService {
     const now = this.deps.clock.now();
     if (!isEditableContent(original, { selfId: this.selfId(), now })) return false;
 
-    const carried = await this.previewForEdit(conversationId, original, body, preview);
+    const carried = await this.previewForEdit(
+      conversationId,
+      original,
+      body,
+      preview ? (transformed.preview ?? preview) : preview,
+    );
     const used = await this.usedEmoji(body, original.sentEmoji);
     const sentEmoji = used.refs;
     let editedAt = now;

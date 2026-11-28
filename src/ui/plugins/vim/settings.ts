@@ -30,7 +30,8 @@ export const settings = defineSettings({
   leader: {
     type: 'select',
     label: 'Leader key',
-    description: 'Press it, then s for settings, k switcher, n notifications, p plugins.',
+    description:
+      'Press it, then s for settings, k switcher, n notifications, p plugins. In the composer’s Normal mode, a leader of ; or , gives up that key’s repeat-find.',
     default: ' ',
     options: LEADER_OPTIONS,
   },

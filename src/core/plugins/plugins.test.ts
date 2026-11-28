@@ -5,6 +5,7 @@ import type { OutgoingDraft } from '@/core/services';
 import {
   cleanUrl,
   keywordAlertsPlugin,
+  keywordSpans,
   matchKeyword,
   slashBasicsPlugin,
   stripTrackingParams,
@@ -464,12 +465,41 @@ describe('built-in plugins', () => {
     );
   });
 
+  it('Clear URLs touches only the tracking parameters, and not URLs in code', () => {
+    // No added slash, no re-encoding of what stays, the fragment kept.
+    expect(cleanUrl('https://example.com?utm_source=x&q=a%20b+c&r=%7e#top')).toBe(
+      'https://example.com?q=a%20b+c&r=%7e#top',
+    );
+    expect(cleanUrl('https://example.com?fbclid=1#top')).toBe('https://example.com#top');
+    expect(cleanUrl('https://example.com/a?b=1&&c')).toBe('https://example.com/a?b=1&&c');
+    expect(cleanUrl('https://example.com/a?')).toBe('https://example.com/a?');
+    expect(stripTrackingParams('`https://a.b/c?utm_x=1` https://a.b/c?utm_x=1')).toBe(
+      '`https://a.b/c?utm_x=1` https://a.b/c',
+    );
+    expect(
+      stripTrackingParams(
+        '``a ` https://a.b/?utm_x=1`` https://a.b/?utm_x=1 ```\nhttps://a.b/?si=1\n```',
+      ),
+    ).toBe('``a ` https://a.b/?utm_x=1`` https://a.b/ ```\nhttps://a.b/?si=1\n```');
+    // A backtick with no partner is just text.
+    expect(stripTrackingParams('` https://a.b/?utm_x=1')).toBe('` https://a.b/');
+  });
+
   it('Clear URLs runs as a send transform honouring its settings', async () => {
     const { runtime, registries, stores } = setup([clearUrlsPlugin]);
     stores.settings.getState().setPluginSetting('clear-urls', 'extraParams', 'source_*');
     await runtime.startAll();
     const out = await registries.transform(draft('https://a.b/c?source_id=1&utm_campaign=z&q=ok'));
     expect(out.text).toBe('https://a.b/c?q=ok');
+  });
+
+  it("Clear URLs cleans the preview's link too, so it still matches the text", async () => {
+    const { runtime, registries } = setup([clearUrlsPlugin]);
+    await runtime.startAll();
+    const url = 'https://a.b/c?utm_source=x&q=ok';
+    const out = await registries.transform({ ...draft(url), preview: { url, title: 'C' } });
+    expect(out.text).toBe('https://a.b/c?q=ok');
+    expect(out.preview?.url).toBe('https://a.b/c?q=ok');
   });
 
   it('Silent Typing suppresses typing indicators', async () => {
@@ -507,10 +537,57 @@ describe('built-in plugins', () => {
     expect((await run('tableflip', '')).type).toBe('send');
   });
 
+  it('Slash Basics keeps the typed text literal with markdown off, and keeps its own styling', async () => {
+    const { runtime, registries, stores } = setup([slashBasicsPlugin]);
+    await runtime.startAll();
+    stores.settings.getState().update('behaviour', { markdown: false });
+    stores.session.getState().setSelf({ id: 'me', name: 'Juniper', color: '' });
+    const run = async (name: string, args: string) =>
+      registries.findSlash(name)!.execute(args, { conversationId: conv });
+    expect(await run('shrug', '*a* _b_')).toEqual({
+      type: 'send',
+      text: '\\*a\\* \\_b\\_ ¯\\\\\\_(ツ)\\_/¯',
+      format: 'markdown',
+    });
+    expect(await run('me', '*waves*')).toEqual({
+      type: 'send',
+      text: '_Juniper \\*waves\\*_',
+      format: 'markdown',
+    });
+    expect(await run('spoiler', '**it**')).toEqual({
+      type: 'send',
+      text: '||\\*\\*it\\*\\*||',
+      format: 'markdown',
+    });
+    // With markdown on the typed text is the user's own markdown, as before.
+    stores.settings.getState().update('behaviour', { markdown: true });
+    expect(await run('spoiler', '**it**')).toEqual({
+      type: 'send',
+      text: '||**it**||',
+      format: 'markdown',
+    });
+  });
+
   it('Keyword Alerts matches whole words and toasts', async () => {
     expect(matchKeyword('Deploying now', ['deploy'])).toBeNull();
     expect(matchKeyword('time to deploy!', [' deploy '])).toBe('deploy');
     expect(matchKeyword('anything', ['', ' '])).toBeNull();
+    // Scripts without spaces match as a substring; others keep whole words.
+    expect(matchKeyword('明天部署新版本', ['部署'])).toBe('部署');
+    expect(matchKeyword('ほんじつデプロイします', ['デプロイ'])).toBe('デプロイ');
+    expect(matchKeyword('วันนี้กินข้าวกัน', ['ข้าว'])).toBe('ข้าว');
+    expect(matchKeyword('ខ្ញុំញ៉ាំបាយ', ['បាយ'])).toBe('បាយ');
+    expect(matchKeyword('deploy明天', ['deploy'])).toBeNull();
+    expect(matchKeyword('redeploy', ['deploy'])).toBeNull();
+    expect(matchKeyword('안녕하세요', ['안녕'])).toBeNull();
+    expect(keywordSpans('ab 部署 部署x deploy', '部署')).toEqual([
+      [3, 5],
+      [6, 8],
+    ]);
+    expect(keywordSpans('Deploy deployed deploy.', 'deploy')).toEqual([
+      [0, 6],
+      [16, 22],
+    ]);
 
     const stores = createStores();
     stores.session.getState().setSelf({ id: 'me', name: 'Me', color: '' });
@@ -521,6 +598,25 @@ describe('built-in plugins', () => {
     emitMessage(makeMessage({ conversationId: conv, authorId: 'me', body: 'lunch' }));
     expect(toast).toHaveBeenCalledOnce();
     expect(toast.mock.calls[0]?.[0]).toContain('lunch');
+  });
+
+  it('Keyword Alerts caps the keyword setting and compiles each keyword once', () => {
+    const def = keywordAlertsPlugin.settings?.keywords;
+    expect(def?.type === 'string' && def.maxLength).toBe(1000);
+    const Real = globalThis.RegExp;
+    let built = 0;
+    globalThis.RegExp = new Proxy(Real, {
+      construct(target, args: ConstructorParameters<typeof RegExp>) {
+        built++;
+        return Reflect.construct(target, args);
+      },
+    });
+    try {
+      for (let i = 0; i < 5; i++) matchKeyword(`message ${i}`, ['once-only-kw', 'other-kw']);
+    } finally {
+      globalThis.RegExp = Real;
+    }
+    expect(built).toBeLessThanOrEqual(2);
   });
 
   it('Keyword Alerts raise no toast for replayed messages or during the catch-up hold', async () => {

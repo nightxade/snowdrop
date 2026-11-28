@@ -259,7 +259,9 @@ export function decideNotification(
       : notificationText(message, nameFor)
     : 'New message';
   if (isGroup && settings.showPreview && !request) body = `${author}: ${body}`;
-  if (options.boost && !mentioned) body = `${options.boost} · ${body}`;
+  // The reason names the keyword the message holds: no more shown than the text itself would be.
+  if (options.boost && !mentioned && settings.showPreview && !request)
+    body = `${options.boost} · ${body}`;
   return {
     title,
     body,

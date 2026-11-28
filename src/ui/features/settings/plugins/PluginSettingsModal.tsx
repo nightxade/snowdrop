@@ -13,9 +13,12 @@ export function PluginSettingsModal({
   onClose: () => void;
 }) {
   const stores = useStores();
-  const customised = useStore(
-    stores.settings,
-    (s) => Object.keys(s.plugins[plugin.id]?.settings ?? {}).length > 0,
+  // Hidden keys are the plugin's own state; they are neither a change to reset nor reset.
+  const hidden = Object.entries(plugin.settings ?? {})
+    .filter(([, def]) => def.hidden)
+    .map(([key]) => key);
+  const customised = useStore(stores.settings, (s) =>
+    Object.keys(s.plugins[plugin.id]?.settings ?? {}).some((key) => !hidden.includes(key)),
   );
   return (
     <Modal
@@ -33,7 +36,7 @@ export function PluginSettingsModal({
             icon={<RotateCcw size={16} />}
             disabled={!customised}
             onClick={() => {
-              stores.settings.getState().resetPluginSettings(plugin.id);
+              stores.settings.getState().resetPluginSettings(plugin.id, hidden);
             }}
           >
             Reset to defaults

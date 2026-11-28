@@ -19,23 +19,27 @@ export const slashBasicsPlugin = defineExtension({
   tags: ['fun', 'composer'],
   enabledByDefault: true,
   start(ctx) {
+    // Our output is parsed as markdown (the faces are escaped; /me and /spoiler add their own
+    // styling), so with "Convert markdown" off the typed text is escaped to stay as typed.
+    const typed = (args: string): string =>
+      ctx.stores.settings.getState().behaviour.markdown ? args : escapeMarkdown(args);
     ctx.slash.register({
       name: 'shrug',
       description: 'Appends ¯\\_(ツ)_/¯ to your message.',
       usage: '[message]',
-      execute: (args) => send(withText(args, SHRUG)),
+      execute: (args) => send(withText(typed(args), SHRUG)),
     });
     ctx.slash.register({
       name: 'tableflip',
       description: 'Appends (╯°□°)╯︵ ┻━┻ to your message.',
       usage: '[message]',
-      execute: (args) => send(withText(args, TABLEFLIP)),
+      execute: (args) => send(withText(typed(args), TABLEFLIP)),
     });
     ctx.slash.register({
       name: 'unflip',
       description: 'Appends ┬─┬ノ( º _ ºノ) to your message.',
       usage: '[message]',
-      execute: (args) => send(withText(args, UNFLIP)),
+      execute: (args) => send(withText(typed(args), UNFLIP)),
     });
     ctx.slash.register({
       name: 'me',
@@ -45,7 +49,7 @@ export const slashBasicsPlugin = defineExtension({
       execute: (args) => {
         if (!args) return { type: 'error', message: 'Usage: /me <action>' };
         const name = ctx.stores.session.getState().self?.name;
-        return send(`_${name ? `${escapeMarkdown(name)} ` : ''}${args}_`);
+        return send(`_${name ? `${escapeMarkdown(name)} ` : ''}${typed(args)}_`);
       },
     });
     ctx.slash.register({
@@ -53,7 +57,7 @@ export const slashBasicsPlugin = defineExtension({
       description: 'Sends your message as a spoiler.',
       usage: '<message>',
       execute: (args) =>
-        args ? send(`||${args}||`) : { type: 'error', message: 'Usage: /spoiler <message>' },
+        args ? send(`||${typed(args)}||`) : { type: 'error', message: 'Usage: /spoiler <message>' },
     });
   },
 });

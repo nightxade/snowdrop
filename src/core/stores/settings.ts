@@ -212,8 +212,11 @@ export interface SettingsState extends Settings {
   setKeybind(commandId: string, keybind: string | null): void;
   setPluginEnabled(pluginId: string, enabled: boolean): void;
   setPluginSetting(pluginId: string, key: string, value: unknown): void;
-  /** Drops every stored value of a plugin, so its schema defaults apply. */
-  resetPluginSettings(pluginId: string): void;
+  /**
+   * Drops the stored values of a plugin, so its schema defaults apply. `keep` names keys that stay
+   * (a plugin's hidden state, such as "the intro was shown").
+   */
+  resetPluginSettings(pluginId: string, keep?: readonly string[]): void;
   setCustomCss(css: string): void;
   /** Adds or replaces (same id) a custom theme. */
   saveCustomTheme(theme: CustomThemeData): void;
@@ -251,10 +254,14 @@ export function createSettingsStore(initial: Settings = defaultSettings()): Sett
         },
       }));
     },
-    resetPluginSettings: (pluginId) => {
+    resetPluginSettings: (pluginId, keep = []) => {
       const entry = get().plugins[pluginId];
-      if (!entry || Object.keys(entry.settings).length === 0) return;
-      set((s) => ({ plugins: { ...s.plugins, [pluginId]: { ...entry, settings: {} } } }));
+      if (!entry) return;
+      const kept = Object.fromEntries(
+        Object.entries(entry.settings).filter(([k]) => keep.includes(k)),
+      );
+      if (Object.keys(kept).length === Object.keys(entry.settings).length) return;
+      set((s) => ({ plugins: { ...s.plugins, [pluginId]: { ...entry, settings: kept } } }));
     },
     setCustomCss: (customCss) => {
       set({ customCss });

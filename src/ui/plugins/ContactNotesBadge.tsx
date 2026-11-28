@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Message } from '@/core/domain';
 import { defineExtension, defineSettings, type PluginContext } from '@/core/plugins';
 import { splitGraphemes } from '@/ui/lib/graphemes';
-import { Tooltip } from '@/ui/primitives';
+import { Tooltip, VisuallyHidden } from '@/ui/primitives';
 import styles from './plugins.module.css';
 
 const settings = defineSettings({
@@ -61,10 +61,10 @@ function makeBadge(ctx: PluginContext<typeof settings>) {
           className={styles.note}
           data-style={ctx.settings.get('style')}
           data-snowdrop="note-badge"
-          tabIndex={0}
-          aria-label={`Your note: ${note.trim()}`}
         >
-          <span>{text}</span>
+          {/* Not a tab stop (one per message): the row's own text carries the whole note. */}
+          <span aria-hidden>{text}</span>
+          <VisuallyHidden>{`Your note: ${note.trim()}`}</VisuallyHidden>
         </span>
       </Tooltip>
     );

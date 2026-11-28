@@ -316,6 +316,18 @@ describe('NotificationService', () => {
     expect(shown).toHaveLength(3);
   });
 
+  it('a keyword alert never names the keyword when previews are off or for a message request', () => {
+    const { stores, shown, receive, boost } = setup();
+    stores.settings.getState().update('notifications', { showPreview: false });
+    boost.mockReturnValueOnce('Keyword “deploy”');
+    receive({ body: 'deploy now' });
+    expect(shown[0]?.body).toBe('New message');
+    stores.settings.getState().update('notifications', { showPreview: true });
+    boost.mockReturnValueOnce('Keyword “seed”');
+    receive({ conversationId: requestDm, authorId: 'eve', body: 'seed phrase', sentAt: NOW + 1 });
+    expect(shown[1]?.body).toBe('Message Request');
+  });
+
   it('mentions-only mode: groups need a mention or boost; DMs still notify', () => {
     const { stores, shown, receive } = setup();
     stores.settings.getState().update('notifications', { mode: 'mentions' });

@@ -186,3 +186,18 @@ def a_burst_below_the_new_messages_bar_is_announced_once_or_twice(page):
     page.eval("return (__journey.deliver({ conversation: 'dm-ines', count: 10, spacingMs: 150, text: 'burst' }), 1)")
     settle(page, 4500)
     page.expect('window.__announced.length >= 1 && window.__announced.length <= 2', 'the announcer changed ' + str(page.eval('window.__announced.length')) + ' times for ten messages')
+
+
+KEYWORD_ALERTS_NO_PREVIEW = {
+    'notifications': {'showPreview': False},
+    'plugins': {'keyword-alerts': {'enabled': True, 'settings': {'keywords': 'sourdough'}}},
+}
+
+
+@journey(notifications=True, settings=KEYWORD_ALERTS_NO_PREVIEW)
+def a_keyword_alert_does_not_name_the_keyword_when_previews_are_off(page):
+    """With "Show message previews" off, a message holding a keyword still raises its notification, but the body stays "New message": neither the keyword nor the text appears."""
+    open_conversation(page, 'dm-priya')
+    arrive(page, 'dm-oren', 'bring the sourdough tomorrow')
+    page.wait_for(f'{COUNT} === 1')
+    page.expect('window.__notified[0].body === "New message"', 'the notification said more than "New message"')

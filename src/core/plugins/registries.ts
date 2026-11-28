@@ -182,6 +182,12 @@ export class Registries implements DraftPipeline {
   readonly keyLayers: KeyLayerStack;
   /** Entries whose `visible` threw, reported once each (it runs on every render). */
   private readonly reportedVisible = new WeakSet<object>();
+  /**
+   * Typing guards, boosters and transforms that failed, reported once each: they run on every
+   * keystroke, arrival or send, and a report rebuilds the plugin snapshot and re-renders its card.
+   * A restart (Retry, or off and on) registers new entries, so they are reported afresh.
+   */
+  private readonly reportedHooks = new WeakSet<object>();
 
   constructor(
     private readonly onError: (
@@ -236,6 +242,13 @@ export class Registries implements DraftPipeline {
     }
   }
 
+  /** Reports a failing hook the first time only (see `reportedHooks`). */
+  private reportHook(entry: Owned, error: unknown, where: string): void {
+    if (this.reportedHooks.has(entry)) return;
+    this.reportedHooks.add(entry);
+    this.onError(error, entry.owner, where);
+  }
+
   /**
    * Runs send transforms in registration order. A transform that throws or
    * returns something that isn't a valid draft for the same conversation is
@@ -248,13 +261,13 @@ export class Registries implements DraftPipeline {
         const next: unknown = await entry.transform(current);
         if (isValidDraft(next, current)) current = next;
         else
-          this.onError(
+          this.reportHook(
+            entry,
             new TypeError('Transform returned an invalid draft'),
-            entry.owner,
             'send transform',
           );
       } catch (error) {
-        this.onError(error, entry.owner, 'send transform');
+        this.reportHook(entry, error, 'send transform');
       }
     }
     return current;
@@ -265,7 +278,7 @@ export class Registries implements DraftPipeline {
       try {
         return entry.guard(conversationId);
       } catch (error) {
-        this.onError(error, entry.owner, 'typing guard');
+        this.reportHook(entry, error, 'typing guard');
         return true;
       }
     });
@@ -278,7 +291,7 @@ export class Registries implements DraftPipeline {
         const reason = entry.boost(message);
         if (reason) return reason;
       } catch (error) {
-        this.onError(error, entry.owner, 'notification booster');
+        this.reportHook(entry, error, 'notification booster');
       }
     }
     return null;

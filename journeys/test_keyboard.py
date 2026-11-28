@@ -791,3 +791,19 @@ def an_edit_saved_after_another_device_edited_the_message_is_sent(page):
     page.key('Enter')
     page.wait_for('!document.querySelector("[data-snowdrop=message] textarea")')
     page.wait_for(f'{LAST_MESSAGE}.textContent.includes("alpha") && !{LAST_MESSAGE}.textContent.includes("beta")', 3000)
+
+
+@journey()
+def clear_urls_also_cleans_a_link_added_in_an_edit(page):
+    """Clear URLs (on by default) strips tracking parameters from links you send; a link added when editing a message is one you send too, so it is stripped as well."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'a link')
+    page.click(COMPOSER)
+    page.key('ArrowUp')
+    page.wait_for(IN_EDITOR)
+    page.type(' https://example.org/b?fbclid=zzz&r=2')
+    page.key('Enter')
+    page.wait_for('!document.querySelector("[data-snowdrop=message] textarea")')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("example.org")')
+    quiet(page)
+    page.expect(f'!{LAST_MESSAGE}.textContent.includes("fbclid")', 'the edit kept the tracking parameter')

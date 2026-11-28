@@ -513,6 +513,9 @@ def unblocking_in_settings_keeps_focus_inside_settings(page):
     page.expect('document.activeElement?.closest("[role=dialog]") !== null', 'focus left Settings for the list behind it after Unblock')
 
 
+INTRO_COUNT = 'window.__intro'
+
+
 def open_settings_page(page, name):
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog] nav")')
@@ -1018,3 +1021,23 @@ def leave_group_asks_in_an_alertdialog(page):
     open_group_dialog(page, 'Leave group', 'You will no longer be able to send')
     page.expect('!!document.querySelector("[role=alertdialog]")', 'the confirmation is not an alertdialog')
     page.expect('document.activeElement.textContent.trim() === "Cancel"', 'focus is not on Cancel')
+
+
+@journey()
+def resetting_vim_settings_does_not_bring_the_intro_toast_back(page):
+    """Vim mode turned on from Settings > Plugins shows its intro toast once (M10); Reset to defaults in its settings, then off and on again, must not show it a second time."""
+    page.eval('const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if ((n.textContent || "").includes("Vim mode on")) window.__intro = (window.__intro || 0) + 1; }); mo.observe(document.body, {subtree: true, childList: true}); window.__intro = 0; return 1')
+    open_settings_page(page, 'Plugins')
+    page.click('[aria-label="Enable Vim Mode"]')
+    page.wait_for(f'{INTRO_COUNT} === 1')
+    page.click('[aria-label="Vim Mode settings"]')
+    quiet(page)
+    click_text(page, 'button', 'Reset to defaults')
+    quiet(page)
+    click_text(page, 'button', 'Done')
+    quiet(page)
+    page.click('[aria-label="Disable Vim Mode"]')
+    quiet(page)
+    page.click('[aria-label="Enable Vim Mode"]')
+    settle(page, 1500)
+    page.expect(f'{INTRO_COUNT} === 1', 'the intro toast showed again after Reset to defaults')

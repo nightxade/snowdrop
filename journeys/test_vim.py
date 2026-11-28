@@ -17,6 +17,7 @@ from common import (
 )
 from harness import journey
 
+COMPOSER_VALUE = f'document.querySelector({COMPOSER!r}).value'
 BODY_FOCUSED = 'document.activeElement === document.body'
 SEARCH_FIELD = '[data-snowdrop=search-panel] input'
 
@@ -376,3 +377,21 @@ def vim_dd_lands_on_the_list_after_deleting_the_newest_message(page):
     lands_on_the_list(page)
     settle(page, 400)
     page.expect(ON_LIST, 'focus left the message list')
+
+
+SEMICOLON_LEADER = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True, 'leader': ';'}}}}
+
+
+@journey(settings=SEMICOLON_LEADER)
+def vim_semicolon_leader_opens_settings_from_the_composers_normal_mode(page):
+    """Vim mode with ; as the leader key (an option in its settings): in the composer's Normal mode ; then s opens Settings (<leader>s works there), and never edits the draft."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.type('hello world')
+    page.key('Escape')
+    settle(page, 200)
+    page.key(';')
+    page.key('s')
+    settle(page, 600)
+    page.expect(f'{COMPOSER_VALUE} === "hello world"', 'the leader sequence edited the draft')
+    page.expect('!!document.querySelector("[role=dialog] nav")', 'the leader then s did not open Settings')

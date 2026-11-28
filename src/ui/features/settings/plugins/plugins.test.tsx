@@ -4,6 +4,7 @@ import { defineExtension, defineSettings } from '@/core/plugins';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { PluginSettingsForm } from './PluginSettingsForm';
+import { PluginSettingsModal } from './PluginSettingsModal';
 import { PluginsPage } from './PluginsPage';
 import { filterPlugins } from './usePlugins';
 
@@ -221,6 +222,42 @@ describe('a number field with a minimum', () => {
       fireEvent.blur(field);
     });
     expect(field.value).toBe('10');
+    await settle(snowdrop);
+  });
+});
+
+describe('Reset to defaults', () => {
+  const plugin = defineExtension({
+    id: 'reset-demo',
+    name: 'Reset demo',
+    description: 'A visible setting and a hidden flag.',
+    authors: ['test'],
+    settings: defineSettings({
+      on: { type: 'boolean', label: 'Flag', default: false },
+      seen: { type: 'boolean', label: 'Seen', default: false, hidden: true },
+    }),
+    start() {},
+  });
+
+  it('keeps hidden plugin state, and is off when only hidden state is stored', async () => {
+    snowdrop = await bootSnowdrop();
+    const settings = snowdrop.stores.settings;
+    const stored = () => settings.getState().plugins['reset-demo']?.settings ?? {};
+    act(() => {
+      settings.getState().setPluginSetting('reset-demo', 'seen', true);
+    });
+    renderWithSnowdrop(snowdrop, <PluginSettingsModal plugin={plugin} onClose={() => undefined} />);
+    const reset = screen.getByRole<HTMLButtonElement>('button', { name: 'Reset to defaults' });
+    expect(reset.disabled).toBe(true);
+    act(() => {
+      settings.getState().setPluginSetting('reset-demo', 'on', true);
+    });
+    expect(reset.disabled).toBe(false);
+    act(() => {
+      fireEvent.click(reset);
+    });
+    expect(stored()).toEqual({ seen: true });
+    expect(reset.disabled).toBe(true);
     await settle(snowdrop);
   });
 });

@@ -302,6 +302,20 @@ export class VimController {
       this.commit(surface, before, before, false);
       return true;
     }
+    // The leader beats the engine's repeat-find on ; and , while the engine has nothing pending
+    // (no operator, count, register or find in progress); with a leader of ; or , that key no
+    // longer repeats a find.
+    if (
+      before.mode === 'normal' &&
+      before.pending.length === 0 &&
+      (stroke.token === ';' || stroke.token === ',') &&
+      stroke.token === this.leader &&
+      this.host.options().navigation &&
+      this.composerNav.feed(stroke.token, ctx) !== 'none'
+    ) {
+      this.commit(surface, before, before, false);
+      return true;
+    }
     // Shift+Enter is a new line in Normal mode; Enter sends, whatever the send-key setting.
     const token =
       before.mode === 'normal' && stroke.token === '<CR>' && stroke.event.shiftKey
