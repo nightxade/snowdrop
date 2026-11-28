@@ -216,7 +216,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
           required
           aria-required
           autoComplete="off"
-          disabled={saving}
+          busy={saving}
           trailing={<Counter text={draft.givenName} field="name" />}
           onChange={(e) => {
             edit({ givenName: fitField(e.target.value, 'name') });
@@ -226,7 +226,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
           label="Last name"
           value={draft.familyName}
           autoComplete="off"
-          disabled={saving}
+          busy={saving}
           trailing={<Counter text={draft.familyName} field="name" />}
           onChange={(e) => {
             edit({ familyName: fitField(e.target.value, 'name') });
@@ -236,7 +236,7 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
           label="About"
           value={draft.about}
           autoComplete="off"
-          disabled={saving}
+          busy={saving}
           placeholder="Say something about yourself"
           leading={draft.aboutEmoji ? <span>{draft.aboutEmoji}</span> : undefined}
           trailing={

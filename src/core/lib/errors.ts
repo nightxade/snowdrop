@@ -17,6 +17,8 @@ import { createLogger } from './log';
 export type ErrorKind =
   // transport and setup
   | 'unreachable'
+  /** The connection to the daemon was up and the event stream gave up on it. */
+  | 'connection-lost'
   | 'timeout'
   | 'http'
   | 'not-installed'

@@ -12,7 +12,7 @@
  * out one at a time behind it (`receiptTail`).
  */
 import type { BackendEvents, ChatBackend, MessageRef } from '@/core/backend';
-import { messageId, type ConversationId, type Message } from '@/core/domain';
+import { isConversationBlocked, messageId, type ConversationId, type Message } from '@/core/domain';
 import { createLogger, ignored, type Cancel, type Clock, type Scheduler } from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
 import {
@@ -37,6 +37,10 @@ export interface ReadStateServiceDeps {
 /** How long `waitForReceipts` waits for a receipt that is still in flight. */
 const RECEIPT_STOP_WAIT_MS = 2_000;
 
+/** Reads that could not be sent are kept for a later try: this many messages per chat, in this many chats. */
+const MAX_FAILED_READ_MESSAGES = 200;
+const MAX_FAILED_READ_CHATS = 100;
+
 const log = createLogger('sync');
 
 export class ReadStateService {
@@ -52,6 +56,16 @@ export class ReadStateService {
     accepted: boolean;
     syncWithoutReceipt: boolean;
   }[] = [];
+  /**
+   * Reads whose receipt or sync could not be sent (the connection was down), one entry per
+   * conversation, the messages coalesced and bounded. Sent again once the connection is back
+   * (`resendFailedReads`) and with the next read that goes out; an entry leaves the moment its
+   * send succeeds, so nothing already sent is sent twice.
+   */
+  private failedReads = new Map<
+    ConversationId,
+    { messages: MessageRef[]; accepted: boolean; syncWithoutReceipt: boolean }
+  >();
   /**
    * Conversations that may hold a message from someone else whose countdown
    * waits for a read, so a read position that moves (the phone read, the user
@@ -74,6 +88,7 @@ export class ReadStateService {
     this.generation++;
     this.receiptTail = Promise.resolve();
     this.heldReceipts = [];
+    this.failedReads.clear();
     this.timersWaiting.clear();
     this.activityInFlight.clear();
   }
@@ -327,6 +342,50 @@ export class ReadStateService {
     }
   }
 
+  /** Tries again the reads that failed to go out (the connection is back). Never rejects. */
+  resendFailedReads(): void {
+    const failed = this.failedReads;
+    this.failedReads = new Map();
+    for (const [conversationId, { messages, accepted, syncWithoutReceipt }] of failed) {
+      // As the chat is now: one blocked (or no longer accepted) meanwhile gets no receipt.
+      const { stores } = this.deps;
+      const conversation = stores.conversations.getState().byId[conversationId];
+      const contacts = stores.contacts.getState().byId;
+      const stillAccepted =
+        accepted &&
+        selectMessageRequestState(stores, conversationId) === 'accepted' &&
+        !(conversation && isConversationBlocked(conversation, (id) => contacts[id]));
+      void this.sendReceiptsInOrder(conversationId, messages, stillAccepted, syncWithoutReceipt);
+    }
+  }
+
+  /** Keeps a read that could not be sent, merged with what is already kept for its conversation. */
+  private rememberFailedRead(
+    conversationId: ConversationId,
+    messages: MessageRef[],
+    accepted: boolean,
+    syncWithoutReceipt: boolean,
+  ): void {
+    const kept = this.failedReads.get(conversationId);
+    const bySentAt = new Map<string, MessageRef>();
+    for (const ref of [...(kept?.messages ?? []), ...messages])
+      bySentAt.set(`${ref.authorId}\u0000${ref.sentAt}`, ref);
+    const merged = [...bySentAt.values()]
+      .sort((a, b) => a.sentAt - b.sentAt)
+      .slice(-MAX_FAILED_READ_MESSAGES);
+    this.failedReads.delete(conversationId);
+    this.failedReads.set(conversationId, {
+      messages: merged,
+      accepted,
+      syncWithoutReceipt: syncWithoutReceipt || (kept?.syncWithoutReceipt ?? false),
+    });
+    while (this.failedReads.size > MAX_FAILED_READ_CHATS) {
+      const oldest = this.failedReads.keys().next();
+      if (oldest.done) break;
+      this.failedReads.delete(oldest.value);
+    }
+  }
+
   /**
    * Runs `sendReadReceipts` one call at a time, in the order asked, outside
    * the event queue. Order is the only thing receipts need (a later read of
@@ -433,6 +492,17 @@ export class ReadStateService {
       });
       return;
     }
+    // What failed earlier in this chat goes with this read, in one call.
+    const kept = this.failedReads.get(conversationId);
+    if (kept) {
+      this.failedReads.delete(conversationId);
+      const known = new Set(messages.map((m) => `${m.authorId}\u0000${m.sentAt}`));
+      messages = [
+        ...kept.messages.filter((m) => !known.has(`${m.authorId}\u0000${m.sentAt}`)),
+        ...messages,
+      ];
+      syncWithoutReceipt = syncWithoutReceipt || kept.syncWithoutReceipt;
+    }
     try {
       const summary = await backend.markRead(
         conversationId,
@@ -440,6 +510,8 @@ export class ReadStateService {
         receipt ? undefined : { syncOnly: true },
       );
       reportReadSync(messages.length, receipt ? 'receipt' : 'sync-only', summary);
+      // A read got through, so the connection is up: the ones that failed in other chats go now.
+      if (generation === this.generation && this.failedReads.size > 0) this.resendFailedReads();
       // Some recipients' receipts failed outright: report it as a failed receipt, as when all do.
       if (summary?.failure && generation === this.generation) {
         const { error, failed, of } = summary.failure;
@@ -447,7 +519,11 @@ export class ReadStateService {
       }
     } catch (error) {
       // A receipt that fails because the session was torn down under it is not news.
-      if (generation === this.generation) this.onError(error, 'read receipt failed');
+      if (generation === this.generation) {
+        this.onError(error, 'read receipt failed');
+        // The cursor has moved, so this read is never asked for again: keep it for the next try.
+        this.rememberFailedRead(conversationId, messages, accepted, syncWithoutReceipt);
+      }
     }
   }
 }

@@ -86,6 +86,8 @@ export interface SessionState {
   self: Contact | null;
   /** The last connection failure, until the connection comes back. See `SessionPhase`. */
   error: AppError | null;
+  /** The connection failed and Snowdrop will try again on its own (SyncService's backoff). */
+  retrying: boolean;
   /**
    * True while the backend is draining messages queued on the server before
    * this connection (SyncService's CatchUpTracker). The sidebar freezes
@@ -131,6 +133,8 @@ export interface SessionState {
   markFailed(error: AppError): void;
   /** The session was stopped. */
   markStopped(): void;
+  /** Whether Snowdrop has a try of its own scheduled after a failed connection. */
+  setRetrying(retrying: boolean): void;
   setSelf(self: Contact): void;
   setCatchingUp(catchingUp: boolean): void;
   /** The user marked these chats as read: during a catch-up their badges stop being held. */
@@ -157,6 +161,7 @@ export function createSessionStore(): SessionStore {
     link: 'offline',
     self: null,
     error: null,
+    retrying: false,
     catchingUp: false,
     heldReleased: [],
     notificationsHeld: false,
@@ -190,7 +195,10 @@ export function createSessionStore(): SessionStore {
       }));
     },
     markStopped: () => {
-      set({ phase: 'idle', error: null });
+      set({ phase: 'idle', error: null, retrying: false });
+    },
+    setRetrying: (retrying) => {
+      set((s) => (s.retrying === retrying ? s : { retrying }));
     },
     setSelf: (self) => {
       set({ self });
@@ -231,6 +239,7 @@ export const sessionSelectors = {
   /** The initial sync has completed (see `isSynced`). */
   ready: (s: SessionState) => isSynced(s.phase),
   error: (s: SessionState) => s.error,
+  retrying: (s: SessionState) => s.retrying,
   catchingUp: (s: SessionState) => s.catchingUp,
   notificationsHeld: (s: SessionState) => s.notificationsHeld,
   historyImport: (s: SessionState) => s.historyImport,

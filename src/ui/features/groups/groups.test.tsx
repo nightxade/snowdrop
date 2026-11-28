@@ -196,6 +196,113 @@ describe('Edit group', () => {
   });
 });
 
+describe('a form that is working keeps focus (M15)', () => {
+  /** A promise settled by hand, so the dialog can be looked at while it works. */
+  const held = <T,>() => {
+    let settle!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => {
+      settle = resolve;
+    });
+    return { promise, settle };
+  };
+
+  it('Edit group keeps focus in the name field while it saves and after it fails, so Enter tries again', async () => {
+    const { snowdrop, admin } = await boot();
+    const wait = held<string | null>();
+    const update = vi.spyOn(snowdrop.groups, 'update').mockReturnValueOnce(wait.promise);
+    await openModal(snowdrop, 'editGroup', { conversationId: admin.id });
+    const d = await dialog();
+    const name = within(d).getByRole<HTMLInputElement>('textbox', { name: 'Group name' });
+    const about = within(d).getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
+    act(() => {
+      fireEvent.change(name, { target: { value: 'Will fail' } });
+    });
+    name.focus();
+    await act(async () => {
+      fireEvent.submit(name.form!);
+      await Promise.resolve();
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+    for (const field of [name, about]) {
+      expect(field.disabled).toBe(false);
+      expect(field.readOnly).toBe(true);
+      expect(field.getAttribute('aria-busy')).toBe('true');
+    }
+    expect(document.activeElement).toBe(name);
+    await act(async () => {
+      wait.settle('Check your connection and try again.');
+      await Promise.resolve();
+    });
+    expect((await within(d).findByRole('alert')).textContent).toMatch(/Check your connection/u);
+    expect(document.activeElement).toBe(name);
+    expect(name.readOnly).toBe(false);
+    expect(about.readOnly).toBe(false);
+    expect(name.hasAttribute('aria-busy')).toBe(false);
+    await act(async () => {
+      fireEvent.submit(name.form!);
+      await Promise.resolve();
+    });
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('New group keeps focus in the name field while it creates and after it fails', async () => {
+    const { snowdrop } = await boot();
+    const wait = held<{ ok: false; message: string }>();
+    const create = vi.spyOn(snowdrop.groups, 'create').mockReturnValueOnce(wait.promise);
+    await openModal(snowdrop, 'newGroup', {});
+    await click(within(await dialog()).getByRole('button', { name: /^Next/u }));
+    const named = await findAnyDialog({ name: 'Name this group' });
+    const name = within(named).getByRole<HTMLInputElement>('textbox', { name: /Group name/u });
+    act(() => {
+      fireEvent.change(name, { target: { value: 'Offline crew' } });
+    });
+    name.focus();
+    await act(async () => {
+      fireEvent.submit(name.form!);
+      await Promise.resolve();
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(name.disabled).toBe(false);
+    expect(name.readOnly).toBe(true);
+    expect(name.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(name);
+    await act(async () => {
+      wait.settle({ ok: false, message: 'Check your connection and try again.' });
+      await Promise.resolve();
+    });
+    expect((await within(named).findByRole('alert')).textContent).toMatch(/Check your connection/u);
+    expect(document.activeElement).toBe(name);
+    expect(name.readOnly).toBe(false);
+    await act(async () => {
+      fireEvent.submit(name.form!);
+      await Promise.resolve();
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('Add members keeps focus in its search field while it adds', async () => {
+    const { snowdrop, admin } = await boot();
+    const wait = held<string | null>();
+    vi.spyOn(snowdrop.groups, 'update').mockReturnValueOnce(wait.promise);
+    await openModal(snowdrop, 'addMembers', { conversationId: admin.id });
+    const d = await dialog();
+    const search = within(d).getByRole<HTMLInputElement>('searchbox');
+    search.focus();
+    await click(within(d).getAllByRole('checkbox')[0]!);
+    search.focus();
+    await click(within(d).getByRole('button', { name: /^Add/u }));
+    expect(search.disabled).toBe(false);
+    expect(search.readOnly).toBe(true);
+    await act(async () => {
+      wait.settle('Check your connection and try again.');
+      await Promise.resolve();
+    });
+    expect((await within(d).findByRole('alert')).textContent).toMatch(/Check your connection/u);
+    expect(document.activeElement).toBe(search);
+    expect(search.readOnly).toBe(false);
+  });
+});
+
 describe('a group dialog whose action became impossible', () => {
   const toasts = (s: Snowdrop) => s.stores.ui.getState().toasts.map((t) => t.message);
   const demote = (s: Snowdrop, c: Conversation) => {

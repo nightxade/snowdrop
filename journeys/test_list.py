@@ -491,3 +491,14 @@ def new_messages_bar_comes_back_for_messages_that_arrive_after_mark_as_read(page
     page.wait_for(f'{DINES}.unread === 2', 3000)
     page.wait_for(f'!!document.querySelector({BAR!r})', 3000)
     page.expect(f'document.querySelector({BAR!r}).textContent.startsWith("2 new messages")', 'the bar does not say how many are unread now')
+
+
+@journey()
+def a_reply_read_on_arrival_after_your_own_message_starts_no_divider(page):
+    """You send a message and, with the chat open at the bottom and nothing unread, the other person replies: the reply is read as it arrives, so no "New messages" divider appears (C8)."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'mine before the reply')
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', count: 1, text: 'the reply' }), 1)")
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("the reply")')
+    settle(page, 800)
+    page.expect('!document.querySelector("[data-snowdrop=new-divider]")', 'a reply read on arrival started a divider')

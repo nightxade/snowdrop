@@ -20,6 +20,7 @@ export function ConnectionBanner() {
   const status = useStore(stores.session, sessionSelectors.link);
   const ready = useStore(stores.session, sessionSelectors.ready);
   const error = useStore(stores.session, sessionSelectors.error);
+  const retryingByItself = useStore(stores.session, sessionSelectors.retrying);
   const backend = useStore(stores.session, (s) => s.backendKind);
   const [retrying, setRetrying] = useState(false);
 
@@ -39,7 +40,10 @@ export function ConnectionBanner() {
     status === 'connecting'
       ? `Reconnecting to ${daemon}…`
       : status === 'error'
-        ? `Can't reach ${daemon}: ${friendlyAppError(error)}`
+        ? (error?.kind === 'connection-lost'
+            ? `Lost the connection to ${daemon}.`
+            : `Can't reach ${daemon}: ${friendlyAppError(error)}`) +
+          (retryingByItself ? ' Retrying automatically.' : '')
         : `You're offline. A message that fails to send can be retried once ${daemon} is back.`;
 
   const retry = () => {

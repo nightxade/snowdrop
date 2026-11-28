@@ -110,7 +110,7 @@ export function EditGroupDialog({
           value={title}
           autoComplete="off"
           data-autofocus
-          disabled={busy}
+          busy={busy}
           aria-required="true"
           trailing={<Counter text={title} max={GROUP_LIMITS.title} />}
           onChange={(e) => {
@@ -127,7 +127,8 @@ export function EditGroupDialog({
             className={styles.textarea}
             rows={4}
             value={description}
-            disabled={busy}
+            readOnly={busy}
+            aria-busy={busy ? true : undefined}
             aria-describedby="edit-group-about-note"
             onChange={(e) => {
               setDescription(

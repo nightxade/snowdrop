@@ -43,6 +43,36 @@ describe('ConnectionBanner', () => {
     consoleError.mockRestore();
   });
 
+  it('says the connection was lost when the event stream gave up, with Retry', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <ConnectionBanner />);
+    act(() => {
+      snowdrop!.stores.session.getState().setBackendKind('signal-cli');
+      snowdrop!.stores.session.getState().markSynced();
+      snowdrop!.stores.session.getState().markFailed(new AppError('connection-lost', 'gave up'));
+    });
+    await settle(snowdrop);
+    const banner = screen.getByRole('status');
+    expect(banner.textContent).toContain('Lost the connection to the signal-cli daemon.');
+    expect(banner.textContent).not.toMatch(/couldn.t complete/iu);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('says it is retrying by itself while a try is planned', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <ConnectionBanner />);
+    act(() => {
+      snowdrop!.stores.session.getState().markSynced();
+      snowdrop!.stores.session.getState().markFailed(new AppError('unreachable', 'refused'));
+    });
+    await settle(snowdrop);
+    expect(screen.getByRole('status').textContent).not.toMatch(/Retrying automatically/u);
+    act(() => {
+      snowdrop!.stores.session.getState().setRetrying(true);
+    });
+    expect(screen.getByRole('status').textContent).toMatch(/Retrying automatically\./u);
+  });
+
   it('renders nothing once back online', async () => {
     snowdrop = await bootSnowdrop();
     renderWithSnowdrop(snowdrop, <ConnectionBanner />);

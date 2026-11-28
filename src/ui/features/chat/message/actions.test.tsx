@@ -11,6 +11,8 @@ import {
   messageActionEnabled,
   permissionsFor,
   runMessageAction,
+  setPinned,
+  toggleReaction,
   type ActionContext,
   type MessageActionId,
 } from './actions';
@@ -187,6 +189,54 @@ describe('the message action table', () => {
     // It is attempted (and startEdit says why not); it just does not succeed.
     expect(runMessageAction('edit', ctx, 'command')).toBe(false);
     expect(MESSAGE_ACTIONS.edit.commandEnabled?.(p, old)).toBe(true);
+  });
+});
+
+describe('a reaction or pin that could not be sent', () => {
+  const toasts = (app: AppServices) =>
+    app.stores.ui.getState().toasts.map((t) => ({ message: t.message, kind: t.kind }));
+  const withSend = (send: Record<string, unknown>) => {
+    const app = setup(true);
+    Object.assign(app.send, send);
+    return app;
+  };
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  it('says so when a reaction fails, as a failed delete or vote does', async () => {
+    const app = withSend({ toggleReaction: vi.fn(() => Promise.resolve(false)) });
+    toggleReaction(app, base, '👍');
+    await flush();
+    expect(toasts(app)).toEqual([{ message: "Couldn't send your reaction", kind: 'error' }]);
+  });
+
+  it('says so when taking a reaction back fails', async () => {
+    const app = withSend({ toggleReaction: vi.fn(() => Promise.resolve(false)) });
+    toggleReaction(app, { ...base, reactions: [{ emoji: '👍', authorId: 'me', at: 1 }] }, '👍');
+    await flush();
+    expect(toasts(app)).toEqual([{ message: "Couldn't remove your reaction", kind: 'error' }]);
+  });
+
+  it('says nothing when the reaction went out', async () => {
+    const app = withSend({ toggleReaction: vi.fn(() => Promise.resolve(true)) });
+    toggleReaction(app, base, '👍');
+    await flush();
+    expect(toasts(app)).toEqual([]);
+  });
+
+  it('says so when a pin or an unpin fails, and confirms one that went', async () => {
+    const pin = vi.fn(() => Promise.resolve(false));
+    const app = withSend({ pin });
+    setPinned(app, base, true);
+    setPinned(app, { ...base, pinned: true }, false);
+    await flush();
+    expect(toasts(app)).toEqual([
+      { message: "Couldn't pin that message", kind: 'error' },
+      { message: "Couldn't unpin that message", kind: 'error' },
+    ]);
+    pin.mockResolvedValueOnce(true);
+    setPinned(app, base, true);
+    await flush();
+    expect(toasts(app).at(-1)).toEqual({ message: 'Message pinned', kind: 'success' });
   });
 });
 

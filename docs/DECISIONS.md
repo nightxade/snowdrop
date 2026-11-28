@@ -536,7 +536,10 @@ accessibility.
   the marker sits at the newest message and nothing is unread, it follows such arrivals
   (`SyncService.followReadMarker`). Messages that arrive unread (scrolled up, window hidden, covered
   by Settings or the photo viewer) still get the divider above the first of them, and a divider shown
-  stays where it is while they are read.
+  stays where it is while they are read. The marker follows the read position when the user's own
+  send marks the chat read (with nothing unread), so a reply that is read on arrival after your own
+  message starts no divider either; messages replayed by a catch-up into a chat being viewed at the
+  bottom are read on arrival with no divider, while a chat that is not viewed keeps its divider.
 - **Why**: Plan (chat list behaviours); as in Discord and Signal Desktop, a message watched arriving
   is not "new"; a divider above deleted placeholders pointed at nothing.
 - **Pinned by**: core/domain/groupMessages.test.ts :: places the new-messages divider before the first
@@ -545,11 +548,15 @@ accessibility.
   :: moves the divider when the message it sits above is deleted, and drops it when none is left;
   core/services/services.test.ts :: snapshots the unread marker on open; core/services/readSync.test.ts
   :: a message read on arrival does not start a New divider: the marker follows it; a message that
-  arrives unread keeps the marker, and what is read later does not move it; ui/features/chat/list/
+  arrives unread keeps the marker, and what is read later does not move it; a reply read on arrival
+  after your own message starts no New divider: the marker follows your send; a divider shown above
+  unread messages stays where it is when you reply; messages replayed by a catch-up into the chat
+  being viewed are read on arrival, with no divider; a chat not viewed keeps its divider; ui/features/chat/list/
   MessageListHooks.test.tsx :: reports a divider above the rendered range when its row is not mounted;
   ui/features/chat/lib/lib.test.ts :: counts a list sharing only a floating item as replaced (the
   divider moves with the loaded unread run, so it never anchors the list); journeys/test_list.py ::
-  opened_at_the_unread_divider_stays_when_older_history_loads (C5).
+  opened_at_the_unread_divider_stays_when_older_history_loads (C5),
+  a_reply_read_on_arrival_after_your_own_message_starts_no_divider.
 - **Not pinned**: the bar jumping to the divider, and "Mark as read" keeping the divider; a component
   test of the bar would pin them.
 
@@ -978,7 +985,12 @@ accessibility.
   picked (a group left, blocked, announcement-only) is shown as unavailable in the footer while the
   dialog is open and is checked again at send (`forwardToTarget`): it is skipped, never sent to, and
   named in the result toast ("Forwarded to Ines. Not sent to Crux (You left this group)."); when
-  nothing else went, the dialog stays open with the reason. A message being forwarded that is deleted
+  nothing else went, the dialog stays open with the reason. A chat counts as forwarded to only once
+  its send went through: a send the network refused is reported as not forwarded ("Couldn't send to
+  Ines: Couldn't send."), the dialog stays, Send tries only those chats again and replaces the failed
+  message there instead of adding a second one, and until then that message sits in its chat as a
+  failed message with its own Retry (a send that may have gone out, "May have sent", counts as sent,
+  as M4 treats it). A message being forwarded that is deleted
   for everyone or expires meanwhile closes the dialog with a "This message was deleted" toast (M15);
   nothing deleted is ever forwarded.
 - **Picking and un-picking**: a picked chat always comes off again, also one that became unavailable
@@ -997,14 +1009,18 @@ accessibility.
 - **Pinned by**: core/domain/forward.test.ts; ui/features/forward/model.test.ts, media.test.ts and
   send.test.ts (including forwardToTarget re-checks the chat at send); ui/features/forward/
   ForwardDialog.test.tsx (all, including its message goes, its message is edited while it is open,
-  taking a picked chat off again, and Home and End); ui/primitives/CommandPalette.test.tsx (all);
+  taking a picked chat off again, Home and End, and does not say "Forwarded" for a send the network
+  refused); ui/features/forward/send.test.ts :: does not count a send the network refuses, sending the
+  item again from the dialog replaces the failed message, counts a sticker the network refuses as not
+  sent too; ui/primitives/CommandPalette.test.tsx (all);
   core/domain/forward.test.ts :: refuses view-once messages; ui/features/forward/model.test.ts ::
   marks each attachment as a voice message on its own, puts only the user's changes on top of the
   message as it is now; ui/features/chat/message/MessageItem.forward.test.tsx (all);
   journeys/test_dialogs.py :: forward_closes_when_its_message_is_deleted_for_everyone,
   forward_does_not_send_to_a_group_left_after_it_was_picked,
   forward_can_unpick_a_chat_that_became_unavailable,
-  forward_search_keeps_taking_typing_after_a_chat_is_clicked.
+  forward_search_keeps_taking_typing_after_a_chat_is_clicked,
+  journeys/test_connection.py :: forwarding_with_the_connection_down_does_not_say_it_was_forwarded.
 
 ### M6. Message request actions
 
@@ -1261,6 +1277,16 @@ accessibility.
   `Button` and `Switch` stay focusable, `aria-disabled` and ignoring activation, while they are
   disabled and have focus, and become `disabled` once focus leaves (`useSoftDisabled`). A disabled
   one without focus is `disabled` as ever.
+- **A working text field keeps focus**: a field whose form is saving is `readOnly` with `aria-busy`
+  (`TextInput`'s `busy`; a plain `textarea` takes the same two attributes), never `disabled`, which
+  would drop its focus to the page. New group's name, Edit group's name and description, Settings >
+  My profile's three fields, Add members' search, the Forward editor and the erase-everything
+  confirmation keep focus while they work and after a failure, so Enter tries again. Pinned by
+  ui/primitives/primitives.test.tsx :: TextInput busy; ui/features/groups/groups.test.tsx :: describe
+  "a form that is working keeps focus (M15)" (all three); ui/features/settings/pages/
+  ProfilePage.test.tsx :: keeps focus in the field while it saves and after it fails; journeys/
+  test_dialogs.py :: new_group_failing_to_create_keeps_focus_in_the_dialog,
+  edit_group_failing_to_save_keeps_focus_in_the_dialog, my_profile_failing_to_save_keeps_focus_in_settings.
 - **A group dialog whose action became impossible closes** with a short toast ("You can no longer
   change this group.", "You are no longer in this group." for Leave group), focus handed on as for
   any closing dialog: Edit group, Add members, Permissions, Group link and a member action after
@@ -1533,6 +1559,17 @@ accessibility.
   "supportsDeleteSync".
 - **Not pinned**: the Java side in signal-cli patch 0027 and signal-service-java 0004 (they run in
   `scripts/build-signal-cli.sh --test`, not in Vitest).
+
+### M19. A reaction or pin that fails says so
+
+- **Rule**: A reaction, taking one back, a pin or an unpin that cannot be sent is taken back on the
+  message and says so in an error toast, as a failed delete, vote or edit does: "Couldn't send your
+  reaction", "Couldn't remove your reaction", "Couldn't pin that message", "Couldn't unpin that
+  message".
+- **Why**: Decided with the connection fixes: it used to vanish without a word.
+- **Pinned by**: ui/features/chat/message/actions.test.tsx :: describe "a reaction or pin that could
+  not be sent" (all four); journeys/test_connection.py ::
+  a_reaction_sent_with_the_connection_down_says_it_failed.
 
 ---
 
@@ -2437,8 +2474,15 @@ accessibility.
 - **Rule**: Replying goes through the normal read path (earlier unread messages get a receipt or read
   sync, not just a local cursor). With receipts off or in a request, only a sync is sent. Receipt and
   sync outcomes are summarised and failures logged (types and counts only).
+- **A read that could not be sent is not lost**: when the receipt or sync fails (the connection is
+  down) the read position has already moved, so what failed is kept, one entry per chat, the messages
+  coalesced and bounded (200 per chat, 100 chats), and sent again when the connection comes back and
+  with the next read that goes out. Once sent it is forgotten, so nothing goes twice; a stopped
+  session forgets it.
 - **Why**: Bug report: the phone still showed the messages as unread.
-- **Pinned by**: core/services/readSync.test.ts (all ten); core/services/ReadStateService.test.ts.
+- **Pinned by**: core/services/readSync.test.ts (all ten); core/services/ReadStateService.test.ts
+  (describe "a read that could not be sent while the connection was down", all six);
+  journeys/test_connection.py :: a_chat_read_during_an_outage_is_reported_once_the_connection_is_back.
 
 ### V3. Message requests
 
@@ -2773,9 +2817,23 @@ accessibility.
 - **The banner's copy promises only what happens**: nothing resends by itself when the connection
   returns, so the offline line says a message that fails to send can be retried once it is back
   (never that it "will go out").
+- **The banner says what happened when the event stream gave up**: with no connect error behind it,
+  the stream giving up stores a "connection lost" error, so the banner reads "Lost the connection to
+  the signal-cli daemon." with Retry, never the catch-all.
+- **Snowdrop reconnects on its own** when the daemon is unreachable at start-up or the event stream
+  gave up: after 2 s, then 4, 8, 16, 32 and every 60 s, each wait shortened by up to 10% at random,
+  starting over after any success. The banner adds "Retrying automatically." while a try is planned;
+  its Retry tries at once and starts the waits over. Only `unreachable`, `timeout`, `connection-lost`,
+  `internal` and `io` are tried again this way; whatever needs the user (no account, no signal-cli, an
+  account number, locked storage, keyring and key errors, a refused setting) is not, and
+  `account-unavailable` keeps its own 60 s retry. It stops on sign-out, on leaving the demo and when
+  the backend is replaced (all `SyncService.stop()`).
 - **Why**: User bug: the link screen showed after a network blip.
 - **Pinned by**: ui/features/chat/ConnectionBanner.test.tsx :: offline copy promises only what
-  happens: a failed message can be retried; core/services/services.test.ts :: retries account-unavailable automatically every
+  happens: a failed message can be retried, says the connection was lost when the event stream gave
+  up, says it is retrying by itself while a try is planned; core/services/reconnect.test.ts (all);
+  journeys/test_connection.py :: the_banner_for_a_stream_that_gave_up_says_something_specific;
+  core/services/services.test.ts :: retries account-unavailable automatically every
   60s, never routing to the link screen; a failed reconnect reports the error, and the next Retry
   tries again; platform/tauri/TauriTransport.test.ts :: retries a subscription while signal-cli is
   restarting, and gives up when it is missing; src-tauri/src/process.rs ::

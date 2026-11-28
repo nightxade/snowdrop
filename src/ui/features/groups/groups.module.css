@@ -36,6 +36,7 @@
   outline: none;
 }
 
+.textarea[aria-busy='true'],
 .textarea:disabled {
   opacity: 0.6;
 }

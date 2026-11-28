@@ -206,3 +206,25 @@ def deliver_disappearing(page, key, text, after_read_ms):
     row = f'[data-message-id="{author}:{sent}"]'
     page.wait_for(f'!!document.querySelector({row!r})')
     return author, sent, row
+
+
+# ---------------------------------------------------------------- the connection
+
+CONNECTION_BANNER = '[data-snowdrop=connection-banner]'
+
+
+def drop_connection(page):
+    """The connection goes away (the daemon stops): the banner shows, every command fails, and what arrives meanwhile waits for `restore_connection`."""
+    page.eval('return await __journey.drop()')
+    page.wait_for(f'!!document.querySelector({CONNECTION_BANNER!r})')
+
+
+def restore_connection(page):
+    """The connection comes back: the banner goes, and what waited arrives in a burst."""
+    page.eval('return await __journey.restore()')
+    page.wait_for(f'!document.querySelector({CONNECTION_BANNER!r})', 5000)
+
+
+def forget_expected_errors(page):
+    """A journey that works through an outage on purpose: the app logs each failed command with `console.error`, which would fail the run."""
+    page.eval('return (window.__errors.length = 0, 1)')

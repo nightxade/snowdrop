@@ -34,6 +34,7 @@ const PASS_THROUGH_FALLBACKS: Record<string, string> = {
 const GENERIC_MESSAGES: Record<string, DetailMessage> = {
   unreachable: () =>
     "Couldn't connect. Check your network, and that the other side is running, then try again.",
+  'connection-lost': () => 'The connection was lost.',
   timeout: () => "That didn't answer in time. Try again.",
   http: (detail) =>
     /host header/iu.test(detail)

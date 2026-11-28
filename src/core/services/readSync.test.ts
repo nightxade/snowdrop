@@ -179,6 +179,72 @@ describe('read sync: reading always reaches the user’s own devices', () => {
     expect(stores.ui.getState().unreadMarkers[conv]).toBe(marker);
   });
 
+  it('a reply read on arrival after your own message starts no New divider: the marker follows your send', async () => {
+    const { backend, stores, sync, send, conv, peerOf } = await setup();
+    await sync.markConversationRead(conv);
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    stores.ui.getState().setUnreadMarker(conv, stores.conversations.getState().readCursors[conv]!);
+    await send.send({ conversationId: conv, text: 'mine', mentionIds: [], attachments: [] });
+    const cursor = stores.conversations.getState().readCursors[conv]!;
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(cursor);
+    backend.deliver(incoming(conv, peerOf(conv), NOW + 9));
+    await sync.idle();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(0);
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(
+      stores.conversations.getState().readCursors[conv],
+    );
+    expect(stores.ui.getState().unreadMarkers[conv]).toBeGreaterThan(cursor);
+  });
+
+  it('a divider shown above unread messages stays where it is when you reply', async () => {
+    const { backend, stores, sync, send, conv, peerOf } = await setup();
+    await sync.markConversationRead(conv);
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    const marker = stores.conversations.getState().readCursors[conv]!;
+    stores.ui.getState().setUnreadMarker(conv, marker);
+    stores.ui.getState().setScrolledUp(conv, true);
+    backend.deliver(incoming(conv, peerOf(conv), NOW + 9));
+    await sync.idle();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(1);
+    await send.send({ conversationId: conv, text: 'mine', mentionIds: [], attachments: [] });
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(0);
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(marker);
+  });
+
+  it('messages replayed by a catch-up into the chat being viewed are read on arrival, with no divider; a chat not viewed keeps its divider', async () => {
+    const { backend, stores, sync, send, conv, peerOf } = await setup();
+    const other = backend.world.conversationIds.get('dm-ines')!;
+    await sync.markConversationRead(conv);
+    await sync.markConversationRead(other);
+    stores.ui.getState().setWindowFocused(true);
+    stores.ui.getState().selectConversation(conv);
+    const marker = stores.conversations.getState().readCursors[conv]!;
+    stores.ui.getState().setUnreadMarker(conv, marker);
+    stores.ui
+      .getState()
+      .setUnreadMarker(other, stores.conversations.getState().readCursors[other]!);
+    // The user spoke last in the viewed chat: what the catch-up replays after it is still read on arrival.
+    await send.send({ conversationId: conv, text: 'mine', mentionIds: [], attachments: [] });
+    const otherMarker = stores.ui.getState().unreadMarkers[other];
+    const otherPeer = backend.world.conversations
+      .get(other)!
+      .memberIds.find((m) => m !== backend.world.self.id)!;
+    backend.emit('catchingUp', { seq: 1 });
+    for (const at of [NOW + 20, NOW + 21]) {
+      backend.deliver(incoming(conv, peerOf(conv), at));
+      backend.deliver(incoming(other, otherPeer, at + 100));
+    }
+    await sync.idle();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(0);
+    expect(stores.ui.getState().unreadMarkers[conv]).toBe(
+      stores.conversations.getState().readCursors[conv],
+    );
+    expect(stores.conversations.getState().unread[other]?.count).toBe(2);
+    expect(stores.ui.getState().unreadMarkers[other]).toBe(otherMarker);
+  });
+
   it('replying to a chat with unread messages acks them (it used to only move the cursor)', async () => {
     const { backend, stores, sync, send, conv, peerOf, markRead } = await setup();
     stores.ui.getState().setWindowFocused(false);

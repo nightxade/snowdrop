@@ -72,7 +72,10 @@ export function toggleReaction(app: AppServices, m: Message, emoji: string): voi
   const selfId = app.stores.session.getState().self?.id;
   const adding = !m.reactions.some((r) => r.authorId === selfId && r.emoji === emoji);
   if (adding) app.stores.local.getState().noteReactionUsed(emoji);
-  void app.send.toggleReaction(m.conversationId, m, emoji);
+  // A reaction that could not go out is taken back; say so, as for a failed delete or vote.
+  void app.send.toggleReaction(m.conversationId, m, emoji).then((ok) => {
+    if (!ok) report(app, adding ? "Couldn't send your reaction" : "Couldn't remove your reaction");
+  });
 }
 
 export function copyMessageText(app: AppServices, m: Message): void {
@@ -95,6 +98,7 @@ export function setPinned(app: AppServices, m: Message, pin: boolean): void {
         kind: 'success',
         source: 'core',
       });
+    else report(app, pin ? "Couldn't pin that message" : "Couldn't unpin that message");
   });
 }
 

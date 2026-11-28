@@ -61,6 +61,11 @@ export type TargetResult =
       delivered: string[];
       /** Nothing was tried: the chat is unavailable now (left, blocked, announcement-only). */
       skipped?: true;
+      /**
+       * The item whose send was refused: it waits in that chat as a failed message, with its own
+       * Retry. Sending the item again from the dialog replaces it (`failedBefore`).
+       */
+      refused?: { key: string; nonce: string };
     };
 
 /** A raster image or a voice note shows its own picture on the unsent message, as the composer's do. */
@@ -111,12 +116,14 @@ const fail = (
   id: ConversationId,
   reason: string,
   delivered: ReadonlySet<string>,
+  refused?: { key: string; nonce: string },
 ): Extract<TargetResult, { ok: false }> => ({
   id,
   ok: false,
   reason,
   sent: delivered.size,
   delivered: [...delivered],
+  ...(refused ? { refused } : {}),
 });
 
 /**
@@ -124,13 +131,18 @@ const fail = (
  * (nothing is opened); a message request is accepted first, which is what
  * writing to it does. Never rejects: a send that can't start says why.
  * `alreadySent` names items to skip (a retry after some went through); the
- * result counts them with the rest.
+ * result counts them with the rest. An item counts as sent only once its send
+ * went through: one the network refused stays in that chat as a failed message
+ * (with Retry) and the chat is reported as not forwarded to. `failedBefore`
+ * names, per item, the failed message an earlier try left, which sending the
+ * item again replaces rather than duplicates.
  */
 export async function forwardToTarget(
   app: AppServices,
   target: ForwardTarget,
   items: readonly ForwardItem[],
   alreadySent: ReadonlySet<string> = new Set(),
+  failedBefore: ReadonlyMap<string, string> = new Map(),
 ): Promise<TargetResult> {
   const keys = items.map(itemKey);
   const delivered = new Set(keys.filter((k) => alreadySent.has(k)));
@@ -158,8 +170,12 @@ export async function forwardToTarget(
       // Sent messages only appear in a window anchored to the present.
       const window = app.stores.messages.getState().windows[id];
       if (window && !window.anchoredToPresent) await app.history.jumpToPresent(id);
+      const earlier = failedBefore.get(key);
+      if (earlier !== undefined) await app.send.discard(id, earlier);
       if (item.kind === 'sticker') {
-        await app.send.sendSticker({ conversationId: id, sticker: item.sticker });
+        const nonce = await app.send.sendSticker({ conversationId: id, sticker: item.sticker });
+        if (await app.send.hasFailed(nonce))
+          return fail(id, "Couldn't send.", delivered, { key, nonce });
         delivered.add(key);
         continue;
       }
@@ -177,6 +193,8 @@ export async function forwardToTarget(
         ...(item.preview ? { preview: outgoingPreview(item.preview) } : {}),
       });
       if (nonce === null) return fail(id, 'There was nothing to send.', delivered);
+      if (await app.send.hasFailed(nonce))
+        return fail(id, "Couldn't send.", delivered, { key, nonce });
       delivered.add(key);
     }
     return { id, ok: true, sent: delivered.size, delivered: [...delivered] };
@@ -189,17 +207,25 @@ export async function forwardToTarget(
 
 /**
  * Sends to every target at once; each chat keeps the messages' order.
- * `progress` names the items each chat already has from an earlier try.
+ * `progress` names the items each chat already has from an earlier try, and
+ * `failedBefore` the failed messages that try left (item key to nonce).
  */
 export function forwardToTargets(
   app: AppServices,
   targets: readonly ForwardTarget[],
   items: readonly ForwardItem[],
   progress: ReadonlyMap<ConversationId, ReadonlySet<string>> = new Map(),
+  failedBefore: ReadonlyMap<ConversationId, ReadonlyMap<string, string>> = new Map(),
 ): Promise<TargetResult[]> {
   return Promise.all(
     targets.map((target) =>
-      forwardToTarget(app, target, items, progress.get(target.id) ?? new Set<string>()),
+      forwardToTarget(
+        app,
+        target,
+        items,
+        progress.get(target.id) ?? new Set<string>(),
+        failedBefore.get(target.id) ?? new Map<string, string>(),
+      ),
     ),
   );
 }

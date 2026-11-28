@@ -91,6 +91,143 @@ describe('ReadStateService', () => {
     expect(onError).toHaveBeenCalledWith(failure, 'read receipt failed (1 of 2 recipients)');
   });
 
+  describe('a read that could not be sent while the connection was down', () => {
+    async function unreadFrom(
+      ctx: Awaited<ReturnType<typeof setup>>,
+      conversation: ConversationId,
+      author: string,
+      sentAt: number,
+    ) {
+      ctx.stores.ui.getState().setWindowFocused(false);
+      ctx.backend.deliver(incoming(conversation, author, sentAt));
+      await ctx.sync.idle();
+    }
+    const refsOf = (call: unknown[]) =>
+      (call[1] as { sentAt: number }[])
+        .map((m) => m.sentAt)
+        .filter((sentAt) => sentAt >= NOW)
+        .sort();
+
+    it('is sent once the connection is back, and only once', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer } = ctx;
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await readState.markConversationRead(conv);
+      expect(markRead).toHaveBeenCalledTimes(1);
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(2);
+      expect(refsOf(markRead.mock.calls[1]!)).toEqual([NOW + 1]);
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends no receipt for a failed read in a chat blocked since, only the sync', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer, stores } = ctx;
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await readState.markConversationRead(conv);
+      expect(markRead.mock.calls[0]?.[2]).toBeUndefined();
+      stores.conversations
+        .getState()
+        .upsert({ ...stores.conversations.getState().byId[conv]!, blocked: true });
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(2);
+      expect(markRead.mock.calls[1]?.[2]).toEqual({ syncOnly: true });
+    });
+
+    it('is sent when the backend comes back online', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer, scheduler } = ctx;
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await readState.markConversationRead(conv);
+      await backend.disconnect();
+      void backend.connect();
+      await vi.waitFor(() => {
+        scheduler.advance(1);
+        expect(markRead).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('is coalesced per chat: later failed reads join it in one call', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer } = ctx;
+      const markRead = vi.spyOn(backend, 'markRead').mockRejectedValue(new Error('Not connected'));
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      await readState.markConversationRead(conv);
+      await unreadFrom(ctx, conv, peer, NOW + 2);
+      await readState.markConversationRead(conv);
+      markRead.mockResolvedValue(undefined);
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(3);
+      expect(refsOf(markRead.mock.calls[2]!)).toEqual([NOW + 1, NOW + 2]);
+    });
+
+    it('goes along with the next read that is sent, in the chat it failed in', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer } = ctx;
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      await readState.markConversationRead(conv);
+      await unreadFrom(ctx, conv, peer, NOW + 2);
+      await readState.markConversationRead(conv);
+      expect(markRead).toHaveBeenCalledTimes(2);
+      expect(refsOf(markRead.mock.calls[1]!)).toEqual([NOW + 1, NOW + 2]);
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes out after a read in another chat gets through', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer } = ctx;
+      const other = backend.world.conversationIds.get('dm-tavi')!;
+      const otherPeer = backend.world.conversations
+        .get(other)!
+        .memberIds.find((m) => m !== ctx.selfId)!;
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      await readState.markConversationRead(conv);
+      await unreadFrom(ctx, other, otherPeer, NOW + 2);
+      await readState.markConversationRead(other);
+      await readState.waitForReceipts();
+      await vi.waitFor(() => {
+        expect(markRead).toHaveBeenCalledTimes(3);
+      });
+      expect(markRead.mock.calls.map((c) => c[0])).toEqual([conv, other, conv]);
+    });
+
+    it('is forgotten when the session is torn down', async () => {
+      const ctx = await setup();
+      const { backend, readState, conv, peer } = ctx;
+      const markRead = vi
+        .spyOn(backend, 'markRead')
+        .mockRejectedValueOnce(new Error('Not connected'));
+      await unreadFrom(ctx, conv, peer, NOW + 1);
+      await readState.markConversationRead(conv);
+      readState.teardown();
+      readState.resendFailedReads();
+      await readState.waitForReceipts();
+      expect(markRead).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('stopping waits only briefly on a receipt that hangs', async () => {
     const { backend, stores, sync, readState, scheduler, conv, peer } = await setup();
     stores.ui.getState().setWindowFocused(false);

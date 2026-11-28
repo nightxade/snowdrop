@@ -14,6 +14,7 @@
  */
 import type { MockBackend } from '@/core/backend/mock';
 import { MOCK_EMOJI_PNG } from '@/core/backend/mock/content/customEmoji';
+import { AppError } from '@/core/lib';
 import { messageId, type ConversationId, type Message } from '@/core/domain';
 import { attentionOf, isMuted, selectConversationView, uiSelectors } from '@/core/stores';
 import { previewText } from '@/ui/features/conversation';
@@ -79,6 +80,15 @@ export interface JourneyDriver {
   setSendDelay(ms: number): void;
   /** Every answer to a message request (accept, delete) from now on takes this many ms before the backend takes it. */
   setAnswerDelay(ms: number): void;
+  /**
+   * The connection goes away (the daemon stops): the backend turns offline, so every command fails
+   * with "Not connected", and what arrives meanwhile (`deliver`, `emit`) waits until `restore`.
+   */
+  drop(): Promise<void>;
+  /** The connection comes back: the backend reconnects, then what waited arrives in a burst. */
+  restore(): Promise<void>;
+  /** How many read receipts / read syncs the backend has taken so far. */
+  readsTaken(): number;
   /** Shows an info toast; returns its id. */
   toast(message: string): string;
   dismissToast(id: string): void;
@@ -142,6 +152,35 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
     const author = personId ?? members.find((m) => m !== world.self.id);
     if (!author) throw new Error('journey: nobody to send from');
     return author;
+  };
+  // While the connection is dropped, what would arrive from the network waits here.
+  let waiting: (() => void)[] | null = null;
+  const deliverNow = backend.deliver.bind(backend);
+  backend.deliver = (message) => {
+    if (waiting)
+      waiting.push(() => {
+        deliverNow(message);
+      });
+    else deliverNow(message);
+  };
+  const emitNow = backend.emit.bind(backend);
+  const arrive = (event: string, payload: unknown): void => {
+    if (waiting && event !== 'status')
+      waiting.push(() => {
+        emitNow(event as 'status', payload as never);
+      });
+    else emitNow(event as 'status', payload as never);
+  };
+  // The demo takes a read receipt and a delete sync even with no connection; a real daemon cannot.
+  const markReadNow = backend.markRead.bind(backend);
+  backend.markRead = async (...args) => {
+    if (waiting) throw new AppError('unreachable', 'Not connected');
+    return markReadNow(...args);
+  };
+  const syncDeleteNow = backend.syncDeleteForMe.bind(backend);
+  backend.syncDeleteForMe = async (...args) => {
+    if (waiting) throw new AppError('unreachable', 'Not connected');
+    return syncDeleteNow(...args);
   };
   let sendDelayMs: number | null = null;
   let answerDelayMs: number | null = null;
@@ -253,7 +292,30 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
       snowdrop.stores.ui.getState().dismissToast(id);
     },
     emit: (event, payload) => {
-      backend.emit(event as 'status', payload as never);
+      arrive(event, payload);
+    },
+    readsTaken: () => backend.readReceiptsSent.length,
+    drop: async () => {
+      waiting ??= [];
+      await backend.disconnect();
+    },
+    restore: async () => {
+      // A daemon says it has caught up after what it queued, not before: the demo's connect
+      // announces it at once, so that is held back until the burst has arrived.
+      const heldCaughtUp: unknown[] = [];
+      backend.emit = (event, payload) => {
+        if (event === 'caughtUp') heldCaughtUp.push(payload);
+        else emitNow(event, payload);
+      };
+      try {
+        await backend.connect();
+      } finally {
+        backend.emit = emitNow;
+      }
+      const burst = waiting ?? [];
+      waiting = null;
+      for (const arrival of burst) arrival();
+      for (const payload of heldCaughtUp) emitNow('caughtUp', payload as never);
     },
     removeMember: (conversation, memberId) => {
       const id = conv(conversation);

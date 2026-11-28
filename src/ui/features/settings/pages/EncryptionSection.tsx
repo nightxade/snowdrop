@@ -763,7 +763,7 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
                 data-autofocus
                 autoComplete="off"
                 spellCheck={false}
-                disabled={busy}
+                busy={busy}
                 value={typed}
                 onChange={(e) => {
                   setTyped(e.target.value);

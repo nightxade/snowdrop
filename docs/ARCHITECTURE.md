@@ -314,7 +314,8 @@ Outside both queues, on purpose:
   `contactUpdated` / `conversationUpdated`; read receipts and read syncs go out
   one at a time, in order, behind the queue, so a slow `sendReceipt` delays only
   later receipts (receipts held while the phone's settings were unknown are
-  released together once they are known, and `stop()` waits briefly for the
+  released together once they are known, ones that failed are kept per chat and
+  sent again when the connection is back, and `stop()` waits briefly for the
   one in flight). The initial queries (self, contacts, conversations) wait for
   the contact listing at most a few seconds, and an unreadable history archive
   degrades to "no imported history" rather than failing the listing.
@@ -716,7 +717,7 @@ screenshot under `journeys/shots/` (git-ignored).
 The journey bundle is the production build plus `window.__journey`
 (`src/app/journeyDriver.ts`): small controls over the demo backend that reuse
 its own hooks, namely live arrivals (`deliver`), a catch-up replayed the way the
-patched signal-cli does it (`startCatchUp`, `caughtUp`), receipts, typing, any other backend event as if it came from the network (`emit`: an edit, a delete, a reaction, a request answered on the phone), slower history loads, sends and message-request answers (`setLoadDelay`, `setSendDelay`, `setAnswerDelay`), a delivered body
+patched signal-cli does it (`startCatchUp`, `caughtUp`), receipts, typing, any other backend event as if it came from the network (`emit`: an edit, a delete, a reaction, a request answered on the phone), slower history loads, sends and message-request answers (`setLoadDelay`, `setSendDelay`, `setAnswerDelay`), the connection going away and coming back (`drop`, `restore`: commands fail with "Not connected" and what arrives meanwhile waits for the restore, then arrives in a burst, followed by the `caughtUp` the connect announced, as a daemon says it after what it queued), a delivered body
 taken verbatim or with a custom emoji, and a few read-only queries. `?journeyCatchUp=held` makes the demo act like a patched
 signal-cli (`catchingUpSignal`, `orderedCatchingUp`), holding its first
 `caughtUp` back until the journey sends it. The driver is imported only behind

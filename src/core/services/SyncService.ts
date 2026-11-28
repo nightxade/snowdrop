@@ -37,6 +37,7 @@ import {
   type MessageStatus,
 } from '@/core/domain';
 import {
+  AppError,
   createLogger,
   Emitter,
   stripBidiControls,
@@ -115,6 +116,8 @@ export interface SyncServiceDeps {
   seedPageSize?: number;
   /** How often expired (disappearing) messages are purged. */
   purgeIntervalMs?: number;
+  /** Jitter for the reconnect delay (0 up to 1); tests pass a fixed one. */
+  random?: () => number;
 }
 
 export interface SyncEvents {
@@ -192,6 +195,30 @@ const SETUP_STATE_MESSAGES: Partial<Record<ErrorKind, string>> = {
  * interval, same as if the user kept pressing the connection banner's Retry.
  */
 const ACCOUNT_UNAVAILABLE_RETRY_MS = 60_000;
+
+/**
+ * When the connection fails (the daemon is not there at start-up, or the event stream gave up),
+ * Snowdrop tries again by itself: after 2 s, then twice as long each time, never more than 60 s
+ * apart, each wait shortened by up to 10% at random so many windows do not knock together. A
+ * success starts the sequence over, and so does the banner's Retry (which also tries at once).
+ */
+const RECONNECT_FIRST_MS = 2_000;
+const RECONNECT_MAX_MS = 60_000;
+const RECONNECT_JITTER = 0.1;
+
+/**
+ * The failures worth trying again on their own: the daemon is not answering (yet) or the
+ * stream broke. Anything that needs the user (no account, no signal-cli, a locked store, a
+ * wrong key, a refused connection setting) is left to them, and `account-unavailable` has its own
+ * slower retry above.
+ */
+const RECONNECT_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
+  'unreachable',
+  'timeout',
+  'connection-lost',
+  'internal',
+  'io',
+]);
 
 /**
  * Tags a connect/initial-sync failure once `doStart` has logged and stored
@@ -275,6 +302,9 @@ export class SyncService {
   private backendCatchUpSeq = 0;
   /** A pending steady-state retry after `account-unavailable` (see `doStart`'s catch). */
   private accountRetryCancel: Cancel | null = null;
+  /** The pending automatic try after a failed connection, and how many it has made since a success. */
+  private reconnectCancel: Cancel | null = null;
+  private reconnectAttempts = 0;
   constructor(private readonly deps: SyncServiceDeps) {
     this.receipts = deps.receipts ?? new ReceiptBuffer();
     this.pendingOps = deps.pendingOps ?? new PendingOpsBuffer();
@@ -389,6 +419,8 @@ export class SyncService {
       const { link } = this.deps.stores.session.getState();
       if (link !== 'error' && link !== 'offline') return Promise.resolve();
     }
+    // A try made by hand (Retry, start-up) starts the waits over; the timer's own try keeps counting.
+    if (!this.autoStarting) this.resetReconnect();
     const attempt: Promise<void> = (this.connected ? this.doReconnect() : this.doStart()).finally(
       () => {
         if (this.startPromise === attempt) this.startPromise = null;
@@ -396,6 +428,38 @@ export class SyncService {
     );
     this.startPromise = attempt;
     return attempt;
+  }
+
+  /** True while the reconnect timer's own `start()` is being made (it must not reset the waits). */
+  private autoStarting = false;
+
+  /** Forgets the pending automatic try and the waits so far. */
+  private resetReconnect(): void {
+    this.reconnectCancel?.();
+    this.reconnectCancel = null;
+    this.reconnectAttempts = 0;
+    this.deps.stores.session.getState().setRetrying(false);
+  }
+
+  /** Plans the next automatic try after a connection failure, unless one is planned. */
+  private scheduleReconnect(): void {
+    if (this.reconnectCancel) return;
+    const base = Math.min(RECONNECT_FIRST_MS * 2 ** this.reconnectAttempts, RECONNECT_MAX_MS);
+    const random = this.deps.random ?? Math.random;
+    const delay = Math.round(base * (1 - RECONNECT_JITTER * random()));
+    this.reconnectAttempts++;
+    this.deps.stores.session.getState().setRetrying(true);
+    log.info('reconnecting later', { attempt: this.reconnectAttempts, delayMs: delay });
+    this.reconnectCancel = this.deps.scheduler.setTimeout(() => {
+      this.reconnectCancel = null;
+      this.deps.stores.session.getState().setRetrying(false);
+      this.autoStarting = true;
+      const attempt = this.start();
+      this.autoStarting = false;
+      attempt.catch(
+        ignored('an automatic try’s failure is already reported by the connect itself'),
+      );
+    }, delay);
   }
 
   private async doStart(): Promise<void> {
@@ -428,6 +492,7 @@ export class SyncService {
       throw error;
     }
     this.connected = true;
+    this.resetReconnect();
     // Before the gate opens: nothing live can have been let through yet, so
     // whatever listens for it (notifications) is ready for the first one.
     await this.deps.postConnect?.run('before-live');
@@ -468,6 +533,7 @@ export class SyncService {
       this.failConnect(error, 'reconnect failed');
       throw error;
     }
+    this.resetReconnect();
     await this.deps.postConnect?.run('before-live');
     this.runPostReady();
   }
@@ -511,6 +577,9 @@ export class SyncService {
     // slower, steady pace rather than leaving it to a manual Retry click —
     // this must never happen for `no-account`/`account-required`, which
     // mean the user has to act (link, or enter an account number).
+    // What needs the user is left to them (the backend's own `error` status may have planned a try).
+    if (RECONNECT_KINDS.has(appError.kind)) this.scheduleReconnect();
+    else this.resetReconnect();
     if (appError.kind === 'account-unavailable') {
       this.accountRetryCancel = this.deps.scheduler.setTimeout(() => {
         this.accountRetryCancel = null;
@@ -616,6 +685,7 @@ export class SyncService {
       );
     this.accountRetryCancel?.();
     this.accountRetryCancel = null;
+    this.resetReconnect();
     this.phonePrivacy.cancelRetry();
     this.pruneTimer?.();
     this.expiry.teardown();
@@ -929,6 +999,19 @@ export class SyncService {
           }
           // The daemon may have restarted: read the phone's settings again.
           void this.phonePrivacy.refresh();
+        }
+        // Reads made while the connection was down were never reported: report them now.
+        if (status === 'online' && this.connected) this.readState.resendFailedReads();
+        if (status === 'online') this.resetReconnect();
+        // The event stream gave up and no failure came with it (a failed connect stores its own):
+        // say what happened, and try again on our own.
+        if (status === 'error' && this.connected) {
+          if (!this.deps.stores.session.getState().error)
+            this.deps.stores.session
+              .getState()
+              .markFailed(new AppError('connection-lost', 'The event stream gave up'));
+          if (RECONNECT_KINDS.has(this.deps.stores.session.getState().error?.kind ?? 'unknown'))
+            this.scheduleReconnect();
         }
         this.deps.stores.session.getState().setLink(status);
       },

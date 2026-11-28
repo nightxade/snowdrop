@@ -430,6 +430,16 @@ export class SendService {
   }
 
   /**
+   * Whether the send behind this nonce was refused: its message is in the chat as a failed one,
+   * waiting for Retry. One that may have gone out (unconfirmed) is not counted: it can be in the
+   * chat already. Once a send has gone through this is false.
+   */
+  async hasFailed(nonce: string): Promise<boolean> {
+    const row = await this.deps.repository.get(pendingMessageId(nonce));
+    return row?.status === 'failed' && row.sendUnconfirmed !== true;
+  }
+
+  /**
    * Sends a sticker: the message's whole content, so no text pipeline, no
    * markdown and no attachments — only an optional quote. Same optimistic
    * row, outbox entry, status updates and retry as any other send. Resolves
@@ -859,6 +869,7 @@ export class SendService {
     // any other, so it goes through the read path (which tells the senders
     // and the user's other devices) rather than just moving the cursor.
     // Best effort: a failure here must not keep the queued operations from being sent.
+    const markerFollows = this.markerFollowsCursor(out.conversationId);
     try {
       if (this.deps.readConversation) {
         await this.deps.readConversation(out.conversationId);
@@ -871,7 +882,34 @@ export class SendService {
     } catch (error) {
       this.onError(error, 'marking the conversation read after sending failed');
     }
+    markerFollows();
     for (const op of out.queue) await this.commitQueued(out.conversationId, stored, op);
+  }
+
+  /**
+   * Called before the user's own send marks its chat read; the function it returns, called after,
+   * moves the chat's "New" marker along with the read position when they were together with
+   * nothing unread: a reply that is then read on arrival starts no divider (C8). A marker left
+   * behind by unread messages stays where it is: the divider shown above them is not moved by
+   * reading them.
+   */
+  private markerFollowsCursor(conversationId: ConversationId): () => void {
+    const { conversations, ui } = this.deps.stores;
+    const marker = ui.getState().unreadMarkers[conversationId];
+    const unread = conversations.getState().unread[conversationId];
+    const together =
+      marker !== undefined &&
+      marker === conversations.getState().readCursors[conversationId] &&
+      !(unread && (unread.count > 0 || unread.mentions > 0));
+    return () => {
+      const cursor = conversations.getState().readCursors[conversationId];
+      if (
+        together &&
+        cursor !== undefined &&
+        ui.getState().unreadMarkers[conversationId] === marker
+      )
+        ui.getState().setUnreadMarker(conversationId, cursor);
+    };
   }
 
   /** The message as it was actually sent (queued edits and reactions are replayed on top). */

@@ -177,18 +177,57 @@ describe('forwardToTarget', () => {
     expect(link?.preview?.image?.data.size).toBe(1);
   });
 
-  it('shows a send that the network refuses as a failed message in that chat, ready to retry', async () => {
+  it('does not count a send the network refuses: that chat was not forwarded to, and the failed message waits there for Retry', async () => {
     const id = kit.chat('dm-ines');
     await openChat(kit.snowdrop, id);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     kit.mock.failNext();
     const result = await forwardToTarget(kit.snowdrop, target('dm-ines'), [text('hello')]);
-    expect(result.ok).toBe(true);
     const own = ownMessages(kit.snowdrop, id).at(-1);
+    expect(result).toEqual({
+      id,
+      ok: false,
+      reason: "Couldn't send.",
+      sent: 0,
+      delivered: [],
+      refused: { key: '#0', nonce: own!.nonce },
+    });
     expect(own).toMatchObject({ body: 'hello', status: 'failed' });
     // Retry is the ordinary one: it sends this same message again.
     await kit.snowdrop.send.retry(id, own!.nonce!);
     expect(ownMessages(kit.snowdrop, id).at(-1)?.status).not.toBe('failed');
+  });
+
+  it('sending the item again from the dialog replaces the failed message instead of adding a second', async () => {
+    const id = kit.chat('dm-ines');
+    await openChat(kit.snowdrop, id);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    kit.mock.failNext();
+    const items = [text('hello')];
+    const first = await forwardToTarget(kit.snowdrop, target('dm-ines'), items);
+    expect(first.ok).toBe(false);
+    const failed = first.ok ? undefined : first.refused;
+    const again = await forwardToTarget(
+      kit.snowdrop,
+      target('dm-ines'),
+      items,
+      new Set(first.delivered),
+      new Map([[failed!.key, failed!.nonce]]),
+    );
+    expect(again).toMatchObject({ ok: true, sent: 1 });
+    const hellos = ownMessages(kit.snowdrop, id).filter((m) => m.body === 'hello');
+    expect(hellos.map((m) => m.status)).toEqual([expect.not.stringMatching(/^(failed|pending)$/u)]);
+  });
+
+  it('counts a sticker the network refuses as not sent too', async () => {
+    const id = kit.chat('dm-ines');
+    await openChat(kit.snowdrop, id);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    kit.mock.failNext();
+    const result = await forwardToTarget(kit.snowdrop, target('dm-ines'), [
+      { kind: 'sticker', sticker: { packId: 'p', stickerId: 1 } },
+    ]);
+    expect(result).toMatchObject({ ok: false, sent: 0, delivered: [] });
   });
 
   it('keeps the chats apart: one failing does not stop the others', async () => {
@@ -313,7 +352,9 @@ describe('forwardToTarget', () => {
     const id = directConversationId(friend.id);
     expect(stores.conversations.getState().byId[id]).toBeUndefined();
     const before = stores.ui.getState().selectedConversationBySpace;
-    const inputs = sentInputs();
+    // The demo world knows no such chat: let the backend take what is sent.
+    const send = vi.spyOn(kit.mock, 'send').mockResolvedValue({ sentAt: Date.now() });
+    const inputs = () => send.mock.calls.map(([input]) => input);
     const result = await forwardToTarget(
       kit.snowdrop,
       {

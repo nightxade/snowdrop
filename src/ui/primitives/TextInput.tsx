@@ -10,6 +10,12 @@ export interface TextInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   /** Trailing adornment (clear button…). */
   trailing?: ReactNode;
   size?: 'sm' | 'md';
+  /**
+   * The field's form is working. The field stays as it is, focus included (WebKit drops focus to
+   * the page when the focused field becomes `disabled`), and takes no typing: `readOnly` and
+   * `aria-busy`, not `disabled`.
+   */
+  busy?: boolean;
   ref?: Ref<HTMLInputElement> | undefined;
 }
 
@@ -20,6 +26,7 @@ export function TextInput({
   leading,
   trailing,
   size = 'md',
+  busy = false,
   id,
   className,
   ref,
@@ -36,7 +43,12 @@ export function TextInput({
           {label}
         </label>
       )}
-      <div className={styles.field} data-size={size} data-invalid={error ? '' : undefined}>
+      <div
+        className={styles.field}
+        data-size={size}
+        data-invalid={error ? '' : undefined}
+        data-busy={busy ? '' : undefined}
+      >
         {leading && (
           <span className={styles.adornment} aria-hidden>
             {leading}
@@ -48,7 +60,9 @@ export function TextInput({
           className={styles.input}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
+          aria-busy={busy ? true : undefined}
           {...rest}
+          readOnly={busy || rest.readOnly}
         />
         {trailing}
       </div>

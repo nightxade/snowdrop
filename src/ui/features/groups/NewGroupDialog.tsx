@@ -156,7 +156,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             value={title}
             autoComplete="off"
             data-autofocus
-            disabled={busy}
+            busy={busy}
             aria-required="true"
             trailing={
               graphemes(title).length > GROUP_LIMITS.title / 2 ? (

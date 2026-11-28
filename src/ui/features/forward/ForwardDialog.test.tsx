@@ -404,6 +404,33 @@ describe('Forward dialog: sending', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('does not say "Forwarded" for a send the network refused; the dialog stays, names the chat, and Send replaces the failed message', async () => {
+    const { snowdrop, onClose, chat, mock } = await open();
+    const toasts = () => snowdrop.stores.ui.getState().toasts.map((t) => t.message);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    pick('Ines');
+    vi.spyOn(mock, 'send').mockRejectedValueOnce(new Error('Not connected'));
+    fireEvent.click(primary());
+    fireEvent.click(primary());
+    await flush(snowdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toasts().some((m) => m.startsWith('Forwarded'))).toBe(false);
+    const alert = screen.getAllByRole('alert').find((a) => a.textContent)!;
+    expect(alert.textContent).toMatch(/^Couldn't send to .+: Couldn't send\.$/u);
+    const there = async () =>
+      (await snowdrop.repository.listAfter(chat('dm-ines'), 0)).filter(
+        (m) =>
+          m.body === 'worth keeping' && m.authorId === snowdrop.stores.session.getState().self!.id,
+      );
+    expect((await there()).map((m) => m.status)).toEqual(['failed']);
+    fireEvent.click(primary());
+    await flush(snowdrop);
+    expect(onClose).toHaveBeenCalled();
+    const after = await there();
+    expect(after).toHaveLength(1);
+    expect(after[0]?.status).not.toBe('failed');
+  });
+
   it('after a partial failure, a retry sends only the messages that did not go, and says what went', async () => {
     const kit = await bootForward();
     live.push(kit.snowdrop);

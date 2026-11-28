@@ -8,9 +8,30 @@ import { ignoresReselect } from './CommandPalette';
 import { DropdownMenu } from './Menu';
 import { tidyMenu, type MenuEntry } from './menuModel';
 import { Slot } from './Slot';
+import { TextInput } from './TextInput';
 import { TooltipProvider } from './Tooltip';
 
 afterEach(cleanup);
+
+describe('TextInput busy', () => {
+  it('stays focusable and enabled while it works, and takes no typing', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<TextInput label="Name" value="a" onChange={onChange} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    input.focus();
+    rerender(<TextInput label="Name" value="a" busy onChange={onChange} />);
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    await userEvent.keyboard('b');
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(<TextInput label="Name" value="a" onChange={onChange} />);
+    expect(input.readOnly).toBe(false);
+    expect(input.hasAttribute('aria-busy')).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+});
 
 describe('Avatar', () => {
   it('shows initials when there is no image', () => {

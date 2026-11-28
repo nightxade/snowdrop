@@ -127,6 +127,8 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
   const alive = useRef(true);
   /** How many of the messages each chat already has, so a retry sends only the rest. */
   const delivered = useRef(new Map<ConversationId, ReadonlySet<string>>());
+  /** The failed message a chat was left with (item key to nonce), replaced when it is tried again. */
+  const refused = useRef(new Map<ConversationId, ReadonlyMap<string, string>>());
   const searchRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const editorId = useId();
@@ -293,10 +295,16 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
     setSending(true);
     setFailure(null);
     const items = await itemsToSend();
-    const results = await forwardToTargets(app, picked, items, delivered.current);
+    const results = await forwardToTargets(app, picked, items, delivered.current, refused.current);
     for (const r of results) {
-      if (r.ok) delivered.current.delete(r.id);
-      else delivered.current.set(r.id, new Set(r.delivered));
+      if (r.ok) {
+        delivered.current.delete(r.id);
+        refused.current.delete(r.id);
+      } else {
+        delivered.current.set(r.id, new Set(r.delivered));
+        if (r.refused) refused.current.set(r.id, new Map([[r.refused.key, r.refused.nonce]]));
+        else refused.current.delete(r.id);
+      }
     }
     // The names the chat list shows, taken from the chats picked (they stay known if a chat goes).
     const titleOf = (id: ConversationId) => picked.find((t) => t.id === id)?.title || 'this chat';
@@ -569,7 +577,8 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
                 className={styles.textarea}
                 rows={5}
                 value={lonely.text}
-                disabled={sending}
+                readOnly={sending}
+                aria-busy={sending ? true : undefined}
                 onChange={(e) => {
                   const text = e.target.value;
                   editDraft(lonely, (edit) => ({ ...edit, text }));

@@ -1,6 +1,6 @@
 import json
 
-from common import TUI_SETTINGS, COMPOSER, IN_COMPOSER, LAST_MESSAGE, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, LAST_MESSAGE, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
 from harness import journey
 
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
@@ -1041,3 +1041,61 @@ def resetting_vim_settings_does_not_bring_the_intro_toast_back(page):
     page.click('[aria-label="Enable Vim Mode"]')
     settle(page, 1500)
     page.expect(f'{INTRO_COUNT} === 1', 'the intro toast showed again after Reset to defaults')
+
+
+# ------------------------------------------------------------------ a save that fails with the connection down (M15)
+
+IN_THE_DIALOG = 'document.querySelector("[role=dialog]").contains(document.activeElement)'
+
+
+@journey()
+def new_group_failing_to_create_keeps_focus_in_the_dialog(page):
+    """New group, named, with the connection down: Enter fails inline ("Check your connection"), and focus stays in the dialog so Enter can try again, not on the page behind it (M15)."""
+    page.key('k', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    page.type('>new message')
+    page.key('Enter')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] [role=option], [role=dialog] [cmdk-item]")].some((e) => e.textContent.trim() === "New group")', 5000)
+    click_text(page, '[role=dialog] [role=option], [role=dialog] [cmdk-item]', 'New group')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Next without members")')
+    click_text(page, '[role=dialog] button', 'Next without members')
+    page.wait_for('document.activeElement?.matches("[role=dialog] input")')
+    page.type('Offline crew')
+    drop_connection(page)
+    page.key('Enter')
+    page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')
+    quiet(page)
+    forget_expected_errors(page)
+    page.expect(IN_THE_DIALOG, 'focus fell to the page when creating the group failed')
+
+
+@journey()
+def edit_group_failing_to_save_keeps_focus_in_the_dialog(page):
+    """Edit group, the name changed, with the connection down: Enter fails inline, and focus stays in the dialog, not on the page behind it (M15)."""
+    open_conversation(page, 'allotment')
+    page.click('[data-snowdrop=chat-header] h1 button')
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    click_text(page, '[role=dialog] button', 'Edit group')
+    page.wait_for('[...document.querySelectorAll("[role=dialog]")].some((d) => d.textContent.includes("Group name"))')
+    quiet(page)
+    page.type(' more')
+    drop_connection(page)
+    page.key('Enter')
+    page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')
+    quiet(page)
+    forget_expected_errors(page)
+    page.expect(IN_THE_DIALOG, 'focus fell to the page when saving the group failed')
+
+
+@journey()
+def my_profile_failing_to_save_keeps_focus_in_settings(page):
+    """Settings > My profile, a name typed, with the connection down: Enter fails inline, and focus stays in Settings, not on the page behind it (M15)."""
+    open_settings_page(page, 'My profile')
+    page.eval('const i = document.querySelector("[role=dialog] input[aria-required=true]"); i.focus(); return 1')
+    page.type('x')
+    drop_connection(page)
+    page.key('Enter')
+    page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')
+    quiet(page)
+    forget_expected_errors(page)
+    page.expect(IN_THE_DIALOG, 'focus fell to the page when saving the profile failed')

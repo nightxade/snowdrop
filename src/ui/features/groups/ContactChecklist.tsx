@@ -86,7 +86,7 @@ export function ContactChecklist({
         onValueChange={setQuery}
         placeholder="Search by name or number"
         aria-label={searchLabel}
-        disabled={disabled ?? false}
+        busy={disabled ?? false}
         autoComplete="off"
         spellCheck={false}
       />

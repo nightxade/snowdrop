@@ -100,7 +100,8 @@ describe('Settings → Profile editor', () => {
     });
     expect(save().textContent).toBe('Saving…');
     expect(save().disabled).toBe(true);
-    expect(input('About').disabled).toBe(true);
+    // Read-only, not disabled: a disabled field would drop its focus (M15).
+    expect(input('About').readOnly).toBe(true);
     await act(async () => {
       finish(null);
       await tick();
@@ -213,6 +214,42 @@ describe('Settings → Profile editor', () => {
     });
     expect(screen.getByRole('alert').textContent).toMatch(/couldn't read that image/iu);
     expect(save().disabled).toBe(true);
+  });
+
+  it('keeps focus in the field while it saves and after it fails, so Enter tries again (M15)', async () => {
+    let settle!: (failure: string | null) => void;
+    const spy = vi.spyOn(snowdrop!.sync, 'updateProfile').mockReturnValueOnce(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    open();
+    type('First name', 'Ada');
+    const first = input('First name');
+    first.focus();
+    await act(async () => {
+      fireEvent.submit(first.form!);
+      await tick();
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    for (const name of ['First name', 'Last name', 'About']) {
+      expect(input(name).disabled).toBe(false);
+      expect(input(name).readOnly).toBe(true);
+      expect(input(name).getAttribute('aria-busy')).toBe('true');
+    }
+    expect(document.activeElement).toBe(first);
+    await act(async () => {
+      settle('Check your connection and try again.');
+      await tick();
+    });
+    expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/u);
+    expect(document.activeElement).toBe(first);
+    expect(first.readOnly).toBe(false);
+    await act(async () => {
+      fireEvent.submit(first.form!);
+      await tick();
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it('has no axe violations while idle, edited, and failed', async () => {
