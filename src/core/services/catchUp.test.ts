@@ -447,3 +447,54 @@ describe('older builds keep the quiet-period fallback', () => {
     expect(ctx.session().notificationsHeld).toBe(false);
   });
 });
+
+describe('a failed start', () => {
+  async function failingStart(failAt: 'connect' | 'later') {
+    const scheduler = new ManualScheduler(NOW);
+    const backend = new MockBackend({ seed: 7, clock: scheduler, scheduler, latencyMs: 0 });
+    backend.capabilities.setFeature('orderedCatchingUp', true);
+    backend.capabilities.setFeature('catchingUpSignal', true);
+    const stores = createStores();
+    const heldDuringConnect: boolean[] = [];
+    const realConnect = backend.connect.bind(backend);
+    vi.spyOn(backend, 'connect').mockImplementation(async () => {
+      const s = stores.session.getState();
+      heldDuringConnect.push(s.catchingUp && s.notificationsHeld);
+      if (failAt === 'connect') throw new Error('down');
+      await realConnect();
+    });
+    if (failAt === 'later') {
+      vi.spyOn(backend, 'getSelf').mockRejectedValue(new Error('sync failed'));
+    }
+    const sync = new SyncService({
+      backend,
+      repository: new MemoryMessageRepository(),
+      stores,
+      clock: scheduler,
+      scheduler,
+      onError: () => undefined,
+    });
+    await expect(sync.start()).rejects.toThrow();
+    return { stores, scheduler, heldDuringConnect };
+  }
+
+  it('clears both catch-up flags, so the sidebar is not left on Loading', async () => {
+    const { stores, heldDuringConnect } = await failingStart('connect');
+    // They were on while the start was under way, so clearing them is the code's doing.
+    expect(heldDuringConnect).toEqual([true]);
+    expect(stores.session.getState()).toMatchObject({
+      catchingUp: false,
+      notificationsHeld: false,
+    });
+  });
+
+  it('clears both flags when the failure comes after connecting, and no timer turns them on again', async () => {
+    const { stores, scheduler, heldDuringConnect } = await failingStart('later');
+    expect(heldDuringConnect).toEqual([true]);
+    scheduler.advance(SIGNALLED_CATCH_UP_CEILING_MS + 1_000);
+    expect(stores.session.getState()).toMatchObject({
+      catchingUp: false,
+      notificationsHeld: false,
+    });
+  });
+});

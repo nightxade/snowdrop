@@ -91,9 +91,10 @@ accessibility.
   caught-up signal; falls back to a quiet period when the backend never reports caught-up; a hard
   ceiling ends it even with a steady stream of messages; app/createSnowdrop.faulty.test.ts :: ends
   catching up only after every message delivered before caughtUp is stored; core/services/
-  services.test.ts :: reports failed initial sync as an error state.
-- **Not pinned**: the flags being cleared when a failed start disposes the tracker (only a code
-  comment in `SyncService.disposeCatchUp`); a unit test of `SyncService.disposeCatchUp` would pin it.
+  services.test.ts :: reports failed initial sync as an error state; core/services/catchUp.test.ts
+  :: describe "a failed start" (both flags were on during the start and are off after a failure at
+  connect and after one later in the initial sync, with no timer turning them on again).
+- **Not pinned**: nothing.
 
 ### S3. History import stays out of the sidebar
 
@@ -621,8 +622,10 @@ accessibility.
   core/domain/groupMessages.test.ts :: orders the new-messages divider by arrival (seq), not the
   sender clock; core/stores/conversations.test.ts :: counts a message from a sender with a skewed
   clock.
-- **Not pinned**: backfilled history taking sequence numbers below everything stored; a
-  `messages` store test with a backfilled page would pin it.
+  core/persistence/MessageRepository.test.ts :: backfills older history below existing seqs;
+  core/stores/messages.test.ts :: puts a backfilled page below everything stored, whatever the
+  senders' clocks say.
+- **Not pinned**: nothing.
 
 ### C11. The tab stop follows the newest message
 
@@ -895,7 +898,8 @@ accessibility.
   edit and a delete on messages above a reader who scrolled up).
 - **Density switch**: Toggle compact mode changes every row's height; measured, the first message in view stays within a pixel (journeys/test_appearance.py :: density_switch_keeps_a_scrolled_up_readers_message_in_place), so the anchor already covers it. A reader within the follow slack of the end is pinned to it (C1), not anchored.
 - **Not pinned**: a list held at the divider or a jump target is left to C5, so a row above it
-  changing size there still moves the view; a composer growing under a scrolled-up reader.
+  changing size there still moves the view. A composer growing under a scrolled-up reader is
+  pinned by journeys/test_list.py :: composer_growing_under_a_scrolled_up_reader_keeps_their_place (C5).
 
 ---
 
@@ -1146,10 +1150,11 @@ accessibility.
   ui/features/chat/message/MessageItem.refusals.test.tsx :: keeps R, Delete and + from falling through
   to the composer when they are refused, and picking the emoji you reacted with (removes your
   reaction); journeys/test_keyboard.py :: picking_the_emoji_you_reacted_with_removes_it.
-- **Not pinned**: Shift+F10 and the Menu key through the app's own code: WebKitGTK turns both into a
-  `contextmenu` event itself, so the journey stays green with those two branches of
-  `isContextMenuKey` removed (Ctrl+Enter is the app's alone and is pinned). Mod+Enter with the Meta
-  key.
+  ui/primitives/menuKeys.test.tsx (the Menu key, Shift+F10, Ctrl+Enter and Cmd+Enter each open a row's
+  context menu and a dropdown's menu, and F10 alone, Shift+F10 with Ctrl, Alt or Cmd, and Enter
+  with Shift or with Ctrl+Alt do not): the journey cannot tell, because WebKitGTK turns Shift+F10 and
+  the Menu key into a `contextmenu` event itself.
+- **Not pinned**: nothing.
 
 ### M10. Vim mode is opt-in
 
@@ -2988,9 +2993,10 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   backfill requests stay pending up to 3 minutes in signal-cli, past the UI's 2-minute wait, so Retry
   resends.
 - **Why**: Bug reports.
-- **Pinned by**: ui/features/chat/message/useAttachmentUrl.test.tsx (see D1 and D2).
-- **Not pinned**: the relationship between the 3-minute and 2-minute constants (two constants in two
-  languages); a test comparing them would pin it.
+- **Pinned by**: ui/features/chat/message/useAttachmentUrl.test.tsx (see D1 and D2);
+  ui/features/chat/message/backfillTiming.test.ts (reads the patch's pending window and checks it is
+  longer than the UI's 2 minutes and at most 10).
+- **Not pinned**: nothing.
 
 ### G5. Attachment memory limits
 
@@ -2999,8 +3005,11 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   never `/tmp`; periodic G1 cycles return idle memory; `MALLOC_ARENA_MAX=2` on Linux unless set.
 - **Why**: User bug: large attachments ran the daemon out of memory; idle memory use.
 - **Pinned by**: src-tauri/src/config.rs :: spawn_env_caps_malloc_arenas_on_linux_when_unset;
-  spawn_env_never_overrides_an_existing_malloc_arena_max; spawn_env_is_a_no_op_off_linux.
-- **Not pinned**: the heap flags and streaming; the Java suite or a launch-flag test would pin them.
+  spawn_env_never_overrides_an_existing_malloc_arena_max; spawn_env_is_a_no_op_off_linux;
+  core/backend/signal-cli/launchFlags.test.ts (the patches set `-XX:MaxRAMPercentage=50` and a G1
+  periodic interval, no `-Xmx`, and a private 0700 `snowdrop-tmp` temp folder for streamed
+  attachments).
+- **Not pinned**: the streaming itself (Java suite).
 
 ### G6. Stickers load on a real account
 
@@ -3302,9 +3311,10 @@ shorter)` still passes but describes the old two-tracker design; the title shoul
 
 No test at all: G3, G8 (Java patch suite only; a Java test in the patch would pin each).
 
-Pinned, but with a part that is not: S2, S19, C2, C5, C7, C10, C12, C13, C19, C25, M9, M13,
-M15, M18, P4, P10, P13, N1, N4, D9, T1, T4, T5, T6, T10, T11, T16, T18, V5, V10, H1, H3, H6, H7,
-G4, G5, G7, G9, R8.
+Pinned, but with a part that is not: S19, C2, C5, C7, C12, C13, C19, C25, M13, M15, M18, P4, P10,
+P13, N1, N4, D9, T1, T4, T5, T6, T10, T11, T16, T18, V5, V10, H1, H3, H6, H7, G5, G7, G9, R8. What
+is left needs real WebKitGTK behaviour, real input, the packaged app, Rust or the Java suites; the
+entry says which.
 
 ## Next journeys
 

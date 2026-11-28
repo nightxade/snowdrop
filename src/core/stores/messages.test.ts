@@ -46,6 +46,22 @@ describe('messagesStore windows', () => {
     });
   });
 
+  it("puts a backfilled page below everything stored, whatever the senders' clocks say", () => {
+    const store = createMessagesStore();
+    store
+      .getState()
+      .replaceWindow(conv, [m('a', 3), m('b', 4)], { hasMoreBefore: true, hasMoreAfter: false });
+    // Backfilled history takes seqs below the stored minimum (even negative ones), though its
+    // senders' clocks are newer than the stored messages'.
+    const backfilled = [-2, -1, 0].map((seq) =>
+      m('a', seq, { sentAt: 1_000_000 + seq, receivedAt: 1_000_000 + seq }),
+    );
+    store.getState().prependPage(conv, backfilled, false);
+    expect(seqs(store)).toEqual([-2, -1, 0, 3, 4]);
+    expect(store.getState().appendLive(m('b', 5))).toBe(true);
+    expect(seqs(store)).toEqual([-2, -1, 0, 3, 4, 5]);
+  });
+
   it('only appends live messages to loaded windows anchored to the present', () => {
     const store = createMessagesStore();
     expect(store.getState().appendLive(m('a', 1))).toBe(false);
