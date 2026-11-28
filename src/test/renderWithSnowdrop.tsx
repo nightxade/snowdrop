@@ -12,8 +12,12 @@ import { TooltipProvider } from '@/ui/primitives';
 // Tell React this environment supports act().
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-export async function bootSnowdrop(): Promise<Snowdrop> {
-  const snowdrop = createSnowdrop({ storage: createMemoryStorage(), mockLatencyMs: 0 });
+export async function bootSnowdrop(options: { safeMode?: boolean } = {}): Promise<Snowdrop> {
+  const snowdrop = createSnowdrop({
+    storage: createMemoryStorage(),
+    mockLatencyMs: 0,
+    safeMode: options.safeMode ?? false,
+  });
   snowdrop.stores.settings
     .getState()
     .update('connection', { backend: 'mock', mockLiveliness: false });

@@ -60,12 +60,20 @@ export class PluginRuntime {
   private readonly listeners = new Set<() => void>();
   private snapshot: readonly PluginInfo[] = [];
   private settingsUnsub: Unsubscribe | null = null;
+  /**
+   * Safe mode: no plugin ever starts (the required and on-by-default ones
+   * included), so one that breaks start-up can always be escaped. The stored
+   * on/off choices still change and are kept for the next normal start.
+   */
+  readonly safeMode: boolean;
 
   constructor(
     private readonly host: PluginHost,
     private readonly registries: Registries,
     plugins: readonly PluginDefinition[],
+    options: { safeMode?: boolean } = {},
   ) {
+    this.safeMode = options.safeMode ?? false;
     for (const definition of plugins) {
       if (this.slots.has(definition.id))
         throw new DuplicatePluginError(`Duplicate plugin id "${definition.id}"`);
@@ -163,6 +171,11 @@ export class PluginRuntime {
   }
 
   private apply(id: string): Promise<void> {
+    if (this.safeMode) {
+      // Nothing starts; only the card's stored on/off needs to show.
+      this.changed();
+      return Promise.resolve();
+    }
     return this.isEnabled(id) ? this.start(id) : this.stop(id);
   }
 
@@ -180,7 +193,7 @@ export class PluginRuntime {
   start(id: string): Promise<void> {
     return this.enqueue(id, async (slot) => {
       // Start/stop are serialised per plugin, so 'starting' is never observed here.
-      if (slot.status === 'running') return;
+      if (this.safeMode || slot.status === 'running') return;
       const disposables = new DisposableStore((error) => {
         this.report(error, id, 'dispose');
       });

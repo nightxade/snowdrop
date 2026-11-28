@@ -14,7 +14,7 @@ export interface PluginCardProps {
 }
 
 export function PluginCard({ info, onOpenSettings, onTag, activeTag }: PluginCardProps) {
-  const { plugins } = useSnowdrop();
+  const { plugins, safeMode } = useSnowdrop();
   const { definition: d, enabled, status } = info;
   const titleId = useId();
   const switchRef = useRef<HTMLDivElement>(null);
@@ -96,6 +96,11 @@ export function PluginCard({ info, onOpenSettings, onTag, activeTag }: PluginCar
             ? 'Built in'
             : `by ${d.authors.join(', ')}`}
         </span>
+        {safeMode && enabled && (
+          <span className={styles.starting} data-snowdrop="plugin-safe-mode">
+            Off in safe mode
+          </span>
+        )}
         {status === 'starting' && (
           <span className={styles.starting}>
             <LoaderCircle size={12} aria-hidden className={styles.spin} /> Starting…

@@ -1,6 +1,8 @@
-import { Puzzle } from 'lucide-react';
+import { Puzzle, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useSnowdrop } from '@/ui/hooks';
 import { EmptyState, SearchInput, Segmented, Select } from '@/ui/primitives';
+import { SafeModeHint } from '../rows/SafeModeHint';
 import { useSettingsFilter } from '../rows/SettingsFilter';
 import { PluginCard } from './PluginCard';
 import { PluginSettingsModal } from './PluginSettingsModal';
@@ -19,6 +21,7 @@ export function PluginsPage({
   initialTag?: string | null;
   onNavigate?: unknown;
 }) {
+  const { safeMode } = useSnowdrop();
   const all = usePlugins();
   const settingsSearch = useSettingsFilter();
   const [query, setQuery] = useState('');
@@ -38,6 +41,12 @@ export function PluginsPage({
 
   return (
     <div className={styles.page}>
+      {safeMode && (
+        <p className={styles.safe} role="status">
+          <ShieldAlert size={16} aria-hidden />
+          Safe mode is on: plugins don’t run until you open Snowdrop normally again.
+        </p>
+      )}
       {/* Inside settings search results the overlay's query already filters: keep it compact. */}
       {!settingsSearch.query && (
         <div className={styles.toolbar}>
@@ -61,6 +70,11 @@ export function PluginsPage({
             }}
           />
         </div>
+      )}
+      {!settingsSearch.query && (
+        <p className={styles.count}>
+          <SafeModeHint cause="a plugin" />
+        </p>
       )}
       <p className={styles.count} aria-live="polite">
         {enabledCount} of {all.length} on

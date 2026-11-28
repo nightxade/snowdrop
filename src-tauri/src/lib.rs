@@ -111,8 +111,8 @@ pub(crate) fn focus_main(app: &AppHandle) {
     }
 }
 
-/// `snowdrop --safe`: start without imported themes and Custom CSS, so a
-/// broken one can always be removed. The page reads it as `?safe=1`, the
+/// `snowdrop --safe`: start without imported themes, Custom CSS and plugins, so a
+/// broken one can always be removed or turned off. The page reads it as `?safe=1`, the
 /// same switch the browser build uses.
 pub const SAFE_MODE_FLAG: &str = "--safe";
 

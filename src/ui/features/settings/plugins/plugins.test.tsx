@@ -18,6 +18,38 @@ afterEach(async () => {
 const card = (name: string) =>
   screen.getByRole('heading', { name }).closest('article') as HTMLElement;
 
+describe('Plugins page in safe mode', () => {
+  it('shows the notice, runs nothing, and still records switch choices for the next start', async () => {
+    snowdrop = await bootSnowdrop({ safeMode: true });
+    renderWithSnowdrop(snowdrop, <PluginsPage />);
+    expect(screen.getByRole('status').textContent).toContain(
+      'Safe mode is on: plugins don’t run until you open Snowdrop normally again.',
+    );
+    expect(document.body.textContent).toContain('If a plugin ever makes Snowdrop unusable');
+    expect(snowdrop.plugins.list().every((p) => p.status !== 'running')).toBe(true);
+    const toggle = within(card('Relative Timestamps')).getByRole('switch');
+    act(() => {
+      fireEvent.click(toggle);
+    });
+    await settle(snowdrop);
+    expect(snowdrop.stores.settings.getState().plugins['relative-timestamps']?.enabled).toBe(true);
+    expect(snowdrop.plugins.get('relative-timestamps')?.status).toBe('stopped');
+    expect(snowdrop.registries.messageDecorations.list().map((d) => d.id)).not.toContain(
+      'relative-time',
+    );
+    expect(within(card('Relative Timestamps')).getByText('Off in safe mode')).toBeTruthy();
+    expect(within(card('Clear URLs')).getByText('Off in safe mode')).toBeTruthy();
+    expect(within(card('Keyword Alerts')).queryByText('Off in safe mode')).toBeNull();
+  });
+
+  it('has no safe-mode notice in a normal start', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <PluginsPage />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('Off in safe mode')).toBeNull();
+  });
+});
+
 describe('Plugins page', () => {
   it('starts and stops a plugin live from its card', async () => {
     snowdrop = await bootSnowdrop();

@@ -17,7 +17,7 @@ async function hint(desktop: boolean): Promise<string> {
   const { container } = renderWithSnowdrop(
     app,
     <p>
-      <SafeModeHint cause="one" without="your themes" />
+      <SafeModeHint cause="one" />
     </p>,
   );
   return container.textContent;
@@ -27,6 +27,7 @@ describe('SafeModeHint', () => {
   it('tells the desktop app to start with --safe, never to hold Shift', async () => {
     const text = await hint(true);
     expect(text).toContain('snowdrop --safe');
+    expect(text).toContain('plugins');
     expect(text).not.toMatch(/shift|\?safe=1/iu);
   });
 

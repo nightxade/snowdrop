@@ -135,7 +135,8 @@ export interface SnowdropOptions {
   notificationApi?: NotificationApi;
   /**
    * Safe mode (`?safe=1`; `snowdrop --safe` in the desktop app): imported themes and
-   * Custom CSS are not applied, so a broken one can always be removed.
+   * Custom CSS are not applied and no plugin runs, so a broken one can always be
+   * removed or turned off. Stored plugin choices are kept.
    */
   safeMode?: boolean;
   /** The transports to choose from (tests); defaults to `BUILTIN_BACKENDS`. */
@@ -191,7 +192,7 @@ export interface Snowdrop {
   storageAdmin: StorageAdmin | null;
   /** Settings → Data & storage → Diagnostics (the on-disk log + verbose floor); null in the browser. */
   logs: LogAdmin | null;
-  /** True when started in safe mode (custom themes and Custom CSS off). */
+  /** True when started in safe mode (custom themes, Custom CSS and plugins off). */
   readonly safeMode: boolean;
   /** Connects, syncs and starts plugins. Safe to call again after a failed start (retry). */
   start(): Promise<void>;
@@ -659,7 +660,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       createLogger(`plugins:${pluginId}`).error(`failed during ${where}`, error);
     },
   });
-  const runtime = new PluginRuntime(host, registries, withUiPlugins(BUILTIN_PLUGINS));
+  const runtime = new PluginRuntime(host, registries, withUiPlugins(BUILTIN_PLUGINS), {
+    safeMode: options.safeMode ?? false,
+  });
   plugins = runtime;
   const notifications = new NotificationService({
     stores,

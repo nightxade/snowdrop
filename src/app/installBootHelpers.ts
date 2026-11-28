@@ -24,7 +24,7 @@ export function installBootHelpers({ snowdrop, safeMode }: InstallBootHelpersOpt
   if (safeMode) {
     snowdrop.stores.ui.getState().pushToast({
       message:
-        'Safe mode: imported themes and Custom CSS are off until you open Snowdrop normally again.',
+        'Safe mode: imported themes, Custom CSS and plugins are off until you open Snowdrop normally again.',
       kind: 'info',
       source: 'core',
     });

@@ -7,7 +7,7 @@ import { Button } from '@/ui/primitives';
 import { CodeEditor } from '@/ui/primitives/CodeEditor';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
-import { SafeModeHint } from './SafeModeHint';
+import { SafeModeHint } from '../rows/SafeModeHint';
 import { PROBATION_SECONDS, ProbationBar, useProbation } from './probation';
 import styles from './customcss.module.css';
 
@@ -114,8 +114,7 @@ export function CustomCssPage() {
             <>
               Applied live, a moment after you stop typing, then kept only when you press Keep:
               after {PROBATION_SECONDS} seconds your CSS goes back to what you last kept. Tab
-              indents; press Esc to Tab out.{' '}
-              <SafeModeHint cause="something here" without="your CSS and themes" />
+              indents; press Esc to Tab out. <SafeModeHint cause="something here" />
             </>
           }
           stacked

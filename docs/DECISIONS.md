@@ -2141,16 +2141,22 @@ accessibility.
 
 ### T1. Safe mode
 
-- **Rule**: `snowdrop --safe` starts the desktop app without imported themes and Custom CSS (a second
-  launch with `--safe` reloads the running window in safe mode); the browser build uses `?safe=1`.
-  Safe mode lasts until Snowdrop is opened normally again (a reload keeps it). Holding Shift never
-  triggers it.
-- **Why**: User request (a broken theme could not be escaped); bug (window-manager shortcuts
-  triggered the Shift trap).
+- **Rule**: `snowdrop --safe` starts the desktop app without imported themes and Custom CSS and with
+  no plugin running (a second launch with `--safe` reloads the running window in safe mode); the
+  browser build uses `?safe=1`. No plugin starts in safe mode, built-in on-by-default and required
+  ones included, so nothing a plugin registers is present. The stored on/off choices are not changed
+  by safe mode: the Plugins switches still record a choice (to turn off the culprit) but start
+  nothing, and a normal start runs exactly the stored set. Settings › Plugins shows a safe-mode
+  notice and "Off in safe mode" on enabled cards. Safe mode lasts until Snowdrop is opened normally
+  again (a reload keeps it). Holding Shift never triggers it.
+- **Why**: User request (a broken theme could not be escaped; a broken plugin that breaks start-up
+  or swallows keys must be escapable too); bug (window-manager shortcuts triggered the Shift trap).
 - **Pinned by**: src-tauri/src/lib.rs :: safe_mode_only_with_the_exact_flag;
-  safe_mode_url_replaces_the_query_and_keeps_the_page; ui/features/settings/themes/
+  safe_mode_url_replaces_the_query_and_keeps_the_page; ui/features/settings/rows/
   SafeModeHint.test.tsx (both); app/installBootHelpers.test.ts :: shows the safe-mode toast when
-  started in safe mode; never reloads into safe mode from the keyboard or pointer.
+  started in safe mode; never reloads into safe mode from the keyboard or pointer;
+  core/plugins/plugins.test.ts :: PluginRuntime safe mode (all three);
+  ui/features/settings/plugins/plugins.test.tsx :: Plugins page in safe mode.
 - **Not pinned**: the second launch reloading the running window and a reload keeping safe mode; a
   desktop end-to-end test would pin them.
 

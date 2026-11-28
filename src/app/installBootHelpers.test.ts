@@ -28,7 +28,7 @@ describe('installBootHelpers', () => {
     const toasts = snowdrop.stores.ui.getState().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.message).toBe(
-      'Safe mode: imported themes and Custom CSS are off until you open Snowdrop normally again.',
+      'Safe mode: imported themes, Custom CSS and plugins are off until you open Snowdrop normally again.',
     );
   });
 

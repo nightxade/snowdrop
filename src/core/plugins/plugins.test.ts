@@ -36,7 +36,11 @@ const draft = (text: string): OutgoingDraft => ({
   attachments: [],
 });
 
-function setup(plugins: readonly PluginDefinition[], stores: Stores = createStores()) {
+function setup(
+  plugins: readonly PluginDefinition[],
+  stores: Stores = createStores(),
+  options: { safeMode?: boolean } = {},
+) {
   const onError = vi.fn();
   const toast = vi.fn();
   const messageListeners = new Set<
@@ -57,7 +61,7 @@ function setup(plugins: readonly PluginDefinition[], stores: Stores = createStor
     },
   };
   const registries = new Registries(onError);
-  const runtime = new PluginRuntime(host, registries, plugins);
+  const runtime = new PluginRuntime(host, registries, plugins, options);
   const emitMessage = (m: ReturnType<typeof makeMessage>, live = true) => {
     for (const fn of messageListeners) fn(m, { live });
   };
@@ -632,5 +636,69 @@ describe('built-in plugins', () => {
     stores.session.getState().setNotificationsHeld(false);
     emitMessage(makeMessage({ conversationId: conv, authorId: 'a', body: 'lunch again' }));
     expect(toast).toHaveBeenCalledOnce();
+  });
+});
+
+describe('PluginRuntime safe mode', () => {
+  const started = vi.fn();
+  const make = (id: string, extra: Partial<PluginDefinition> = {}) =>
+    defineExtension({
+      id,
+      name: id,
+      description: '',
+      authors: [],
+      ...extra,
+      start(ctx) {
+        started(id);
+        ctx.commands.register({ id: `${id}.cmd`, title: id, run: () => undefined });
+      },
+    });
+  const plugins = () => [
+    make('on-by-default', { enabledByDefault: true }),
+    make('chosen'),
+    make('core', { required: true }),
+  ];
+
+  it('starts nothing, not even on-by-default or required plugins, and registers nothing', async () => {
+    started.mockClear();
+    const { runtime, registries } = setup(plugins(), createStores(), { safeMode: true });
+    await runtime.startAll();
+    expect(started).not.toHaveBeenCalled();
+    expect(runtime.list().every((p) => p.status === 'stopped')).toBe(true);
+    expect(await registries.commands.execute('on-by-default.cmd')).toBe(false);
+    await runtime.stopAll();
+  });
+
+  it('records choices made in safe mode without starting anything or touching other choices', async () => {
+    started.mockClear();
+    const stores = createStores();
+    stores.settings.getState().setPluginEnabled('on-by-default', false);
+    const { runtime } = setup(plugins(), stores, { safeMode: true });
+    await runtime.startAll();
+    await runtime.setEnabled('chosen', true);
+    expect(started).not.toHaveBeenCalled();
+    expect(runtime.get('chosen')).toMatchObject({ enabled: true, status: 'stopped' });
+    const stored = stores.settings.getState().plugins;
+    expect(stored['chosen']?.enabled).toBe(true);
+    expect(stored['on-by-default']?.enabled).toBe(false);
+    await runtime.retry('chosen');
+    expect(started).not.toHaveBeenCalled();
+    await runtime.stopAll();
+  });
+
+  it('runs exactly the stored set on the next normal start', async () => {
+    started.mockClear();
+    const stores = createStores();
+    const safe = setup(plugins(), stores, { safeMode: true });
+    await safe.runtime.startAll();
+    await safe.runtime.setEnabled('chosen', true);
+    await safe.runtime.setEnabled('on-by-default', false);
+    await safe.runtime.stopAll();
+    expect(started).not.toHaveBeenCalled();
+
+    const normal = setup(plugins(), stores);
+    await normal.runtime.startAll();
+    expect(started.mock.calls.map((c) => c[0] as string).sort()).toEqual(['chosen', 'core']);
+    await normal.runtime.stopAll();
   });
 });

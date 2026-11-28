@@ -476,6 +476,7 @@ instead.
 | `pending-row`           | One person invited to, or asking to join, the group                                                         |
 | `settings`              | Settings screen                                                                                             |
 | `plugin-card`           | A plugin in Settings → Plugins                                                                              |
+| `plugin-safe-mode`      | "Off in safe mode" on an enabled plugin's card                                                              |
 | `welcome`               | Welcome / connection setup screens                                                                          |
 | `link-device`           | Device-linking screen                                                                                       |
 | `storage-setup`         | "Protect your data" encrypted-storage setup screen                                                          |

@@ -10,6 +10,7 @@ from common import (
     VIM_CARET,
     VIM_SETTINGS,
     VIM_WITH_COMPOSER_ON_OPEN,
+    click_text,
     colour_of,
     open_conversation,
     select_space,
@@ -395,3 +396,20 @@ def vim_semicolon_leader_opens_settings_from_the_composers_normal_mode(page):
     settle(page, 600)
     page.expect(f'{COMPOSER_VALUE} === "hello world"', 'the leader sequence edited the draft')
     page.expect('!!document.querySelector("[role=dialog] nav")', 'the leader then s did not open Settings')
+
+
+@journey(query='safe=1', settings=VIM_SETTINGS)
+def safe_mode_starts_without_vim_and_says_so_on_the_plugins_page(page):
+    """Vim mode is on in the stored settings, but Snowdrop starts in safe mode: no Vim pill, Escape does not enter Normal mode, and Settings > Plugins says plugins don't run, with Vim mode still switched on."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.wait_for(IN_COMPOSER)
+    page.key('Escape')
+    settle(page, 300)
+    page.expect(f'!document.querySelector({MODE_PILL!r})', 'the Vim pill is showing in safe mode')
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    click_text(page, '[role=dialog] button', 'Plugins')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] [role=status]")].some((e) => e.textContent.includes("plugins don\u2019t run"))')
+    page.expect('document.querySelector("[role=dialog] [role=switch][aria-label=\'Disable Vim Mode\']")?.getAttribute("aria-checked") === "true"', 'the stored Vim choice changed')
+    page.expect(f'!document.querySelector({MODE_PILL!r})', 'the Vim pill appeared')

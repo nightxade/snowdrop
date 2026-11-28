@@ -14,7 +14,7 @@ import { downloadText } from '../download';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
 import { ThemeCards } from './ThemeCards';
-import { SafeModeHint } from './SafeModeHint';
+import { SafeModeHint } from '../rows/SafeModeHint';
 import { PROBATION_SECONDS, ProbationBar, useProbation } from './probation';
 import styles from './themes.module.css';
 
@@ -141,7 +141,7 @@ export function ThemesPage() {
               <code>accent</code> or <code>bg-chat</code>, with CSS values) and optional{' '}
               <code>css</code>. Tokens you leave out keep Dusk’s values. A theme with CSS applies
               for {PROBATION_SECONDS} seconds first, so you can back out.{' '}
-              <SafeModeHint cause="one" without="your themes and CSS" />
+              <SafeModeHint cause="one" />
             </>
           }
           control={

@@ -77,6 +77,7 @@ export const STYLE_HOOKS = [
   { hook: 'pending-row', what: 'One person invited to, or asking to join, the group' },
   { hook: 'settings', what: 'Settings screen' },
   { hook: 'plugin-card', what: 'A plugin in Settings → Plugins' },
+  { hook: 'plugin-safe-mode', what: '"Off in safe mode" on an enabled plugin\'s card' },
   { hook: 'welcome', what: 'Welcome / connection setup screens' },
   { hook: 'link-device', what: 'Device-linking screen' },
   { hook: 'storage-setup', what: '"Protect your data" encrypted-storage setup screen' },

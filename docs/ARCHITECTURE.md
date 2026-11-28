@@ -154,7 +154,7 @@ layer or a rule, add a case to the `cases` table in that script.
    the same ids (`useCoreCommands`, `useChatCommands`).
 7. When given a `document`, applies appearance (`applyAppearance`) and
    re-applies it when appearance settings, Custom CSS, custom themes or plugin
-   styles change. Safe mode passes empty Custom CSS and no imported themes.
+   styles change. Safe mode passes empty Custom CSS and no imported themes, and the plugin runtime never starts a plugin.
 
 `snowdrop.start()` then connects and runs the initial sync, restores the outbox,
 runs the registration's `onStarted` (the demo seeds its spaces, once), starts

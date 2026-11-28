@@ -177,7 +177,7 @@ export interface AppServices {
   storageAdmin: StorageAdmin | null;
   /** Settings → Data & storage → Diagnostics (the on-disk log + verbose floor); null in the browser. */
   logs: LogAdmin | null;
-  /** Started in safe mode: imported themes and Custom CSS are not applied. */
+  /** Started in safe mode: imported themes and Custom CSS are not applied and no plugin runs. */
   readonly safeMode: boolean;
   /** Read-only history queries (search, media gallery, mentions inbox, pins). */
   repository: Pick<
