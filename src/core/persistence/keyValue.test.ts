@@ -8,6 +8,8 @@ import {
   isRecord,
   loadVersioned,
   saveVersioned,
+  writeVersioned,
+  type KeyValueStorage,
   type VersionedSchema,
 } from './keyValue';
 
@@ -118,5 +120,81 @@ describe('versioned key/value', () => {
     store.setState({ data: { name: 'last', size: 9 } });
     binding.dispose();
     expect(loadVersioned(storage, schema).name).toBe('last');
+  });
+
+  describe('when storage refuses a write', () => {
+    /** A storage that refuses every write while `full` is set (quota exceeded or blocked). */
+    function refusing() {
+      const storage = createMemoryStorage();
+      const state = { full: true };
+      const wrapped: KeyValueStorage = {
+        ...storage,
+        setItem: (key, value) => {
+          if (state.full) throw new DOMException('full', 'QuotaExceededError');
+          storage.setItem(key, value);
+        },
+      };
+      return { storage: wrapped, state };
+    }
+
+    it('writeVersioned throws it, while saveVersioned still only logs', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { storage } = refusing();
+      expect(() => {
+        writeVersioned(storage, schema, { name: 'x', size: 1 });
+      }).toThrow('full');
+      expect(() => {
+        saveVersioned(storage, schema, { name: 'x', size: 1 });
+      }).not.toThrow();
+    });
+
+    it('reports a failed write to onError, not to the store update that caused it', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { storage } = refusing();
+      const onError = vi.fn();
+      const store = createStore<{ data: V2 }>()(() => ({ data: { name: 'a', size: 1 } }));
+      bindPersistence(store, storage, schema, (s) => s.data, undefined, onError);
+      expect(() => {
+        store.setState({ data: { name: 'b', size: 2 } });
+      }).not.toThrow();
+      expect(onError).toHaveBeenCalledOnce();
+    });
+
+    it('flush() throws it and keeps the change, so a later flush writes it', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { storage, state } = refusing();
+      const store = createStore<{ data: V2 }>()(() => ({ data: { name: 'a', size: 1 } }));
+      const binding = bindPersistence(store, storage, schema, (s) => s.data);
+      store.setState({ data: { name: 'b', size: 2 } });
+      expect(() => {
+        binding.flush();
+      }).toThrow('full');
+      state.full = false;
+      binding.flush();
+      expect(loadVersioned(storage, schema).name).toBe('b');
+    });
+
+    it('does not let an old change replace a newer one when retrying', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { storage, state } = refusing();
+      const store = createStore<{ data: V2 }>()(() => ({ data: { name: 'a', size: 1 } }));
+      const binding = bindPersistence(store, storage, schema, (s) => s.data);
+      store.setState({ data: { name: 'old', size: 2 } });
+      store.setState({ data: { name: 'new', size: 3 } });
+      state.full = false;
+      binding.flush();
+      expect(loadVersioned(storage, schema).name).toBe('new');
+    });
+
+    it('dispose() does not throw', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { storage } = refusing();
+      const store = createStore<{ data: V2 }>()(() => ({ data: { name: 'a', size: 1 } }));
+      const binding = bindPersistence(store, storage, schema, (s) => s.data);
+      store.setState({ data: { name: 'b', size: 2 } });
+      expect(() => {
+        binding.dispose();
+      }).not.toThrow();
+    });
   });
 });

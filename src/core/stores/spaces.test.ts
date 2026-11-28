@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryStorage, loadVersioned, saveVersioned } from '@/core/persistence';
 import { conversationIdFor } from '@/core/domain/testing';
+import { withFrozenPrototype } from '@/test/frozenPrototype';
 import {
   createSpacesStore,
   selectSpacesData,
@@ -207,5 +208,28 @@ describe('spacesStore', () => {
       { type: 'space', id: 's1' },
       { type: 'space', id: 's2' },
     ]);
+  });
+});
+
+describe('stored spaces', () => {
+  it('parses a space id that Object.prototype already has, under a frozen prototype', () => {
+    const raw = {
+      v: 1,
+      data: {
+        spaces: {
+          constructor: {
+            id: 'constructor',
+            name: 'Odd',
+            categories: [{ id: 'cat', name: 'C', conversationIds: [c1] }],
+          },
+        },
+        rail: [],
+        seeded: true,
+      },
+    };
+    const storage = createMemoryStorage({ [spacesSchema.key]: JSON.stringify(raw) });
+    const loaded = withFrozenPrototype(() => loadVersioned(storage, spacesSchema));
+    expect(Object.keys(loaded.spaces)).toEqual(['constructor']);
+    expect(loaded.rail).toEqual([{ type: 'space', id: 'constructor' }]);
   });
 });

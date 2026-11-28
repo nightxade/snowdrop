@@ -322,6 +322,7 @@ export class MessageRequestService {
     if (!selfId || !group.memberIds.includes(selfId) || mustChooseNewAdmin(group, selfId)) return;
     if (!(await this.ask('leave a blocked group', 'groups', () => backend.leaveGroup(id, []))))
       return;
+    stores.local.getState().setDraft(id, '');
     // The backend announces the left group itself; this only makes sure of it.
     const now = stores.conversations.getState().byId[id];
     if (now && !now.left)

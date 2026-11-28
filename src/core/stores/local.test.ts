@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { directConversationId } from '@/core/domain';
 import { conversationIdFor } from '@/core/domain/testing';
 import { createMemoryStorage, loadVersioned, saveVersioned } from '@/core/persistence';
+import { ownValue, withFrozenPrototype } from '@/test/frozenPrototype';
 import {
   createLocalStore,
   defaultLocalData,
@@ -359,5 +360,34 @@ describe('localStore', () => {
         recentStickers: [{ packId: 'zz', stickerId: 1 }, { packId: 'ab', stickerId: 2 }, 5],
       })?.recentStickers,
     ).toEqual([{ packId: 'ab', stickerId: 2 }]);
+  });
+
+  it('drops the draft, with its mentions, of a chat the user deleted', () => {
+    const store = createLocalStore();
+    store.getState().setDraft(a, 'half a thought');
+    store.getState().setDraftMentions(a, [{ id: 'x', label: 'X' }]);
+    store.getState().setDraft(b, 'another');
+    store.getState().markDeleted(a, 5);
+    expect(store.getState().conversations[a]?.draft).toBeUndefined();
+    expect(store.getState().conversations[a]?.draftMentions).toBeUndefined();
+    expect(store.getState().conversations[b]?.draft).toBe('another');
+  });
+
+  it('parses keys that Object.prototype already has, under a frozen prototype', () => {
+    const raw = {
+      v: 1,
+      data: {
+        contactNotes: { constructor: 'a note' },
+        reactionUsage: { toString: 3 },
+        backfillRequested: { valueOf: 4 },
+        playedVoiceNotes: { hasOwnProperty: 5 },
+      },
+    };
+    const storage = createMemoryStorage({ [localSchema.key]: JSON.stringify(raw) });
+    const loaded = withFrozenPrototype(() => loadVersioned(storage, localSchema));
+    expect(ownValue(loaded.contactNotes, 'constructor')).toBe('a note');
+    expect(ownValue(loaded.reactionUsage, 'toString')).toBe(3);
+    expect(ownValue(loaded.backfillRequested, 'valueOf')).toBe(4);
+    expect(ownValue(loaded.playedVoiceNotes, 'hasOwnProperty')).toBe(5);
   });
 });

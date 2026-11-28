@@ -7,7 +7,9 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { BackendKind, DesktopConnection } from '@/core/backend';
-import { isRecord, type VersionedSchema } from '@/core/persistence';
+import { emptyRecord, isRecord, type VersionedSchema } from '@/core/persistence';
+import { BUILTIN_THEMES, DEFAULT_THEME_ID } from '@/core/themes/builtin';
+import { sanitizeUserCss } from '@/core/themes/sanitize';
 
 export type Density = 'comfortable' | 'compact';
 /** 'tui' is the boxed-panes, monospace layout (PLAN: TUI layout). */
@@ -223,6 +225,12 @@ export interface SettingsState extends Settings {
   removeCustomTheme(id: string): void;
   /** Clears every keybind override. */
   resetKeybinds(): void;
+  /**
+   * Settings → Data & storage → Reset all settings: the look (theme, accent, layout, sizes) and
+   * the customisations (keybinds, plugins, imported themes, Custom CSS) go back to their defaults.
+   * Privacy and notification switches, the accessibility options (reduced motion, strong focus,
+   * large targets) and the connection are kept: the row does not name them.
+   */
   reset(): void;
 }
 
@@ -288,7 +296,19 @@ export function createSettingsStore(initial: Settings = defaultSettings()): Sett
       set({ keybinds: {} });
     },
     reset: () => {
-      set(defaultSettings());
+      const defaults = defaultSettings();
+      set((s) => ({
+        ...defaults,
+        appearance: {
+          ...defaults.appearance,
+          reducedMotion: s.appearance.reducedMotion,
+          strongFocus: s.appearance.strongFocus,
+          largeTargets: s.appearance.largeTargets,
+        },
+        notifications: s.notifications,
+        behaviour: s.behaviour,
+        connection: s.connection,
+      }));
     },
   }));
 }
@@ -344,7 +364,8 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
   const b = isRecord(root.behaviour) ? root.behaviour : {};
   const c = isRecord(root.connection) ? root.connection : {};
 
-  const plugins: Record<string, PluginEntry> = {};
+  // Keys come from storage: `emptyRecord` keeps ids like `constructor` safe under a frozen prototype.
+  const plugins = emptyRecord<PluginEntry>();
   if (isRecord(root.plugins)) {
     for (const [id, entry] of Object.entries(root.plugins)) {
       if (!isRecord(entry)) continue;
@@ -354,15 +375,30 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
       };
     }
   }
-  const keybinds: Record<string, string> = {};
+  const keybinds = emptyRecord<string>();
   if (isRecord(root.keybinds)) {
     for (const [id, kb] of Object.entries(root.keybinds))
       if (typeof kb === 'string') keybinds[id] = kb;
   }
 
+  // Stored CSS is untrusted too (an older version, or edited outside the app): it passes the same
+  // remote-reference guard as at import and edit.
+  const customThemes = Array.isArray(root.customThemes)
+    ? root.customThemes
+        .map(parseCustomTheme)
+        .filter((t): t is CustomThemeData => t !== null)
+        .map((t) => ({ ...t, css: sanitizeUserCss(t.css).css }))
+    : [];
+  // A theme that no longer exists (removed, or never imported here) is the default, so the
+  // Themes page shows the default as the selected card and not only paints it.
+  const storedThemeId = str(a.themeId, d.appearance.themeId);
+  const themeId = [...BUILTIN_THEMES, ...customThemes].some((t) => t.id === storedThemeId)
+    ? storedThemeId
+    : DEFAULT_THEME_ID;
+
   return {
     appearance: {
-      themeId: str(a.themeId, d.appearance.themeId),
+      themeId,
       accent: typeof a.accent === 'string' && HEX.test(a.accent) ? a.accent : null,
       density: oneOf(a.density, ['comfortable', 'compact'], d.appearance.density),
       shell: oneOf(a.shell, ['standard', 'tui'], d.appearance.shell),
@@ -408,12 +444,10 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
       mockLiveliness: bool(c.mockLiveliness, d.connection.mockLiveliness),
       desktop: parseDesktopConnection(c.desktop),
     },
-    keybinds,
-    plugins,
-    customCss: str(root.customCss, d.customCss),
-    customThemes: Array.isArray(root.customThemes)
-      ? root.customThemes.map(parseCustomTheme).filter((t): t is CustomThemeData => t !== null)
-      : [],
+    keybinds: { ...keybinds },
+    plugins: { ...plugins },
+    customCss: sanitizeUserCss(str(root.customCss, d.customCss)).css,
+    customThemes,
   };
 }
 
@@ -437,14 +471,14 @@ const THEME_ID = /^[a-z0-9][a-z0-9-]{0,47}$/u;
 function parseCustomTheme(value: unknown): CustomThemeData | null {
   if (!isRecord(value) || typeof value.id !== 'string' || !THEME_ID.test(value.id)) return null;
   if (typeof value.name !== 'string' || !value.name.trim()) return null;
-  const tokens: Record<string, string> = {};
+  const tokens = emptyRecord<string>();
   if (isRecord(value.tokens))
     for (const [k, v] of Object.entries(value.tokens)) if (typeof v === 'string') tokens[k] = v;
   return {
     id: value.id,
     name: value.name.trim().slice(0, 40),
     kind: value.kind === 'light' ? 'light' : 'dark',
-    tokens,
+    tokens: { ...tokens },
     css: typeof value.css === 'string' ? value.css : '',
   };
 }

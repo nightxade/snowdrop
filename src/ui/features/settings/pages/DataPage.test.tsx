@@ -325,6 +325,35 @@ describe('Settings → Data & storage → Export history', () => {
   });
 });
 
+describe('Settings → Data & storage → Reset all settings', () => {
+  it('says what is kept, and keeps the privacy and notification switches when it resets', async () => {
+    snowdrop = await bootSnowdrop();
+    vi.spyOn(snowdrop.admin, 'reload').mockResolvedValue();
+    const { settings } = snowdrop.stores;
+    settings.getState().update('behaviour', { sendTypingIndicators: false, linkPreviews: false });
+    settings.getState().update('notifications', { mode: 'none' });
+    settings.getState().update('appearance', { themeId: 'linen' });
+    settings.getState().setCustomCss('body { color: red }');
+    renderWithSnowdrop(snowdrop, <DataPage />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reset…' }));
+    });
+    expect(
+      await screen.findByText(/Your privacy, notification and accessibility settings are kept/u),
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Reset settings' }));
+      await Promise.resolve();
+    });
+    const after = settings.getState();
+    expect(after.appearance.themeId).toBe('dusk');
+    expect(after.customCss).toBe('');
+    expect(after.behaviour.sendTypingIndicators).toBe(false);
+    expect(after.behaviour.linkPreviews).toBe(false);
+    expect(after.notifications.mode).toBe('none');
+  });
+});
+
 describe('Settings → Data & storage → Danger zone', () => {
   it.each([
     ['Clear…', 'Clear history', 'clearHistory'],

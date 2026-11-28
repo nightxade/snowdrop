@@ -119,7 +119,14 @@ describe('signOutDesktop', () => {
 
     await signOutDesktop({
       stores,
-      admin: { clearAccountData, clearHistory, disconnect, persist, setPendingHistoryClear },
+      admin: {
+        clearAccountData,
+        clearHistory,
+        disconnect,
+        persist,
+        resumePersistence: vi.fn(),
+        setPendingHistoryClear,
+      },
       storageAdmin: { signOut, restart } as never,
     });
 
@@ -162,7 +169,14 @@ describe('signOutDesktop', () => {
 
     await signOutDesktop({
       stores,
-      admin: { clearAccountData, clearHistory, disconnect, persist, setPendingHistoryClear },
+      admin: {
+        clearAccountData,
+        clearHistory,
+        disconnect,
+        persist,
+        resumePersistence: vi.fn(),
+        setPendingHistoryClear,
+      },
       storageAdmin: { signOut, restart } as never,
     });
 
@@ -177,6 +191,7 @@ describe('signOutDesktop', () => {
         stores,
         admin: {
           clearAccountData: vi.fn(),
+          resumePersistence: vi.fn(),
           clearHistory: vi.fn(),
           disconnect: vi.fn(() => Promise.resolve()),
           persist: vi.fn(),
@@ -198,6 +213,7 @@ describe('signOutDesktop', () => {
       stores,
       admin: {
         clearAccountData: vi.fn(() => Promise.reject(new Error('storage busy'))),
+        resumePersistence: vi.fn(),
         clearHistory,
         disconnect: vi.fn(() => Promise.resolve()),
         persist: vi.fn(() => Promise.resolve()),
@@ -224,6 +240,7 @@ describe('signOutDesktop', () => {
         stores,
         admin: {
           clearAccountData: vi.fn(() => Promise.resolve()),
+          resumePersistence: vi.fn(),
           clearHistory: vi.fn(() => Promise.resolve()),
           disconnect: vi.fn(() => Promise.resolve()),
           persist,
@@ -259,6 +276,7 @@ describe('signOutDesktop', () => {
           stores,
           admin: {
             clearAccountData: vi.fn(() => Promise.resolve()),
+            resumePersistence: vi.fn(),
             clearHistory,
             disconnect: vi.fn(() => Promise.resolve()),
             persist,
@@ -293,10 +311,53 @@ describe('sign-out failures', () => {
         admin: {
           reload: vi.fn(() => Promise.reject(new Error('nope'))),
           clearAccountData: vi.fn(() => Promise.resolve()),
+          resumePersistence: vi.fn(),
           persist: vi.fn(),
         } as never,
       }),
     ).rejects.toThrow('nope');
+    expect(stores.settings.getState().connection.backend).toBe('signal-cli');
+    expect(stores.ui.getState().signingOut).toBe(false);
+  });
+
+  it('turns persistence back on when a step after clearAccountData fails', async () => {
+    const { stores } = fakeSettingsStore();
+    const resumePersistence = vi.fn();
+    await expect(
+      leaveDemo({
+        stores,
+        admin: {
+          reload: vi.fn(() => Promise.reject(new Error('nope'))),
+          clearAccountData: vi.fn(() => Promise.resolve()),
+          resumePersistence,
+          persist: vi.fn(),
+        } as never,
+      }),
+    ).rejects.toThrow('nope');
+    expect(resumePersistence).toHaveBeenCalledOnce();
+  });
+
+  it('stays in the app with an error when storage refuses the cleared choice (full or blocked)', async () => {
+    const { stores } = fakeSettingsStore();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reload = vi.fn();
+    // `reload` first writes the settings (admin.persist), which the storage refuses every time.
+    const persist = vi.fn(() => Promise.reject(new DOMException('full', 'QuotaExceededError')));
+    await expect(
+      leaveDemo({
+        stores,
+        admin: {
+          reload: vi.fn(async () => {
+            await persist();
+            reload();
+          }),
+          clearAccountData: vi.fn(() => Promise.resolve()),
+          resumePersistence: vi.fn(),
+          persist,
+        } as never,
+      }),
+    ).rejects.toThrow(/still signed in/u);
+    expect(reload).not.toHaveBeenCalled();
     expect(stores.settings.getState().connection.backend).toBe('signal-cli');
     expect(stores.ui.getState().signingOut).toBe(false);
   });
@@ -310,6 +371,7 @@ describe('sign-out failures', () => {
         stores,
         admin: {
           clearAccountData: vi.fn(),
+          resumePersistence: vi.fn(),
           clearHistory: vi.fn(),
           disconnect: vi.fn(),
           persist: vi.fn(() => {
@@ -336,6 +398,7 @@ describe('sign-out failures', () => {
         stores,
         admin: {
           clearAccountData: vi.fn(() => Promise.resolve()),
+          resumePersistence: vi.fn(),
           clearHistory: vi.fn(() => Promise.reject(new Error('IDB is busy'))),
           disconnect: vi.fn(() => Promise.resolve()),
           persist: vi.fn(() => Promise.resolve()),

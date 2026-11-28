@@ -185,8 +185,10 @@ export function rebindScopedStore<FullState extends Data, Data extends { seeded:
   previousScope: StorageScope;
   merge: (existing: Data, incoming: Data) => Data;
   debounce?: { ms: number; schedule: (fn: () => void, ms: number) => () => void };
+  /** Told when a later write is refused by storage. */
+  onError?: (error: unknown) => void;
 }): PersistenceBinding {
-  const { store, storage, schema, select, scope, previousScope, merge, debounce } = args;
+  const { store, storage, schema, select, scope, previousScope, merge, debounce, onError } = args;
   const incoming = select(store.getState());
   const target = scopedSchema(schema, scope);
   const existingRaw = storage.getItem(target.key);
@@ -198,7 +200,7 @@ export function rebindScopedStore<FullState extends Data, Data extends { seeded:
   store.setState(finalData as unknown as Partial<FullState>);
   saveVersioned(storage, target, finalData);
   if (isPendingScope(previousScope)) storage.removeItem(scopedKey(schema.key, previousScope));
-  return bindPersistence(store, storage, target, select, debounce);
+  return bindPersistence(store, storage, target, select, debounce, onError);
 }
 
 /**
@@ -217,8 +219,17 @@ export class ScopedBindings<K extends string> {
     this.bindings.set(key, make());
   }
 
+  /** Flushes every binding, then throws the first refusal (a later binding is not skipped for it). */
   flush(): void {
-    for (const binding of this.bindings.values()) binding.flush();
+    let failure: { error: unknown } | null = null;
+    for (const binding of this.bindings.values()) {
+      try {
+        binding.flush();
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    if (failure) throw failure.error;
   }
 
   /** Flushes and stops one binding, or all of them. */

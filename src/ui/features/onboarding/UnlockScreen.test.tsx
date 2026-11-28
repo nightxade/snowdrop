@@ -364,3 +364,29 @@ describe('UnlockScreen: passphrase', () => {
     expect(unlock).toHaveBeenCalledWith('passphrase', '        ', expect.any(Boolean));
   });
 });
+
+describe('UnlockScreen: switching the unlock method', () => {
+  it('clears what was typed, so a passphrase never shows in the clear as a recovery key', () => {
+    render(
+      <UnlockScreen
+        status={{ ...baseStatus, hasPassphrase: true }}
+        admin={fakeAdmin()}
+        onStatusChange={() => undefined}
+      />,
+    );
+    // Recovery key first (text field), then the passphrase (a password field).
+    fireEvent.change(screen.getByLabelText('Recovery key'), { target: { value: 'AAAA-BBBB' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Passphrase' }));
+    const passphrase = screen.getByLabelText('Passphrase');
+    expect(passphrase.getAttribute('type')).toBe('password');
+    expect((passphrase as HTMLInputElement).value).toBe('');
+
+    fireEvent.change(passphrase, { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Recovery key' }));
+    const recovery = screen.getByLabelText('Recovery key');
+    expect(recovery.getAttribute('type')).toBe('text');
+    expect((recovery as HTMLInputElement).value).toBe('');
+    expect(document.body.textContent).not.toContain('correct horse battery');
+    expect(screen.getByRole('button', { name: 'Unlock' }).hasAttribute('disabled')).toBe(true);
+  });
+});

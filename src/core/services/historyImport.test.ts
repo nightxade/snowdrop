@@ -10,7 +10,8 @@ import {
   type MessageRepository,
 } from '@/core/persistence';
 import { createStores, type Stores } from '@/core/stores';
-import { HistoryImportService } from './historyImport';
+import { withFrozenPrototype } from '@/test/frozenPrototype';
+import { HistoryImportService, parseState } from './historyImport';
 import { PendingOpsBuffer } from './PendingOpsBuffer';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
@@ -427,5 +428,21 @@ describe('HistoryImportService', () => {
       expect(await h.repository.count(CONV_A)).toBe(0);
       expect(await h.repository.count(CONV_B)).toBe(3);
     });
+  });
+});
+
+describe('stored import state', () => {
+  it('parses conversation keys that Object.prototype already has, under a frozen prototype', () => {
+    const state = withFrozenPrototype(() =>
+      parseState({
+        archiveId: 'a',
+        status: 'importing',
+        imported: 1,
+        startedAt: 2,
+        conversations: { constructor: { done: true }, toString: { done: false, cursor: 'c' } },
+      }),
+    );
+    expect(state?.conversations.constructor).toEqual({ done: true });
+    expect(Object.keys(state?.conversations ?? {}).sort()).toEqual(['constructor', 'toString']);
   });
 });

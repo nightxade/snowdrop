@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSnowdrop, type Snowdrop } from '@/app';
 import type { MockBackend } from '@/core/backend/mock';
 import { createMemoryStorage } from '@/core/persistence';
@@ -180,6 +180,17 @@ describe('GroupService: create and leave', () => {
     // Nothing more can be done in it, and leaving twice is refused.
     expect(snowdrop.groups.allows(result.id, { title: 'X' })).toBe(false);
     expect(await snowdrop.groups.leave(result.id)).toMatch(/can't make that change/u);
+  });
+
+  it('drops the draft of a group the user leaves, and only a successful leave does', async () => {
+    const { snowdrop, member } = await boot();
+    const { local } = snowdrop.stores;
+    local.getState().setDraft(member.id, 'unsent');
+    vi.spyOn(snowdrop.backend, 'leaveGroup').mockRejectedValueOnce(new Error('offline'));
+    expect(await snowdrop.groups.leave(member.id)).not.toBeNull();
+    expect(local.getState().conversations[member.id]?.draft).toBe('unsent');
+    expect(await snowdrop.groups.leave(member.id)).toBeNull();
+    expect(local.getState().conversations[member.id]?.draft).toBeUndefined();
   });
 
   it('lets anyone else leave straight away, and the chat stays', async () => {

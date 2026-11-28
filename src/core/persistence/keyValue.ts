@@ -135,13 +135,23 @@ export function loadVersioned<T>(storage: KeyValueStorage, schema: VersionedSche
   }
 }
 
+/** Writes a value, letting a refusal (quota exceeded, storage blocked) reach the caller. */
+export function writeVersioned<T>(
+  storage: KeyValueStorage,
+  schema: VersionedSchema<T>,
+  value: T,
+): void {
+  storage.setItem(schema.key, JSON.stringify({ v: schema.version, data: value }));
+}
+
+/** Like `writeVersioned`, for state the app can keep running without: a refusal is only logged. */
 export function saveVersioned<T>(
   storage: KeyValueStorage,
   schema: VersionedSchema<T>,
   value: T,
 ): void {
   try {
-    storage.setItem(schema.key, JSON.stringify({ v: schema.version, data: value }));
+    writeVersioned(storage, schema, value);
   } catch (error) {
     // Quota exceeded or storage disabled: keep running with in-memory state.
     log.warn(`could not save "${schema.key}"`, error);
@@ -155,7 +165,11 @@ export interface Subscribable<S> {
 }
 
 export interface PersistenceBinding {
-  /** Writes any pending change now. */
+  /**
+   * Writes any pending change now. Throws when storage refuses it; the change stays pending, so a
+   * later flush tries again. Writes the binding makes itself (a store change, the debounce timer,
+   * `dispose`) never throw: they go to `onError`.
+   */
   flush(): void;
   /** Flushes and stops listening. */
   dispose(): void;
@@ -172,6 +186,7 @@ export function bindPersistence<S, T>(
   schema: VersionedSchema<T>,
   select: (state: S) => T,
   debounce?: { ms: number; schedule: (fn: () => void, ms: number) => () => void },
+  onError?: (error: unknown) => void,
 ): PersistenceBinding {
   let last = select(store.getState());
   let pending: T | undefined;
@@ -183,7 +198,21 @@ export function bindPersistence<S, T>(
     if (pending === undefined) return;
     const value = pending;
     pending = undefined;
-    saveVersioned(storage, schema, value);
+    try {
+      writeVersioned(storage, schema, value);
+    } catch (error) {
+      log.warn(`could not save "${schema.key}"`, error);
+      // Kept for the next flush, unless a newer change has come in meanwhile.
+      pending ??= value;
+      throw error;
+    }
+  };
+  const flushQuietly = (): void => {
+    try {
+      flush();
+    } catch (error) {
+      onError?.(error);
+    }
   };
 
   const unsubscribe = store.subscribe((state) => {
@@ -192,21 +221,30 @@ export function bindPersistence<S, T>(
     last = next;
     pending = next;
     if (!debounce) {
-      flush();
+      flushQuietly();
       return;
     }
     cancel?.();
-    cancel = debounce.schedule(flush, debounce.ms);
+    cancel = debounce.schedule(flushQuietly, debounce.ms);
   });
 
   return {
     flush,
     dispose: () => {
       unsubscribe();
-      flush();
+      flushQuietly();
     },
   };
 }
+
+/**
+ * An empty record to fill while parsing stored data, whose keys are the stored ones (a plugin id,
+ * a nonce). Under a frozen `Object.prototype` (the desktop webview's) assigning a key an inherited
+ * property already has (`constructor`) throws, and reading one finds the inherited value, so
+ * parsers collect into this and hand back `{ ...record }`, a plain object whose keys are all its
+ * own (`Object.fromEntries` does the same for entries already in hand).
+ */
+export const emptyRecord = <V>(): Record<string, V> => Object.create(null) as Record<string, V>;
 
 /** Tiny structural guard helpers for `parse` implementations. */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

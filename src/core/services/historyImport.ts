@@ -57,6 +57,7 @@ import { mergeDuplicate, type ConversationId, type Message } from '@/core/domain
 import type { Clock, Logger, Scheduler } from '@/core/lib';
 import { createLogger, ignored } from '@/core/lib';
 import {
+  emptyRecord,
   isRecord,
   loadVersioned,
   saveVersioned,
@@ -99,14 +100,15 @@ function parseCursor(value: unknown): StoredCursor | null {
   return { done: value.done, ...(value.cursor !== undefined ? { cursor: value.cursor } : {}) };
 }
 
-function parseState(data: unknown): HistoryImportState | null {
+/** Exported for its test. */
+export function parseState(data: unknown): HistoryImportState | null {
   if (!isRecord(data)) return null;
   const { archiveId, status, conversations, imported, startedAt, finishedAt, error } = data;
   if (typeof archiveId !== 'string' || !archiveId) return null;
   if (status !== 'importing' && status !== 'done' && status !== 'failed') return null;
   if (!isRecord(conversations) || typeof imported !== 'number' || typeof startedAt !== 'number')
     return null;
-  const parsedConversations: Record<string, StoredCursor> = {};
+  const parsedConversations = emptyRecord<StoredCursor>();
   for (const [id, raw] of Object.entries(conversations)) {
     const cursor = parseCursor(raw);
     if (cursor) parsedConversations[id] = cursor;
@@ -114,7 +116,7 @@ function parseState(data: unknown): HistoryImportState | null {
   return {
     archiveId,
     status,
-    conversations: parsedConversations,
+    conversations: { ...parsedConversations },
     imported,
     startedAt,
     ...(typeof finishedAt === 'number' ? { finishedAt } : {}),

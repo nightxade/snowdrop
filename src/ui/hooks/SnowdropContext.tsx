@@ -73,6 +73,11 @@ export interface AppAdmin {
    */
   clearAccountData(): Promise<void>;
   /**
+   * Undoes `clearAccountData()`'s stop of local-state persistence, for a flow that failed after it
+   * and leaves the user in the running session: what they do from here on is saved again.
+   */
+  resumePersistence(): void;
+  /**
    * Marks (or clears) a flag the next boot honours by clearing history
    * before starting. Set when `clearHistory()` fails partway through
    * sign-out (the vault is already signed out and the next boot unlocks
@@ -85,7 +90,8 @@ export interface AppAdmin {
   flush(): void;
   /**
    * Flushes and waits until persisted state has actually reached storage
-   * (encrypted writes finish asynchronously) — without reloading. Use this
+   * (encrypted writes finish asynchronously) — without reloading. Rejects when storage
+   * refuses a write (full, blocked), so the caller can stay put instead of losing the change. Use this
    * when something after the flush (e.g. `storageAdmin.signOut()`) must not
    * start until settings have actually landed.
    */

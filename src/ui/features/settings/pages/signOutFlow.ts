@@ -27,7 +27,7 @@ type SignOutStores = Pick<AppServices['stores'], 'settings' | 'ui'>;
  * launch) and the caller can tell them what happened.
  */
 async function withClearedConnection(
-  app: { stores: SignOutStores; admin: Pick<AppAdmin, 'persist'> },
+  app: { stores: SignOutStores; admin: Pick<AppAdmin, 'persist' | 'resumePersistence'> },
   cleared: { backend: null; account?: null },
   step: () => Promise<void>,
 ): Promise<void> {
@@ -40,6 +40,8 @@ async function withClearedConnection(
   } catch (error) {
     settings.getState().update('connection', { backend, account });
     ui.getState().setSigningOut(false);
+    // The user stays in this session: a step that cleared the account's data stopped saving it.
+    app.admin.resumePersistence();
     try {
       await app.admin.persist();
     } catch (persistError) {
@@ -107,7 +109,12 @@ type DesktopSignOutApp = Pick<AppServices, 'storageAdmin'> & {
   stores: SignOutStores;
   admin: Pick<
     AppAdmin,
-    'clearAccountData' | 'clearHistory' | 'disconnect' | 'persist' | 'setPendingHistoryClear'
+    | 'clearAccountData'
+    | 'clearHistory'
+    | 'disconnect'
+    | 'persist'
+    | 'resumePersistence'
+    | 'setPendingHistoryClear'
   >;
 };
 

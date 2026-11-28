@@ -159,7 +159,9 @@ function BootedInstance({
       await snowdrop.abortInFlight();
       snowdrop.flush();
       await Promise.all([
-        storage.flush(),
+        storage
+          .flush()
+          .catch(ignored('quitting: a write storage refused has nowhere left to be reported')),
         snowdrop.repository
           .flush()
           .catch(ignored('the exit flush is best effort; the exit budget bounds the wait')),

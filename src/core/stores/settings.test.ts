@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryStorage, loadVersioned } from '@/core/persistence';
+import { ownValue, withFrozenPrototype } from '@/test/frozenPrototype';
 import {
   createSettingsStore,
   DEFAULT_DESKTOP_CONNECTION,
@@ -220,5 +221,106 @@ describe('settingsStore', () => {
     expect(
       parseSettings({ appearance: { shell: 'retro', density: 'compact' } }).appearance,
     ).toEqual({ ...d.appearance, density: 'compact' });
+  });
+
+  describe('reset', () => {
+    it('resets the look and the customisations, and keeps privacy, notifications and the connection', () => {
+      const store = createSettingsStore();
+      const s = store.getState();
+      s.update('appearance', {
+        themeId: 'linen',
+        density: 'compact',
+        reducedMotion: 'on',
+        strongFocus: true,
+        largeTargets: true,
+      });
+      s.update('behaviour', {
+        sendTypingIndicators: false,
+        sendReadReceipts: false,
+        linkPreviews: false,
+      });
+      s.update('notifications', { enabled: false, mode: 'none' });
+      s.update('connection', { backend: 'mock', account: '+15550100' });
+      s.setKeybind('switcher.open', 'Mod+P');
+      s.setPluginEnabled('p', true);
+      s.setCustomCss('body { color: red }');
+      s.saveCustomTheme({ id: 'mine', name: 'Mine', kind: 'dark', tokens: {}, css: '' });
+
+      store.getState().reset();
+
+      const after = store.getState();
+      const d = defaultSettings();
+      expect(after.appearance).toEqual({
+        ...d.appearance,
+        reducedMotion: 'on',
+        strongFocus: true,
+        largeTargets: true,
+      });
+      expect(after.keybinds).toEqual({});
+      expect(after.plugins).toEqual({});
+      expect(after.customCss).toBe('');
+      expect(after.customThemes).toEqual([]);
+      expect(after.behaviour).toMatchObject({
+        sendTypingIndicators: false,
+        sendReadReceipts: false,
+        linkPreviews: false,
+      });
+      expect(after.notifications).toMatchObject({ enabled: false, mode: 'none' });
+      expect(after.connection).toMatchObject({ backend: 'mock', account: '+15550100' });
+    });
+  });
+
+  describe('stored data', () => {
+    it('parses plugin, keybind and theme-token keys that Object.prototype already has, under a frozen prototype', () => {
+      const stored = JSON.parse(
+        `{"plugins":{"constructor":{"enabled":true,"settings":{"toString":1}},"__proto__":{"enabled":false},"ok":{"enabled":true}},"keybinds":{"constructor":"Mod+K","valueOf":"Mod+J"},"connection":{"backend":"mock","account":"+15550100"},"customThemes":[{"id":"mine","name":"Mine","tokens":{"constructor":"x","accent":"#112233"}}]}`,
+      ) as unknown;
+      const parsed = withFrozenPrototype(() => parseSettings(stored));
+      expect(Object.keys(parsed.plugins).sort()).toEqual(['__proto__', 'constructor', 'ok']);
+      expect(Object.hasOwn(parsed.plugins, 'constructor')).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(parsed.plugins, 'constructor')?.value).toEqual({
+        enabled: true,
+        settings: { toString: 1 },
+      });
+      expect(ownValue(parsed.keybinds, 'constructor')).toBe('Mod+K');
+      expect(ownValue(parsed.keybinds, 'valueOf')).toBe('Mod+J');
+      expect(parsed.customThemes[0]?.tokens.accent).toBe('#112233');
+      // The rest of the settings, the connection included, survive.
+      expect(parsed.connection).toMatchObject({ backend: 'mock', account: '+15550100' });
+      // And the parse did not pollute the prototype.
+      expect(({} as Record<string, unknown>).enabled).toBeUndefined();
+    });
+
+    it('normalises a stored theme id that no longer exists to the default', () => {
+      const store = createSettingsStore(parseSettings({ appearance: { themeId: 'gone-theme' } }));
+      expect(store.getState().appearance.themeId).toBe('dusk');
+    });
+
+    it('keeps a stored theme id that is built in or imported', () => {
+      expect(parseSettings({ appearance: { themeId: 'linen' } }).appearance.themeId).toBe('linen');
+      const withTheme = parseSettings({
+        appearance: { themeId: 'mine' },
+        customThemes: [{ id: 'mine', name: 'Mine' }],
+      });
+      expect(withTheme.appearance.themeId).toBe('mine');
+    });
+
+    it('removes remote fetches from stored Custom CSS and imported theme CSS', () => {
+      const parsed = parseSettings({
+        customCss:
+          '@import url("https://evil.example/a.css");\n.a { color: red; }\n.b { background: url(https://evil.example/p.png); }',
+        customThemes: [
+          {
+            id: 'mine',
+            name: 'Mine',
+            css: '@import "https://evil.example/t.css";\n.c { color: blue; }',
+          },
+        ],
+      });
+      expect(parsed.customCss).not.toContain('evil.example');
+      expect(parsed.customCss).toContain('.a { color: red; }');
+      expect(parsed.customThemes[0]?.css).not.toContain('evil.example');
+      expect(parsed.customThemes[0]?.css).toContain('.c { color: blue; }');
+    });
   });
 });

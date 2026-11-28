@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toBase64, utf8Encode } from './crypto/bytes';
 import { plaintextCipher } from './crypto/plaintextCipher';
 import { webCryptoCipher } from './crypto/webCryptoCipher';
@@ -212,6 +212,53 @@ describe('hydrateKeyValue', () => {
       const storage = await hydrateKeyValue(await webCryptoCipher(randomKey()), underlying);
       expect(storage.keys?.()).toEqual([]);
       expect(underlying.keys?.()).toEqual([]);
+    });
+  });
+
+  describe('when the underlying storage refuses a write', () => {
+    function refusing() {
+      const underlying = createMemoryStorage();
+      const state = { full: false };
+      const wrapped = {
+        ...underlying,
+        setItem: (key: string, value: string) => {
+          if (state.full) throw new DOMException('full', 'QuotaExceededError');
+          underlying.setItem(key, value);
+        },
+      };
+      return { underlying: wrapped, state };
+    }
+
+    it('rejects flush() until the key is written again, and tells its listeners', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { underlying, state } = refusing();
+      const storage = await hydrateKeyValue(await webCryptoCipher(randomKey()), underlying);
+      const listener = vi.fn();
+      storage.onWriteError(listener);
+
+      await expect(storage.flush()).resolves.toBeUndefined();
+      state.full = true;
+      storage.setItem('k', 'one');
+      await expect(storage.flush()).rejects.toThrow('full');
+      expect(listener).toHaveBeenCalledOnce();
+      // Still not on disk: asking again says so again.
+      await expect(storage.flush()).rejects.toThrow('full');
+
+      state.full = false;
+      storage.setItem('k', 'two');
+      await expect(storage.flush()).resolves.toBeUndefined();
+    });
+
+    it('stops listening once unsubscribed', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { underlying, state } = refusing();
+      const storage = await hydrateKeyValue(await webCryptoCipher(randomKey()), underlying);
+      const listener = vi.fn();
+      storage.onWriteError(listener)();
+      state.full = true;
+      storage.setItem('k', 'one');
+      await expect(storage.flush()).rejects.toThrow();
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 });

@@ -53,8 +53,14 @@ export const isSealedValue = (raw: string): boolean =>
 export const BOOTSTRAP_ALLOW_LIST: ReadonlySet<string> = new Set([APPEARANCE_BOOT_KEY]);
 
 export interface HydratedKeyValue extends KeyValueStorage {
-  /** Resolves once every write queued so far has reached the underlying storage. */
+  /**
+   * Resolves once every write queued so far has reached the underlying storage. Rejects while a
+   * write the storage refused (full, blocked) has not since been written successfully, so a caller
+   * that needs the change on disk (sign-out, a reload) learns it is not there.
+   */
   flush(): Promise<void>;
+  /** Called for each write the underlying storage refuses, as it happens. Returns an unsubscribe. */
+  onWriteError(listener: (error: unknown) => void): () => void;
 }
 
 export async function hydrateKeyValue(
@@ -140,13 +146,23 @@ export async function hydrateKeyValue(
   // Serialises writes so the underlying storage sees them in call order,
   // even though each write awaits the cipher.
   let queue = Promise.resolve();
-  const enqueue = (task: () => Promise<void>): void => {
-    queue = queue.then(task).catch((error: unknown) => {
-      log.warn('could not persist to encrypted storage', error);
-    });
+  // Keys whose last write was refused, with the error: flush() rejects while any is left.
+  const failed = new Map<string, unknown>();
+  const listeners = new Set<(error: unknown) => void>();
+  const enqueue = (key: string, task: () => Promise<void>): void => {
+    queue = queue.then(task).then(
+      () => {
+        failed.delete(key);
+      },
+      (error: unknown) => {
+        log.warn('could not persist to encrypted storage', error);
+        failed.set(key, error);
+        for (const listener of listeners) listener(error);
+      },
+    );
   };
   const writeThrough = (key: string, value: string): void => {
-    enqueue(async () => {
+    enqueue(key, async () => {
       const stored = await blindedName(key);
       const ciphertext = await cipher.encrypt(
         utf8Encode(JSON.stringify({ k: key, v: value })),
@@ -160,7 +176,7 @@ export async function hydrateKeyValue(
   // removed from the old one, so an interruption between the two loses nothing.
   for (const key of toMigrate) {
     writeThrough(key, memory.get(key) as string);
-    enqueue(() => {
+    enqueue(key, () => {
       underlying.removeItem(key);
       return Promise.resolve();
     });
@@ -185,7 +201,7 @@ export async function hydrateKeyValue(
         return;
       }
       memory.delete(key);
-      enqueue(async () => {
+      enqueue(key, async () => {
         underlying.removeItem(await blindedName(key));
       });
     },
@@ -194,7 +210,16 @@ export async function hydrateKeyValue(
       return [...memory.keys(), ...allowed];
     },
     flush() {
-      return queue;
+      return queue.then(() => {
+        const first = failed.values().next();
+        if (first.done !== true) throw first.value;
+      });
+    },
+    onWriteError(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

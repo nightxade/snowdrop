@@ -9,7 +9,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ConversationId } from '@/core/domain';
 import { createNonce } from '@/core/lib';
-import { isRecord, type VersionedSchema } from '@/core/persistence';
+import { emptyRecord, isRecord, type VersionedSchema } from '@/core/persistence';
 
 export type SpaceId = string;
 
@@ -582,7 +582,7 @@ export const spacesSchema: VersionedSchema<SpacesData> = {
   defaults: defaultSpacesData,
   parse: (data) => {
     if (!isRecord(data)) return null;
-    const spaces: Record<SpaceId, Space> = {};
+    const spaces = emptyRecord<Space>();
     // Restore invariants hand-edited or buggy data may break: a conversation
     // lives in at most one category, ids are unique, each space appears once
     // on the rail.
@@ -628,7 +628,7 @@ export const spacesSchema: VersionedSchema<SpacesData> = {
     // section; it's simply ignored now.
     const home = isRecord(data.homeCollapsed) ? data.homeCollapsed : {};
     return {
-      spaces,
+      spaces: { ...spaces },
       rail,
       homeCollapsed: {
         conversations: home.conversations === true,

@@ -12,7 +12,7 @@ import {
   type LocalConversationState,
   type MuteState,
 } from '@/core/domain';
-import { isRecord, type VersionedSchema } from '@/core/persistence';
+import { emptyRecord, isRecord, type VersionedSchema } from '@/core/persistence';
 
 export const DEFAULT_LOCAL_CONVERSATION: LocalConversationState = Object.freeze({
   pinned: false,
@@ -298,6 +298,8 @@ export function createLocalStore(initial: LocalData = defaultLocalData()): Local
         const { [id]: _forgotten, ...acceptedChats } = s.acceptedChats;
         return { acceptedChats, deletedChats: { ...s.deletedChats, [id]: at } };
       });
+      // What was typed for a chat that is gone from here is not kept.
+      get().setDraft(id, '');
     },
     clearDeleted: (id) => {
       if (get().deletedChats[id] === undefined) return;
@@ -550,27 +552,27 @@ export const localSchema: VersionedSchema<LocalData> = {
         conversations[id] = entry;
       }
     }
-    const contactNotes: Record<string, string> = {};
+    const contactNotes = emptyRecord<string>();
     if (isRecord(data.contactNotes)) {
       for (const [id, note] of Object.entries(data.contactNotes)) {
         if (typeof note === 'string' && note.trim() !== '') contactNotes[id] = note;
       }
     }
-    const reactionUsage: Record<string, number> = {};
+    const reactionUsage = emptyRecord<number>();
     if (isRecord(data.reactionUsage)) {
       for (const [emoji, count] of Object.entries(data.reactionUsage)) {
         if (typeof count === 'number' && Number.isFinite(count) && count > 0 && emoji.length <= 32)
           reactionUsage[emoji] = count;
       }
     }
-    const backfillRequested: Record<string, number> = {};
+    const backfillRequested = emptyRecord<number>();
     if (isRecord(data.backfillRequested)) {
       for (const [key, requestedAt] of Object.entries(data.backfillRequested)) {
         if (typeof requestedAt === 'number' && Number.isFinite(requestedAt) && requestedAt > 0)
           backfillRequested[key] = requestedAt;
       }
     }
-    const playedVoiceNotes: Record<string, number> = {};
+    const playedVoiceNotes = emptyRecord<number>();
     if (isRecord(data.playedVoiceNotes)) {
       for (const [key, at] of Object.entries(data.playedVoiceNotes)) {
         if (typeof at === 'number' && Number.isFinite(at) && at > 0) playedVoiceNotes[key] = at;
@@ -587,10 +589,10 @@ export const localSchema: VersionedSchema<LocalData> = {
       recentStickers,
       customEmoji: parseCustomEmojiLibrary(data.customEmoji),
       conversations,
-      contactNotes,
-      reactionUsage,
-      backfillRequested,
-      playedVoiceNotes,
+      contactNotes: { ...contactNotes },
+      reactionUsage: { ...reactionUsage },
+      backfillRequested: { ...backfillRequested },
+      playedVoiceNotes: { ...playedVoiceNotes },
       acceptedChats: parseChatTimes(data.acceptedChats),
       deletedChats: parseChatTimes(data.deletedChats),
       unreadActivity: parseUnreadActivity(data.unreadActivity),

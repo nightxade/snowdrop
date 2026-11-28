@@ -1,4 +1,5 @@
 import {
+  emptyRecord,
   isRecord,
   loadVersioned,
   saveVersioned,
@@ -19,7 +20,7 @@ type MarkerMap = Record<string, SentMarker>;
 
 function parse(data: unknown): MarkerMap | null {
   if (!isRecord(data)) return null;
-  const out: MarkerMap = {};
+  const out = emptyRecord<SentMarker>();
   for (const [nonce, value] of Object.entries(data)) {
     if (!isRecord(value) || typeof value.sentAt !== 'number') continue;
     out[nonce] = {
@@ -27,7 +28,7 @@ function parse(data: unknown): MarkerMap | null {
       ...(typeof value.expiresAt === 'number' ? { expiresAt: value.expiresAt } : {}),
     };
   }
-  return out;
+  return { ...out };
 }
 
 /**
@@ -53,7 +54,8 @@ export class SentMarkers {
   }
 
   get(nonce: string): SentMarker | undefined {
-    return loadVersioned(this.storage, this.schema())[nonce];
+    const all = loadVersioned(this.storage, this.schema());
+    return Object.hasOwn(all, nonce) ? all[nonce] : undefined;
   }
 
   set(nonce: string, marker: SentMarker): void {
@@ -67,7 +69,7 @@ export class SentMarkers {
   clear(nonce: string): void {
     const schema = this.schema();
     const all = loadVersioned(this.storage, schema);
-    if (!(nonce in all)) return;
+    if (!Object.hasOwn(all, nonce)) return;
     const { [nonce]: _gone, ...rest } = all;
     if (Object.keys(rest).length === 0) this.storage.removeItem(schema.key);
     else saveVersioned(this.storage, schema, rest);

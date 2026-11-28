@@ -104,6 +104,9 @@ export function UnlockScreen({ status, admin, onStatusChange }: UnlockScreenProp
                 value={method}
                 onValueChange={(v) => {
                   setMethod(v);
+                  // What was typed was meant for the other field: a passphrase must never show in
+                  // the clear as a recovery key.
+                  setSecret('');
                   setError(null);
                 }}
                 options={[

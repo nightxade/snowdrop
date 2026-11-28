@@ -274,6 +274,115 @@ describe('createSnowdrop', () => {
   });
 });
 
+describe('when storage refuses writes (full or blocked)', () => {
+  /** A memory storage that refuses every write while `state.full` is set. */
+  function refusingStorage() {
+    const inner = createMemoryStorage();
+    const state = { full: false };
+    const storage = {
+      ...inner,
+      setItem: (key: string, value: string) => {
+        if (state.full) throw new DOMException('full', 'QuotaExceededError');
+        inner.setItem(key, value);
+      },
+    };
+    return { storage, state };
+  }
+  const saveFailures = (snowdrop: Snowdrop) =>
+    snowdrop.stores.ui
+      .getState()
+      .toasts.filter((t) => t.message.startsWith('Couldn’t save your changes'));
+
+  it('tells the user once per session, however many writes fail', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { storage, state } = refusingStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+    expect(saveFailures(snowdrop)).toHaveLength(0);
+
+    state.full = true;
+    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    snowdrop.stores.settings.getState().update('appearance', { density: 'comfortable' });
+    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+
+    expect(saveFailures(snowdrop)).toHaveLength(1);
+    expect(saveFailures(snowdrop)[0]?.kind).toBe('error');
+    await snowdrop.dispose();
+  });
+
+  it('persist() rejects while the change is not stored, and resolves once it is', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { storage, state } = refusingStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+
+    state.full = true;
+    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    await expect(snowdrop.admin.persist()).rejects.toThrow('full');
+    // The page-hide flush never throws.
+    expect(() => {
+      snowdrop.admin.flush();
+    }).not.toThrow();
+
+    state.full = false;
+    await expect(snowdrop.admin.persist()).resolves.toBeUndefined();
+    expect(loadVersioned(storage, settingsSchema).appearance.density).toBe('compact');
+    await snowdrop.dispose();
+  });
+
+  it('resumePersistence() saves the local state again after clearAccountData stopped it', async () => {
+    const storage = createMemoryStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+    const [first, second] = Object.values(snowdrop.stores.conversations.getState().byId);
+    snowdrop.stores.local.getState().setDraft(first!.id, 'first');
+    await snowdrop.admin.clearAccountData();
+
+    snowdrop.stores.local.getState().setDraft(second!.id, 'second');
+    snowdrop.admin.flush();
+    expect(storage.getItem(demoLocal.key)).toBeNull();
+
+    snowdrop.admin.resumePersistence();
+    snowdrop.stores.local.getState().setDraft(second!.id, 'second, again');
+    snowdrop.admin.flush();
+    expect(storage.getItem(demoLocal.key)).toContain('second, again');
+    await snowdrop.dispose();
+  });
+
+  it('resumePersistence() does not undo stopPersistence (erase)', async () => {
+    const storage = createMemoryStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+    const conv = Object.values(snowdrop.stores.conversations.getState().byId)[0]!.id;
+    snowdrop.admin.stopPersistence();
+    storage.removeItem(demoLocal.key);
+
+    snowdrop.admin.resumePersistence();
+    snowdrop.stores.local.getState().setDraft(conv, 'after erase');
+    snowdrop.admin.flush();
+    expect(storage.getItem(demoLocal.key)).toBeNull();
+    await snowdrop.dispose();
+  });
+
+  it('tells the user once when the encrypted desktop store reports a failed write', async () => {
+    const listeners: ((error: unknown) => void)[] = [];
+    const storage = Object.assign(createMemoryStorage(), {
+      flush: () => Promise.resolve(),
+      onWriteError: (listener: (error: unknown) => void) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    });
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    for (const listener of listeners) {
+      listener(new Error('x'));
+      listener(new Error('y'));
+    }
+    expect(saveFailures(snowdrop)).toHaveLength(1);
+    await snowdrop.dispose();
+  });
+});
+
 describe('admin.reload', () => {
   it('waits for an asynchronously persisting store before reloading', async () => {
     const order: string[] = [];

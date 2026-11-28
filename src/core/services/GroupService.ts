@@ -197,6 +197,8 @@ export class GroupService {
       this.onError(error, 'leaving a group failed');
       return groupFailureMessage(error);
     }
+    // A left group is read-only: a draft for it could never be sent.
+    this.deps.stores.local.getState().setDraft(id, '');
     // The backend announces the left group itself; this only makes sure of it.
     const now = this.group(id);
     if (now && !now.left) {

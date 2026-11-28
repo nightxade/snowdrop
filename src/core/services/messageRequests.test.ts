@@ -287,6 +287,13 @@ describe('answering a request', () => {
     expect(stores.conversations.getState().byId[dm]).toBeUndefined();
   });
 
+  it('delete drops the draft that was typed for the chat', async () => {
+    const { stores, requests, dm } = await setup();
+    stores.local.getState().setDraft(dm, 'a reply I never sent');
+    await requests.remove(dm);
+    expect(stores.local.getState().conversations[dm]?.draft).toBeUndefined();
+  });
+
   it('delete removes a group request the same way', async () => {
     const { backend, stores, requests, group } = await setup();
     expect(await requests.remove(group)).toBe(true);
@@ -408,6 +415,13 @@ describe('blocking from anywhere', () => {
     await requests.unblock(group);
     expect(stores.conversations.getState().byId[group]?.left).toBe(true);
     expect(backend.requestResponses.map((r) => r.response)).toEqual(['block', 'unblock']);
+  });
+
+  it('blocking a group drops the draft of the group it left', async () => {
+    const { stores, requests, group } = await setup();
+    stores.local.getState().setDraft(group, 'unsent');
+    await requests.block(group);
+    expect(stores.local.getState().conversations[group]?.draft).toBeUndefined();
   });
 
   it('does not leave a group whose only admin is the user, but still blocks it', async () => {

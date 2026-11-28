@@ -1099,3 +1099,23 @@ def my_profile_failing_to_save_keeps_focus_in_settings(page):
     quiet(page)
     forget_expected_errors(page)
     page.expect(IN_THE_DIALOG, 'focus fell to the page when saving the profile failed')
+
+
+STORED_BEHAVIOUR = 'JSON.parse(localStorage.getItem("snowdrop.settings")).data.behaviour'
+
+
+@journey(
+    settings={'behaviour': {'sendTypingIndicators': False, 'sendReadReceipts': False}},
+)
+def reset_all_settings_keeps_the_privacy_switches_the_user_turned_off(page):
+    """Data & storage > Reset all settings says theme, keybinds, plugins and Custom CSS go back to their defaults. The two
+    switches the user turned off so that nothing is sent about them (typing indicators, read receipts) are not among
+    them, and must still be off after the reset."""
+    open_settings_page(page, 'Data & storage')
+    page.eval('const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === "Reset…"); b.scrollIntoView(); window.__beforeReset = 1; return 1')
+    quiet(page)
+    click_text(page, 'button', 'Reset…')
+    page.wait_for('/Reset all settings\\?/.test(document.body.textContent)')
+    click_text(page, '[role=dialog] button', 'Reset settings')
+    page.wait_for('window.__beforeReset === undefined && !!window.__journey && !!document.querySelector("[data-snowdrop=conversation-row]")', 20000)
+    page.expect(f'{STORED_BEHAVIOUR}.sendTypingIndicators === false && {STORED_BEHAVIOUR}.sendReadReceipts === false', 'Reset all settings switched typing indicators or read receipts back on')

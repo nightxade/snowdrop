@@ -1763,12 +1763,18 @@ accessibility.
   only (a File cannot be stored with the text), so a restart drops them. A staged file's preview stays
   valid while the chat is away; sending or removing the file releases it. Removing a staged file puts
   focus in the composer. A dismissed link preview stays dismissed for that URL while composing and
-  returns when the URL leaves the text and is pasted again.
+  returns when the URL leaves the text and is pasted again. The draft of a chat the user deletes (a
+  message request) or leaves (Leave group, or Block, which leaves a group) is dropped at that moment,
+  and only once the action went through; absence from a list that is still loading never prunes one.
 - **Why**: Plan; bug report.
 - **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: persists the draft per conversation;
   ui/features/chat/composer/chatSmallFixes.test.tsx :: forgets a dismissed link once it is out of the
   text, so pasting it again previews it; ui/features/chat/composer/ComposerLinkPreview.test.tsx ::
-  dismisses the card, which stays hidden for that url while composing; ui/features/chat/composer/Composer.test.tsx :: keeps staged files when the user leaves the chat
+  dismisses the card, which stays hidden for that url while composing; core/stores/local.test.ts ::
+  drops the draft, with its mentions, of a chat the user deleted; core/services/messageRequests.test.ts
+  :: delete drops the draft that was typed for the chat; blocking a group drops the draft of the group
+  it left; test/groupService.test.ts :: drops the draft of a group the user leaves, and only a
+  successful leave does; ui/features/chat/composer/Composer.test.tsx :: keeps staged files when the user leaves the chat
   and comes back; puts focus in the composer when a staged file is removed; ui/features/chat/composer/
   useAttachments.test.ts :: keeps what is staged for the chat while it is away, previews still valid;
   journeys/test_composer.py :: staged_file_survives_a_chat_switch,
@@ -2283,7 +2289,7 @@ accessibility.
 
 - **Rule**: Remote `@import`, `url()`, `image-set()` and `src()` (also through `var()`) are removed;
   themes and Custom CSS make no remote fetches; unknown tokens are rejected; accent text moves to
-  4.5:1 contrast.
+  4.5:1 contrast. Stored CSS is sanitised again at load (R11).
 - **Why**: Security design.
 - **Pinned by**: core/themes/sanitize.test.ts (all); core/themes/custom.test.ts (all);
   test/themeExport.test.ts; test/contrast.test.ts (all); test/tokens-sync.test.ts;
@@ -2677,7 +2683,8 @@ accessibility.
   show the error. It clears the account's local data (notes, pins, drafts, requests, peers, cursors,
   recent stickers, custom emoji, backfill markers, log files) but keeps settings, themes and spaces;
   history is cleared only after the vault sign-out succeeds (a flag is set for the next boot
-  otherwise). It reminds you to remove the linked device on the phone. Erase requires typing ERASE.
+  otherwise). A write storage refuses (R10) fails the flow the same way: the error shows in the dialog
+  and the user stays signed in, with persistence of local state back on. It reminds you to remove the linked device on the phone. Erase requires typing ERASE.
 - **Leave demo and the sign-out command's name**: Leave demo clears the demo's local state
   (`snowdrop.local:demo`: drafts, pins, mutes, archives, notes, accepted and deleted requests, played
   voice notes, unread reactions, recent stickers, custom emoji) before the reload, as a real sign-out
@@ -2701,12 +2708,14 @@ accessibility.
 - **Rule**: The recovery-key reveal stays open until you confirm you saved it (Esc and an outside click
   don't dismiss it) and says why. The last unlock method cannot be removed. Passphrase fields clear
   after saving. One passphrase rule (8 or more characters, space-only allowed) applies to setup and
-  settings.
+  settings. On the unlock screen, switching between the recovery key and the passphrase clears what
+  was typed: a passphrase never shows in the clear in the recovery-key field.
 - **Why**: User bug: the key could be lost.
 - **Pinned by**: ui/features/settings/pages/EncryptionSection.test.tsx :: keeps the new key on screen
   through Escape and outside clicks, and says why; disables removing the recovery key when it is the
   only unlock method; ui/features/onboarding/StorageSetup.test.tsx; ui/features/onboarding/
-  UnlockScreen.test.tsx :: lets a passphrase made of spaces be submitted, as setup allows one.
+  UnlockScreen.test.tsx :: lets a passphrase made of spaces be submitted, as setup allows one; clears
+  what was typed, so a passphrase never shows in the clear as a recovery key.
 
 ### V15. Export history
 
@@ -3110,6 +3119,54 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   typing and honours the setting and guards; expires typing indicators and clears them when the
   author’s message lands; ui/features/chat/lib/lib.test.ts :: describes one, two and several typers by
   first name, never yourself.
+
+### R10. A refused storage write is not silent
+
+- **Rule**: When storage refuses a write (full, or blocked), what a flow waits for fails the flow:
+  `admin.persist()` (and so a reload, Leave demo, Disconnect and sign-out) rejects, the dialog shows the
+  error and the user stays where they are (V13); the encrypted desktop store's `flush()` rejects while a
+  refused key has not been written again, and tells `createSnowdrop` as each write fails. An ordinary
+  background write (settings, drafts, spaces, the boot-appearance mirror) that fails never breaks the
+  change that caused it; the user is told once per session by a toast ("Couldn’t save your changes:
+  storage is full or blocked.") and the change stays pending for the next flush. A flow that fails after
+  `clearAccountData` stopped local-state persistence turns it back on (`admin.resumePersistence`), so
+  a session the user stays in keeps saving; erase and quitting do not.
+- **Why**: Bug: with storage full, Leave demo reloaded straight back into the demo with no word; a
+  refused write while changing the theme threw out of the settings update.
+- **Pinned by**: core/persistence/keyValue.test.ts :: when storage refuses a write (all four);
+  core/persistence/hydratedKeyValue.test.ts :: when the underlying storage refuses a write (both);
+  app/createSnowdrop.test.ts :: when storage refuses writes (all five); ui/features/settings/pages/
+  signOutFlow.test.ts :: turns persistence back on when a step after clearAccountData fails; stays in
+  the app with an error when storage refuses the cleared choice; journeys/test_onboarding.py ::
+  leaving_the_demo_with_storage_full_says_so.
+- **Not pinned**: the exit flush ignoring a refused write (nothing is left to tell).
+
+### R11. Stored data is untrusted
+
+- **Rule**: Parsers of stored blobs build their records from the stored keys so that a key
+  `Object.prototype` already has (`constructor`, `toString`, `__proto__`) is an ordinary key even under
+  the desktop webview's frozen prototype: one such plugin id used to throw out of `parseSettings` and
+  drop every setting, the connection included. A stored theme id that is neither built in nor imported
+  is the default theme in the store, so the Themes page shows its card as selected. Stored Custom CSS
+  and imported theme CSS pass the T3 sanitiser again at load, so a blob from an older version or edited
+  outside the app cannot bring back a remote fetch.
+- **Why**: Bug reports; security design.
+- **Pinned by**: core/stores/settings.test.ts :: stored data (all four); core/stores/local.test.ts ::
+  parses keys that Object.prototype already has; core/stores/spaces.test.ts :: stored spaces;
+  core/services/sentMarkers.test.ts :: reads stored keys that Object.prototype already has;
+  core/services/historyImport.test.ts :: stored import state.
+
+### R12. Reset all settings resets what it says
+
+- **Rule**: Settings > Data & storage > Reset all settings resets the theme and appearance (theme, accent,
+  layout, density, sizes, zoom, saturation, clock, home layout), keybinds, plugins, imported themes and
+  Custom CSS. It keeps the privacy switches (typing indicators, read receipts, link previews, ...), the
+  notification settings, the accessibility options (reduce motion, strong focus, large targets) and the
+  connection, and its confirmation says "Your privacy, notification and accessibility settings are kept."
+- **Why**: Bug: the switches a user had turned off so that nothing is sent about them came back on.
+- **Pinned by**: core/stores/settings.test.ts :: reset; ui/features/settings/pages/DataPage.test.tsx ::
+  says what is kept, and keeps the privacy and notification switches when it resets;
+  journeys/test_dialogs.py :: reset_all_settings_keeps_the_privacy_switches_the_user_turned_off.
 
 ---
 

@@ -253,10 +253,8 @@ export function DataPage() {
     try {
       if (danger === 'clear') await app.admin.clearHistory();
       if (danger === 'reset') {
-        // Keep the connection so a reset doesn't drop you back on the welcome screen.
-        const connection = app.stores.settings.getState().connection;
+        // Keeps the connection (no drop back to the welcome screen), and the privacy, notification and accessibility switches.
         app.stores.settings.getState().reset();
-        app.stores.settings.getState().update('connection', connection);
       }
       await app.admin.reload();
       // A successful reload leaves the page; this stays busy until it does.
@@ -362,7 +360,7 @@ export function DataPage() {
         <SettingRow
           id="data.reset"
           label="Reset all settings"
-          description="Theme, keybinds, plugins and Custom CSS go back to their defaults. Messages, spaces and the connection are kept."
+          description="Theme, appearance, keybinds, plugins and Custom CSS go back to their defaults. Messages, spaces, privacy, notification and accessibility settings and the connection are kept."
           control={
             <Button
               variant="danger"
@@ -390,7 +388,7 @@ export function DataPage() {
           description={
             danger === 'clear'
               ? `Messages stored ${here} are deleted for good, unless you exported them. Snowdrop reloads afterwards.`
-              : 'Your theme, keybinds, plugin choices and Custom CSS are reset. Snowdrop reloads afterwards.'
+              : 'Your theme, appearance, keybinds, plugin choices and Custom CSS are reset. Your privacy, notification and accessibility settings are kept. Snowdrop reloads afterwards.'
           }
           footer={
             <>

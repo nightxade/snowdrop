@@ -12,6 +12,7 @@ import { type CommandRegistry, isMacPlatform, KeybindDispatcher } from '@/core/c
 import type { ConversationId } from '@/core/domain';
 import {
   createLogger,
+  ignore,
   systemClock,
   systemScheduler,
   type Cancel,
@@ -25,8 +26,10 @@ import {
   bindPersistence,
   defaultStorage,
   loadVersioned,
+  type HydratedKeyValue,
   type KeyValueStorage,
   type MessageRepository,
+  type PersistenceBinding,
 } from '@/core/persistence';
 import { BUILTIN_PLUGINS, PluginRuntime, Registries } from '@/core/plugins';
 import {
@@ -249,11 +252,27 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     ms: 400,
     schedule: (fn: () => void, ms: number) => scheduler.setTimeout(fn, ms),
   };
+  // A write storage refuses (full, blocked) tells the user once per session: drafts and settings
+  // go on working in memory, and saying it on every keystroke would only be noise. Writes a flow
+  // waits for (`admin.persist`) report their failure to that flow instead.
+  let saveFailureReported = false;
+  const reportSaveFailure = (): void => {
+    if (saveFailureReported) return;
+    saveFailureReported = true;
+    stores.ui.getState().pushToast({
+      message: 'Couldn’t save your changes: storage is full or blocked.',
+      kind: 'error',
+      source: 'core',
+    });
+  };
+  if (isHydrated(storage)) cleanups.push(storage.onWriteError(reportSaveFailure));
   const settingsBinding = bindPersistence(
     stores.settings,
     storage,
     settingsSchema,
     selectSettingsData,
+    undefined,
+    reportSaveFailure,
   );
   // Spaces and local state bindings have one owner: `rebindToAccount` below
   // replaces them when a signal-cli account becomes known after boot, and the
@@ -267,21 +286,49 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       storage,
       scopedSchema(spacesSchema, currentScope),
       selectSpacesData,
+      undefined,
+      reportSaveFailure,
     ),
   );
-  scoped.replace('local', () =>
+  const bindLocal = (): PersistenceBinding =>
     bindPersistence(
       stores.local,
       storage,
       scopedSchema(localSchema, currentScope),
       selectLocalData,
       debounce,
-    ),
-  );
+      reportSaveFailure,
+    );
+  scoped.replace('local', bindLocal);
   let persistenceStopped = false;
+  // Set by erase and dispose: unlike clearing the account's data, those are not undone.
+  let persistenceEnded = false;
+  /** Writes what is pending; throws if storage refuses any of it (every binding is tried). */
+  const flushBindingsStrictly = (): void => {
+    let failure: { error: unknown } | null = null;
+    for (const flush of [
+      () => {
+        settingsBinding.flush();
+      },
+      () => {
+        scoped.flush();
+      },
+    ]) {
+      try {
+        flush();
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    if (failure) throw failure.error;
+  };
   const flushBindings = (): void => {
-    settingsBinding.flush();
-    scoped.flush();
+    try {
+      flushBindingsStrictly();
+    } catch (error) {
+      reportSaveFailure();
+      ignore(error, 'already logged by the binding; the user is told once');
+    }
   };
   const disposeBindings = (): void => {
     settingsBinding.dispose();
@@ -316,6 +363,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
         scope: nextScope,
         previousScope,
         merge: mergeSpacesData,
+        onError: reportSaveFailure,
       }),
     );
     scoped.replace('local', () =>
@@ -328,6 +376,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
         previousScope,
         merge: mergeLocalData,
         debounce,
+        onError: reportSaveFailure,
       }),
     );
   };
@@ -348,8 +397,14 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       shell: appearance.shell,
     });
     if (next === lastAppearanceBoot) return;
-    lastAppearanceBoot = next;
-    storage.setItem(APPEARANCE_BOOT_KEY, next);
+    try {
+      storage.setItem(APPEARANCE_BOOT_KEY, next);
+      lastAppearanceBoot = next;
+    } catch (error) {
+      // Only the boot screens' colours: a refusal must not break the settings change that caused it.
+      ignore(error, 'storage refused the boot mirror; the user is told once below');
+      reportSaveFailure();
+    }
   };
   writeAppearanceBoot(stores.settings.getState().appearance);
   cleanups.push(
@@ -821,6 +876,12 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       }
       if (hasPendingWrites(storage)) await storage.flush();
     },
+    resumePersistence: () => {
+      if (!persistenceStopped || persistenceEnded) return;
+      persistenceStopped = false;
+      // Its state is still in memory; what changes from here on is written again.
+      scoped.replace('local', bindLocal);
+    },
     setPendingHistoryClear: async (pending) => {
       if (pending) storage.setItem(PENDING_HISTORY_CLEAR_KEY, '1');
       else storage.removeItem(PENDING_HISTORY_CLEAR_KEY);
@@ -830,7 +891,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       flushBindings();
     },
     persist: async () => {
-      flushBindings();
+      flushBindingsStrictly();
       // An encrypted (hydrated) store writes through asynchronously; moving
       // on before it finishes would lose exactly the change that needed it.
       if (hasPendingWrites(storage)) await storage.flush();
@@ -847,6 +908,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       // or pagehide flush re-create what was just cleared). Also stops a
       // later `rebindToAccount` from creating a fresh binding.
       persistenceStopped = true;
+      persistenceEnded = true;
       disposeBindings();
     },
     syncContactsAndGroups: async () => {
@@ -931,6 +993,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       shutdown.abort();
       for (const off of cleanups.splice(0)) off();
       persistenceStopped = true;
+      persistenceEnded = true;
       disposeBindings();
       notifications.stop();
       await runtime.stopAll();
@@ -945,6 +1008,11 @@ function pickBackend(backends: BackendRegistry, chosen: string | null): BackendR
   const registration = backends.get(chosen ?? DEFAULT_BACKEND) ?? backends.list()[0];
   if (!registration) throw new Error('No backend is registered');
   return registration;
+}
+
+/** The encrypted desktop storage, which reports the writes it could not make. */
+function isHydrated(storage: KeyValueStorage): storage is HydratedKeyValue {
+  return typeof (storage as { onWriteError?: unknown }).onWriteError === 'function';
 }
 
 /** A storage whose writes complete asynchronously (`HydratedKeyValue`). */
