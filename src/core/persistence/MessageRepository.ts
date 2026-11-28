@@ -171,6 +171,8 @@ export interface MessageRepository {
   pinned(conversationId: ConversationId, limit: number): Promise<Message[]>;
   /** Messages whose expiresAt has passed (disappearing messages). */
   expired(now: number, limit: number): Promise<Message[]>;
+  /** The earliest expiresAt of any stored message (readable or not), if there is one. */
+  nextExpiry(): Promise<number | undefined>;
   /** Imported timers that need their authoritative deadline checked after reconnect. */
   pendingHistoryTimers(): Promise<Message[]>;
 

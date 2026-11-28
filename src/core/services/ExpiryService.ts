@@ -55,6 +55,9 @@ export class ExpiryService {
   };
   private purgeTimer: Cancel | null = null;
   private nextPurgeAt = Infinity;
+  /** Fires at the earliest known `expiresAt` that is later than the beat (see `armDue`). */
+  private dueTimer: Cancel | null = null;
+  private dueAt = Infinity;
   private readonly readingHistory = new Set<MessageId>();
   /**
    * Tombstones of purged disappearing messages (bounded, oldest evicted).
@@ -77,6 +80,9 @@ export class ExpiryService {
   teardown(): void {
     this.purgeTimer?.();
     this.purgeTimer = null;
+    this.dueTimer?.();
+    this.dueTimer = null;
+    this.dueAt = Infinity;
   }
 
   /** Whether a message was purged (and so must not be brought back by a late event). */
@@ -99,7 +105,11 @@ export class ExpiryService {
     // finished is no reason to stop purging.
     if (!this.host.isConnected()) return;
     const at = this.deps.clock.now() + Math.max(0, delayMs);
-    if (this.purgeTimer && at >= this.nextPurgeAt) return;
+    if (this.purgeTimer && at >= this.nextPurgeAt) {
+      // Later than the beat: the beat would find it up to a whole beat late.
+      this.armDue(at);
+      return;
+    }
     this.purgeTimer?.();
     this.nextPurgeAt = at;
     this.purgeTimer = this.deps.scheduler.setTimeout(() => {
@@ -110,6 +120,26 @@ export class ExpiryService {
       });
       this.schedulePurge(this.deps.purgeIntervalMs ?? 30_000);
     }, at - this.deps.clock.now());
+  }
+
+  /**
+   * A purge at `at`, the earliest actual expiry that the beat is not already
+   * going to reach in time. Re-armed after each purge for the next expiry.
+   */
+  private armDue(at: number): void {
+    if (this.dueTimer && at >= this.dueAt) return;
+    this.dueTimer?.();
+    this.dueAt = at;
+    this.dueTimer = this.deps.scheduler.setTimeout(
+      () => {
+        this.dueTimer = null;
+        this.dueAt = Infinity;
+        this.host.runQueued('purge', async () => {
+          await this.purgeExpired();
+        });
+      },
+      Math.max(0, at - this.deps.clock.now()),
+    );
   }
 
   /** Purges at `at` (epoch ms) a message whose timer was set outside this service (one just sent). */
@@ -127,7 +157,19 @@ export class ExpiryService {
       await this.removeLocal(m, selfId);
       this.host.announceRemoved(m);
     }
+    await this.armForNextExpiry();
     return expired.length;
+  }
+
+  /** After a purge: the next message to go gets its own purge, at its time. */
+  private async armForNextExpiry(): Promise<void> {
+    if (!this.host.isConnected()) return;
+    const generation = this.host.generation();
+    const next = await this.deps.repository.nextExpiry();
+    // A past-due one that could not be purged is left to the beat (no busy loop).
+    if (next === undefined || next <= this.deps.clock.now()) return;
+    if (generation !== this.host.generation() || !this.host.isConnected()) return;
+    this.armDue(next);
   }
 
   /**

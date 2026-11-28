@@ -57,6 +57,29 @@ export function trackFocusHistory(): () => void {
   };
 }
 
+type RowHeirResolver = (gone: string) => HTMLElement | null;
+let rowHeir: RowHeirResolver | null = null;
+
+/** The message list says where focus goes when one of its rows is gone (the neighbour row). */
+export function setMessageRowHeirResolver(fn: RowHeirResolver): () => void {
+  rowHeir = fn;
+  return () => {
+    if (rowHeir === fn) rowHeir = null;
+  };
+}
+
+/**
+ * Where focus goes when what opened a dialog was a message row that has gone (expired, deleted):
+ * the message list's neighbour row (next, else previous, else its own tab stop), as for any focus
+ * the row held (M15), not whatever the focus history holds from before the chat was opened.
+ */
+export function heirOfGoneRow(opener: HTMLElement | null | undefined): HTMLElement | null {
+  if (!opener || opener.isConnected) return null;
+  const id = opener.closest('[data-message-id]')?.getAttribute('data-message-id');
+  const heir = id ? rowHeir?.(id) : null;
+  return heir?.isConnected ? heir : null;
+}
+
 const COMPOSER = '[data-snowdrop="composer-input"]';
 const DRAWER_LAYER = '[data-drawer-layer][data-state="open"]';
 
@@ -209,12 +232,13 @@ export function useOpenerFocus(open = true): OpenerFocus {
           focusQuietly(direct);
           return;
         }
+        const heir = heirOfGoneRow(direct ?? (host ? null : own.current));
         // The opener went away: the fallback chain, unless the user already put focus somewhere.
         const active = document.activeElement;
         if (active && active !== document.body && !active.closest('[role="dialog"]')) return;
         // Focus already inside a dialog that stays open (one that replaced this): not this one's to move.
         if (active && openModal()?.contains(active)) return;
-        const target = fallbackFocus();
+        const target = heir ?? fallbackFocus();
         if (target?.isConnected) focusQuietly(target);
       },
     }),

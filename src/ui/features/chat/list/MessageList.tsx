@@ -19,6 +19,8 @@ import {
   useShellStyle,
   useSnowdrop,
 } from '@/ui/hooks';
+import { portalOwnerOf } from '@/ui/hooks/portalOwner';
+import { setMessageRowHeirResolver } from '@/ui/primitives/openerFocus';
 import { useChatController } from '../ChatController';
 import { MessageItem } from '../message/MessageItem';
 import { useRenderProbe } from '../lib/useRenderProbe';
@@ -83,6 +85,16 @@ function newestRowBelow(el: HTMLElement): number {
   if (!log) return el.scrollHeight - el.scrollTop - el.clientHeight;
   const visibleBottom = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
   return log.getBoundingClientRect().bottom - visibleBottom;
+}
+
+/**
+ * The message row an element belongs to: the row it is in, or the row that a menu, picker or other
+ * surface portalled out of it says it belongs to (`PortalOwnerProvider`). Focus in either is that
+ * row's, so the hand-off when the row goes (expired, deleted, removed) covers both.
+ */
+function rowIdOf(el: Element): MessageId | null {
+  return (el.closest('[data-message-id]')?.getAttribute('data-message-id') ??
+    portalOwnerOf(el)) as MessageId | null;
 }
 
 function reducedMotion(): boolean {
@@ -326,6 +338,9 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const keysById = useRef<ReadonlyMap<MessageId, string>>(new Map());
   const orderedIds = useRef<readonly MessageId[]>([]);
   const focusedRowId = useRef<MessageId | null>(null);
+  // Where focus goes for each row that went (the next row, else the previous; none: the list's own
+  // tab stop), for what had focus because of the row but is not in it: a dialog it opened.
+  const heirs = useRef(new Map<MessageId, MessageId | undefined>());
   // Whether focus is in this list (a row, or the scroller's own tab stop). It survives the focused
   // element being removed, which is what lets a remount hand focus on to the new list.
   const listHasFocus = useRef(false);
@@ -342,10 +357,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
         const target = find();
         // `goneRow`: a row removed from the data that the virtualiser has not taken off the page yet.
         const lost =
-          !here ||
-          here === document.body ||
-          (goneRow !== undefined &&
-            here.closest('[data-message-id]')?.getAttribute('data-message-id') === goneRow);
+          !here || here === document.body || (goneRow !== undefined && rowIdOf(here) === goneRow);
         if ((!lost && here !== target) || frames > RESTORE_FOCUS_FRAMES) {
           restoring.current = null;
           return;
@@ -405,6 +417,13 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     const messages = items.filter((it) => it.type === 'message');
     keysById.current = new Map(messages.map((it) => [it.id, it.key]));
     orderedIds.current = messages.map((it) => it.id);
+    for (const id of previousOrder) {
+      if (keysById.current.has(id)) continue;
+      heirs.current.delete(id);
+      heirs.current.set(id, neighbourOf(previousOrder, orderedIds.current, id));
+      const oldest = heirs.current.keys().next().value;
+      if (heirs.current.size > 20 && oldest !== undefined) heirs.current.delete(oldest);
+    }
     const active = rows.activeId;
     if (active !== null && !keysById.current.has(active)) {
       const key = previousKeys.get(active);
@@ -518,6 +537,27 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     [conversationId, navigation, scroller],
   );
 
+  // A dialog opened from a row that has gone hands focus back to the row's neighbour (M15).
+  useEffect(
+    () =>
+      setMessageRowHeirResolver((gone) => {
+        const rowEl = (id: MessageId) =>
+          scroller.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`) ??
+          null;
+        const order = orderedIds.current;
+        const heir = heirs.current.get(gone as MessageId);
+        if (heir !== undefined && rowEl(heir)) return rowEl(heir);
+        if (heirs.current.has(gone as MessageId)) return scroller.current;
+        const at = order.indexOf(gone as MessageId);
+        if (at === -1) return null;
+        // Not yet noticed as gone: the nearest row around it that is on the page.
+        const around = [...order.slice(at + 1), ...order.slice(0, at).reverse()];
+        const near = around.find((id) => rowEl(id) !== null);
+        return (near === undefined ? null : rowEl(near)) ?? scroller.current;
+      }),
+    [scroller],
+  );
+
   const context: ListContext = {
     conversationId,
     title,
@@ -563,11 +603,9 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
         className={styles.wrap}
         onKeyDown={onRowKeys}
         onFocus={(e) => {
-          const row =
-            e.target instanceof HTMLElement ? e.target.closest('[data-message-id]') : null;
           listHasFocus.current =
             e.target instanceof Node && scroller.current?.contains(e.target) === true;
-          focusedRowId.current = (row?.getAttribute('data-message-id') as MessageId | null) ?? null;
+          focusedRowId.current = e.target instanceof Element ? rowIdOf(e.target) : null;
         }}
         onBlur={(e) => {
           // A row that is taken out of the page while focused is not the user leaving it.

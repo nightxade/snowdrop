@@ -1463,6 +1463,11 @@ export class IdbMessageRepository implements MessageRepository {
     return out;
   }
 
+  async nextExpiry(): Promise<number | undefined> {
+    const cursor = await this.db.transaction('messages').store.index('byExpiresAt').openCursor();
+    return cursor ? cursor.key : undefined;
+  }
+
   async getReadCursors(): Promise<Map<ConversationId, number>> {
     const rows = await this.db.getAll('readCursors');
     const entries = await this.decodeBatch(

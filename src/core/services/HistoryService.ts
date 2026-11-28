@@ -37,6 +37,12 @@ export interface HistoryServiceDeps {
   /** Shared with SyncService: reactions, edits and deletes held for a message that backfill now brings in. */
   pendingOps?: PendingOpsBuffer;
   clock?: Clock;
+  /**
+   * Asked to purge when a read brings up a message already past its expiry
+   * (after a restart, before the next purge ran): the message is left out of
+   * what the list is given, and the purge removes it everywhere else.
+   */
+  purgePastDue?: () => void;
   pageSize?: number;
   /** See `MAX_OPEN_CONVERSATIONS`. */
   maxOpenConversations?: number;
@@ -137,27 +143,23 @@ export class HistoryService {
    * quote click). Resolves false if the message isn't in local history.
    */
   async jumpTo(conversationId: ConversationId, id: MessageId): Promise<boolean> {
-    const target = await this.deps.repository.get(id);
+    const found = await this.deps.repository.get(id);
+    const [target] = this.dropPastDue(found ? [found] : []);
     if (target?.seq === undefined || target.conversationId !== conversationId) return false;
     const seq = target.seq;
     const half = Math.ceil(this.pageSize / 2);
     let applied = false;
     await this.jump(conversationId, async (isCurrent) => {
       const [before, after] = await Promise.all([
-        this.deps.repository
-          .page(conversationId, { before: seq, limit: half })
-          .then((page) => this.upgradeLegacyStickers(page)),
-        this.deps.repository
-          .page(conversationId, { after: seq, limit: half })
-          .then((page) => this.upgradeLegacyStickers(page)),
+        this.readPage(conversationId, { before: seq, limit: half }),
+        this.readPage(conversationId, { after: seq, limit: half }),
       ]);
       if (!isCurrent()) return;
-      const hasMoreAfter = after.length === half;
+      const hasMoreAfter = after.full;
       this.deps.stores.messages
         .getState()
-        .replaceWindow(conversationId, [...before, target, ...after], {
-          hasMoreBefore:
-            before.length === half || this.deps.backend.capabilities.features.has('history'),
+        .replaceWindow(conversationId, [...before.messages, target, ...after.messages], {
+          hasMoreBefore: before.full || this.deps.backend.capabilities.features.has('history'),
           hasMoreAfter,
         });
       applied = true;
@@ -176,7 +178,7 @@ export class HistoryService {
     afterSeq: number,
     selfId: string | null,
   ): Promise<MessageId | null> {
-    const page = await this.deps.repository.page(conversationId, {
+    const { messages: page } = await this.readPage(conversationId, {
       after: afterSeq,
       limit: this.pageSize,
     });
@@ -207,11 +209,11 @@ export class HistoryService {
     if (newest?.seq === undefined) return this.jumpToPresent(conversationId);
     return this.page(conversationId, async (isCurrent) => {
       const after = this.edge(conversationId, 'newest')?.seq ?? newest.seq ?? 0;
-      const messages = await this.upgradeLegacyStickers(
-        await this.deps.repository.page(conversationId, { after, limit: this.pageSize }),
-      );
+      const { messages, full: hasMoreAfter } = await this.readPage(conversationId, {
+        after,
+        limit: this.pageSize,
+      });
       if (!isCurrent()) return;
-      const hasMoreAfter = messages.length === this.pageSize;
       this.deps.stores.messages.getState().appendPage(conversationId, messages, hasMoreAfter);
       if (!hasMoreAfter) await this.catchUp(conversationId, isCurrent);
     });
@@ -226,7 +228,7 @@ export class HistoryService {
       const w = this.deps.stores.messages.getState().windows[conversationId];
       if (!w?.anchoredToPresent || !isCurrent()) return;
       const after = this.edge(conversationId, 'newest')?.seq ?? Number.NEGATIVE_INFINITY;
-      const newer = await this.deps.repository.page(conversationId, {
+      const { messages: newer, full } = await this.readPage(conversationId, {
         after,
         limit: this.pageSize,
       });
@@ -237,7 +239,7 @@ export class HistoryService {
       );
       if (fresh.length === 0) return;
       this.deps.stores.messages.getState().appendPage(conversationId, fresh, false);
-      if (newer.length < this.pageSize) return;
+      if (!full) return;
     }
   }
 
@@ -308,13 +310,11 @@ export class HistoryService {
   ): Promise<{ messages: Message[]; hasMoreBefore: boolean }> {
     const { repository, backend } = this.deps;
     const limit = this.pageSize;
-    const local = await this.upgradeLegacyStickers(
-      await repository.page(
-        conversationId,
-        oldest?.seq === undefined ? { limit } : { before: oldest.seq, limit },
-      ),
+    const { messages: local, full } = await this.readPage(
+      conversationId,
+      oldest?.seq === undefined ? { limit } : { before: oldest.seq, limit },
     );
-    if (local.length === limit) return { messages: local, hasMoreBefore: true };
+    if (full) return { messages: local, hasMoreBefore: true };
     if (!backend.capabilities.features.has('history'))
       return { messages: local, hasMoreBefore: false };
     // A deleted request stays deleted: no backfill brings it back.
@@ -351,6 +351,28 @@ export class HistoryService {
     }
     acceptForOutgoing(this.deps.stores, stored);
     return { messages: [...stored, ...local], hasMoreBefore: remote.hasMoreBefore };
+  }
+
+  /**
+   * One page from the repository, brought up to date, without the messages
+   * already past their expiry. `full` is whether the repository filled the
+   * page (so there may be more), counted before anything was left out.
+   */
+  private async readPage(
+    conversationId: ConversationId,
+    query: { before?: number; after?: number; limit: number },
+  ): Promise<{ messages: Message[]; full: boolean }> {
+    const raw = await this.deps.repository.page(conversationId, query);
+    const messages = this.dropPastDue(await this.upgradeLegacyStickers(raw));
+    return { messages, full: raw.length === query.limit };
+  }
+
+  /** Leaves out the messages whose time is up, and has them purged. */
+  private dropPastDue(messages: Message[]): Message[] {
+    const now = (this.deps.clock ?? systemClock).now();
+    const live = messages.filter((m) => m.expiresAt === undefined || m.expiresAt > now);
+    if (live.length !== messages.length) this.deps.purgePastDue?.();
+    return live;
   }
 
   /**

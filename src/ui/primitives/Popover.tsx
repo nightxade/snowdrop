@@ -1,5 +1,6 @@
 import * as RadixPopover from '@radix-ui/react-popover';
 import { useRef, type ReactElement, type ReactNode } from 'react';
+import { usePortalOwnerAttrs } from '@/ui/hooks/portalOwner';
 import { useContainedWheel } from '@/ui/hooks/useContainedWheel';
 import { focusQuietly } from './focusQuietly';
 import { fallbackFocus } from './openerFocus';
@@ -43,6 +44,7 @@ export function Popover({
 }: PopoverProps) {
   const anchor = useRef<HTMLButtonElement | null>(null);
   const containWheel = useContainedWheel();
+  const owner = usePortalOwnerAttrs();
   return (
     <RadixPopover.Root
       {...(open !== undefined ? { open } : {})}
@@ -56,6 +58,7 @@ export function Popover({
           ref={containWheel}
           className={[styles.content, className].filter(Boolean).join(' ')}
           data-flush={flush ? '' : undefined}
+          {...owner}
           side={side}
           align={align}
           sideOffset={sideOffset}

@@ -1,5 +1,6 @@
 import * as RadixPopover from '@radix-ui/react-popover';
 import { lazy, Suspense, useRef, useState, type ReactNode, type ReactElement } from 'react';
+import { usePortalOwnerAttrs } from '@/ui/hooks/portalOwner';
 import { useContainedWheel } from '@/ui/hooks/useContainedWheel';
 import { Button } from './Button';
 import { focusQuietly } from './focusQuietly';
@@ -58,6 +59,7 @@ export function EmojiPickerPopover({
 }: EmojiPickerPopoverProps) {
   const [custom, setCustom] = useState(false);
   const containWheel = useContainedWheel();
+  const owner = usePortalOwnerAttrs();
   const trigger = useRef<HTMLButtonElement | null>(null);
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
@@ -68,6 +70,7 @@ export function EmojiPickerPopover({
         <RadixPopover.Content
           ref={containWheel}
           className={styles.popover}
+          {...owner}
           side={side}
           align={align}
           sideOffset={8}

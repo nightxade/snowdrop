@@ -8,7 +8,7 @@ import { ExpiryService, type ExpiryHost } from './ExpiryService';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
 
-function setup(connected: boolean) {
+function setup(connected: boolean, purgeIntervalMs = 1_000) {
   const scheduler = new ManualScheduler(NOW);
   const backend = new MockBackend({ seed: 7, clock: scheduler, scheduler, latencyMs: 0 });
   const repository = new MemoryMessageRepository();
@@ -19,7 +19,7 @@ function setup(connected: boolean) {
     stores,
     clock: scheduler,
     scheduler,
-    purgeIntervalMs: 1_000,
+    purgeIntervalMs,
   });
   let running: Promise<void> = Promise.resolve();
   const queued: string[] = [];
@@ -65,6 +65,50 @@ describe('ExpiryService', () => {
     expect(await repository.get(m.id)).toBeUndefined();
     expect(expiry.hasPurged(m.id)).toBe(true);
     expect(announced).toEqual([m.id]);
+    expiry.teardown();
+  });
+
+  it('purges a message with a timer longer than the beat at its time, not at a later beat', async () => {
+    const { scheduler, repository, expiry, announced, message, settle } = setup(true, 30_000);
+    const first = message(NOW, NOW + 35_000);
+    const second = message(NOW + 1, NOW + 95_000);
+    await repository.upsert(first, (a) => a);
+    await repository.upsert(second, (a) => a);
+    expiry.schedulePurge(0);
+    scheduler.advance(0);
+    await settle();
+    expiry.noteExpiry(first.expiresAt!);
+    expiry.noteExpiry(second.expiresAt!);
+    scheduler.advance(34_000);
+    await settle();
+    expect(announced).toEqual([]);
+    scheduler.advance(1_000);
+    await settle();
+    expect(announced).toEqual([first.id]);
+    scheduler.advance(59_000);
+    await settle();
+    expect(announced).toEqual([first.id]);
+    scheduler.advance(1_000);
+    await settle();
+    expect(announced).toEqual([first.id, second.id]);
+    expiry.teardown();
+  });
+
+  it('arms the next expiry found in the repository after a purge', async () => {
+    const { scheduler, repository, expiry, announced, message, settle } = setup(true, 30_000);
+    const soon = message(NOW, NOW + 1_000);
+    const later = message(NOW + 1, NOW + 50_000);
+    await repository.upsert(soon, (a) => a);
+    await repository.upsert(later, (a) => a);
+    scheduler.advance(1_000);
+    await expiry.purgeExpired();
+    expect(announced).toEqual([soon.id]);
+    scheduler.advance(48_999);
+    await settle();
+    expect(announced).toEqual([soon.id]);
+    scheduler.advance(1);
+    await settle();
+    expect(announced).toEqual([soon.id, later.id]);
     expiry.teardown();
   });
 

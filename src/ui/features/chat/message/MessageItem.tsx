@@ -29,6 +29,7 @@ import {
   useBelowBreakpoint,
   useSnowdrop,
 } from '@/ui/hooks';
+import { PortalOwnerProvider } from '@/ui/hooks/portalOwner';
 import { ContextMenu, Drawer, EmojiPicker, VisuallyHidden } from '@/ui/primitives';
 import { useMessageRequestState } from '@/ui/features/conversation';
 import { useChatController } from '../ChatController';
@@ -498,7 +499,7 @@ export const MessageItem = memo(function MessageItem({
   // Always wrapped, and switched off on touch: a different tree above the breakpoint would build
   // the row again when the window crosses it, closing its photo viewer and dropping its focus.
   return (
-    <>
+    <PortalOwnerProvider value={m.id}>
       <ContextMenu
         entries={menu}
         onOpenChange={setContextOpen}
@@ -521,6 +522,6 @@ export const MessageItem = memo(function MessageItem({
         </Drawer>
       )}
       {dialogs}
-    </>
+    </PortalOwnerProvider>
   );
 });

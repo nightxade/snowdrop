@@ -792,13 +792,22 @@ accessibility.
 
 - **Rule**: Incoming timers start when read (at the phone's read time for a read sync, never from the
   future); outgoing ones start at send time, not at acknowledgement; unread messages never expire
-  however long they sit; purges recur after startup. The countdown on a row follows the minute clock
-  (a read-timer one does not).
+  however long they sit; purges recur after startup. A message goes at its own time, not at the next
+  beat of the periodic purge (30 s): the purge is also scheduled for the earliest `expiresAt` of any
+  stored message, re-armed after each purge and whenever an earlier one appears; the beat stays as a
+  backstop. History never shows a message that is already past its expiry (after a restart, before
+  the first purge ran): a page read leaves it out and has it purged. The countdown on a row follows
+  the minute clock (a read-timer one does not).
 - **Why**: Signal parity; a user bug.
 - **Pinned by**: core/services/activity.test.ts :: starts it when the phone reads the message; counts
   the timer from the phone’s read time, so a long-due message goes at once; is the conversation’s
   timer when the send goes out, not when it is acknowledged; purges on schedule long after the
-  connection finished starting; ui/features/chat/message/MessageMeta.test.tsx :: a disappearing
+  connection finished starting; core/services/ExpiryService.test.ts :: purges a message with a timer
+  longer than the beat at its time, not at a later beat; arms the next expiry found in the repository
+  after a purge; core/persistence/MessageRepository.test.ts :: reports the earliest expiry of any
+  stored message; core/services/services.test.ts :: never shows a message already past its expiry,
+  and has it purged; journeys/test_expiry.py :: a_message_with_a_long_timer_goes_when_its_time_is_up
+  (slow tier); ui/features/chat/message/MessageMeta.test.tsx :: a disappearing
   countdown follows the clock, a read-timer one does not.
 
 ### C24. Unread reactions and votes
@@ -1008,10 +1017,14 @@ accessibility.
 ### M7. Pins
 
 - **Rule**: Pin and Unpin are in the message menu. The timeline says "You pinned a message" or "{name}
-  pinned a message" with a "Go to message" button; unpinning writes nothing.
+  pinned a message" with a "Go to message" button; unpinning writes nothing. When the pinned message
+  is gone (expired, deleted for me or for everyone) the button says "Message no longer available"
+  (`aria-disabled`, so focus on it stays) and does nothing.
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/services/timelineLines.test.ts (pin cases); ui/features/chat/list/
-  SystemRow.test.tsx :: has a keyboard-reachable Go to message button that reveals the pinned message.
+  SystemRow.test.tsx :: has a keyboard-reachable Go to message button that reveals the pinned message;
+  says the message is no longer available, and goes nowhere, when it has been purged; says so when
+  the pinned message in view is deleted for everyone.
 
 ### M8. Default shortcuts
 
@@ -1188,6 +1201,17 @@ accessibility.
   descendant. A panel closed by its shortcut with focus inside hands focus on as its own close does:
   the search panel (a second Mod+F) to the composer, the wide member column (Mod+Shift+M) to its
   header toggle.
+- **Focus in a surface opened from a message row is the row's** (`PortalOwnerProvider`, one place
+  in `MessageList`'s hand-off): a message menu, the reaction picker or any other menu or popover
+  portalled out of a row stamps its owner (`usePortalOwnerAttrs`), so the message list hands focus on
+  to the next row, else the previous, else its tab stop, when the row goes under it: expired, deleted
+  for me, removed on another device. A dialog opened from a row (Message details, the delete-for-me
+  question, a photo viewer) whose message went does the same when it closes (`heirOfGoneRow` in
+  `primitives/openerFocus.tsx`), not to the chat's sidebar row from before the chat was opened.
+  Pinned by ui/features/chat/list/MessageList.rowGone.test.tsx (the menu with the message expired,
+  with it deleted for me, and Message details with it deleted for me);
+  journeys/test_expiry.py :: message_menu_open_when_the_message_expires_keeps_focus_off_the_page,
+  reaction_picker_open_when_the_message_expires_keeps_focus_off_the_page.
 - **A focused thing that leaves hands focus on**: a row with focus that disappears (a chat archived
   or deleted on the phone, a member removed, a message deleted for me on the phone or expired) gives
   focus to the next row of the same list, else the previous, else the list's own tab stop, else the

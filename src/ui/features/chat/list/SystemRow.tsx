@@ -1,5 +1,5 @@
 import { Info, Pin, ShieldAlert, Timer, UserMinus, UserPlus, PenLine } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { ignored } from '@/core/lib';
 import { formatClock, type ConversationId, type MessageId, type SystemAction } from '@/core/domain';
@@ -23,7 +23,10 @@ function SystemIcon({ text, action }: { text: string; action: SystemAction | und
   return <Info {...props} />;
 }
 
-/** "Go to message" on a pin line: jumps to the pinned message. */
+/**
+ * "Go to message" on a pin line: jumps to the pinned message. When that message is gone (expired,
+ * deleted for me or for everyone) there is nothing to go to, and the button says so and does nothing.
+ */
 function GoToMessageButton({
   conversationId,
   target,
@@ -32,15 +35,38 @@ function GoToMessageButton({
   target: MessageId;
 }) {
   const chat = useChatController();
+  const app = useSnowdrop();
+  const stores = useStores();
+  const loaded = useStore(stores.messages, (s) => s.windows[conversationId]?.byId[target]);
+  // Not in the loaded window is not gone (it may be older than what is loaded): the repository says.
+  const present = loaded !== undefined;
+  const [stored, setStored] = useState<'unknown' | 'there' | 'gone'>('unknown');
+  useEffect(() => {
+    if (present) return undefined;
+    let current = true;
+    app.repository
+      .get(target)
+      .then((found) => {
+        if (current) setStored(found && !found.deleted ? 'there' : 'gone');
+      })
+      .catch(ignored('looking up a pinned message failed'));
+    return () => {
+      current = false;
+    };
+  }, [app, target, present]);
+  const gone = present ? loaded.deleted === true : stored === 'gone';
+  // Kept as a button (aria-disabled) so focus on it survives the message going.
   return (
     <button
       type="button"
       className={styles.systemAction}
+      aria-disabled={gone ? 'true' : undefined}
       onClick={() => {
+        if (gone) return;
         chat.reveal(conversationId, target).catch(ignored('revealing a pinned message failed'));
       }}
     >
-      Go to message
+      {gone ? 'Message no longer available' : 'Go to message'}
     </button>
   );
 }

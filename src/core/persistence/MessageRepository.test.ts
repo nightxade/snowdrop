@@ -391,6 +391,13 @@ describe.each(implementations)('MessageRepository (%s)', (_name, create) => {
     expect((await repo.expired(6_000, 10)).map((m) => m.body)).toEqual(['a1']);
   });
 
+  it('reports the earliest expiry of any stored message', async () => {
+    expect(await repo.nextExpiry()).toBeUndefined();
+    await repo.update(messageId('y', 2000), (m) => ({ ...m, expiresAt: 9_000 }));
+    await repo.update(messageId('x', 1000), (m) => ({ ...m, expiresAt: 5_000 }));
+    expect(await repo.nextExpiry()).toBe(5_000);
+  });
+
   it('stages, commits and discards outgoing messages atomically', async () => {
     const input = { conversationId: a, body: 'hi', ranges: [] };
     const seq = await repo.allocateSeq();

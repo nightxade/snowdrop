@@ -631,6 +631,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     stores,
     pendingOps,
     clock,
+    purgePastDue: () => {
+      expiry.schedulePurge(0);
+    },
     onError: (error, context) => {
       historyLog.error(context, error);
     },

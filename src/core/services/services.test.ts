@@ -2335,6 +2335,30 @@ describe('HistoryService', () => {
     expect(pendingOps.size).toBe(0);
   });
 
+  it('never shows a message already past its expiry, and has it purged', async () => {
+    const { backend, repository, stores, scheduler, conv, memberOf, list, onError } = await setup({
+      noServerHistory: true,
+    });
+    const id = conv('crux');
+    const author = memberOf(id);
+    const due = incoming(id, author, 500, { expiresAt: scheduler.now() - 1 });
+    const live = incoming(id, author, 600, { expiresAt: scheduler.now() + 60_000 });
+    await repository.upsertMany([due, live], { backfill: false, merge: (existing) => existing });
+    const purgePastDue = vi.fn();
+    const history = new HistoryService({
+      backend,
+      repository,
+      stores,
+      clock: scheduler,
+      purgePastDue,
+      pageSize: 20,
+      onError,
+    });
+    await history.open(id);
+    expect(list(id).map((m) => m.id)).toEqual([live.id]);
+    expect(purgePastDue).toHaveBeenCalled();
+  });
+
   describe('legacy history stickers', () => {
     const legacy = (id: ConversationId, authorId: string, sentAt: number): Message =>
       incoming(id, authorId, sentAt, {

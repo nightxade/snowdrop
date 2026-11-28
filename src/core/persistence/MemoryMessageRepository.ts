@@ -259,6 +259,15 @@ export class MemoryMessageRepository implements MessageRepository {
     );
   }
 
+  nextExpiry(): Promise<number | undefined> {
+    let next: number | undefined;
+    for (const m of this.messages.values()) {
+      if (m.expiresAt !== undefined && (next === undefined || m.expiresAt < next))
+        next = m.expiresAt;
+    }
+    return Promise.resolve(next);
+  }
+
   getReadCursors(): Promise<Map<ConversationId, number>> {
     return Promise.resolve(new Map(this.cursors));
   }

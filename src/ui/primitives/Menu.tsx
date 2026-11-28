@@ -9,6 +9,7 @@ import {
   type ReactElement,
   type Ref,
 } from 'react';
+import { usePortalOwnerAttrs } from '@/ui/hooks/portalOwner';
 import { useContainedWheel } from '@/ui/hooks/useContainedWheel';
 import { forgetMenuOpener, rememberMenuOpener } from './menuReturn';
 import { tidyMenu, type MenuEntry } from './menuModel';
@@ -23,6 +24,7 @@ type Parts = typeof RadixContext | typeof RadixDropdown;
 
 function Entries({ parts: P, entries }: { parts: Parts; entries: readonly MenuEntry[] }) {
   const containWheel = useContainedWheel();
+  const owner = usePortalOwnerAttrs();
   return tidyMenu(entries).map((entry) => {
     switch (entry.kind) {
       case 'separator':
@@ -70,6 +72,7 @@ function Entries({ parts: P, entries }: { parts: Parts; entries: readonly MenuEn
               <P.SubContent
                 ref={containWheel}
                 className={styles.content}
+                {...owner}
                 sideOffset={6}
                 alignOffset={-6}
               >
@@ -162,6 +165,7 @@ export function ContextMenu({
   ...trigger
 }: ContextMenuProps) {
   const containWheel = useContainedWheel();
+  const owner = usePortalOwnerAttrs();
   // The element right-clicked (or keyed), for when nothing had focus as the menu opened.
   const target = useRef<HTMLElement | null>(null);
   return (
@@ -192,6 +196,7 @@ export function ContextMenu({
         <RadixContext.Content
           ref={containWheel}
           className={styles.content}
+          {...owner}
           collisionPadding={8}
           {...(label ? { 'aria-label': label } : {})}
         >
@@ -225,6 +230,7 @@ export function DropdownMenu({
   ...trigger
 }: DropdownMenuProps) {
   const containWheel = useContainedWheel();
+  const owner = usePortalOwnerAttrs();
   // Uncontrolled by default; tracked here so the context-menu keys can open it too.
   const [ownOpen, setOwnOpen] = useState(false);
   const isOpen = open ?? ownOpen;
@@ -253,6 +259,7 @@ export function DropdownMenu({
         <RadixDropdown.Content
           ref={containWheel}
           className={styles.content}
+          {...owner}
           side={side}
           align={align}
           sideOffset={6}

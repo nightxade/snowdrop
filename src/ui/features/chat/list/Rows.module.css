@@ -86,6 +86,15 @@
   background: var(--snowdrop-bg-hover);
 }
 
+.systemAction[aria-disabled='true'] {
+  color: var(--snowdrop-text-faint);
+  cursor: default;
+}
+
+.systemAction[aria-disabled='true']:hover {
+  background: transparent;
+}
+
 .systemTime {
   margin-left: var(--snowdrop-space-3);
   color: var(--snowdrop-text-faint);

@@ -191,3 +191,18 @@ def deliver_voice_note(page, key, seconds=6):
     })
     page.wait_for('document.querySelectorAll("[aria-label=\\"Voice message\\"]").length > 0')
     return author, sent
+
+
+def deliver_disappearing(page, key, text, after_read_ms):
+    """A message from the other person that disappears `after_read_ms` after it is read, arriving in the open chat (the demo's
+    own deliveries carry no timer); returns (author id, sent time, the row's selector)."""
+    author, _ = deliver_and_find(page, key, 'a plain message first')
+    sent = int(page.eval('Date.now()')) + 5
+    emit(page, 'message', {
+        'id': f'{author}:{sent}', 'conversationId': page.eval(f'__journey.conversationId({key!r})'), 'authorId': author,
+        'sentAt': sent, 'receivedAt': sent, 'body': text, 'ranges': [], 'reactions': [], 'attachments': [], 'status': 'read', 'kind': 'normal',
+        'expiresAfterReadMs': after_read_ms,
+    })
+    row = f'[data-message-id="{author}:{sent}"]'
+    page.wait_for(f'!!document.querySelector({row!r})')
+    return author, sent, row
