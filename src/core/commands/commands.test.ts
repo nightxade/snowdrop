@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_KEYBINDS } from './defaults';
+import { CoreCommand, DEFAULT_KEYBINDS } from './defaults';
 import {
   formatKeybind,
   isMacPlatform,
@@ -45,6 +45,33 @@ describe('keybind parsing', () => {
 
   it('parses every default keybind', () => {
     for (const kb of Object.values(DEFAULT_KEYBINDS)) expect(parseKeybind(kb)).not.toBeNull();
+  });
+
+  it('binds each default to the keys docs/KEYBOARD.md lists, and lists nothing else', () => {
+    // The "Default shortcuts" table in KEYBOARD.md, in its words: Mod is Ctrl (Cmd on a Mac).
+    const documented: Record<string, string> = {
+      [CoreCommand.QuickSwitcher]: 'Mod+K',
+      [CoreCommand.NewMessage]: 'Mod+N',
+      [CoreCommand.PrevConversation]: 'Alt+Up',
+      [CoreCommand.NextConversation]: 'Alt+Down',
+      [CoreCommand.PrevUnread]: 'Alt+Shift+Up',
+      [CoreCommand.NextUnread]: 'Alt+Shift+Down',
+      [CoreCommand.MarkRead]: 'Escape',
+      [CoreCommand.ToggleMemberList]: 'Mod+Shift+M',
+      [CoreCommand.OpenSettings]: 'Mod+,',
+      // The reverse of Signal Desktop, on purpose (M8).
+      [CoreCommand.SearchConversation]: 'Mod+F',
+      [CoreCommand.SearchAll]: 'Mod+Shift+F',
+      [CoreCommand.JumpToPresent]: 'Shift+PageDown',
+      [CoreCommand.ShortcutHelp]: 'Mod+/',
+      [CoreCommand.RecordVoiceNote]: 'Mod+Shift+Y',
+    };
+    expect(Object.keys(DEFAULT_KEYBINDS).sort()).toEqual(Object.keys(documented).sort());
+    for (const [command, keys] of Object.entries(documented)) {
+      expect(parseKeybind(DEFAULT_KEYBINDS[command as keyof typeof DEFAULT_KEYBINDS])).toEqual(
+        parseKeybind(keys),
+      );
+    }
   });
 
   it('round-trips through serialisation', () => {

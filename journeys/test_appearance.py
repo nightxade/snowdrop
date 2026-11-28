@@ -252,6 +252,45 @@ def tui_zoomed_out_page_fills_the_window(page):
     fills_window(page, 1280, 800)
 
 
+# Every box matching `selector` lies inside the window, and there is at least one.
+def inside_window(selector):
+    return f"""(() => {{
+  const boxes = [...document.querySelectorAll({selector!r})].map((e) => e.getBoundingClientRect());
+  return boxes.length > 0 && boxes.every((b) => b.width > 0 && b.left >= -1 && b.top >= -1 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1);
+}})()"""
+
+
+@journey(settings={'appearance': {'zoom': 1.5}})
+def modals_toasts_and_drawers_stay_inside_the_window_zoomed_in(page):
+    """Zoom 150%: the Keyboard shortcuts dialog and a toast lie wholly inside a 1280 x 800 window, and so does the navigation drawer once the window is narrowed to 800 px (T18: surfaces size by the zoom-aware tokens, not window units)."""
+    open_conversation(page, 'dm-priya')
+    page.key('/', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    quiet(page)
+    page.expect(inside_window('[role=dialog]'), 'the dialog is not inside the window')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    page.eval("return (__journey.toast('hello'), 1)")
+    page.wait_for('!!document.querySelector("[data-sonner-toast]")')
+    quiet(page)
+    page.expect(inside_window('[data-sonner-toast]'), 'the toast is not inside the window')
+    page.resize(800, 800)
+    page.click('[data-snowdrop=chat-header] button[aria-label^="Open navigation"]')
+    page.wait_for('!!document.querySelector("[data-snowdrop=drawer]")')
+    quiet(page)
+    page.expect(inside_window('[data-snowdrop=drawer]'), 'the drawer is not inside the window')
+
+
+@journey(settings={'appearance': {'zoom': 1.5}})
+def top_placed_dialog_stays_inside_the_window_zoomed_in(page):
+    """Zoom 150% in a 1280 x 800 window: the New message dialog, opened 14% down the window, lies wholly inside it."""
+    open_conversation(page, 'dm-priya')
+    page.key('n', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    quiet(page)
+    page.expect(inside_window('[role=dialog]'), 'the dialog is not inside the window')
+
+
 # How far a floating surface is from its trigger: 0 when the boxes touch or overlap, else the gap's size.
 NEXT_TO_TRIGGER = """(floating, trigger) => {
   const f = floating.getBoundingClientRect(), t = trigger.getBoundingClientRect();

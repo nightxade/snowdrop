@@ -113,6 +113,24 @@ def opened_at_the_unread_divider_is_not_pulled_down(page):
     page.expect("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 30", 'the unread messages were marked read unseen')
 
 
+@journey()
+def composer_growing_under_a_scrolled_up_reader_keeps_their_place(page):
+    """A reader scrolled well above the end who types a long message in the composer (it grows under the list) is not pulled down: the message being read stays where it was and the list is not re-pinned to the end (C5)."""
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    scroll_to_distance(page, page.eval(SLACK) + 400)
+    anchor = page.eval(MIDDLE_MESSAGE)
+    top = page.eval(top_of(anchor))
+    scroll_top = page.eval(f'document.querySelector({SCROLLER!r}).scrollTop')
+    page.click(COMPOSER)
+    for _ in range(6):
+        page.key('Enter', ['shift'])
+    page.wait_for(f'document.querySelector({COMPOSER!r}).clientHeight > 100')
+    held = f'Math.abs({top_of(anchor)} - {top}) < 3 && Math.abs(document.querySelector({SCROLLER!r}).scrollTop - {scroll_top}) < 3 && {DISTANCE} > 100'
+    page.wait_for(held)
+    page.expect_stays(held, 800)
+
+
 # The unread divider is in view, near the top edge of the list (it opens a little below it, not at it).
 DIVIDER_NEAR_TOP = f"""(() => {{
   const d = document.querySelector('[data-snowdrop=new-divider]');
@@ -221,6 +239,38 @@ def second_far_back_search_result_is_reached(page):
 
 
 ON_A_MESSAGE = f'document.activeElement?.closest({MESSAGE!r}) != null'
+
+
+NEWEST_ID = f'document.querySelector({SCROLLER!r}) && ({LAST_MESSAGE})?.getAttribute("data-message-id")'
+
+
+@journey(query='mockBulkMessages=400')
+def newer_pages_load_while_scrolling_down_after_a_jump(page):
+    """After a jump to a message far back, scrolling down with the wheel brings in newer pages before the reader reaches the end of what is loaded, until the newest message is reached (C6)."""
+    open_via_switcher(page, 'Engineering')
+    page.wait_for(AT_BOTTOM)
+    newest = page.eval(NEWEST_ID)
+    page.key('f', ['ctrl'])
+    field = 'document.querySelector("[data-snowdrop=search-panel] input")'
+    page.wait_for(f'document.activeElement === {field}')
+    page.type('quick recap')
+    results = 'document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]")'
+    page.wait_for(f'{results}.length > 0')
+    page.eval(f'const r = [...{results}].at(-1); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
+    settle(page, 200)
+    page.click('[data-journey-pick]')
+    page.eval('const _ = 0; document.querySelector("[data-journey-pick]")?.removeAttribute("data-journey-pick"); return 1')
+    page.wait_for(ON_A_MESSAGE, 20000)
+    settle(page, 800)
+    page.expect(f'({NEWEST_ID}) !== {newest!r}', 'the jump did not leave the present: nothing to page in')
+    for _ in range(80):
+        if page.eval(f'({NEWEST_ID}) === {newest!r} && {DISTANCE} < 400'):
+            break
+        page.scroll(SCROLLER, 4000)
+        settle(page, 60)
+    page.expect(f'({NEWEST_ID}) === {newest!r}', 'scrolling down never brought in the newest messages')
+
+
 
 
 HOVER_BAR = '[data-snowdrop=hover-bar]'

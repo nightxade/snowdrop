@@ -9,7 +9,13 @@ import type { Snowdrop } from '@/app/createSnowdrop';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatColumn } from './ChatColumn';
 
-const broken = vi.hoisted(() => ({ area: false, members: false, player: false }));
+const broken = vi.hoisted(() => ({
+  area: false,
+  members: false,
+  player: false,
+  header: false,
+  banner: false,
+}));
 
 vi.mock('./ConversationArea', () => ({
   ConversationArea: ({ conversationId }: { conversationId: string }) => {
@@ -23,7 +29,18 @@ vi.mock('./voice/MiniPlayer', () => ({
     return null;
   },
 }));
-vi.mock('./ChatHeader', () => ({ ChatHeader: () => <header>stub header</header> }));
+vi.mock('./ChatHeader', () => ({
+  ChatHeader: () => {
+    if (broken.header) throw new Error('header boom');
+    return <header>stub header</header>;
+  },
+}));
+vi.mock('./ConnectionBanner', () => ({
+  ConnectionBanner: () => {
+    if (broken.banner) throw new Error('banner boom');
+    return null;
+  },
+}));
 vi.mock('@/ui/features/members', () => ({
   MembersPanel: () => {
     if (broken.members) throw new Error('members boom');
@@ -39,6 +56,8 @@ afterEach(async () => {
   broken.area = false;
   broken.members = false;
   broken.player = false;
+  broken.header = false;
+  broken.banner = false;
   cleanup();
   vi.restoreAllMocks();
   for (const s of live.splice(0)) await s.dispose();
@@ -94,5 +113,29 @@ describe('ChatColumn areas', () => {
     expect(screen.getByRole('alert').textContent).toContain('the voice player');
     expect(screen.getByText(`area ${group}`)).toBeTruthy();
     expect(screen.getByText('stub header')).toBeTruthy();
+  });
+
+  it('a crashing chat header leaves the conversation standing, and the next conversation resets it', async () => {
+    broken.header = true;
+    const { snowdrop, group, other } = await mount();
+    expect(screen.getByRole('alert').textContent).toContain('the chat header');
+    expect(screen.getByText(`area ${group}`)).toBeTruthy();
+    broken.header = false;
+    act(() => {
+      snowdrop.stores.ui.getState().selectConversation(other);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('stub header')).toBeTruthy();
+  });
+
+  it('a crashing connection banner leaves the conversation and header standing, and Try again recovers', async () => {
+    broken.banner = true;
+    const { group } = await mount();
+    expect(screen.getByRole('alert').textContent).toContain('the connection banner');
+    expect(screen.getByText(`area ${group}`)).toBeTruthy();
+    expect(screen.getByText('stub header')).toBeTruthy();
+    broken.banner = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

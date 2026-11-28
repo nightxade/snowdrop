@@ -330,6 +330,27 @@ describe('when storage refuses writes (full or blocked)', () => {
     await snowdrop.dispose();
   });
 
+  it('the exit flush swallows a refused write, keeps the change pending, and stores it once writes work', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { storage, state } = refusingStorage();
+    const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });
+    await snowdrop.start();
+
+    state.full = true;
+    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    // Quitting: nothing can be told to the user any more, so nothing throws, however often it runs.
+    expect(() => {
+      snowdrop.admin.flush();
+      snowdrop.admin.flush();
+    }).not.toThrow();
+    expect(loadVersioned(storage, settingsSchema).appearance.density).not.toBe('compact');
+
+    state.full = false;
+    snowdrop.admin.flush();
+    expect(loadVersioned(storage, settingsSchema).appearance.density).toBe('compact');
+    await snowdrop.dispose();
+  });
+
   it('resumePersistence() saves the local state again after clearAccountData stopped it', async () => {
     const storage = createMemoryStorage();
     const snowdrop = createSnowdrop({ storage, mockLatencyMs: 0 });

@@ -41,6 +41,8 @@
 
 .content[data-placement='top'] {
   top: calc(14 * var(--snowdrop-vh));
+  /* The rest of the window below that offset, with the same 24 px margin as a centred one. */
+  max-height: min(720px, calc(calc(86 * var(--snowdrop-vh)) - 24px));
   transform: translate(-50%, 0);
   animation-name: rise-top;
 }

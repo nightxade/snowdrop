@@ -73,6 +73,44 @@ def arrow_keys_step_from_the_clicked_row(page):
     page.wait_for(f'document.activeElement === document.querySelector(\'[data-conversation-id="{rows[4]}"]\')')
 
 
+LIST_ITEMS = '[data-snowdrop=conversation-list] [data-roving-item]:not([data-roving-disabled])'
+
+
+def focused_item_is(page, index):
+    """Waits until focus is on the list item at `index` (negative: from the end) of what is rendered now."""
+    page.wait_for(
+        f'(() => {{ const items = [...document.querySelectorAll({LIST_ITEMS!r})];'
+        f' return document.activeElement === items.at({index}); }})()'
+    )
+
+
+@journey()
+def sidebar_keys_walk_on_from_a_click_and_from_keyboard_focus(page):
+    """Click a row, then Up steps to the item above it; Home and End jump to the ends, and Down from Home and Up from End step on from where keyboard focus is (S18)."""
+    rows = page.eval(f'[...document.querySelectorAll({ROWS!r})].map((e) => e.getAttribute("data-conversation-id"))')
+    clicked = rows[3]
+    page.click(f'[data-conversation-id="{clicked}"]')
+    page.wait_for(f'__journey.state().selected === {clicked!r}')
+    page.wait_for(f'document.activeElement === document.querySelector(\'[data-conversation-id="{clicked}"]\')')
+    above = page.eval(
+        f'(() => {{ const items = [...document.querySelectorAll({LIST_ITEMS!r})];'
+        f' return items.indexOf(document.activeElement) - 1; }})()'
+    )
+    page.key('ArrowUp')
+    page.wait_for(
+        f'(() => {{ const items = [...document.querySelectorAll({LIST_ITEMS!r})];'
+        f' return document.activeElement === items[{above}]; }})()'
+    )
+    page.key('Home')
+    focused_item_is(page, 0)
+    page.key('ArrowDown')
+    focused_item_is(page, 1)
+    page.key('End')
+    focused_item_is(page, -1)
+    page.key('ArrowUp')
+    focused_item_is(page, -2)
+
+
 @journey()
 def archive_list_alt_arrows_stay_on_the_rows_shown(page):
     """Archived chats open with its one chat open: Alt+Down and Alt+Up have no other row to step to there, so the chat stays open (S18, the keys walk the rendered rows and clamp)."""
@@ -201,6 +239,24 @@ def archived_focused_row_hands_focus_to_the_next_row_else_the_previous(page):
     archive_row(page, last_chat)
     settle(page, 300)
     page.expect(f'document.activeElement === document.querySelector({row_button(before)!r})', 'focus did not go to the previous row')
+
+
+@journey()
+def archived_focused_row_in_the_navigation_drawer_hands_focus_on_inside_it(page):
+    """Narrow window, navigation drawer open, focus on a row's Archive button and the chat is archived: focus goes to the next row inside the drawer, which stays open; never the page or the header button behind it (M15, drawers)."""
+    page.resize(700, 800)
+    page.click(HAMBURGER)
+    page.wait_for(DRAWER)
+    page.wait_for('document.getAnimations().every((a) => a.playState !== "running")')  # the drawer has slid in
+    rows = page.eval(f'[...document.querySelectorAll({ROWS!r})].map((e) => e.getAttribute("data-conversation-id"))')
+    archive_row(page, rows[2])
+    settle(page, 300)
+    page.expect(f'document.activeElement === document.querySelector({row_button(rows[3])!r})', 'focus did not go to the next row in the drawer')
+    page.expect(DRAWER, 'the drawer closed under the archive')
+    page.expect(
+        'document.activeElement?.closest("[data-snowdrop=drawer]") != null',
+        'focus left the drawer',
+    )
 
 
 @journey(query='journeyCatchUp=held')

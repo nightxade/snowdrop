@@ -120,9 +120,9 @@ accessibility.
 - **Why**: User request.
 - **Pinned by**: ui/features/sidebar/model.test.ts :: also shows the pinned rows of a collapsed
   section, even unselected and read; leads each category with its pinned rows, which stay visible
-  when it is collapsed (S5); journeys/test_sidebar.py :: pinned_row_stays_when_its_category_collapses.
-- **Not pinned**: the pin icon and its screen-reader announcement; a component test on the row would
-  pin them.
+  when it is collapsed (S5); journeys/test_sidebar.py :: pinned_row_stays_when_its_category_collapses;
+  ui/features/sidebar/ConversationRow.pinned.test.tsx :: carries a decorative pin icon, and the row
+  announces "pinned" instead; an unpinned row has neither.
 
 ### S6. A collapsed section shows what its badges count
 
@@ -241,9 +241,9 @@ accessibility.
 - **Pinned by**: ui/features/conversation/preview.test.ts (all five); ui/features/chat/list/
   LiveAnnouncer.test.tsx :: never reads a spoiler aloud; ui/features/chat/message/QuoteHeader.test.tsx
   :: never reveals a spoiler in the quoted text; core/services/NotificationService.test.ts :: hides
-  text when previews are off and never reveals spoilers.
-- **Not pinned**: that the preview, notifications, announcer and quotes use one wording (see Shared
-  logic: they do not share one function); a table test over all four would pin it.
+  text when previews are off and never reveals spoilers; ui/features/chat/message/
+  messageWording.test.tsx (one table of bodies, plain, whitespace, spoiler, mention and bold, said
+  the same by the preview, a notification, the announcer and a reply quote).
 
 ### S14. Preview fallback after removal
 
@@ -313,7 +313,9 @@ accessibility.
   the "while the new view settles" tests (lands on the list once it exists, upgrading from the
   sidebar row; never taken from an input, a dialog or a trigger the user is still typing in; bounded
   frames); journeys/test_keyboard.py :: alt_arrow_from_the_composer_into_a_new_chat,
-  alt_arrow_into_a_slow_loading_chat (a 2.5 s load); ui/features/sidebar/ConversationList.archive.
+  alt_arrow_into_a_slow_loading_chat (a 2.5 s load); journeys/test_sidebar.py ::
+  sidebar_keys_walk_on_from_a_click_and_from_keyboard_focus (Up after a click, Home, End, and Down and
+  Up on from keyboard focus); ui/features/sidebar/ConversationList.archive.
   test.tsx :: Alt+Up/Down walk the archive rows while the archive is open, the list rows again after;
   journeys/test_sidebar.py :: archive_list_alt_arrows_stay_on_the_rows_shown. A list that remounts
   after the keys landed (see C11) hands focus on itself, so a slow load is covered.
@@ -401,9 +403,9 @@ accessibility.
   filed, so a group that comes back starts in Home; journeys/test_sidebar.py ::
   dropping_a_chat_on_its_own_space_leaves_it_in_its_category,
   dropping_a_group_on_home_while_already_in_home_does_nothing,
-  delete_space_dialog_counts_only_the_chats_it_has.
-- **Not pinned**: the space menu's Move up / Move down for keyboard reordering; a component test of
-  the menu would pin it.
+  delete_space_dialog_counts_only_the_chats_it_has; ui/features/spaces/useSpaceMenu.test.tsx ::
+  moves a space one place along the rail, and the first cannot move up nor the last down (the menu's
+  Move up / Move down).
 
 ### S23. Space tiles show unread and mention indicators
 
@@ -503,8 +505,8 @@ accessibility.
   reader, never for your own send, never at the bottom, and hides on reaching the bottom or on a jump.
 - **Why**: User request.
 - **Pinned by**: ui/features/chat/list/useArrivalsBelow.test.tsx (all eight); journeys/
-  test_scrolling.py :: receive_while_scrolled_up.
-- **Not pinned**: the label wording; a component test would pin it.
+  test_scrolling.py :: receive_while_scrolled_up; ui/features/chat/list/JumpToPresent.test.tsx (the
+  label: "Jump to latest", the count with its singular and plural, 99+).
 
 ### C5. Bottom pin while rows settle
 
@@ -530,9 +532,10 @@ accessibility.
   opened_at_a_short_unread_run_stays_when_older_history_loads (the chat stays at its divider while
   the older page waits, and scrolling up then loads it); ui/features/chat/list/prefetch.test.ts ::
   defers the older page, rather than requesting it, while the list is held at the unread divider.
+  journeys/test_list.py :: composer_growing_under_a_scrolled_up_reader_keeps_their_place (the message
+  being read stays put and the list is not re-pinned).
 - **Not pinned**: a late-loading image itself. Demo images reserve their box from the attachment's
-  size, so nothing settles late by itself; the journeys grow a row from the page instead. A composer
-  growing while the reader is scrolled up (not holding the bottom) has no journey.
+  size, so nothing settles late by itself; the journeys grow a row from the page instead.
 
 ### C6. History prefetch
 
@@ -545,8 +548,8 @@ accessibility.
   coalescing repeat triggers; journeys/test_list.py ::
   scrolling_up_loads_older_messages_without_a_jump (a 400-message history, three pages: each loads
   while the reader is still a screen or two from the top, and the message being read does not move
-  when it arrives).
-- **Not pinned**: loading newer pages after a jump (`loadNewer`) in real scrolling.
+  when it arrives); journeys/test_list.py :: newer_pages_load_while_scrolling_down_after_a_jump (a
+  jump to the oldest search result in a 400-message chat, then the wheel until the newest message).
 
 ### C7. Read tracking
 
@@ -598,8 +601,10 @@ accessibility.
   divider moves with the loaded unread run, so it never anchors the list); journeys/test_list.py ::
   opened_at_the_unread_divider_stays_when_older_history_loads (C5),
   a_reply_read_on_arrival_after_your_own_message_starts_no_divider.
-- **Not pinned**: the bar jumping to the divider, and "Mark as read" keeping the divider; a component
-  test of the bar would pin them.
+  ui/features/chat/list/NewMessagesBar.test.tsx :: jumps to the divider when its count is pressed;
+  is hidden while the divider is loaded and not above the view; Mark as read reads the chat and hides
+  the bar, but keeps the divider marker where it was; brings the bar back for what arrives after Mark
+  as read, and then jumps to the present.
 
 ### C9. Message grouping
 
@@ -673,10 +678,10 @@ accessibility.
   on the row under the pointer), one_row_flashes_after_a_jump (a second quote click moves the flash:
   never two rows); ui/features/chat/message/
   MessageItem.focusLoss.test.tsx :: goes out when focus turns up elsewhere without the row being
-  blurred.
-- **Not pinned**: no unit test drives `rowState`. WebKitGTK sends the leave of a row that scrolls out
-  from under the pointer, so the per-row flags this replaced are only caught once the row leaves the
-  page and returns.
+  blurred; ui/features/chat/list/rowState.test.tsx (one hovered and one flashing row, a late leave
+  ignored, only the rows whose own flag flips re-render).
+- **Not pinned**: WebKitGTK sends the leave of a row that scrolls out from under the pointer, so the
+  per-row flags this replaced are only caught once the row leaves the page and returns.
 
 ### C14. Jump to a quoted, pinned or found message
 
@@ -1105,9 +1110,8 @@ accessibility.
   ui/features/settings/keybinds/KeybindRecorder.test.tsx :: lets Tab
   move focus on, ending the recording without a binding; lets Shift+Tab move focus back, ending the
   recording without a binding; ui/features/settings/keybinds/record.test.ts :: rejects unmodified
-  navigation keys and Escape, except a command's own default.
-- **Not pinned**: that each default key is the one KEYBOARD.md lists (the test only checks they
-  parse); a test comparing the defaults to a table would pin it.
+  navigation keys and Escape, except a command's own default; core/commands/commands.test.ts ::
+  binds each default to the keys docs/KEYBOARD.md lists, and lists nothing else.
 
 ### M9. Message-list keys
 
@@ -1260,7 +1264,9 @@ accessibility.
   header toggle. Back from the Archived chats view (S10) hands focus to the "Archived chats" entry, or
   with the archive emptied meanwhile to the list's first row, else its tab stop, else the fallback
   (ui/features/sidebar/ConversationList.archive.test.tsx; journeys/test_sidebar.py ::
-  back_from_an_emptied_archive_keeps_focus_off_the_page).
+  back_from_an_emptied_archive_keeps_focus_off_the_page; journeys/test_sidebar.py ::
+  archived_focused_row_in_the_navigation_drawer_hands_focus_on_inside_it, a row's focus handed on
+  inside the open navigation drawer).
 - **Focus in a surface opened from a message row is the row's** (`PortalOwnerProvider`, one place
   in `MessageList`'s hand-off): a message menu, the reaction picker or any other menu or popover
   portalled out of a row stamps its owner (`usePortalOwnerAttrs`), so the message list hands focus on
@@ -1703,8 +1709,10 @@ accessibility.
   journeys/test_delete.py :: edit_closes_when_its_message_is_deleted_on_another_device;
   core/stores/ui.test.ts :: keeps the typed text of an edit that gives way to the edit of another
   message; journeys/test_keyboard.py :: starting_another_edit_keeps_the_first_editors_text.
-- **Not pinned**: skipping a message still sending; where focus lands in a restored edit (the editor
-  reopens, but opening a chat moves focus as it always does); the "row went" focus is a unit test only.
+  ui/features/chat/composer/Composer.test.tsx :: skips a message still sending: Up opens the newest
+  one that has been sent.
+- **Not pinned**: where focus lands in a restored edit (the editor reopens, but opening a chat moves
+  focus as it always does); the "row went" focus is a unit test only.
 
 ### P5. A failed send restores the draft
 
@@ -1751,9 +1759,8 @@ accessibility.
   stays shut for a draft that ends in a trigger until the user types; ui/features/chat/message/
   MessageEditor.test.tsx :: opens suggestions only from typing in the focused field; journeys/
   test_composer.py :: suggestions_close_when_focus_leaves_the_composer;
-  suggestions_stay_shut_when_a_draft_comes_back.
-- **Not pinned**: Ctrl, Cmd and Alt+Enter not accepting a suggestion; a case in `Composer.test.tsx`
-  would pin it.
+  suggestions_stay_shut_when_a_draft_comes_back; ui/features/chat/composer/Composer.test.tsx ::
+  does not accept a suggestion on Enter with { ctrlKey / metaKey / altKey } held.
 
 ### P7. Drafts
 
@@ -2220,8 +2227,9 @@ accessibility.
   byte budget, skipping ones still in use; still evicts by entry count under the byte budget; a single
   file larger than the whole budget is kept while retained, and evicted on release; ui/features/chat/
   message/useAttachmentUrl.test.tsx :: retains on mount and releases on unmount, once each,
-  regardless of retries; aborts the download when the tile unmounts.
-- **Not pinned**: the shipped 64 MB and 200 constants; a test importing them would pin them.
+  regardless of retries; aborts the download when the tile unmounts; params.test.ts :: ships with a
+  200-entry and a 64 MB budget (D8) (a resolver with no budget options: the 201st entry evicts the
+  oldest, exactly 64 MB stays and one byte more evicts).
 
 ### D9. Link preview fetching (Rust)
 
@@ -2427,9 +2435,9 @@ accessibility.
 - **Why**: User request after a whole-window crash.
 - **Pinned by**: ui/lib/AreaErrorBoundary.test.tsx (all nine); ui/features/shell/
   AppShell.areas.test.tsx; ui/features/shell/ModalHost.areas.test.tsx; ui/features/settings/
-  SettingsOverlay.areas.test.tsx; app/AppErrorBoundary.test.tsx (all six).
-- **Not pinned**: the chat header, mini player and connection banner having their own error areas; a
-  component test throwing in each would pin them.
+  SettingsOverlay.areas.test.tsx; app/AppErrorBoundary.test.tsx (all six); ui/features/chat/
+  ChatColumn.areas.test.tsx (the chat header, with a reset on the next conversation, the mini player
+  and the connection banner each have their own area).
 
 ### T15. The link screen works with a frozen `Object.prototype`
 
@@ -2482,8 +2490,11 @@ accessibility.
   tui_zoomed_in_page_fills_the_window, tui_zoomed_out_page_fills_the_window,
   popovers_land_next_to_their_triggers_zoomed_in, popovers_land_next_to_their_triggers_zoomed_out
   (the zoomed-out ones pass on the old code too); ui/features/members/MemberList.test.tsx (the sheet's
-  height uses the token).
-- **Not pinned**: modals, drawers and toasts at other zooms than the popover journeys' (CSS only).
+  height uses the token); journeys/test_appearance.py ::
+  modals_toasts_and_drawers_stay_inside_the_window_zoomed_in (the shortcuts dialog, a toast and the
+  navigation drawer at 150%), top_placed_dialog_stays_inside_the_window_zoomed_in (a dialog placed 14%
+  down the window is capped to the height left below that offset).
+- **Not pinned**: other zooms than 150% for modals, drawers and toasts (CSS only).
 
 ### T19. Custom CSS: trial and size limit
 
@@ -3107,8 +3118,9 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 - **Why**: Performance.
 - **Pinned by**: core/services/services.test.ts :: closes the least-recently-opened conversation past
   the cap.
-- **Not pinned**: the avatar and attachment budgets as shipped (D6, D8) and "typing never triggers a
-  vault sync"; a Rust test counting syncs per typing event would pin the second.
+  The attachment budget as shipped is pinned (D8).
+- **Not pinned**: the avatar budget as shipped (D6) and "typing never triggers a vault sync"; a Rust
+  test counting syncs per typing event would pin the second.
 
 ### R9. Typing indicators
 
@@ -3139,7 +3151,8 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   signOutFlow.test.ts :: turns persistence back on when a step after clearAccountData fails; stays in
   the app with an error when storage refuses the cleared choice; journeys/test_onboarding.py ::
   leaving_the_demo_with_storage_full_says_so.
-- **Not pinned**: the exit flush ignoring a refused write (nothing is left to tell).
+  app/createSnowdrop.test.ts :: the exit flush swallows a refused write, keeps the change pending, and
+  stores it once writes work.
 
 ### R11. Stored data is untrusted
 
@@ -3253,7 +3266,8 @@ test across the implementations.
    `messageActions`.
 7. **Message wording**: one `messageSummary` feeds notifications and the live announcer, but the
    sidebar preview goes through `ui/features/conversation/preview.ts` with its own author prefix,
-   "You" and poll marker. Spoiler masking is tested in each place; the wording is not compared.
+   "You" and poll marker. Spoiler masking is tested in each place, and the text of the four surfaces
+   is compared in `ui/features/chat/message/messageWording.test.tsx`.
 8. **What a link is**: `ui/features/chat/lib/links.ts` (bare domains link), the composer's preview
    extraction (explicit http(s) only) and `link_preview.rs` (https only).
 9. **Backfill timing across languages**: the UI waits about 2 minutes (`useAttachmentUrl`,
@@ -3288,13 +3302,13 @@ shorter)` still passes but describes the old two-tracker design; the title shoul
 
 No test at all: G3, G8 (Java patch suite only; a Java test in the patch would pin each).
 
-Pinned, but with a part that is not: S2, S5, S13, S18, S19, S22, C2, C4, C5, C6, C7, C8, C10, C12,
-C13, C19, C25, M8, M9, M13, M15, M18, P6, P10, P13, N1, N4, D8, D9, T1, T4, T5, T6,
-T10, T11, T14, T16, V5, V10, H1, H3, H6, H7, G4, G5, G7, G9, R8.
+Pinned, but with a part that is not: S2, S19, C2, C5, C7, C10, C12, C13, C19, C25, M9, M13,
+M15, M18, P4, P10, P13, N1, N4, D9, T1, T4, T5, T6, T10, T11, T16, T18, V5, V10, H1, H3, H6, H7,
+G4, G5, G7, G9, R8.
 
 ## Next journeys
 
 Behaviour that needs real layout, focus, timing or input. Not covered by any journey yet: C2 (not
 reproducible in the runner, see its entry) and H1 (needs the packaged AppImage). Covered
-in part, worth extending: S18 (only Down after a click), C5 (a composer growing under a reader who
-is scrolled up), C6 (newer pages after a jump), M15 (drawers).
+in part: M15 in the narrow drawers (only a row archived under focus in the navigation drawer; the
+member drawer and other things that leave are not covered).

@@ -357,6 +357,41 @@ describe('attachments', () => {
     expect(revoked).toEqual([a]);
   });
 
+  it('ships with a 200-entry and a 64 MB budget (D8)', async () => {
+    const MB = 1024 * 1024;
+    const make = (data: (id: string) => string) => {
+      const daemon = new FakeDaemon().handle('getAttachment', (params) => ({
+        result: { data: data(params.id as string) },
+      }));
+      const revoked: string[] = [];
+      let n = 0;
+      // No budget options: the constants as shipped.
+      const resolver = new AttachmentResolver({
+        rpc: new JsonRpcClient({ baseUrl: '', fetch: daemon.fetch }),
+        createObjectUrl: () => `blob:${++n}`,
+        revokeObjectUrl: (url) => revoked.push(url),
+      });
+      return { resolver, revoked };
+    };
+
+    // 200 entries stay; the 201st evicts only the oldest.
+    const tiny = make(() => sized(1));
+    const urls: string[] = [];
+    for (let i = 0; i < 200; i++) {
+      urls.push(await tiny.resolver.resolve({ id: `f${i}`, contentType: 'image/png' }));
+    }
+    expect(tiny.revoked).toEqual([]);
+    await tiny.resolver.resolve({ id: 'f200', contentType: 'image/png' });
+    expect(tiny.revoked).toEqual([urls[0]]);
+
+    // Exactly 64 MB stays; one byte more evicts the oldest.
+    const big = make((id) => sized(id === 'big' ? 64 * MB : 1));
+    const bigUrl = await big.resolver.resolve({ id: 'big', contentType: 'image/png' });
+    expect(big.revoked).toEqual([]);
+    await big.resolver.resolve({ id: 'one', contentType: 'image/png' });
+    expect(big.revoked).toEqual([bigUrl]);
+  });
+
   it('a single file larger than the whole budget is kept while retained, and evicted on release', async () => {
     const daemon = new FakeDaemon().reply('getAttachment', { data: sized(500) });
     const revoked: string[] = [];

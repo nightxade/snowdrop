@@ -387,6 +387,34 @@ describe('<Composer />', () => {
     },
   );
 
+  it('skips a message still sending: Up opens the newest one that has been sent', async () => {
+    const { snowdrop, conv, input, typeText } = await setup();
+    typeText('sent words');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await settle(snowdrop);
+    const sent = lastOwn(snowdrop, conv.id)!;
+    const selfId = snowdrop.stores.session.getState().self!.id;
+    act(() => {
+      snowdrop.stores.messages.getState().appendLive({
+        id: pendingMessageId('n2'),
+        conversationId: conv.id,
+        authorId: selfId,
+        sentAt: Date.now(),
+        receivedAt: Date.now(),
+        body: 'still going out',
+        ranges: [],
+        attachments: [],
+        reactions: [],
+        status: 'pending',
+        kind: 'normal',
+        nonce: 'n2',
+      });
+    });
+    expect(lastOwn(snowdrop, conv.id)?.status).toBe('pending');
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(snowdrop.stores.ui.getState().editing).toMatchObject({ messageId: sent.id });
+  });
+
   it('autocompletes personal emoji by name, inserting :name:', async () => {
     const { snowdrop, input, typeText } = await setup();
     snowdrop.stores.local
