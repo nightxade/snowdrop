@@ -12,9 +12,13 @@
 //! 2. Remaining control characters (including bidi override/isolate marks),
 //!    so nothing in the message can smuggle in a fake second log record or
 //!    visually reorder/hide part of the line.
-//! 3. `sgnl://` URIs (they carry link keys) → `<sgnl-uri>`.
+//! 3. `sgnl://` and `tsdevice:` URIs (they carry link keys) → `<sgnl-uri>` /
+//!    `<tsdevice-uri>`; the fragment of a signal.group / signal.me /
+//!    signal.art link (invite, username and sticker-pack keys) → `#<fragment>`.
 //! 4. UUIDs/ACIs → `<uuid>`.
-//! 5. The user's home directory prefix → `~` (it contains the username).
+//! 5. The user's home directory prefix → `~` (it contains the username),
+//!    also when URL-encoded (`%2Fhome%2Fuser`); e-mail addresses → `<email>`;
+//!    safety numbers (12 groups of 5 digits, or 60 digits) → `<safety-number>`.
 //! 6. Phone numbers: `+` then 7–15 digits (spaces/dashes allowed) → `<phone>`;
 //!    and, without the `+`, a bare run of 10–15 digits or a `555-123-4567`
 //!    grouping → `<phone>`: see [`redact_bare_phones`] for what's deliberately
@@ -46,6 +50,46 @@ fn uuid_re() -> &'static regex::Regex {
     })
 }
 
+/// A fragment on a signal.group / signal.me / signal.art link: it carries the
+/// invite key, the username key or the sticker pack key. The host and path
+/// stay readable.
+fn signal_fragment_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"(?i)\b(signal\.(?:group|me|art)(?:/[^\s#]*)?)#\S*").expect("static regex"))
+}
+
+/// `tsdevice:/?uuid=…&pub_key=…`, the device-link URI (like `sgnl://`).
+fn tsdevice_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"(?i)tsdevice:\S+").expect("static regex"))
+}
+
+fn email_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        regex::Regex::new(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}").expect("static regex")
+    })
+}
+
+/// A safety number: 12 groups of 5 digits (separated by a space, or by the
+/// ` ⏎ ` a line break has become by then), or all 60 digits run together.
+fn safety_number_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"\b\d{5}(?:(?: ⏎ | )\d{5}){11}\b|\b\d{60}\b").expect("static regex"))
+}
+
+/// A US-style number without a `+`: `(555) 000-1234`, or `555.000.1234`
+/// standing alone (not the tail of a longer dotted number such as a version).
+fn paren_phone_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"\(\d{3}\)\s?\d{3}[-. ]\d{4}").expect("static regex"))
+}
+
+fn dotted_phone_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"(^|[^0-9.])\d{3}\.\d{3}\.\d{4}($|[^0-9])").expect("static regex"))
+}
+
 /// Replaces every newline — `\n`, `\r\n` or a lone old-Mac `\r` — with
 /// ` ⏎ `. Must run before `strip_controls`, which deletes `\n`/`\r`
 /// themselves (they're control characters): deleting them outright is what
@@ -69,8 +113,8 @@ fn strip_controls(input: &str) -> String {
     input.chars().filter(|c| !is_stripped(*c)).collect()
 }
 
-/// Replaces `+` followed by 7–15 digits (spaces/dashes allowed between
-/// digits) with `<phone>`. Written by hand rather than as one regex: the
+/// Replaces `+` followed by 7–15 digits (spaces, dashes, dots and
+/// parentheses allowed between digits, as in `+1 (555) 000-1234`) with `<phone>`. Written by hand rather than as one regex: the
 /// digit-count bound (not just a character-class shape) is what keeps
 /// versions, ports and byte counts from ever reaching this function in the
 /// first place — they don't start with `+` — while still rejecting
@@ -89,7 +133,7 @@ fn redact_phones(input: &str) -> String {
         let mut j = i + 1;
         let mut digits = 0u32;
         let mut last_digit_end = i + 1;
-        while j < chars.len() && (chars[j].is_ascii_digit() || chars[j] == ' ' || chars[j] == '-') {
+        while j < chars.len() && (chars[j].is_ascii_digit() || matches!(chars[j], ' ' | '-' | '.' | '(' | ')')) {
             if chars[j].is_ascii_digit() {
                 digits += 1;
                 last_digit_end = j + 1;
@@ -276,6 +320,13 @@ fn redact_home(input: &str, home: Option<&str>) -> String {
     let Some(home) = home.map(|h| h.trim_end_matches('/')).filter(|h| h.len() > 1) else {
         return input.to_string();
     };
+    let plain = replace_home_prefix(input, home);
+    // The same path inside a URL-encoded value (`%2Fhome%2Fuser`).
+    let upper = replace_home_prefix(&plain, &home.replace('/', "%2F"));
+    replace_home_prefix(&upper, &home.replace('/', "%2f"))
+}
+
+fn replace_home_prefix(input: &str, home: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
     while let Some(at) = rest.find(home) {
@@ -340,10 +391,16 @@ fn redact_with_home(input: &str, home: Option<&str>) -> String {
     let newlines_marked = mark_newlines(input);
     let stripped = strip_controls(&newlines_marked);
     let no_sgnl = sgnl_re().replace_all(&stripped, "<sgnl-uri>");
-    let no_uuid = uuid_re().replace_all(&no_sgnl, "<uuid>");
+    let no_tsdevice = tsdevice_re().replace_all(&no_sgnl, "<tsdevice-uri>");
+    let no_fragment = signal_fragment_re().replace_all(&no_tsdevice, "${1}#<fragment>");
+    let no_uuid = uuid_re().replace_all(&no_fragment, "<uuid>");
     let no_home = redact_home(&no_uuid, home);
-    let no_phone = redact_phones(&no_home);
-    let no_bare = redact_bare_phones(&no_phone);
+    let no_email = email_re().replace_all(&no_home, "<email>");
+    let no_safety = safety_number_re().replace_all(&no_email, "<safety-number>");
+    let no_phone = redact_phones(&no_safety);
+    let no_paren = paren_phone_re().replace_all(&no_phone, "<phone>");
+    let no_dotted = dotted_phone_re().replace_all(&no_paren, "${1}<phone>${2}");
+    let no_bare = redact_bare_phones(&no_dotted);
     let no_b64 = redact_base64(&no_bare);
     cap(&no_b64, MAX_LINE)
 }
@@ -598,5 +655,100 @@ mod tests {
         assert_eq!(redact_with_home("/home/alice", None), "/home/alice");
         assert_eq!(redact_with_home("/x", Some("/")), "/x");
         assert_eq!(redact_with_home("/x", Some("")), "/x");
+    }
+
+    // ─── Links, devices, formatted numbers, safety numbers, e-mail, encoded home ───
+
+    #[test]
+    fn scrubs_the_fragment_of_signal_links() {
+        for (input, expected) in [
+            ("joined https://signal.group/#CjQKIKb4ZsQ-secret ok", "joined https://signal.group/#<fragment> ok"),
+            ("https://signal.me/#eu/aBcDeF123_-secretkey", "https://signal.me/#<fragment>"),
+            ("https://signal.art/addstickers/#pack_id=0123abcd&pack_key=00ff", "https://signal.art/addstickers/#<fragment>"),
+            ("see signal.group/#abc123", "see signal.group/#<fragment>"),
+            ("HTTPS://SIGNAL.GROUP/#abc", "HTTPS://SIGNAL.GROUP/#<fragment>"),
+        ] {
+            assert_eq!(redact(input), expected, "{input}");
+        }
+        let out = redact("https://signal.art/addstickers/#pack_id=0123456789abcdef0123456789abcdef&pack_key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        assert!(!out.contains("pack_key"), "{out}");
+        assert!(!out.contains("0123456789abcdef"), "{out}");
+    }
+
+    #[test]
+    fn leaves_signal_links_without_a_fragment_and_other_fragments_alone() {
+        assert_eq!(redact("see https://signal.org/#section and signal.group docs"), "see https://signal.org/#section and signal.group docs");
+        assert_eq!(redact("GET https://signal.art/addstickers/ 200"), "GET https://signal.art/addstickers/ 200");
+    }
+
+    #[test]
+    fn scrubs_tsdevice_uris() {
+        assert_eq!(redact("link tsdevice:/?uuid=abcDEF123&pub_key=BQsecret%2Bkey done"), "link <tsdevice-uri> done");
+        assert_eq!(redact("TSDEVICE:/?uuid=x"), "<tsdevice-uri>");
+    }
+
+    #[test]
+    fn scrubs_formatted_phone_numbers() {
+        for input in [
+            "+1 (555) 000-1234",
+            "+1.555.000.1234",
+            "(555) 000-1234",
+            "(555)000-1234",
+            "555.000.1234",
+            "+49 (0) 151 1234 5678",
+            "+44 20 7946 0958",
+            "+1-555-000-1234",
+        ] {
+            assert_eq!(redact(&format!("call {input} now")), "call <phone> now", "{input}");
+            assert_eq!(redact(&format!("call {input}.")), "call <phone>.", "{input} at a sentence end");
+        }
+    }
+
+    #[test]
+    fn scrubs_safety_numbers() {
+        let groups = ["12345", "67890", "11111", "22222", "33333", "44444", "55555", "66666", "77777", "88888", "99999", "00000"];
+        assert_eq!(redact(&format!("safety {}", groups.join(" "))), "safety <safety-number>");
+        // Shown four rows of three groups: newlines become " ⏎ " before this runs.
+        let rows = format!("{}\n{}\n{}\n{}", groups[0..3].join(" "), groups[3..6].join(" "), groups[6..9].join(" "), groups[9..12].join(" "));
+        assert_eq!(redact(&rows), "<safety-number>");
+        assert_eq!(redact(&format!("fp {}", groups.concat())), "fp <safety-number>");
+        assert!(!redact(&groups.join(" ")).contains("12345"));
+    }
+
+    #[test]
+    fn scrubs_email_addresses() {
+        assert_eq!(redact("mail bob.smith+tag@example.co.uk now"), "mail <email> now");
+        assert_eq!(redact("<alice@example.com>"), "<<email>>");
+    }
+
+    #[test]
+    fn scrubs_the_url_encoded_home_directory() {
+        let r = |s: &str| redact_with_home(s, Some("/home/alice"));
+        assert_eq!(r("path=%2Fhome%2Falice%2F.local%2Fshare"), "path=~%2F.local%2Fshare");
+        assert_eq!(r("path=%2fhome%2falice"), "path=~");
+        assert_eq!(r("%2Fhome%2Fbob%2Fx"), "%2Fhome%2Fbob%2Fx");
+        assert_eq!(r("%2Fhome%2Falice2%2Fx"), "%2Fhome%2Falice2%2Fx");
+    }
+
+    #[test]
+    fn does_not_over_redact_ordinary_log_text() {
+        for line in [
+            "signal-cli 0.13.9 started",
+            "version 1.2.3.4 build 2026.11.28",
+            "took 1849 ms, 2.5s total, retry in 30 s",
+            "downloaded 123456789 bytes (12.3 MB)",
+            "at 12:34:56 and 2026-11-28T12:34:56Z",
+            "epoch 1700000000 and 1700000000123",
+            "pid 12345 port 8080 attempt 3/5",
+            "ip 192.168.100.1 and 10.0.0.12",
+            "code 12345 67890 only two groups",
+            "see 123-45-6789 and 1.5.7.9.11 and a+b=3",
+            "frame handler@http://localhost:1420/src/main.ts:10:2",
+            "pack id 0123abcd, no key here",
+            "user@host is a prompt, not mail; so is name@",
+            "range 100-200 and +5 and +1.5",
+        ] {
+            assert_eq!(redact(line), line, "{line}");
+        }
     }
 }

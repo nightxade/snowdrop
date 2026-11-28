@@ -275,6 +275,11 @@ impl InstallState {
         Ok(token)
     }
 
+    #[cfg(test)]
+    fn is_busy(&self) -> bool {
+        self.cancel.lock().expect("install cancel lock").is_some()
+    }
+
     fn finish(&self) {
         self.cancel.lock().expect("install cancel lock").take();
     }
@@ -286,6 +291,9 @@ impl InstallState {
         }
     }
 }
+
+/// How long a download may go without receiving a single byte before it fails.
+const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn http_client() -> Result<reqwest::Client, Error> {
     reqwest::Client::builder()
@@ -305,10 +313,30 @@ pub async fn install_pinned(
     state: &InstallState,
     on_progress: ProgressSink,
 ) -> Result<InstallStatus, Error> {
+    run_install(state, |cancel| install_pinned_inner(&state.app_data_dir, on_progress, cancel))
+        .await
+        .map(|_| status(&state.app_data_dir))
+}
+
+/// Runs `work` as the one in-progress install. The slot is released on every
+/// exit, including the future being dropped mid-download.
+async fn run_install<F, Fut>(state: &InstallState, work: F) -> Result<PathBuf, Error>
+where
+    F: FnOnce(CancelToken) -> Fut,
+    Fut: std::future::Future<Output = Result<PathBuf, Error>>,
+{
     let cancel = state.begin()?;
-    let result = install_pinned_inner(&state.app_data_dir, on_progress, cancel).await;
-    state.finish();
-    result.map(|_| status(&state.app_data_dir))
+    let _release = ReleaseOnDrop(state);
+    work(cancel).await
+}
+
+/// Frees the install slot when dropped, on every exit path.
+struct ReleaseOnDrop<'a>(&'a InstallState);
+
+impl Drop for ReleaseOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.finish();
+    }
 }
 
 async fn install_pinned_inner(
@@ -342,11 +370,28 @@ pub async fn download_and_install(
     on_progress: ProgressSink,
     cancel: CancelToken,
 ) -> Result<PathBuf, Error> {
+    download_and_install_with_stall(client, url, sha256_expected, app_data_dir, version, on_progress, cancel, STALL_TIMEOUT)
+        .await
+}
+
+/// [`download_and_install`] with the no-bytes timeout spelled out, so tests
+/// don't wait 30 s.
+#[allow(clippy::too_many_arguments)]
+async fn download_and_install_with_stall(
+    client: &reqwest::Client,
+    url: &str,
+    sha256_expected: &str,
+    app_data_dir: &Path,
+    version: &str,
+    on_progress: ProgressSink,
+    cancel: CancelToken,
+    stall: std::time::Duration,
+) -> Result<PathBuf, Error> {
     let work = work_dir(app_data_dir);
     fs::create_dir_all(&work).map_err(io_err)?;
     let part_path = work.join(format!("{version}.part"));
 
-    download_to_file(client, url, &part_path, on_progress, cancel.clone()).await?;
+    download_to_file(client, url, &part_path, on_progress, cancel.clone(), stall).await?;
     if cancel.is_cancelled() {
         return Err(Error::new(ErrorKind::Cancelled, "The signal-cli download was cancelled."));
     }
@@ -369,28 +414,103 @@ pub async fn download_and_install(
 }
 
 /// Streams `url` into `part_path`, resuming from whatever's already there
-/// with an HTTP `Range` request (falling back to a fresh download if the
-/// server doesn't honour it). Checks `cancel` between chunks.
+/// with an HTTP `Range` request. If the server can't resume (416, or a 206
+/// that doesn't start where the `.part` ends) the `.part` is truncated and the
+/// download restarts from zero, once. A 200 to a ranged request is a restart
+/// from zero by itself. Cancel is honoured while waiting for the response and
+/// for every chunk, and `stall` without a byte fails the download.
 async fn download_to_file(
     client: &reqwest::Client,
     url: &str,
     part_path: &Path,
     on_progress: ProgressSink,
     cancel: CancelToken,
+    stall: std::time::Duration,
 ) -> Result<(), Error> {
-    let mut existing = fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
+    let result = download_attempt(client, url, part_path, &on_progress, &cancel, stall, true).await;
+    let result = match result {
+        Ok(Attempt::Restart) => download_attempt(client, url, part_path, &on_progress, &cancel, stall, false).await,
+        other => other,
+    };
+    match result {
+        Ok(Attempt::Done) => Ok(()),
+        // A restart that itself can't be satisfied is a plain failure.
+        Ok(Attempt::Restart) => {
+            let _ = fs::remove_file(part_path);
+            Err(Error::new(ErrorKind::Unreachable, "signal-cli download failed: the server wouldn't send the file."))
+        }
+        // A `.part` cut off mid-download stays, and resumes next time.
+        Err(e) => Err(e),
+    }
+}
+
+enum Attempt {
+    Done,
+    Restart,
+}
+
+/// Resolves once `cancel` is set. Polled, because the token is a plain flag.
+async fn cancelled(cancel: &CancelToken) {
+    while !cancel.is_cancelled() {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
+fn stalled_err() -> Error {
+    Error::new(ErrorKind::Unreachable, "Couldn't reach github.com: the connection stalled.")
+}
+
+/// The first byte of a `Content-Range: bytes <start>-<end>/<total>` value.
+fn content_range_start(value: &str) -> Option<u64> {
+    let rest = value.trim().strip_prefix("bytes")?.trim_start();
+    rest.split('-').next()?.trim().parse().ok()
+}
+
+async fn download_attempt(
+    client: &reqwest::Client,
+    url: &str,
+    part_path: &Path,
+    on_progress: &ProgressSink,
+    cancel: &CancelToken,
+    stall: std::time::Duration,
+    allow_resume: bool,
+) -> Result<Attempt, Error> {
+    let mut existing = if allow_resume { fs::metadata(part_path).map(|m| m.len()).unwrap_or(0) } else { 0 };
 
     let mut request = client.get(url);
     if existing > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={existing}-"));
     }
-    let response = request.send().await.map_err(network_err)?;
+    let response = tokio::select! {
+        _ = cancelled(cancel) => return Ok(Attempt::Done),
+        r = tokio::time::timeout(stall, request.send()) => match r {
+            Err(_) => return Err(stalled_err()),
+            Ok(r) => r.map_err(network_err)?,
+        },
+    };
     let status = response.status();
-    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+    if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
+        let _ = fs::remove_file(part_path);
+        return Ok(Attempt::Restart);
+    }
+    if !status.is_success() {
+        if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+            let _ = fs::remove_file(part_path);
+        }
         return Err(Error::new(ErrorKind::Unreachable, format!("signal-cli download failed: HTTP {status}")));
     }
     let resumed = status == reqwest::StatusCode::PARTIAL_CONTENT;
-    if !resumed {
+    if resumed {
+        let start = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(content_range_start);
+        if existing == 0 || start != Some(existing) {
+            let _ = fs::remove_file(part_path);
+            return Ok(Attempt::Restart);
+        }
+    } else {
         existing = 0;
     }
     let total = response.content_length().map(|len| len + existing);
@@ -404,16 +524,19 @@ async fn download_to_file(
     let mut received = existing;
     on_progress(Progress { received, total });
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        if cancel.is_cancelled() {
-            return Ok(());
-        }
+    loop {
+        let next = tokio::select! {
+            _ = cancelled(cancel) => return Ok(Attempt::Done),
+            r = tokio::time::timeout(stall, stream.next()) => r,
+        };
+        let Ok(next) = next else { return Err(stalled_err()) };
+        let Some(chunk) = next else { break };
         let chunk = chunk.map_err(network_err)?;
         file.write_all(&chunk).map_err(io_err)?;
         received += chunk.len() as u64;
         on_progress(Progress { received, total });
     }
-    Ok(())
+    Ok(Attempt::Done)
 }
 
 fn network_err(e: reqwest::Error) -> Error {
@@ -1005,6 +1128,282 @@ mod tests {
 
         assert_eq!(err.kind, ErrorKind::Cancelled);
         assert!(!install_dir(app_data, "9.9.9").exists());
+    }
+
+    /// How a [`QuirkServer`] misbehaves.
+    #[derive(Clone)]
+    enum Quirk {
+        /// Announces `announce` bytes, sends `body[..sent]`, then goes silent.
+        StallAfter { body: Vec<u8>, announce: usize, sent: usize },
+        /// Accepts the connection, reads the request, never answers.
+        Silent,
+        /// A conforming server (RFC 7233): 416 when the range start is at or past the end.
+        Rfc7233(Vec<u8>),
+        /// Answers a ranged request with a 206 that starts at the wrong offset.
+        WrongContentRange(Vec<u8>),
+        /// Always 416.
+        Always416,
+    }
+
+    struct QuirkServer {
+        addr: std::net::SocketAddr,
+        _task: tokio::task::JoinHandle<()>,
+    }
+
+    impl QuirkServer {
+        async fn start(quirk: Quirk) -> Self {
+            let std_listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+            std_listener.set_nonblocking(true).unwrap();
+            let addr = std_listener.local_addr().unwrap();
+            let listener = TcpListener::from_std(std_listener).unwrap();
+            let task = tokio::spawn(async move {
+                loop {
+                    let Ok((mut socket, _)) = listener.accept().await else { return };
+                    let quirk = quirk.clone();
+                    tokio::spawn(async move {
+                        let mut buf = vec![0u8; 8192];
+                        let Ok(n) = socket.read(&mut buf).await else { return };
+                        let request = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                        let range_start = request
+                            .lines()
+                            .find_map(|l| l.strip_prefix("range: bytes=").and_then(|v| v.trim_end_matches('-').trim().parse::<usize>().ok()));
+                        match quirk {
+                            Quirk::StallAfter { body, announce, sent } => {
+                                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {announce}\r\nConnection: close\r\n\r\n");
+                                let _ = socket.write_all(head.as_bytes()).await;
+                                let _ = socket.write_all(&body[..sent]).await;
+                                let _ = socket.flush().await;
+                                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+                            }
+                            Quirk::Silent => tokio::time::sleep(std::time::Duration::from_secs(120)).await,
+                            Quirk::Rfc7233(body) => match range_start {
+                                Some(start) if start >= body.len() => {
+                                    let head = format!(
+                                        "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                                        body.len()
+                                    );
+                                    let _ = socket.write_all(head.as_bytes()).await;
+                                    let _ = socket.shutdown().await;
+                                }
+                                Some(start) => {
+                                    let head = format!(
+                                        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n",
+                                        body.len() - start,
+                                        start,
+                                        body.len() - 1,
+                                        body.len()
+                                    );
+                                    let _ = socket.write_all(head.as_bytes()).await;
+                                    let _ = socket.write_all(&body[start..]).await;
+                                    let _ = socket.shutdown().await;
+                                }
+                                None => {
+                                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                                    let _ = socket.write_all(head.as_bytes()).await;
+                                    let _ = socket.write_all(&body).await;
+                                    let _ = socket.shutdown().await;
+                                }
+                            },
+                            Quirk::WrongContentRange(body) => {
+                                let (code, range) = match range_start {
+                                    // The whole file, labelled as starting at 0 rather than at the asked offset.
+                                    Some(_) => ("206 Partial Content", format!("Content-Range: bytes 0-{}/{}\r\n", body.len() - 1, body.len())),
+                                    None => ("200 OK", String::new()),
+                                };
+                                let head = format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\n{range}Connection: close\r\n\r\n", body.len());
+                                let _ = socket.write_all(head.as_bytes()).await;
+                                let _ = socket.write_all(&body).await;
+                                let _ = socket.shutdown().await;
+                            }
+                            Quirk::Always416 => {
+                                let head = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                let _ = socket.write_all(head.as_bytes()).await;
+                                let _ = socket.shutdown().await;
+                            }
+                        }
+                    });
+                }
+            });
+            Self { addr, _task: task }
+        }
+
+        fn url(&self) -> String {
+            format!("http://{}/signal-cli.tar.gz", self.addr)
+        }
+    }
+
+    fn seed_part(app_data: &Path, bytes: &[u8]) -> PathBuf {
+        let work = work_dir(app_data);
+        fs::create_dir_all(&work).unwrap();
+        let part = work.join("9.9.9.part");
+        fs::write(&part, bytes).unwrap();
+        part
+    }
+
+    const SHORT: std::time::Duration = std::time::Duration::from_secs(5);
+
+    #[tokio::test]
+    async fn cancel_stops_a_download_that_stalls_mid_body() {
+        let server = QuirkServer::start(Quirk::StallAfter { body: vec![7; 4096], announce: 10_000_000, sent: 4096 }).await;
+        let app_data = temp_dir("stall-cancel");
+        let app_data = app_data.path().to_path_buf();
+        let cancel = CancelToken::new();
+        let c2 = cancel.clone();
+        let url = server.url();
+        let task = tokio::spawn(async move {
+            download_and_install_with_stall(&client(), &url, &"0".repeat(64), &app_data, "9.9.9", noop_progress(), c2, std::time::Duration::from_secs(60)).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        cancel.cancel();
+        let result = tokio::time::timeout(SHORT, task).await.expect("cancel must end a stalled download").unwrap();
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_a_download_whose_server_never_answers() {
+        let server = QuirkServer::start(Quirk::Silent).await;
+        let app_data = temp_dir("silent-cancel");
+        let app_data = app_data.path().to_path_buf();
+        let cancel = CancelToken::new();
+        let c2 = cancel.clone();
+        let url = server.url();
+        let task = tokio::spawn(async move {
+            download_and_install_with_stall(&client(), &url, &"0".repeat(64), &app_data, "9.9.9", noop_progress(), c2, std::time::Duration::from_secs(60)).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        cancel.cancel();
+        let result = tokio::time::timeout(SHORT, task).await.expect("cancel must end a download with no response").unwrap();
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn a_download_with_no_bytes_for_the_stall_window_fails_as_unreachable() {
+        let server = QuirkServer::start(Quirk::StallAfter { body: vec![7; 4096], announce: 10_000_000, sent: 4096 }).await;
+        let app_data = temp_dir("stall-timeout");
+        let app_data = app_data.path();
+        let result = tokio::time::timeout(
+            SHORT,
+            download_and_install_with_stall(&client(), &server.url(), &"0".repeat(64), app_data, "9.9.9", noop_progress(), CancelToken::new(), std::time::Duration::from_millis(400)),
+        )
+        .await
+        .expect("a stalled body must time out");
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Unreachable);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_never_sends_headers_times_out_as_unreachable() {
+        let server = QuirkServer::start(Quirk::Silent).await;
+        let app_data = temp_dir("silent-timeout");
+        let app_data = app_data.path();
+        let result = tokio::time::timeout(
+            SHORT,
+            download_and_install_with_stall(&client(), &server.url(), &"0".repeat(64), app_data, "9.9.9", noop_progress(), CancelToken::new(), std::time::Duration::from_millis(400)),
+        )
+        .await
+        .expect("no response must time out");
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Unreachable);
+    }
+
+    #[tokio::test]
+    async fn the_install_slot_is_released_when_the_install_is_dropped_mid_flight() {
+        let state = Arc::new(InstallState::new(PathBuf::from("/nonexistent")));
+        let s2 = state.clone();
+        let task = tokio::spawn(async move { run_install(&s2, |_cancel| std::future::pending::<Result<PathBuf, Error>>()).await });
+        for _ in 0..100 {
+            if state.is_busy() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(state.is_busy(), "the install should be holding the slot");
+        task.abort();
+        let _ = task.await;
+        assert!(!state.is_busy(), "an aborted install must release the slot");
+    }
+
+    #[tokio::test]
+    async fn the_install_slot_is_released_after_a_failure() {
+        let state = InstallState::new(PathBuf::from("/nonexistent"));
+        let err = run_install(&state, |_| async { Err::<PathBuf, _>(Error::new(ErrorKind::Unreachable, "x")) }).await.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Unreachable);
+        assert!(!state.is_busy());
+    }
+
+    #[tokio::test]
+    async fn a_complete_part_file_gets_a_416_and_the_install_still_succeeds() {
+        let archive = make_archive(b"a complete earlier download");
+        let sha = sha256_bytes(&archive);
+        let server = QuirkServer::start(Quirk::Rfc7233(archive.clone())).await;
+        let app_data = temp_dir("part-416");
+        let app_data = app_data.path();
+        seed_part(app_data, &archive);
+
+        let binary = download_and_install(&client(), &server.url(), &sha, app_data, "9.9.9", noop_progress(), CancelToken::new())
+            .await
+            .unwrap();
+        assert_eq!(fs::read(&binary).unwrap(), b"a complete earlier download");
+        assert!(!work_dir(app_data).join("9.9.9.part").exists());
+    }
+
+    #[tokio::test]
+    async fn an_oversized_part_file_restarts_from_zero_and_is_checksummed_whole() {
+        let archive = make_archive(b"the real payload");
+        let sha = sha256_bytes(&archive);
+        let server = QuirkServer::start(Quirk::Rfc7233(archive.clone())).await;
+        let app_data = temp_dir("part-oversized");
+        let app_data = app_data.path();
+        let mut junk = archive.clone();
+        junk.extend_from_slice(&[9u8; 500]);
+        seed_part(app_data, &junk);
+
+        let binary = download_and_install(&client(), &server.url(), &sha, app_data, "9.9.9", noop_progress(), CancelToken::new())
+            .await
+            .unwrap();
+        assert_eq!(fs::read(&binary).unwrap(), b"the real payload");
+    }
+
+    #[tokio::test]
+    async fn a_206_that_starts_at_the_wrong_offset_restarts_from_zero() {
+        let archive = make_archive(b"payload for a wrong content-range");
+        let sha = sha256_bytes(&archive);
+        let server = QuirkServer::start(Quirk::WrongContentRange(archive.clone())).await;
+        let app_data = temp_dir("part-wrong-range");
+        let app_data = app_data.path();
+        seed_part(app_data, &archive[..10]);
+
+        let binary = download_and_install(&client(), &server.url(), &sha, app_data, "9.9.9", noop_progress(), CancelToken::new())
+            .await
+            .unwrap();
+        assert_eq!(fs::read(&binary).unwrap(), b"payload for a wrong content-range");
+    }
+
+    #[tokio::test]
+    async fn a_200_answer_to_a_ranged_request_replaces_the_part_file() {
+        let archive = make_archive(b"server ignores ranges");
+        let sha = sha256_bytes(&archive);
+        let server = TestServer::start(archive.clone(), false).await;
+        let app_data = temp_dir("part-200");
+        let app_data = app_data.path();
+        seed_part(app_data, &[1u8; 40]);
+
+        let binary = download_and_install(&client(), &server.url(), &sha, app_data, "9.9.9", noop_progress(), CancelToken::new())
+            .await
+            .unwrap();
+        assert_eq!(fs::read(&binary).unwrap(), b"server ignores ranges");
+    }
+
+    #[tokio::test]
+    async fn a_server_that_always_says_416_fails_once_and_leaves_no_part_file() {
+        let server = QuirkServer::start(Quirk::Always416).await;
+        let app_data = temp_dir("always-416");
+        let app_data = app_data.path();
+        let part = seed_part(app_data, &[1u8; 40]);
+
+        let err = download_and_install(&client(), &server.url(), &"0".repeat(64), app_data, "9.9.9", noop_progress(), CancelToken::new())
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Unreachable);
+        assert!(!part.exists(), "an unusable .part must not be left to wedge the next attempt");
     }
 
     #[test]

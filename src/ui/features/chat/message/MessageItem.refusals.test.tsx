@@ -182,11 +182,17 @@ describe('picking the emoji you reacted with', () => {
 
 describe('a quote of a message deleted for everyone', () => {
   it('stops showing its text and says it was deleted, keeping the author', async () => {
-    const { snowdrop, conversationId, message } = await row();
+    const { snowdrop, conversationId, message, self } = await row();
     const window = snowdrop.stores.messages.getState().windows[conversationId]!;
+    // Someone else's message: one of the user's own would read "You deleted this message."
     const quoted =
       window.byId[
-        window.ids.find((id) => id !== message.id && window.byId[id]?.kind === 'normal')!
+        window.ids.find(
+          (id) =>
+            id !== message.id &&
+            window.byId[id]?.kind === 'normal' &&
+            window.byId[id].authorId !== self,
+        )!
       ]!;
     act(() => {
       snowdrop.stores.messages.getState().update(conversationId, message.id, (m) => ({

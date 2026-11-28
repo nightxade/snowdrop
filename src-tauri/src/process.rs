@@ -114,6 +114,8 @@ struct Shared {
     can_fall_back: AtomicBool,
     /// Asks the supervisor to give up on the primary (it never answered).
     abandon: Notify,
+    /// The last non-empty line the current (or latest) child wrote to stderr.
+    last_stderr: Arc<Mutex<Option<String>>>,
 }
 
 impl Shared {
@@ -162,6 +164,7 @@ impl RpcProcess {
             has_fallback: options.fallback.is_some(),
             can_fall_back: AtomicBool::new(options.fallback.is_some()),
             abandon: Notify::new(),
+            last_stderr: Arc::new(Mutex::new(None)),
         });
         let (shutdown, shutdown_rx) = watch::channel(false);
         let supervisor = tokio::spawn(supervise(shared.clone(), options, shutdown_rx));
@@ -191,6 +194,12 @@ impl RpcProcess {
         tokio::time::timeout(timeout, wait)
             .await
             .unwrap_or_else(|_| Err(Error::new(ErrorKind::Timeout, "signal-cli didn't start in time.")))
+    }
+
+    /// The last non-empty line signal-cli wrote to stderr (capped like every
+    /// stderr line), for saying why it stopped. Not redacted.
+    pub fn last_stderr_line(&self) -> Option<String> {
+        self.shared.last_stderr.lock().expect("stderr lock").clone()
     }
 
     /// The program running now: the primary, or the fallback once it took over.
@@ -369,7 +378,8 @@ async fn supervise(shared: Arc<Shared>, options: ProcessOptions, mut shutdown: w
         let confirm = unconfirmed.take().zip(options.fallback.as_ref()).map(|(reason, f)| (reason, f.on_confirmed.clone()));
         let writer = tokio::spawn(write_loop(stdin, rx));
         let reader = tokio::spawn(read_loop(stdout, shared.clone(), answered.clone(), confirm));
-        let drain = tokio::spawn(drain_stderr(stderr, shutdown.clone(), native_fault.clone()));
+        shared.last_stderr.lock().expect("stderr lock").take();
+        let drain = tokio::spawn(drain_stderr(stderr, shutdown.clone(), native_fault.clone(), shared.last_stderr.clone()));
         shared.set_state(ProcessState::Running { generation });
         let started = Instant::now();
 
@@ -483,25 +493,50 @@ async fn join_bounded(mut task: JoinHandle<()>) {
     }
 }
 
+/// Most bytes of one stderr line that are kept; the rest of the line is read
+/// and thrown away. (stdout is not capped: an attachment reply is one huge line.)
+const STDERR_LINE_CAP: usize = 64 * 1024;
+
 /// The next line of a child's output, decoded lossily: bytes that aren't
 /// UTF-8 (a different locale, a native crash dump) become U+FFFD instead of
 /// ending the reader, which would leave stdout unanswered or let the stderr
 /// pipe fill and block the child. `None` at end of stream or a real read
 /// error. A trailing `\n` or `\r\n` is removed.
 async fn next_line_lossy(reader: &mut (impl AsyncBufReadExt + Unpin)) -> Option<String> {
+    next_line_capped(reader, usize::MAX).await
+}
+
+/// [`next_line_lossy`] that keeps at most `cap` bytes of a line.
+async fn next_line_capped(reader: &mut (impl AsyncBufReadExt + Unpin), cap: usize) -> Option<String> {
     let mut bytes = Vec::new();
-    match reader.read_until(b'\n', &mut bytes).await {
-        Ok(0) | Err(_) => None,
-        Ok(_) => {
-            if bytes.last() == Some(&b'\n') {
-                bytes.pop();
-                if bytes.last() == Some(&b'\r') {
-                    bytes.pop();
-                }
-            }
-            Some(String::from_utf8_lossy(&bytes).into_owned())
+    let mut read_any = false;
+    let mut ended_with_newline = false;
+    loop {
+        let Ok(available) = reader.fill_buf().await else { return None };
+        if available.is_empty() {
+            break;
+        }
+        read_any = true;
+        let newline = available.iter().position(|&b| b == b'\n');
+        let line_part = &available[..newline.unwrap_or(available.len())];
+        // Past the cap the bytes are still read (so the next line starts in
+        // the right place) but not kept.
+        let keep = line_part.len().min(cap.saturating_sub(bytes.len()));
+        bytes.extend_from_slice(&line_part[..keep]);
+        let used = line_part.len() + usize::from(newline.is_some());
+        reader.consume(used);
+        if newline.is_some() {
+            ended_with_newline = true;
+            break;
         }
     }
+    if !read_any {
+        return None;
+    }
+    if ended_with_newline && bytes.last() == Some(&b'\r') {
+        bytes.pop();
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 async fn write_loop(mut stdin: tokio::process::ChildStdin, mut rx: mpsc::UnboundedReceiver<String>) {
@@ -577,7 +612,12 @@ fn is_known_benign_signal_cli_warning(line: &str) -> bool {
 ///   native-image teardown bug) and at Error otherwise.
 /// - A handful of known-benign WARN lines are logged at Info instead (see
 ///   [`KNOWN_BENIGN_SIGNAL_CLI_WARNINGS`]).
-async fn drain_stderr(stderr: impl AsyncRead + Unpin, shutting_down: watch::Receiver<bool>, native_fault: Arc<AtomicBool>) {
+async fn drain_stderr(
+    stderr: impl AsyncRead + Unpin,
+    shutting_down: watch::Receiver<bool>,
+    native_fault: Arc<AtomicBool>,
+    last_line: Arc<Mutex<Option<String>>>,
+) {
     let mut reader = BufReader::new(stderr);
     let mut crash_dump_run: u32 = 0;
     // The line right before a crash-dump run started, if any: usually the
@@ -585,7 +625,7 @@ async fn drain_stderr(stderr: impl AsyncRead + Unpin, shutting_down: watch::Rece
     // java.lang.…"), included in the summary so it isn't left to scroll
     // past unexplained register/stack dump lines to find.
     let mut line_before_dump: Option<String> = None;
-    while let Some(line) = next_line_lossy(&mut reader).await {
+    while let Some(line) = next_line_capped(&mut reader, STDERR_LINE_CAP).await {
         if line.starts_with("  |0x") {
             crash_dump_run += 1;
             continue;
@@ -594,6 +634,7 @@ async fn drain_stderr(stderr: impl AsyncRead + Unpin, shutting_down: watch::Rece
         if line.trim().is_empty() {
             continue;
         }
+        *last_line.lock().expect("stderr lock") = Some(line.clone());
         // Not acted on here: the supervisor decides, from whether the process then died.
         if native_build::is_native_fault_line(&line) {
             native_fault.store(true, Ordering::SeqCst);
@@ -690,6 +731,54 @@ fn truncate(text: &str, max: usize) -> &str {
 mod tests {
     use super::*;
     use std::sync::{Once, OnceLock};
+
+    #[tokio::test]
+    async fn a_line_longer_than_the_cap_is_cut_and_the_rest_discarded_to_the_newline() {
+        let mut data = vec![b'A'; 1_000_000];
+        data.extend_from_slice(b"\nnext line\r\nlast");
+        let mut reader = BufReader::with_capacity(4096, std::io::Cursor::new(data));
+        let first = next_line_capped(&mut reader, 1024).await.unwrap();
+        assert_eq!(first.len(), 1024);
+        assert!(first.bytes().all(|b| b == b'A'));
+        assert_eq!(next_line_capped(&mut reader, 1024).await.as_deref(), Some("next line"));
+        assert_eq!(next_line_capped(&mut reader, 1024).await.as_deref(), Some("last"));
+        assert_eq!(next_line_capped(&mut reader, 1024).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_capped_line_with_no_newline_at_all_ends_the_stream_after_the_cap() {
+        let data = vec![b'B'; 300_000];
+        let mut reader = BufReader::with_capacity(4096, std::io::Cursor::new(data));
+        assert_eq!(next_line_capped(&mut reader, 100).await.unwrap().len(), 100);
+        assert_eq!(next_line_capped(&mut reader, 100).await, None);
+    }
+
+    #[tokio::test]
+    async fn lines_within_the_cap_and_the_uncapped_reader_are_unchanged() {
+        let long = "x".repeat(200_000);
+        let data = format!("short\n{long}\n");
+        let mut capped = BufReader::new(std::io::Cursor::new(data.clone().into_bytes()));
+        assert_eq!(next_line_capped(&mut capped, 1024).await.as_deref(), Some("short"));
+        let mut open = BufReader::new(std::io::Cursor::new(data.into_bytes()));
+        assert_eq!(next_line_lossy(&mut open).await.as_deref(), Some("short"));
+        assert_eq!(next_line_lossy(&mut open).await.unwrap().len(), 200_000, "stdout lines (attachment replies) stay uncapped");
+    }
+
+    #[tokio::test]
+    async fn the_stderr_drain_survives_a_huge_unterminated_line_and_still_reads_what_follows() {
+        let (mut tx, rx) = tokio::io::duplex(64 * 1024);
+        let (_shutdown_tx, shutdown_rx) = watch::channel(false);
+        let drain = tokio::spawn(drain_stderr(rx, shutdown_rx, Arc::new(AtomicBool::new(false)), Arc::default()));
+        let writer = tokio::spawn(async move {
+            let chunk = vec![b'A'; 64 * 1024];
+            for _ in 0..(STDERR_LINE_CAP / chunk.len() + 40) {
+                tx.write_all(&chunk).await.unwrap();
+            }
+            tx.write_all(b"\nafter\n").await.unwrap();
+        });
+        writer.await.unwrap();
+        tokio::time::timeout(Duration::from_secs(10), drain).await.unwrap().unwrap();
+    }
 
     #[test]
     fn backs_off_exponentially_up_to_a_cap() {
@@ -829,7 +918,7 @@ mod tests {
         let before = logger.0.lock().unwrap().len();
         let (tx, rx) = watch::channel(shutting_down);
         let _ = &tx; // kept alive for the duration of the call
-        drain_stderr(input, rx, Arc::new(AtomicBool::new(false))).await;
+        drain_stderr(input, rx, Arc::new(AtomicBool::new(false)), Arc::default()).await;
         logger.0.lock().unwrap()[before..].to_vec()
     }
 
@@ -864,6 +953,7 @@ mod tests {
             has_fallback: false,
             can_fall_back: AtomicBool::new(false),
             abandon: Notify::new(),
+            last_stderr: Arc::new(Mutex::new(None)),
         });
         let (tx, rx) = oneshot::channel();
         shared.pending.lock().unwrap().insert(7, tx);
@@ -939,6 +1029,7 @@ mod tests {
             has_fallback: true,
             can_fall_back: AtomicBool::new(true),
             abandon: Notify::new(),
+            last_stderr: Arc::new(Mutex::new(None)),
         });
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         *shared.writer.lock().unwrap() = Some(line_tx);

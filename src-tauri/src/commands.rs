@@ -360,6 +360,8 @@ pub async fn desktop_info(app: AppHandle) -> DesktopInfo {
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), Error> {
     let _t = CommandTimer::start("open_external");
+    // The string that is checked is the string that is opened.
+    let url = url.trim().to_owned();
     if !is_external_url(&url) {
         return Err(Error::new(ErrorKind::Config, "Only web and email links can be opened."));
     }
@@ -700,11 +702,48 @@ pub fn app_set_close_to_tray(app: AppHandle, enabled: bool) {
     app.state::<Arc<tray::CloseToTray>>().set(enabled);
 }
 
+/// Web links and `mailto:` links; judged exactly as given (no trimming), so
+/// what passes is what gets opened. A `mailto:` link with an `attach` or
+/// `attachment` parameter is refused: some mail clients attach the named
+/// local file to the draft.
 pub fn is_external_url(url: &str) -> bool {
-    let lower = url.trim_start().to_ascii_lowercase();
-    url.len() <= 4096
-        && !url.chars().any(char::is_control)
-        && (lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:"))
+    let lower = url.to_ascii_lowercase();
+    if url.len() > 4096 || url.chars().any(char::is_control) {
+        return false;
+    }
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        return true;
+    }
+    lower.starts_with("mailto:") && !mailto_attaches(&lower)
+}
+
+/// Whether a (lower-cased) `mailto:` URL has an `attach`/`attachment` parameter.
+fn mailto_attaches(lower: &str) -> bool {
+    let Some((_, query)) = lower.split_once('?') else { return false };
+    let query = query.split('#').next().unwrap_or("");
+    query.split(['&', ';']).any(|pair| {
+        let name = pair.split('=').next().unwrap_or("");
+        matches!(percent_decode_lossy(name).trim(), "attach" | "attachment")
+    })
+}
+
+fn percent_decode_lossy(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -720,6 +759,42 @@ mod tests {
         assert!(is_external_url("mailto:a@b.c"));
         for bad in ["file:///etc/passwd", "javascript:alert(1)", "tauri://localhost", "smb://x", "https://a\nb"] {
             assert!(!is_external_url(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_link_is_judged_exactly_as_it_will_be_opened() {
+        // Leading whitespace of any kind fails the check itself, so there is no
+        // "check the trimmed copy, open the original" gap.
+        for padded in [" https://signal.org", "\u{a0}https://signal.org", "\u{2003}mailto:a@b.c", "\thttps://x.org"] {
+            assert!(!is_external_url(padded), "{padded:?}");
+        }
+        assert!(is_external_url("HTTPS://signal.org"));
+    }
+
+    #[test]
+    fn mailto_links_that_attach_a_file_are_refused() {
+        for bad in [
+            "mailto:a@b.c?attach=/etc/passwd",
+            "mailto:a@b.c?subject=hi&attachment=/home/u/.ssh/id_rsa",
+            "mailto:a@b.c?ATTACH=/x",
+            "mailto:a@b.c?Attachment=/x",
+            "mailto:?attach=/x",
+            "mailto:a@b.c?subject=hi&Attach=/x&body=y",
+            "mailto:a@b.c?%61ttach=/x",
+            "mailto:a@b.c?subject=hi;attach=/x",
+        ] {
+            assert!(!is_external_url(bad), "{bad}");
+        }
+        for fine in [
+            "mailto:a@b.c",
+            "mailto:a@b.c?subject=hi&body=see%20attached",
+            "mailto:a@b.c?subject=attach%3D1",
+            "mailto:a@b.c?cc=x@y.z",
+            "mailto:a@b.c#attach=1",
+            "https://example.com/?attach=1",
+        ] {
+            assert!(is_external_url(fine), "{fine}");
         }
     }
 

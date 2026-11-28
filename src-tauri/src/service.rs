@@ -279,6 +279,7 @@ impl Service {
         // Also what a pre-spawn in progress holds: a connect arriving
         // meanwhile waits here, then reuses its child if the config matches.
         let mut active = self.active.lock().await;
+        self.refuse_if_retired()?;
         if let Some(current) = active.as_ref() {
             let reusable = match current {
                 Active::Child { config: c, process, .. } => {
@@ -308,6 +309,7 @@ impl Service {
     /// `SignalCliBackend`'s `account-unavailable` recovery on the TS side).
     pub async fn restart(&self, config: ConnectConfig) -> Result<ConnectInfo, Error> {
         let mut active = self.active.lock().await;
+        self.refuse_if_retired()?;
         if let Some(old) = active.take() {
             self.stop_active(old).await;
         }
@@ -317,6 +319,17 @@ impl Service {
         drop(active);
         self.note_connected(&config);
         Ok(info)
+    }
+
+    /// After [`stop_backend`](Self::stop_backend) (erase, sign-out, quit) no
+    /// signal-cli is started again in this process: a late reconnect from the
+    /// UI would bring the child back. `aborted` is the kind the UI treats as
+    /// "stopped on purpose" (no failure banner, no retry of its own).
+    fn refuse_if_retired(&self) -> Result<(), Error> {
+        if self.retired.load(Ordering::SeqCst) {
+            return Err(Error::new(ErrorKind::Aborted, "signal-cli was stopped; restart Snowdrop to connect again."));
+        }
+        Ok(())
     }
 
     /// Records a successful connect for the next launch's pre-spawn.
@@ -491,6 +504,11 @@ impl Service {
                 let reply = match up {
                     Ok(reply) => reply,
                     Err(error) => {
+                        let error = if self.stop_epoch.load(Ordering::SeqCst) == epoch {
+                            exited_while_starting(&process, error)
+                        } else {
+                            error
+                        };
                         // Not left running, but not waited for either: the error goes back
                         // now and the child finishes stopping in the background (bounded by
                         // the grace period). A stop that cancelled this start awaits it itself.
@@ -990,6 +1008,30 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, Error> + Send
     tokio::task::spawn_blocking(f)
         .await
         .unwrap_or_else(|e| Err(Error::new(ErrorKind::Internal, format!("background task failed: {e}"))))
+}
+
+/// Longest stderr excerpt put into a startup error.
+const STARTUP_STDERR_CHARS: usize = 300;
+
+/// A child that exited before answering is `Unreachable` to the process layer
+/// (which its fallback logic relies on). To the UI that kind says "check your
+/// network", which is wrong for a local process, so here it becomes `internal`
+/// ("signal-cli ran into an internal problem", with this message shown inline),
+/// naming what happened and, redacted and capped, the last thing signal-cli
+/// said on stderr.
+fn exited_while_starting(process: &RpcProcess, error: Error) -> Error {
+    if error.kind != ErrorKind::Unreachable {
+        return error;
+    }
+    let mut message = String::from("signal-cli stopped while starting");
+    if let Some(line) = process.last_stderr_line() {
+        let line: String = crate::redact::redact(&line).trim().chars().take(STARTUP_STDERR_CHARS).collect();
+        if !line.is_empty() {
+            message.push_str(": ");
+            message.push_str(&line);
+        }
+    }
+    Error::new(ErrorKind::Internal, message)
 }
 
 #[cfg(test)]

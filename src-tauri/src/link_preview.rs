@@ -218,6 +218,15 @@ fn is_safe_raster_image(content_type: &str) -> bool {
 
 async fn fetch_preview_image(start: Url) -> Option<FetchedImage> {
     let img = fetch_capped_https(start, MAX_IMAGE_BYTES, is_safe_raster_image, None).await.ok()?;
+    image_from_fetch(img)
+}
+
+/// A body that reached the cap was cut off mid-image, so it is dropped (the
+/// text preview stays) rather than sent as a broken picture.
+fn image_from_fetch(img: CappedFetch) -> Option<FetchedImage> {
+    if img.body.len() >= MAX_IMAGE_BYTES {
+        return None;
+    }
     let size = imagesize::blob_size(&img.body).ok();
     Some(FetchedImage {
         content_type: img.content_type,
@@ -324,7 +333,12 @@ async fn fetch_chain(
                 proxied_client(proxy.clone())?
             }
             None => {
-                let host = current.host_str().ok_or(FetchError::InvalidUrl)?.to_string();
+                // An IPv6 literal's `host_str` is bracketed, which isn't an
+                // address to resolve; the bare address is.
+                let host = match current.host() {
+                    Some(url::Host::Ipv6(v6)) => v6.to_string(),
+                    _ => current.host_str().ok_or(FetchError::InvalidUrl)?.to_string(),
+                };
                 let port = current.port_or_known_default().ok_or(FetchError::InvalidUrl)?;
                 let addr = resolve_allowed(&host, port, &ip_allowed).await?;
                 pinned_client(&host, addr)?
@@ -875,7 +889,12 @@ mod tests {
 
     impl TestServer {
         async fn start(routes: HashMap<&'static str, Route>) -> Self {
-            let std_listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+            Self::start_on("127.0.0.1:0", routes).await.unwrap()
+        }
+
+        /// `None` when `bind` isn't available (e.g. no IPv6 loopback).
+        async fn start_on(bind: &str, routes: HashMap<&'static str, Route>) -> Option<Self> {
+            let std_listener = StdTcpListener::bind(bind).ok()?;
             std_listener.set_nonblocking(true).unwrap();
             let addr = std_listener.local_addr().unwrap();
             let listener = TcpListener::from_std(std_listener).unwrap();
@@ -921,7 +940,7 @@ mod tests {
                     });
                 }
             });
-            Self { addr, _task: task }
+            Some(Self { addr, _task: task })
         }
 
         fn url(&self, path: &str) -> Url {
@@ -1175,6 +1194,98 @@ mod tests {
 
         let fetched = fetch_test(&server, "/big", 1024, ACCEPT_HTML, None).await.unwrap();
         assert_eq!(fetched.body.len(), 1024);
+    }
+
+    /// A deterministic, poorly compressible PNG of about `w * h * 4` bytes.
+    fn noisy_png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut writer = enc.write_header().unwrap();
+            let mut x: u32 = 0x1234_5678;
+            let data: Vec<u8> = (0..w * h * 4)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    (x >> 8) as u8
+                })
+                .collect();
+            writer.write_image_data(&data).unwrap();
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn a_preview_image_over_the_size_cap_is_dropped_not_truncated() {
+        let big = noisy_png(900, 900);
+        assert!(big.len() > MAX_IMAGE_BYTES, "the fixture must exceed the cap ({} bytes)", big.len());
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/big.png",
+            Route {
+                status: "200 OK",
+                headers: vec![("Content-Type", "image/png".to_string())],
+                body: big,
+                split_at: None,
+                delay: None,
+            },
+        );
+        let server = TestServer::start(routes).await;
+        let fetched = fetch_test(&server, "/big.png", MAX_IMAGE_BYTES, is_safe_raster_image, None).await.unwrap();
+        assert!(image_from_fetch(fetched).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_preview_image_under_the_size_cap_is_kept_with_its_size() {
+        let small = noisy_png(64, 48);
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/small.png",
+            Route {
+                status: "200 OK",
+                headers: vec![("Content-Type", "image/png".to_string())],
+                body: small,
+                split_at: None,
+                delay: None,
+            },
+        );
+        let server = TestServer::start(routes).await;
+        let fetched = fetch_test(&server, "/small.png", MAX_IMAGE_BYTES, is_safe_raster_image, None).await.unwrap();
+        let image = image_from_fetch(fetched).expect("a small image is kept");
+        assert_eq!((image.width, image.height), (Some(64), Some(48)));
+    }
+
+    #[tokio::test]
+    async fn an_ipv6_literal_url_is_fetched_when_the_filter_allows_it() {
+        let mut routes = HashMap::new();
+        routes.insert("/", html_route("<head><title>v6</title></head>"));
+        let Some(server) = TestServer::start_on("[::1]:0", routes).await else {
+            eprintln!("no IPv6 loopback on this machine; skipping");
+            return;
+        };
+        let fetched = fetch_test(&server, "/", 4096, ACCEPT_HTML, None).await.unwrap();
+        assert!(String::from_utf8_lossy(&fetched.body).contains("v6"));
+    }
+
+    #[tokio::test]
+    async fn the_real_address_filter_still_refuses_ipv6_loopback_and_private_literals() {
+        for literal in ["http://[::1]:9/", "http://[fd00::1]:9/", "http://[fe80::1]:9/", "http://[::ffff:127.0.0.1]:9/"] {
+            let result = fetch_capped(
+                Url::parse(literal).unwrap(),
+                4096,
+                ACCEPT_HTML,
+                None,
+                "http",
+                None,
+                |ip| !is_disallowed_ip(ip),
+                Duration::from_secs(5),
+            )
+            .await;
+            assert!(matches!(result, Err(FetchError::DisallowedAddress)), "{literal} must be refused by the address filter");
+        }
     }
 
     #[tokio::test]

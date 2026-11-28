@@ -1361,3 +1361,102 @@ async fn a_late_stop_of_an_older_subscription_does_not_end_the_newer_one() {
     assert_eq!(ended.lines().collect::<Vec<_>>(), ["0"]);
     svc.shutdown().await;
 }
+
+/// A bash stand-in for signal-cli, written into `dir`: runs `before_loop`
+/// first, then answers `version` and `listAccounts` until stdin closes. Each
+/// start appends a line to `<dir>/spawns`.
+fn bash_signal_cli(dir: &Path, before_loop: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    // The configured path has to be named like signal-cli.
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    let path = dir.join("bin").join("signal-cli");
+    let script = format!(
+        r#"#!/bin/bash
+echo started >> "{dir}/spawns"
+{before_loop}
+while IFS= read -r line; do
+  id=$(sed -n 's/.*"id":\([0-9]*\).*/\1/p' <<<"$line")
+  method=$(sed -n 's/.*"method":"\([^"]*\)".*/\1/p' <<<"$line")
+  case "$method" in
+    version) echo '{{"jsonrpc":"2.0","result":{{"version":"0.0.0-test"}},"id":'"$id"'}}';;
+    listAccounts) echo '{{"jsonrpc":"2.0","result":[],"id":'"$id"'}}';;
+    *) echo '{{"jsonrpc":"2.0","result":null,"id":'"$id"'}}';;
+  esac
+done
+"#,
+        dir = dir.display()
+    );
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn config_for(program: &Path) -> ConnectConfig {
+    ConnectConfig::Spawn { binary_path: Some(program.display().to_string()), account: None }
+}
+
+fn spawn_count(dir: &Path) -> usize {
+    std::fs::read_to_string(dir.join("spawns")).map(|s| s.lines().count()).unwrap_or(0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signal_cli_that_exits_while_starting_says_so_with_its_last_stderr_line_redacted() {
+    let dir = temp_dir("exit-at-start");
+    let program = bash_signal_cli(
+        &dir,
+        r#"echo "INFO starting up" >&2
+echo "ERROR Config file is in use by another instance +15551230000" >&2
+exit 1"#,
+    );
+    let svc = service(&dir, Arc::new(Recorder::default()));
+    let error = svc.connect(config_for(&program)).await.unwrap_err();
+    // A local child that exited is not a network problem: `internal` is the
+    // kind whose copy is "signal-cli ran into an internal problem" and whose
+    // own message the UI shows inline.
+    assert_eq!(error.kind, ErrorKind::Internal);
+    assert!(error.message.contains("signal-cli stopped while starting"), "{}", error.message);
+    assert!(error.message.contains("Config file is in use by another instance"), "{}", error.message);
+    assert!(!error.message.contains("15551230000"), "the phone number must be redacted: {}", error.message);
+    assert!(!error.message.contains("INFO starting up"), "only the last line is used: {}", error.message);
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_stderr_line_in_a_startup_error_is_capped() {
+    let dir = temp_dir("exit-at-start-long");
+    let program = bash_signal_cli(&dir, r#"printf 'ERROR %s\n' "$(head -c 5000 /dev/zero | tr '\0' 'x')" >&2
+exit 1"#);
+    let svc = service(&dir, Arc::new(Recorder::default()));
+    let error = svc.connect(config_for(&program)).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Internal);
+    assert!(error.message.contains("signal-cli stopped while starting"), "{}", error.message);
+    assert!(error.message.chars().count() < 400, "{} chars", error.message.chars().count());
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signal_cli_that_exits_without_saying_anything_still_reports_the_start() {
+    let dir = temp_dir("exit-at-start-silent");
+    let program = bash_signal_cli(&dir, "exit 1");
+    let svc = service(&dir, Arc::new(Recorder::default()));
+    let error = svc.connect(config_for(&program)).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Internal);
+    assert!(error.message.contains("signal-cli stopped while starting"), "{}", error.message);
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn connect_and_restart_refuse_once_the_backend_has_been_stopped() {
+    let dir = temp_dir("retired");
+    let program = bash_signal_cli(&dir, "");
+    let svc = service(&dir, Arc::new(Recorder::default()));
+    svc.connect(config_for(&program)).await.unwrap();
+    assert_eq!(spawn_count(&dir), 1);
+    svc.stop_backend().await;
+
+    let connect = svc.connect(config_for(&program)).await.unwrap_err();
+    assert_eq!(connect.kind, ErrorKind::Aborted, "{}", connect.message);
+    let restart = svc.restart(config_for(&program)).await.unwrap_err();
+    assert_eq!(restart.kind, ErrorKind::Aborted, "{}", restart.message);
+    assert_eq!(spawn_count(&dir), 1, "signal-cli was started again after the backend was stopped");
+}

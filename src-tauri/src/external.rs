@@ -6,7 +6,7 @@
 //! `Last-Event-ID`.
 
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +15,12 @@ use crate::config::DaemonUrl;
 use crate::error::{Error, ErrorKind};
 
 pub const CURSOR_PREFIX: &str = "sse:";
+
+/// The most one reply may carry. The largest attachment the app accepts is
+/// 100 MiB (`MAX_ATTACHMENT_BYTES` in `src/core/domain/limits.ts`) and a
+/// `getAttachment` reply is that in base64 (x4/3, about 134 MiB) inside a JSON
+/// envelope; 160 MiB leaves room for both.
+const MAX_REPLY_BYTES: u64 = 160 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ExternalDaemon {
@@ -62,6 +68,16 @@ impl ExternalDaemon {
 
     /// `POST /api/v1/rpc`: the reply as `{ result }` / `{ error }`.
     pub fn request(&self, method: &str, params: Option<&Map<String, Value>>, timeout: Duration) -> Result<Value, Error> {
+        self.request_capped(method, params, timeout, MAX_REPLY_BYTES)
+    }
+
+    fn request_capped(
+        &self,
+        method: &str,
+        params: Option<&Map<String, Value>>,
+        timeout: Duration,
+        max_reply: u64,
+    ) -> Result<Value, Error> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let mut body = json!({ "jsonrpc": "2.0", "id": id, "method": method });
         if let Some(params) = params.filter(|p| !p.is_empty()) {
@@ -86,9 +102,17 @@ impl ExternalDaemon {
         if response.status() == 201 {
             return Ok(json!({ "result": {} }));
         }
-        let text = response
-            .into_string()
+        let mut bytes = Vec::new();
+        response
+            .into_reader()
+            .take(max_reply.saturating_add(1))
+            .read_to_end(&mut bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidResponse, format!("{method}: {e}")))?;
+        if bytes.len() as u64 > max_reply {
+            return Err(Error::new(ErrorKind::InvalidResponse, format!("{method}: the daemon's answer is too large")));
+        }
+        let text = String::from_utf8(bytes)
+            .map_err(|_| Error::new(ErrorKind::InvalidResponse, format!("{method}: the daemon's answer isn't text")))?;
         let value: Value = serde_json::from_str(&text)
             .map_err(|_| Error::new(ErrorKind::InvalidResponse, format!("{method}: the daemon's answer isn't JSON")))?;
         let Value::Object(mut object) = value else {
@@ -232,6 +256,66 @@ impl SseParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// A one-shot local HTTP server that answers the next POST with a JSON
+    /// result holding `payload_len` bytes of text.
+    fn serve_reply(payload_len: usize) -> (ExternalDaemon, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut seen = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
+            // The request body is tiny and arrives with the head or just after.
+            std::thread::sleep(Duration::from_millis(50));
+            let body = format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"data\":\"{}\"}}}}", "A".repeat(payload_len));
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = socket.write_all(head.as_bytes());
+            let _ = socket.write_all(body.as_bytes());
+        });
+        (ExternalDaemon::new(&DaemonUrl { base }), handle)
+    }
+
+    #[test]
+    fn a_reply_over_ureqs_10_mib_default_still_comes_through() {
+        // About what a 9 MB attachment is as base64.
+        let (daemon, server) = serve_reply(12 * 1024 * 1024);
+        let reply = daemon.request("getAttachment", None, Duration::from_secs(30)).unwrap();
+        assert_eq!(reply["result"]["data"].as_str().unwrap().len(), 12 * 1024 * 1024);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_reply_over_the_cap_is_an_invalid_response() {
+        let (daemon, server) = serve_reply(4096);
+        let err = daemon.request_capped("getAttachment", None, Duration::from_secs(10), 1024).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::InvalidResponse);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_reply_just_under_the_cap_is_accepted() {
+        let (daemon, server) = serve_reply(4096);
+        let reply = daemon.request_capped("getAttachment", None, Duration::from_secs(10), 64 * 1024).unwrap();
+        assert_eq!(reply["result"]["data"].as_str().unwrap().len(), 4096);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_cap_holds_the_largest_attachment_as_base64() {
+        // 100 MiB of attachment is 4/3 as base64, plus the envelope.
+        let largest_base64 = 100u64 * 1024 * 1024 / 3 * 4 + 4;
+        assert!(MAX_REPLY_BYTES > largest_base64 + 1024 * 1024);
+    }
 
     #[test]
     fn parses_signal_cli_events() {

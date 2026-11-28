@@ -7,9 +7,10 @@
 //! so it never asks the supervisor to give up on signal-cli (that is the
 //! hang fallback, for a primary that doesn't answer).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 use crate::error::{Error, ErrorKind};
@@ -29,12 +30,31 @@ pub fn validate_cancel_id(id: &str) -> Result<(), Error> {
     }
 }
 
-type Entries = Mutex<HashMap<String, oneshot::Sender<()>>>;
+/// How long a cancel that arrived before its request registered is kept.
+const EARLY_TTL: Duration = Duration::from_secs(60);
+/// How many such cancels are kept; the oldest goes first.
+const EARLY_MAX: usize = 256;
+
+#[derive(Default)]
+struct State {
+    live: HashMap<String, oneshot::Sender<()>>,
+    /// Ids cancelled before they registered, oldest first.
+    early: VecDeque<(String, Instant)>,
+}
+
+type Entries = Mutex<State>;
 
 /// `cancel_id` → the handle that stops that request.
-#[derive(Default)]
 pub struct CancelRegistry {
     entries: Arc<Entries>,
+    early_ttl: Duration,
+    early_max: usize,
+}
+
+impl Default for CancelRegistry {
+    fn default() -> Self {
+        Self { entries: Arc::default(), early_ttl: EARLY_TTL, early_max: EARLY_MAX }
+    }
 }
 
 impl CancelRegistry {
@@ -42,32 +62,66 @@ impl CancelRegistry {
         Self::default()
     }
 
+    #[cfg(test)]
+    fn with_limits(ttl: Duration, max: usize) -> Self {
+        Self { entries: Arc::default(), early_ttl: ttl, early_max: max }
+    }
+
+    #[cfg(test)]
+    fn remembered(&self) -> usize {
+        self.entries.lock().expect("cancel registry lock").early.len()
+    }
+
     /// Registers `id`, validated, for the life of the returned guard. An id
     /// that is already in flight is refused, so one cancel can't hit two requests.
     pub fn register(&self, id: &str) -> Result<CancelGuard, Error> {
         validate_cancel_id(id)?;
         let (tx, rx) = oneshot::channel();
-        let mut entries = self.entries.lock().expect("cancel registry lock");
-        if entries.contains_key(id) {
+        let mut state = self.entries.lock().expect("cancel registry lock");
+        if state.live.contains_key(id) {
             return Err(Error::new(ErrorKind::Config, "A request with this cancel id is already in flight."));
         }
-        entries.insert(id.to_owned(), tx);
-        drop(entries);
+        let now = Instant::now();
+        let ttl = self.early_ttl;
+        state.early.retain(|(_, at)| now.duration_since(*at) < ttl);
+        if let Some(pos) = state.early.iter().position(|(early_id, _)| early_id == id) {
+            // Cancelled before it got here: it starts out cancelled.
+            state.early.remove(pos);
+            let _ = tx.send(());
+        } else {
+            state.live.insert(id.to_owned(), tx);
+        }
+        drop(state);
         Ok(CancelGuard { entries: self.entries.clone(), id: id.to_owned(), rx: Some(rx) })
     }
 
-    /// Cancels the request registered under `id`. A no-op for an id that is
-    /// unknown (never registered, or already finished).
+    /// Cancels the request registered under `id`. For an id that isn't
+    /// registered (yet, or any more) the cancel is remembered for a short
+    /// while, so a request whose cancel overtook it is cancelled on arrival.
     pub fn cancel(&self, id: &str) {
-        let tx = self.entries.lock().expect("cancel registry lock").remove(id);
-        if let Some(tx) = tx {
-            let _ = tx.send(());
+        if validate_cancel_id(id).is_err() {
+            return;
         }
+        let mut state = self.entries.lock().expect("cancel registry lock");
+        if let Some(tx) = state.live.remove(id) {
+            let _ = tx.send(());
+            return;
+        }
+        let now = Instant::now();
+        let ttl = self.early_ttl;
+        state.early.retain(|(_, at)| now.duration_since(*at) < ttl);
+        if state.early.iter().any(|(early_id, _)| early_id == id) {
+            return;
+        }
+        while state.early.len() >= self.early_max {
+            state.early.pop_front();
+        }
+        state.early.push_back((id.to_owned(), now));
     }
 
     /// Requests that can still be cancelled (for tests).
     pub fn len(&self) -> usize {
-        self.entries.lock().expect("cancel registry lock").len()
+        self.entries.lock().expect("cancel registry lock").live.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -98,14 +152,13 @@ impl CancelGuard {
 
 impl Drop for CancelGuard {
     fn drop(&mut self) {
-        self.entries.lock().expect("cancel registry lock").remove(&self.id);
+        self.entries.lock().expect("cancel registry lock").live.remove(&self.id);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn accepts_short_safe_ids_and_rejects_the_rest() {
@@ -173,5 +226,66 @@ mod tests {
         assert_eq!(registry.len(), 1);
         drop(run);
         assert!(registry.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_cancel_that_arrives_before_the_request_registers_still_cancels_it() {
+        let registry = CancelRegistry::new();
+        registry.cancel("early-1");
+        let started = std::time::Instant::now();
+        let result = registry.register("early-1").unwrap().run(std::future::pending::<Result<(), Error>>()).await;
+        assert_eq!(result.unwrap_err().kind, ErrorKind::Aborted);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(registry.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_early_cancel_is_spent_by_the_one_request_it_hit() {
+        let registry = CancelRegistry::new();
+        registry.cancel("once");
+        let first = registry.register("once").unwrap().run(std::future::pending::<Result<(), Error>>()).await;
+        assert_eq!(first.unwrap_err().kind, ErrorKind::Aborted);
+        let second = registry.register("once").unwrap().run(async { Ok::<_, Error>(1) }).await;
+        assert_eq!(second.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_early_cancel_for_another_id_does_not_touch_this_request() {
+        let registry = CancelRegistry::new();
+        registry.cancel("other");
+        let result = registry.register("mine").unwrap().run(async { Ok::<_, Error>(7) }).await;
+        assert_eq!(result.unwrap(), 7);
+    }
+
+    #[tokio::test]
+    async fn an_early_cancel_is_forgotten_after_its_window() {
+        let registry = CancelRegistry::with_limits(Duration::from_millis(50), 8);
+        registry.cancel("stale");
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        let result = registry.register("stale").unwrap().run(async { Ok::<_, Error>(3) }).await;
+        assert_eq!(result.unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn remembered_cancels_are_bounded_and_the_oldest_goes_first() {
+        let registry = CancelRegistry::with_limits(Duration::from_secs(60), 3);
+        for id in ["a", "b", "c", "d"] {
+            registry.cancel(id);
+        }
+        assert_eq!(registry.remembered(), 3);
+        // "a" was pushed out; "b".."d" are still remembered.
+        assert_eq!(registry.register("a").unwrap().run(async { Ok::<_, Error>(0) }).await.unwrap(), 0);
+        for id in ["b", "c", "d"] {
+            let result = registry.register(id).unwrap().run(std::future::pending::<Result<(), Error>>()).await;
+            assert_eq!(result.unwrap_err().kind, ErrorKind::Aborted, "{id}");
+        }
+    }
+
+    #[test]
+    fn cancelling_an_invalid_id_remembers_nothing() {
+        let registry = CancelRegistry::new();
+        registry.cancel("bad id");
+        registry.cancel(&"x".repeat(MAX_ID_LEN + 1));
+        assert_eq!(registry.remembered(), 0);
     }
 }
