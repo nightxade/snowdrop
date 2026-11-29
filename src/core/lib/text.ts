@@ -12,6 +12,46 @@ export function stripBidiControls(s: string): string {
   return s.replace(BIDI_CONTROLS, '');
 }
 
+/**
+ * Characters with no glyph of their own that a name or title can hide behind
+ * or pad with: zero-width space, word joiner and the invisible operators,
+ * the deprecated format controls, the byte-order mark, and the Hangul and
+ * Khmer filler letters that draw as blank.
+ */
+const INVISIBLE =
+  /[\u115F\u1160\u180E\u200B\u2060-\u2064\u206A-\u206F\u3164\uFEFF\uFFA0]|\u17B4|\u17B5/gu;
+
+const PICTOGRAPH = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]$/u;
+const LETTER = /^[\p{L}\p{M}]$/u;
+
+/**
+ * Text from another person (a contact or group name, a description) with
+ * everything that could spoof or blank it removed: bidi controls and the
+ * invisible characters above. A zero-width joiner stays only inside an emoji
+ * sequence (family, flag-with-tags, skin-toned person) and a zero-width
+ * non-joiner only between letters (Persian and Indic spelling needs it);
+ * anywhere else they are dropped too.
+ */
+export function stripInvisible(s: string): string {
+  const chars = Array.from(stripBidiControls(s).replace(INVISIBLE, ''));
+  const out: string[] = [];
+  chars.forEach((c, i) => {
+    if (c !== '\u200D' && c !== '\u200C') {
+      out.push(c);
+      return;
+    }
+    const before = chars[i - 1];
+    const after = chars[i + 1];
+    if (before === undefined || after === undefined) return;
+    const keep =
+      c === '\u200D'
+        ? PICTOGRAPH.test(before) && PICTOGRAPH.test(after)
+        : LETTER.test(before) && LETTER.test(after);
+    if (keep) out.push(c);
+  });
+  return out.join('');
+}
+
 const segmenter =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })

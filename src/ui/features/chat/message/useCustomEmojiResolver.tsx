@@ -54,7 +54,8 @@ export function useCustomEmojiResolver(
 
   const onResolved = useCallback((name: string, url: string | undefined) => {
     setUrls((current) => {
-      if (current[name] === url) return current;
+      // `name` is the sender's: only an own entry counts, never `constructor` or `__proto__`.
+      if ((Object.hasOwn(current, name) ? current[name] : undefined) === url) return current;
       if (url !== undefined) return { ...current, [name]: url };
       const { [name]: _removed, ...rest } = current;
       return rest;
@@ -77,7 +78,7 @@ export function useCustomEmojiResolver(
       };
     }
     if (!delivered?.length) return undefined;
-    return (name) => urls[name];
+    return (name) => (Object.hasOwn(urls, name) ? urls[name] : undefined);
   }, [own, sent, loaded, collection, delivered, urls]);
 
   const emojiSources = delivered?.map((e) => (

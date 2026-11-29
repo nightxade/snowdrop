@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BackupDirectory } from './directory';
-import { MAX_BODY_RANGES } from '@/core/domain';
+import { MAX_ATTACHMENTS, MAX_BODY_RANGES, MAX_REACTIONS_PER_MESSAGE } from '@/core/domain';
 import { backupMessage } from './messages';
 
 const SELF = '00000000-0000-0000-0000-000000000001';
@@ -374,5 +374,98 @@ describe('phone-history messages', () => {
       });
       expect(message).toMatchObject({ kind: 'system', systemText: 'Poll closed.' });
     });
+  });
+});
+
+describe('phone-history messages from other people', () => {
+  const pointer = (i: number) => ({ pointer: { contentType: 'image/png', fileName: `f${i}.png` } });
+
+  it('strips bidi controls from attachment, quote attachment and preview text', () => {
+    const message = convert({
+      ...base,
+      standardMessage: {
+        text: { body: 'x' },
+        attachments: [{ pointer: { contentType: 'application/pdf', fileName: 'invoice‮fdp.exe' } }],
+        quote: {
+          targetSentTimestamp: '900',
+          authorId: '2',
+          text: { body: '' },
+          attachments: [{ contentType: 'image/png', fileName: 'q⁧x.png' }],
+        },
+        linkPreview: [{ url: 'https://example.com/a', title: 'T‮itle', description: 'D⁦esc' }],
+      },
+    });
+    expect(message?.attachments[0]?.fileName).toBe('invoicefdp.exe');
+    expect(message?.quote?.attachments).toEqual([{ contentType: 'image/png', fileName: 'qx.png' }]);
+    expect(message?.previews?.[0]).toMatchObject({ title: 'Title', description: 'Desc' });
+    expect(JSON.stringify(message)).not.toMatch(/[‪-‮⁦-⁩]/u);
+  });
+
+  it('caps attachments, previews, quote attachments and reactions', () => {
+    const message = convert({
+      ...base,
+      standardMessage: {
+        text: { body: 'x' },
+        attachments: Array.from({ length: 400 }, (_, i) => pointer(i)),
+        linkPreview: Array.from({ length: 50 }, (_, i) => ({ url: `https://example.com/${i}` })),
+        quote: {
+          targetSentTimestamp: '900',
+          authorId: '2',
+          text: { body: 'q' },
+          attachments: Array.from({ length: 30 }, () => ({ contentType: 'image/png' })),
+        },
+        reactions: Array.from({ length: 1500 }, (_, i) => ({
+          authorId: '2',
+          emoji: '👍',
+          sentTimestamp: String(1000 + i),
+        })),
+      },
+    });
+    expect(message?.attachments).toHaveLength(MAX_ATTACHMENTS);
+    expect(message?.previews).toEqual([{ url: 'https://example.com/0' }]);
+    expect(message?.quote?.attachments).toHaveLength(1);
+    expect(message?.reactions).toHaveLength(MAX_REACTIONS_PER_MESSAGE);
+  });
+
+  it('keeps only single-emoji reactions', () => {
+    const message = convert({
+      ...base,
+      standardMessage: {
+        text: { body: 'x' },
+        reactions: ['FREE CRYPTO', '👍👍', 'x'.repeat(500), '', '❤️', '🇫🇮'].map((emoji) => ({
+          authorId: '2',
+          emoji,
+          sentTimestamp: '1100',
+        })),
+      },
+    });
+    expect(message?.reactions.map((r) => r.emoji)).toEqual(['❤️', '🇫🇮']);
+  });
+
+  it('replaces a sent time beyond the Date range by the receive time, else now', () => {
+    const huge = '9000000000000000';
+    const received = convert({
+      ...base,
+      dateSent: huge,
+      standardMessage: { text: { body: 'x' } },
+    });
+    expect(received?.sentAt).toBe(1200);
+    expect(received?.receivedAt).toBe(1200);
+    const neither = convert({
+      ...base,
+      dateSent: huge,
+      incoming: { dateReceived: huge, read: true },
+      standardMessage: { text: { body: 'x' } },
+    });
+    expect(neither?.sentAt).toBe(5000);
+    expect(neither?.receivedAt).toBe(5000);
+    const reaction = convert({
+      ...base,
+      standardMessage: {
+        text: { body: 'x' },
+        reactions: [{ authorId: '2', emoji: '👍', sentTimestamp: huge }],
+      },
+    });
+    expect(reaction?.reactions[0]?.at).toBe(5000);
   });
 });

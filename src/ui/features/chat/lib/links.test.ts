@@ -88,3 +88,24 @@ describe('link previews', () => {
     expect(previewUrlInText(preview, 'read x.org/Foo_(bar)')).toBe(false);
   });
 });
+
+describe('trailing closers', () => {
+  it('trims a huge run of closers in linear time', () => {
+    const text = 'https://a.com/x' + ')'.repeat(60_000);
+    const started = performance.now();
+    const found = explicitUrls(text);
+    expect(performance.now() - started).toBeLessThan(200);
+    expect(found.map((l) => l.text)).toEqual(['https://a.com/x']);
+  });
+
+  it('keeps balanced brackets and trims the surplus, mixed with punctuation', () => {
+    expect(explicitUrls('https://a.com/x_(y))').map((l) => l.text)).toEqual([
+      'https://a.com/x_(y)',
+    ]);
+    expect(explicitUrls('https://a.com/x_(y)).').map((l) => l.text)).toEqual([
+      'https://a.com/x_(y)',
+    ]);
+    expect(explicitUrls('https://a.com/[1]]').map((l) => l.text)).toEqual(['https://a.com/[1]']);
+    expect(explicitUrls('https://a.com/a)(b)').map((l) => l.text)).toEqual(['https://a.com/a)(b']);
+  });
+});

@@ -1,5 +1,10 @@
 import {
+  isValidTimestamp,
+  MAX_ATTACHMENTS,
   MAX_BODY_RANGES,
+  MAX_RECEIVED_PREVIEWS,
+  MAX_RECEIVED_QUOTE_ATTACHMENTS,
+  MAX_REACTIONS_PER_MESSAGE,
   messageId,
   systemMessageId,
   TEXT_STYLES,
@@ -14,6 +19,7 @@ import {
   type Reaction,
   type TextStyle,
 } from '@/core/domain';
+import { isReactionEmoji } from '@/core/lib';
 import { isRecord } from '../validate';
 import { backupUuid, type BackupDirectory } from './directory';
 import { additionalContent, clean } from './content';
@@ -40,12 +46,23 @@ function bodyRanges(value: BackupRecord): BodyRange[] {
         .sort((a, b) => a.start - b.start || b.length - a.length);
 }
 
-function reactions(value: unknown, directory: BackupDirectory): Reaction[] {
-  return records(value).flatMap((reaction) => {
-    const authorId = directory.author(decimal(reaction.authorId));
-    const emoji = text(reaction.emoji);
-    return authorId && emoji ? [{ authorId, emoji, at: timestamp(reaction.sentTimestamp) }] : [];
-  });
+/** A time from the archive, or `fallback` when it is not a real instant (beyond the Date range). */
+function validTime(value: unknown, fallback: number): number {
+  const t = timestamp(value);
+  return isValidTimestamp(t) ? t : fallback;
+}
+
+/** Only single-emoji reactions, at most one per member and a bounded count, as on the live path. */
+function reactions(value: unknown, directory: BackupDirectory, now: number): Reaction[] {
+  return records(value)
+    .flatMap((reaction) => {
+      const authorId = directory.author(decimal(reaction.authorId));
+      const emoji = text(reaction.emoji);
+      return authorId && isReactionEmoji(emoji)
+        ? [{ authorId, emoji, at: validTime(reaction.sentTimestamp, now) }]
+        : [];
+    })
+    .slice(0, MAX_REACTIONS_PER_MESSAGE);
 }
 
 function quote(value: unknown, directory: BackupDirectory): Quote | undefined {
@@ -62,10 +79,12 @@ function quote(value: unknown, directory: BackupDirectory): Quote | undefined {
     sentAt: timestamp(value.targetSentTimestamp),
     text: text(body.body),
     ranges: bodyRanges(body),
-    attachments: records(value.attachments).map((attachment) => ({
-      contentType: text(attachment.contentType) || 'application/octet-stream',
-      ...(text(attachment.fileName) ? { fileName: text(attachment.fileName) } : {}),
-    })),
+    attachments: records(value.attachments)
+      .slice(0, MAX_RECEIVED_QUOTE_ATTACHMENTS)
+      .map((attachment) => ({
+        contentType: text(attachment.contentType) || 'application/octet-stream',
+        ...(clean(attachment.fileName) ? { fileName: clean(attachment.fileName) } : {}),
+      })),
   };
 }
 
@@ -84,7 +103,8 @@ function attachment(pointer: BackupRecord, id: string, flag?: unknown): Attachme
     contentType: text(pointer.contentType) || 'application/octet-stream',
   };
   if (isVoiceFlag(flag)) result.voiceNote = true;
-  if (text(pointer.fileName)) result.fileName = text(pointer.fileName);
+  // Also used as an `<a download>` name, which CSS isolation can't protect.
+  if (clean(pointer.fileName)) result.fileName = clean(pointer.fileName);
   if (text(pointer.blurHash)) result.blurhash = text(pointer.blurHash);
   const size = uint32(record(pointer.locatorInfo).size);
   const width = uint32(pointer.width);
@@ -97,17 +117,19 @@ function attachment(pointer: BackupRecord, id: string, flag?: unknown): Attachme
 
 /** `StandardMessage.linkPreview` (Backups.proto): url, title?, image? (FilePointer), description?. */
 function linkPreviews(value: unknown, archiveId: string, cursor: string): LinkPreview[] {
-  return records(value).flatMap((entry, index): LinkPreview[] => {
-    const url = text(entry.url);
-    if (!url) return [];
-    const preview: LinkPreview = { url };
-    if (text(entry.title)) preview.title = text(entry.title);
-    if (text(entry.description)) preview.description = text(entry.description);
-    if (isRecord(entry.image)) {
-      preview.image = attachment(entry.image, `history:${archiveId}:${cursor}:preview:${index}`);
-    }
-    return [preview];
-  });
+  return records(value)
+    .flatMap((entry, index): LinkPreview[] => {
+      const url = text(entry.url);
+      if (!url) return [];
+      const preview: LinkPreview = { url };
+      if (clean(entry.title)) preview.title = clean(entry.title);
+      if (clean(entry.description)) preview.description = clean(entry.description);
+      if (isRecord(entry.image)) {
+        preview.image = attachment(entry.image, `history:${archiveId}:${cursor}:preview:${index}`);
+      }
+      return [preview];
+    })
+    .slice(0, MAX_RECEIVED_PREVIEWS);
 }
 
 /**
@@ -173,9 +195,11 @@ export function backupMessage({
   if (!conversation || !authorId) return null;
   const revisions = records(item.revisions);
   const original = revisions[0] ?? item;
-  const sentAt = timestamp(original.dateSent);
-  const receivedAt =
-    timestamp(record(original.incoming ?? original.outgoing).dateReceived) || sentAt;
+  // A time beyond the Date range is replaced by the receive time, else now.
+  const received = timestamp(record(original.incoming ?? original.outgoing).dateReceived);
+  const receivedValid = isValidTimestamp(received) && received > 0 ? received : undefined;
+  const sentAt = validTime(original.dateSent, receivedValid ?? now);
+  const receivedAt = receivedValid ?? sentAt;
   const duration = timestamp(item.expiresInMs);
   const start = timestamp(item.expireStartDate);
   const expiresAt = duration && start ? start + duration : undefined;
@@ -205,14 +229,14 @@ export function backupMessage({
   }
   if (isRecord(item.viewOnceMessage)) {
     message.body = 'View-once media — open it on your phone.';
-    message.reactions = reactions(item.viewOnceMessage.reactions, directory);
+    message.reactions = reactions(item.viewOnceMessage.reactions, directory, now);
     return message;
   }
   if (!isRecord(item.standardMessage)) {
     const content = additionalContent(item);
     if (!content) return null;
     message.body = content.body;
-    message.reactions = reactions(content.reactions, directory);
+    message.reactions = reactions(content.reactions, directory, now);
     if (content.formattedText) message.ranges = bodyRanges(content.formattedText);
     if (content.sticker) {
       message.sticker = {
@@ -250,21 +274,23 @@ export function backupMessage({
   message.ranges = bodyRanges(body);
   const quoted = quote(standard.quote, directory);
   if (quoted) message.quote = quoted;
-  message.attachments = records(standard.attachments).flatMap((entry, index) =>
-    isRecord(entry.pointer)
-      ? [
-          attachment(
-            entry.pointer,
-            `history:${archiveId}:${cursor}:attachment:${index}`,
-            entry.flag,
-          ),
-        ]
-      : [],
-  );
-  message.reactions = reactions(standard.reactions, directory);
+  message.attachments = records(standard.attachments)
+    .flatMap((entry, index) =>
+      isRecord(entry.pointer)
+        ? [
+            attachment(
+              entry.pointer,
+              `history:${archiveId}:${cursor}:attachment:${index}`,
+              entry.flag,
+            ),
+          ]
+        : [],
+    )
+    .slice(0, MAX_ATTACHMENTS);
+  message.reactions = reactions(standard.reactions, directory, now);
   const previews = linkPreviews(standard.linkPreview, archiveId, cursor);
   if (previews.length > 0) message.previews = previews;
-  if (isRecord(standard.longText))
+  if (isRecord(standard.longText) && message.attachments.length < MAX_ATTACHMENTS)
     message.attachments.push(
       attachment(
         { ...standard.longText, fileName: text(standard.longText.fileName) || 'message.txt' },
@@ -273,7 +299,7 @@ export function backupMessage({
     );
   if (revisions.length) {
     message.edits = revisions.length;
-    message.editedAt = timestamp(item.dateSent);
+    message.editedAt = validTime(item.dateSent, now);
   }
   return message;
 }

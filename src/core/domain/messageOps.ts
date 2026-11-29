@@ -12,6 +12,7 @@ import type {
   RecipientReceipt,
   SentCustomEmoji,
 } from './types';
+import { MAX_REACTIONS_PER_MESSAGE } from './limits';
 import { mergePolls } from './poll';
 
 /** Signal allows one reaction per author per message; a new one replaces the old. */
@@ -26,6 +27,9 @@ export function applyReaction(
     // Only remove if the emoji matches, otherwise a late "remove" could wipe a newer reaction.
     return existing && existing.emoji !== reaction.emoji ? [...reactions] : others;
   }
+  // Past the bound a new author's reaction is not kept (a replacement always is).
+  if (others.length >= MAX_REACTIONS_PER_MESSAGE && others.length === reactions.length)
+    return [...reactions];
   return [...others, reaction];
 }
 

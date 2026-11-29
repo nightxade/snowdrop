@@ -43,3 +43,27 @@ def a_message_with_a_long_timer_goes_when_its_time_is_up(page):
     for _ in range(5):  # a script may run only 10 s
         settle(page, 7900)
     page.expect(f'!document.querySelector({late!r})', 'a message due after 35 s was still there 4 s past its time')
+
+
+# How many timers the page armed since the count started (see `count_timers`).
+TIMERS_ARMED = 'window.__timersArmed'
+
+
+def count_timers(page):
+    """From now on, counts every `setTimeout` the page makes."""
+    page.eval(
+        'const arm = window.setTimeout; window.__timersArmed = 0;'
+        ' window.setTimeout = (...args) => { window.__timersArmed++; return arm(...args); }; return 1'
+    )
+
+
+@journey()
+def a_message_with_a_four_week_timer_leaves_the_page_idle(page):
+    """A message that disappears four weeks after it is read has arrived and been read: the page then arms a handful of timers a second, not hundreds (the purge is set for the message's time, which setTimeout cannot hold that far out, and fires at once)."""
+    open_conversation(page, 'dm-priya')
+    count_timers(page)
+    deliver_disappearing(page, 'dm-priya', 'goes in four weeks', 28 * 24 * 3600 * 1000)
+    settle(page, 500)
+    page.eval(f'const none = 0; {TIMERS_ARMED} = none; return 1')
+    settle(page, 1500)
+    page.expect(f'{TIMERS_ARMED} < 60', f'the page armed {page.eval(TIMERS_ARMED)} timers in 1.5 s with nothing happening')

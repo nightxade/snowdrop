@@ -9,6 +9,9 @@
  * into those notes.
  */
 import {
+  MAX_ATTACHMENTS,
+  MAX_RECEIVED_PREVIEWS,
+  MAX_RECEIVED_QUOTE_ATTACHMENTS,
   messageId,
   systemMessageId,
   type Attachment,
@@ -87,14 +90,16 @@ export function toLinkPreviews(
   previews: readonly WirePreview[],
   fallbackId: (index: number) => string,
 ): LinkPreview[] {
-  return previews.flatMap((p, i): LinkPreview[] => {
-    if (!p.url) return [];
-    const preview: LinkPreview = { url: p.url };
-    if (p.title) preview.title = stripBidiControls(p.title);
-    if (p.description) preview.description = stripBidiControls(p.description);
-    if (p.image) preview.image = toAttachment(p.image, fallbackId(i));
-    return [preview];
-  });
+  return previews
+    .flatMap((p, i): LinkPreview[] => {
+      if (!p.url) return [];
+      const preview: LinkPreview = { url: p.url };
+      if (p.title) preview.title = stripBidiControls(p.title);
+      if (p.description) preview.description = stripBidiControls(p.description);
+      if (p.image) preview.image = toAttachment(p.image, fallbackId(i));
+      return [preview];
+    })
+    .slice(0, MAX_RECEIVED_PREVIEWS);
 }
 
 export function toQuote(q: WireQuote, resolveId: (id: string) => string): Quote | undefined {
@@ -104,16 +109,17 @@ export function toQuote(q: WireQuote, resolveId: (id: string) => string): Quote 
   const ranges = toBodyRanges(text, q.textStyles, q.mentions).map((r) =>
     r.mentionId === undefined ? r : { ...r, mentionId: resolveId(r.mentionId) },
   );
-  if (!text && q.attachments.length > 0) {
-    const first = q.attachments[0];
+  const quotedAttachments = q.attachments.slice(0, MAX_RECEIVED_QUOTE_ATTACHMENTS);
+  if (!text && quotedAttachments.length > 0) {
+    const first = quotedAttachments[0];
     text = first?.filename
       ? stripBidiControls(first.filename)
       : describeContentType(first?.contentType ?? '');
   }
   const quote: Quote = { authorId: resolveId(author), sentAt: q.id, text };
   if (ranges.length > 0) quote.ranges = ranges;
-  if (q.attachments.length > 0) {
-    quote.attachments = q.attachments.map((a) =>
+  if (quotedAttachments.length > 0) {
+    quote.attachments = quotedAttachments.map((a) =>
       a.filename
         ? { contentType: a.contentType, fileName: stripBidiControls(a.filename) }
         : { contentType: a.contentType },
@@ -207,7 +213,9 @@ export function buildMessage(data: WireDataMessage, meta: MessageMeta): Message 
   // View-once media must not be kept around or shown here.
   const attachments = data.viewOnce
     ? []
-    : data.attachments.map((a, i) => toAttachment(a, `${meta.authorId}:${data.timestamp}:${i}`));
+    : data.attachments
+        .slice(0, MAX_ATTACHMENTS)
+        .map((a, i) => toAttachment(a, `${meta.authorId}:${data.timestamp}:${i}`));
   const quote = data.quote ? toQuote(data.quote, meta.resolveId) : undefined;
   const customEmoji = data.viewOnce
     ? []

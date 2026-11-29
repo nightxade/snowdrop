@@ -11,6 +11,9 @@
   align-items: center;
   gap: 6px;
   height: 26px;
+  /* A backstop: a reaction is one emoji, but nothing a sender sends may widen the pill past this. */
+  max-width: 120px;
+  overflow: hidden;
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--snowdrop-radius-sm);

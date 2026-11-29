@@ -17,9 +17,27 @@ export interface Scheduler {
 
 export const systemClock: Clock = { now: () => Date.now() };
 
+/** Largest delay `setTimeout` honours; longer ones overflow and fire at once in some engines. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export const systemScheduler: Scheduler = {
   setTimeout(fn, ms) {
-    const handle = globalThis.setTimeout(fn, ms);
+    // A delay beyond the engine's limit arms a timer for the limit and
+    // re-arms for the remainder when it fires. `handle` is always the
+    // current timer, so the returned cancel cancels whichever is pending.
+    const deadline = Date.now() + ms;
+    let handle: ReturnType<typeof globalThis.setTimeout>;
+    const arm = (delay: number): void => {
+      handle = globalThis.setTimeout(
+        () => {
+          const left = deadline - Date.now();
+          if (delay >= MAX_TIMER_MS && left > 0) arm(Math.min(left, MAX_TIMER_MS));
+          else fn();
+        },
+        Math.min(delay, MAX_TIMER_MS),
+      );
+    };
+    arm(ms);
     return () => {
       globalThis.clearTimeout(handle);
     };

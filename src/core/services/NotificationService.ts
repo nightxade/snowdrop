@@ -18,7 +18,7 @@
  *
  * The browser API is injected so the rules are testable headless.
  */
-import { ignored } from '@/core/lib';
+import { ignored, stripInvisible } from '@/core/lib';
 import {
   mentionsContact,
   messageSummary,
@@ -195,7 +195,13 @@ function passesGate(
 function nameResolver(stores: Stores): (id: string) => string {
   const contacts = stores.contacts.getState().byId;
   const self = stores.session.getState().self;
-  return (cid) => contacts[cid]?.name ?? (cid === self?.id ? self.name : UNKNOWN_CONTACT_NAME);
+  // The id is the sender's: only an own entry is a contact (never `constructor`). The name is
+  // shown as plain text in the title and body, so it is cleaned again here.
+  return (cid) => {
+    const known = Object.hasOwn(contacts, cid) ? contacts[cid]?.name : undefined;
+    const name = known ?? (cid === self?.id ? self.name : undefined);
+    return stripInvisible(name ?? '').trim() || UNKNOWN_CONTACT_NAME;
+  };
 }
 
 /**
@@ -212,7 +218,7 @@ function chatFacts(
   if (conversation) {
     return {
       isGroup: conversation.kind === 'group',
-      title: conversation.title,
+      title: stripInvisible(conversation.title).trim() || null,
       request: selectMessageRequestState(stores, id) !== 'accepted',
     };
   }
@@ -291,7 +297,7 @@ export function decidePollNotification(
   if (!passesGate(stores, { conversationId: id, important: false }, options)) return null;
   const actor = nameResolver(stores)(event.actorId);
   const { request } = chatFacts(stores, id);
-  const question = message.poll.question;
+  const question = stripInvisible(message.poll.question);
   const text =
     event.kind === 'vote'
       ? `${actor} voted in the poll "${question}"`

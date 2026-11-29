@@ -2259,6 +2259,18 @@ accessibility.
 - **Pinned by**: ui/features/settings/pages/BehaviourPage.test.tsx :: is not offered when the backend
   has no link_preview_fetch (the browser build).
 
+### D11. A voice note's waveform is never decoded blind
+
+- **Rule**: A voice note's length is read from the file's header before anything is decoded. A note
+  is decoded for its waveform only when the header says it is at most 15 minutes and the file is at
+  most 14.4 MB (15 minutes at 128 kbit/s, the highest rate a voice note plausibly has; Signal's own are
+  about a quarter of that). A longer note, a bigger file, or one whose header gives no length within 3
+  seconds gets flat bars; it still plays.
+- **Why**: Security audit: a 1 MB file unpacked to 200 MB of samples, and a 12 MB one to about 2 GB.
+- **Pinned by**: ui/features/chat/voice/waveformCache.test.ts (all).
+- **Not pinned**: a header that lies about its length is still decoded (the file size limit bounds
+  it); a real-WebKit journey with such a file would pin what the player does with it.
+
 ---
 
 ## T. Settings, themes, appearance, safe mode
@@ -2750,14 +2762,29 @@ accessibility.
 - **Pinned by**: app/persistence.test.ts; core/persistence/* (the test files there);
   src-tauri/src/keyslots.rs, storage.rs and vault/*.rs.
 
-### V17. Bidi controls are stripped
+### V17. Bidi controls and invisible characters are stripped
 
-- **Rule**: Names, titles and filenames have bidi controls stripped at normalisation and render with
-  `unicode-bidi: isolate`; message bodies use `dir="auto"`.
-- **Why**: Security audit.
+- **Rule**: Contact names (nickname, contact name, profile name, about), group titles, descriptions
+  and member labels are cleaned once, when they come in from the daemon: bidi controls (U+202A-202E,
+  U+2066-2069, U+200E, U+200F, U+061C), zero-width space and word joiner (U+200B, U+2060-2064), the
+  deprecated format controls (U+206A-206F), the byte-order mark (U+FEFF) and the blank filler letters
+  (U+3164, U+115F, U+1160, U+FFA0, U+17B4, U+17B5, U+180E) are removed. A zero-width joiner stays only
+  between pictographs (family, flag, skin-toned emoji sequences keep their shape) and a zero-width
+  non-joiner only between letters (Persian and Indic spelling). A name left empty by this falls back
+  to what an unnamed contact shows (the number, then the username, then "Unknown"), and an unnamed
+  group is "Unnamed group". Notifications clean the names and titles they print again, so the title,
+  `author: body` and poll lines carry none of these whatever put the name in the store. File names,
+  preview text and quoted names lose the bidi controls, on the live path and in phone history alike.
+  Names and titles render with `unicode-bidi: isolate`; message bodies use `dir="auto"`.
+- **Why**: Security audit; an invisible name was a blank contact anyone could impersonate, and a
+  right-to-left override in a name read as part of the message in a notification.
 - **Pinned by**: core/lib/lib.test.ts :: removes bidi override, embedding and isolate controls; can
-  neutralise a spoofed filename extension; ui/features/chat/message/MessageBody.test.tsx :: sets
-  dir="auto" so RTL text renders in its own direction.
+  neutralise a spoofed filename extension; stripInvisible (all four); core/backend/signal-cli/
+  normalise/received.test.ts :: names and titles from the directory (all); core/services/
+  NotificationService.test.ts :: names and ids that come from other people; core/backend/signal-cli/
+  history/messages.test.ts :: strips bidi controls from attachment, quote attachment and preview text;
+  ui/features/chat/message/MessageBody.test.tsx :: sets dir="auto" so RTL text renders in its own
+  direction.
 
 ### V18. Contacts and groups after linking
 
@@ -2770,6 +2797,44 @@ accessibility.
   checking while there are no groups yet, so a late sync still lands; ui/features/settings/pages/
   ConnectionPage.test.tsx :: calls sendSyncRequest, then re-lists; ui/features/chat/list/
   ConversationIntro.test.tsx (both).
+
+### V19. A reaction is one emoji
+
+- **Rule**: A reaction is kept only when it is a single emoji grapheme of at most 32 UTF-16 units: a
+  pictograph with its modifiers and joined parts, a flag, or a keycap. Free text, several emoji,
+  digits and letters, and an empty string are dropped quietly, whether the reaction arrives live, as a
+  sync from the phone or in imported phone history. A reaction pill is also at most 120 px wide and
+  clips what is past that, so nothing can paint over the conversation.
+- **Why**: Security audit: a 960-character "reaction" painted a fake message over the real ones.
+- **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: reactions (all); core/lib/
+  lib.test.ts :: isReactionEmoji (both); core/services/services.test.ts :: keeps a reaction only when it
+  is a single emoji, whichever backend delivered it; core/backend/signal-cli/history/messages.test.ts ::
+  keeps only single-emoji reactions.
+- **Not pinned**: the pill's width limit (a style); a journey cannot send a long reaction any more.
+
+### V20. What one received message may carry
+
+- **Rule**: A message from someone else keeps at most 32 attachments (the same number the composer
+  allows), one link preview, one quoted attachment and 1000 reactions (a group's member limit; a member
+  who already reacted can still change theirs). The first ones are kept and the rest dropped quietly.
+  Imported phone history follows the same limits.
+- **Why**: Security audit: 500 attachments in one message each mounted a download card.
+- **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: how much one message may carry
+  (all); core/backend/signal-cli/history/messages.test.ts :: caps attachments, previews, quote
+  attachments and reactions; core/domain/misc.test.ts :: keeps at most MAX_REACTIONS_PER_MESSAGE
+  reactions, but still lets a member change theirs.
+
+### V21. A time that is not a real time is replaced
+
+- **Rule**: A message, edit, system line or reaction time outside the range a date can hold (beyond
+  8.64e15 ms) is replaced by the time the server received it, or by the time Snowdrop received it when
+  the server's is missing or also out of range, on the live path and in phone history. Every time
+  formatter gives an empty string for such a value instead of failing.
+- **Why**: Security audit: one message with a time of 9e15 crashed the whole conversation view.
+- **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: a sender time outside the Date
+  range (all); core/backend/signal-cli/history/messages.test.ts :: replaces a sent time beyond the Date
+  range by the receive time, else now; core/domain/misc.test.ts :: time formatters with a value
+  outside the Date range.
 
 ---
 

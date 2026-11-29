@@ -9,6 +9,16 @@ export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 /** Most files one message carries (the same number Signal Desktop's composer allows). */
 export const MAX_ATTACHMENTS = 32;
 
+/**
+ * What one received message may carry; anything beyond is dropped quietly, on
+ * the live path and the phone-history path alike. Signal sends one link
+ * preview and at most one quoted attachment with a message.
+ */
+export const MAX_RECEIVED_PREVIEWS = 1;
+export const MAX_RECEIVED_QUOTE_ATTACHMENTS = 1;
+/** Reactions one message keeps (one per member; groups top out at 1000 members). */
+export const MAX_REACTIONS_PER_MESSAGE = 1000;
+
 export type AttachmentProblem = 'too-large' | 'empty' | 'too-many';
 
 /** Why a file can't be attached, or null when it can. */

@@ -96,8 +96,8 @@ export function additionalContent(item: BackupRecord): Content | null {
     // Not a poll Signal would show: keep the honest note rather than nothing.
     return {
       body: [
-        `Poll: ${text(poll.question)}`,
-        ...records(poll.options).map((option) => `• ${text(option.option)}`),
+        `Poll: ${clean(poll.question)}`,
+        ...records(poll.options).map((option) => `• ${clean(option.option)}`),
         poll.hasEnded === true ? 'Poll closed.' : 'Vote on your phone.',
       ].join('\n'),
       reactions: poll.reactions,

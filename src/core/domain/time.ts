@@ -6,6 +6,8 @@
  * and tests alike. Dates (day, month, weekday names and their order) come from Intl
  * and follow the system locale.
  * All functions work in the runtime's local time zone.
+ * Every formatter is total: a value outside the Date range (|t| > 8.64e15) or
+ * not finite gives an empty string, never a throw.
  */
 
 export const MINUTE = 60_000;
@@ -16,7 +18,13 @@ export interface TimeFormatOptions {
   clock24h: boolean;
 }
 
+/** Whether `ts` is a usable instant (finite and inside the Date range). */
+export function isValidTimestamp(ts: number): boolean {
+  return Number.isFinite(ts) && Math.abs(ts) <= 8.64e15;
+}
+
 export function formatClock(ts: number, { clock24h }: TimeFormatOptions): string {
+  if (!isValidTimestamp(ts)) return '';
   const d = new Date(ts);
   const h = d.getHours();
   const m = String(d.getMinutes()).padStart(2, '0');
@@ -27,6 +35,7 @@ export function formatClock(ts: number, { clock24h }: TimeFormatOptions): string
 
 /** Local calendar day key `YYYY-MM-DD`, used for day grouping. */
 export function dayKey(ts: number): string {
+  if (!isValidTimestamp(ts)) return '';
   const d = new Date(ts);
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
@@ -38,6 +47,7 @@ export function isSameDay(a: number, b: number): boolean {
 }
 
 function startOfDay(ts: number): number {
+  if (!isValidTimestamp(ts)) return Number.NaN;
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
@@ -63,7 +73,7 @@ function datePart(ts: number, locale: string | undefined, options: Intl.DateTime
     fmt = new Intl.DateTimeFormat(locale, options);
     formatters.set(key, fmt);
   }
-  return fmt.format(new Date(ts));
+  return isValidTimestamp(ts) ? fmt.format(new Date(ts)) : '';
 }
 
 /** "Tuesday, 29 September 2026" (en-GB) — day divider label. */
@@ -73,6 +83,7 @@ export function formatDayDivider(ts: number, locale?: string): string {
 
 /** "Tuesday, 29 September 2026 at 14:02" — full tooltip form. */
 export function formatFullTimestamp(ts: number, opts: TimeFormatOptions, locale?: string): string {
+  if (!isValidTimestamp(ts)) return '';
   return `${formatDayDivider(ts, locale)} at ${formatClock(ts, opts)}`;
 }
 
@@ -83,6 +94,7 @@ export function formatMessageTimestamp(
   opts: TimeFormatOptions,
   locale?: string,
 ): string {
+  if (!isValidTimestamp(ts)) return '';
   const days = calendarDaysBetween(ts, now);
   const clock = formatClock(ts, opts);
   if (days === 0) return `Today at ${clock}`;
@@ -93,6 +105,7 @@ export function formatMessageTimestamp(
 
 /** Compact relative time: "just now", "3m ago", "2h ago", "4d ago", then a date. */
 export function formatRelative(ts: number, now: number, locale?: string): string {
+  if (!isValidTimestamp(ts) || !isValidTimestamp(now)) return '';
   const delta = Math.max(0, now - ts);
   if (delta < MINUTE) return 'just now';
   if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m ago`;

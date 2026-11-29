@@ -3,7 +3,8 @@ import { ManualScheduler } from './clock';
 import { DisposableStore } from './disposables';
 import { Emitter } from './emitter';
 import { ObservableList } from './observable';
-import { graphemes, stripBidiControls, truncateToLimits, utf8Length } from './text';
+import { isReactionEmoji, MAX_REACTION_UNITS } from './reactionEmoji';
+import { graphemes, stripBidiControls, stripInvisible, truncateToLimits, utf8Length } from './text';
 
 describe('Emitter', () => {
   it('delivers typed events and unsubscribes', () => {
@@ -146,6 +147,46 @@ describe('stripBidiControls', () => {
     // "exe.gpj" with an RLO before it displays as "jpg.exe" reversed.
     const spoofed = `invoice‮exe.gpj`;
     expect(stripBidiControls(spoofed)).toBe('invoiceexe.gpj');
+  });
+});
+
+describe('stripInvisible', () => {
+  it('removes bidi controls and the characters that draw as blank', () => {
+    expect(stripInvisible('a\u202Eb\u200Bc\u2060d\uFEFFe\u3164f\u115Fg\u1160h\uFFA0i\u2064j')).toBe(
+      'abcdefghij',
+    );
+  });
+
+  it('keeps a joiner inside an emoji sequence and drops a stray one', () => {
+    expect(stripInvisible('👨\u200D👩\u200D👧')).toBe('👨\u200D👩\u200D👧');
+    expect(stripInvisible('🏳️\u200D🌈')).toBe('🏳️\u200D🌈');
+    expect(stripInvisible('ab\u200Dcd')).toBe('abcd');
+    expect(stripInvisible('\u200D')).toBe('');
+    expect(stripInvisible('x\u200D')).toBe('x');
+  });
+
+  it('keeps a non-joiner between letters only', () => {
+    expect(stripInvisible('می\u200Cخواهم')).toBe('می\u200Cخواهم');
+    expect(stripInvisible(' \u200C ')).toBe('  ');
+  });
+
+  it('leaves ordinary text, including real RTL scripts, untouched', () => {
+    expect(stripInvisible('Ana López 山田 שלום')).toBe('Ana López 山田 שלום');
+  });
+});
+
+describe('isReactionEmoji', () => {
+  it('accepts one emoji of any shape and nothing else', () => {
+    for (const ok of ['👍', '❤️', '👍🏽', '🇫🇮', '👨‍👩‍👧‍👦', '1️⃣'] as const)
+      expect(isReactionEmoji(ok)).toBe(true);
+    for (const bad of ['', 'a', '7', '👍👍', '👍 ', 'ok 👍', '\u200B', 'x'.repeat(100)] as const)
+      expect(isReactionEmoji(bad)).toBe(false);
+  });
+
+  it('refuses anything past the length bound even if it is one grapheme', () => {
+    const long = '👍' + '\u200D👍'.repeat(MAX_REACTION_UNITS);
+    expect(graphemes(long)).toHaveLength(1);
+    expect(isReactionEmoji(long)).toBe(false);
   });
 });
 

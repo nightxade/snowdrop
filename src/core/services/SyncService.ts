@@ -40,6 +40,7 @@ import {
   AppError,
   createLogger,
   Emitter,
+  isReactionEmoji,
   stripBidiControls,
   type Cancel,
   type Clock,
@@ -1311,6 +1312,8 @@ export class SyncService {
    * looking at the chat is what stops the phone from announcing it at all.
    */
   private async onReaction(e: BackendEvents['reaction'], live: boolean): Promise<void> {
+    // One emoji only: whatever the backend, free text never becomes a reaction.
+    if (!isReactionEmoji(e.reaction.emoji)) return;
     const id = messageId(e.targetAuthorId, e.targetSentAt);
     if (e.remove) this.reactionWatch.noteRemoved(id, e.reaction.authorId);
     const before = await this.deps.repository.get(id);

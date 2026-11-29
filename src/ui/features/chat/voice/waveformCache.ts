@@ -8,12 +8,21 @@ import { waveformOf } from './waveform';
 export interface WaveformInfo {
   /** Levels, 0..255 each. Empty when the clip is too long to be worth decoding. */
   levels: readonly number[];
-  /** Seconds. */
-  duration: number;
+  /** Seconds; absent when the clip's length could not be told without decoding it. */
+  duration?: number | undefined;
 }
 
 /** Longer clips are not decoded (the audio stays playable; the bars stay flat). */
 export const MAX_DECODE_SECONDS = 15 * 60;
+/**
+ * Largest file worth decoding: `MAX_DECODE_SECONDS` of 128 kbit/s audio, the
+ * highest rate a voice note plausibly has (Signal's own are AAC at a quarter
+ * of that, Snowdrop's recorder writes 96 kbit/s MP3). A file bigger than that
+ * is either longer than the limit or not a voice note, so it is never decoded.
+ */
+export const MAX_DECODE_BYTES = (MAX_DECODE_SECONDS * 128_000) / 8;
+/** How long the file may take to say its length before the waveform is given up. */
+export const METADATA_TIMEOUT_MS = 3000;
 const MAX_ENTRIES = 1000;
 const MAX_PARALLEL = 3;
 
@@ -59,8 +68,49 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Decodes `blob` and reduces it to a waveform; rejects when the browser can't read it. */
+/**
+ * The clip's length from its container header, read without decoding it;
+ * undefined when the file doesn't say (or not within `METADATA_TIMEOUT_MS`).
+ */
+function probeDuration(blob: Blob): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio();
+    const timer = setTimeout(() => {
+      done(undefined);
+    }, METADATA_TIMEOUT_MS);
+    function done(seconds: number | undefined): void {
+      clearTimeout(timer);
+      audio.removeAttribute('src');
+      audio.load();
+      URL.revokeObjectURL(url);
+      resolve(
+        seconds !== undefined && Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined,
+      );
+    }
+    audio.preload = 'metadata';
+    audio.addEventListener('loadedmetadata', () => {
+      done(audio.duration);
+    });
+    audio.addEventListener('error', () => {
+      done(undefined);
+    });
+    audio.src = url;
+  });
+}
+
+/**
+ * Decodes `blob` and reduces it to a waveform; rejects when the browser can't
+ * read it. A clip is decoded only when its header says it is short enough and
+ * the file is no bigger than a clip that short can be: a tiny file can unpack
+ * to hundreds of megabytes of samples, so the length is never learned by
+ * decoding. Otherwise the result has no levels (the bars stay flat).
+ */
 export async function decodeWaveform(blob: Blob): Promise<WaveformInfo> {
+  if (blob.size > MAX_DECODE_BYTES) return { levels: [] };
+  const length = await probeDuration(blob);
+  if (length === undefined) return { levels: [] };
+  if (length > MAX_DECODE_SECONDS) return { levels: [], duration: length };
   const bytes = await blob.arrayBuffer();
   // Offline: no sound device, no autoplay rules, and nothing to close.
   const context = new OfflineAudioContext(1, 1, 44_100);

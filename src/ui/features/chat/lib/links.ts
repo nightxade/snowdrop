@@ -47,23 +47,34 @@ const TRAILING_PUNCTUATION = new Set([
 ]);
 const CLOSERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-function count(text: string, char: string): number {
-  let n = 0;
-  for (const c of text) if (c === char) n++;
-  return n;
-}
-
-/** Drops trailing punctuation and any closing bracket with no opener inside the address. */
+/**
+ * Drops trailing punctuation and any closing bracket with no opener inside the
+ * address. Brackets are counted once and the end walks back, so the cost is
+ * linear however many closers trail the address.
+ */
 function trimUrl(raw: string): string {
-  let url = raw;
-  for (;;) {
-    const last = url.at(-1);
-    if (last === undefined) return url;
-    const opener = CLOSERS[last];
-    if (TRAILING_PUNCTUATION.has(last) || (opener && count(url, last) > count(url, opener))) {
-      url = url.slice(0, -1);
-    } else return url;
+  const open: Record<string, number> = Object.create(null) as Record<string, number>;
+  const close: Record<string, number> = Object.create(null) as Record<string, number>;
+  for (const [closer, opener] of Object.entries(CLOSERS)) {
+    open[opener] = 0;
+    close[closer] = 0;
   }
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i] as string;
+    if (c in open) (open[c] as number)++;
+    else if (c in close) (close[c] as number)++;
+  }
+  let end = raw.length;
+  while (end > 0) {
+    const last = raw[end - 1] as string;
+    const opener = CLOSERS[last];
+    if (TRAILING_PUNCTUATION.has(last)) end--;
+    else if (opener !== undefined && (close[last] as number) > (open[opener] as number)) {
+      (close[last] as number)--;
+      end--;
+    } else break;
+  }
+  return raw.slice(0, end);
 }
 
 /** Explicit `http(s)://` addresses only, in order. */

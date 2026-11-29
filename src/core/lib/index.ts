@@ -5,6 +5,7 @@ export * from './log';
 export * from './observable';
 export * from './nonce';
 export * from './text';
+export * from './reactionEmoji';
 export * from './startup';
 export * from './poll';
 export * from './yield';

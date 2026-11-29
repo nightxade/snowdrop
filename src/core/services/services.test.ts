@@ -508,6 +508,34 @@ describe('SyncService: events', () => {
     expect(onMessage).toHaveBeenCalledOnce();
   });
 
+  it('keeps a reaction only when it is a single emoji, whichever backend delivered it', async () => {
+    const { backend, sync, repository, conv, memberOf } = await setup();
+    const id = conv('books');
+    const author = memberOf(id);
+    const m = incoming(id, author, NOW + 1000);
+    backend.emit('message', m);
+    for (const emoji of ['FREE CRYPTO click here', '👍'.repeat(40), '👍 ok', '']) {
+      backend.emit('reaction', {
+        conversationId: id,
+        targetAuthorId: author,
+        targetSentAt: NOW + 1000,
+        reaction: { emoji, authorId: author, at: NOW },
+        remove: false,
+      });
+    }
+    await sync.idle();
+    expect((await repository.get(m.id))?.reactions).toEqual([]);
+    backend.emit('reaction', {
+      conversationId: id,
+      targetAuthorId: author,
+      targetSentAt: NOW + 1000,
+      reaction: { emoji: '👍', authorId: author, at: NOW },
+      remove: false,
+    });
+    await sync.idle();
+    expect((await repository.get(m.id))?.reactions).toHaveLength(1);
+  });
+
   it('(regression) buffers a reaction that arrives before its target message', async () => {
     const { backend, sync, repository, conv, memberOf } = await setup();
     const id = conv('books');

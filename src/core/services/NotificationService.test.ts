@@ -7,7 +7,7 @@ import {
 } from '@/core/domain';
 import { conversationIdFor, makeConversation, makeMessage } from '@/core/domain/testing';
 import { Emitter } from '@/core/lib';
-import { createStores, HOME } from '@/core/stores';
+import { createStores, HOME, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import {
   NotificationService,
   notificationText,
@@ -786,5 +786,51 @@ describe('NotificationService', () => {
       receive({ conversationId: fresh, authorId: 'ana', body: 'hello' });
       expect(shown[0]?.body).toBe('Ana Lima: hello');
     });
+  });
+
+  describe('names and ids that come from other people', () => {
+    it('shows a title, author and poll question without bidi controls or invisible padding', () => {
+      const { stores, shown, receive, pollActivity } = setup();
+      stores.contacts
+        .getState()
+        .upsertMany([{ id: 'mal', name: 'Ana \u202Eevil\u200B', color: 'x', inContacts: true }]);
+      stores.conversations.getState().upsertMany([
+        makeConversation({
+          id: group,
+          kind: 'group',
+          title: 'Club \u2067group\u200B',
+          memberIds: ['me', 'ana', 'bo', 'mal'],
+        }),
+      ]);
+      receive({ authorId: 'mal', body: 'pay the invoice now' });
+      expect(shown[0]).toMatchObject({
+        title: 'Club group',
+        body: 'Ana evil: pay the invoice now',
+      });
+      pollActivity('vote', 'mal', {
+        poll: { question: 'Where\u202E?', options: ['a', 'b'], allowMultiple: false, votes: [] },
+      });
+      expect(shown[1]?.body).toBe('Ana evil voted in the poll "Where?"');
+      for (const n of shown)
+        expect(`${n.title}${n.body}`).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/u);
+    });
+
+    it('shows an unknown contact for a name that is only invisible characters', () => {
+      const { stores, shown, receive } = setup();
+      stores.contacts
+        .getState()
+        .upsertMany([{ id: 'ghost', name: '\u3164', color: 'x', inContacts: true }]);
+      receive({ authorId: 'ghost', body: 'hi' });
+      expect(shown[0]?.body).toBe(`${UNKNOWN_CONTACT_NAME}: hi`);
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+      'does not take %s for a contact',
+      (id) => {
+        const { shown, receive } = setup();
+        receive({ authorId: id, body: 'hi' });
+        expect(shown[0]?.body).toBe(`${UNKNOWN_CONTACT_NAME}: hi`);
+      },
+    );
   });
 });

@@ -25,7 +25,9 @@ import {
   summarizeReactions,
 } from './messageOps';
 import { makeMessage } from './testing';
+import { MAX_REACTIONS_PER_MESSAGE } from './limits';
 import {
+  dayKey,
   formatClock,
   formatDayDivider,
   formatDuration,
@@ -188,6 +190,20 @@ describe('mentions', () => {
   });
 });
 
+describe('time formatters with a value outside the Date range', () => {
+  const opts = { clock24h: true };
+  it.each([9e15, -9e15, Number.NaN, Number.POSITIVE_INFINITY])('never throw for %s', (bad) => {
+    expect(formatClock(bad, opts)).toBe('');
+    expect(dayKey(bad)).toBe('');
+    expect(formatDayDivider(bad, 'en-GB')).toBe('');
+    expect(formatFullTimestamp(bad, opts, 'en-GB')).toBe('');
+    expect(formatMessageTimestamp(bad, 1_790_000_000_000, opts, 'en-GB')).toBe('');
+    expect(formatMessageTimestamp(1_790_000_000_000, bad, opts, 'en-GB')).not.toBeUndefined();
+    expect(formatRelative(bad, 1_790_000_000_000, 'en-GB')).toBe('');
+    expect(formatRelative(1_790_000_000_000, bad, 'en-GB')).toBe('');
+  });
+});
+
 describe('messageOps', () => {
   const r = (emoji: string, authorId: string, at = 0) => ({ emoji, authorId, at });
 
@@ -197,6 +213,17 @@ describe('messageOps', () => {
     expect(list).toEqual([r('❤️', 'a', 1)]);
     expect(applyReaction(list, r('👍', 'a'), true)).toEqual(list);
     expect(applyReaction(list, r('❤️', 'a'), true)).toEqual([]);
+  });
+
+  it('keeps at most MAX_REACTIONS_PER_MESSAGE reactions, but still lets a member change theirs', () => {
+    const full = Array.from({ length: MAX_REACTIONS_PER_MESSAGE }, (_, i) => r('👍', `m${i}`));
+    const added = applyReaction(full, r('👍', 'newcomer'), false);
+    expect(added).toHaveLength(MAX_REACTIONS_PER_MESSAGE);
+    expect(added.some((x) => x.authorId === 'newcomer')).toBe(false);
+    const changed = applyReaction(full, r('❤️', 'm5', 9), false);
+    expect(changed).toHaveLength(MAX_REACTIONS_PER_MESSAGE);
+    expect(changed.find((x) => x.authorId === 'm5')?.emoji).toBe('❤️');
+    expect(applyReaction(full, r('👍', 'm5'), true)).toHaveLength(MAX_REACTIONS_PER_MESSAGE - 1);
   });
 
   it('never downgrades status', () => {

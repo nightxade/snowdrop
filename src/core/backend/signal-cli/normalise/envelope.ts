@@ -10,11 +10,12 @@
 import {
   directConversationId,
   groupConversationId,
+  isValidTimestamp,
   SESSION_RESET_TEXT,
   type ConversationId,
   type MessageStatus,
 } from '@/core/domain';
-import { stripBidiControls } from '@/core/lib';
+import { isReactionEmoji, stripInvisible } from '@/core/lib';
 import type {
   BackendEvents,
   DeletedForMeConversation,
@@ -54,7 +55,45 @@ const SYNCED_ANSWERS: ReadonlyMap<string, SyncedRequestAnswer> = new Map([
 /** Server receive time (epoch ms), when the daemon reported one. */
 function serverTime(envelope: WireEnvelope): number | undefined {
   const t = envelope.serverReceivedTimestamp;
-  return t !== undefined && t > 0 ? t : undefined;
+  return t !== undefined && t > 0 && isValidTimestamp(t) ? t : undefined;
+}
+
+/**
+ * The same envelope with every sender-supplied time that is not a real
+ * instant (beyond the Date range) replaced by `fallback`. A time like that
+ * would otherwise be stored and break every date it is formatted into.
+ */
+function withValidTimestamps(envelope: WireEnvelope, fallback: number): WireEnvelope {
+  const fix = (t: number): number => (isValidTimestamp(t) ? t : fallback);
+  const data = (d: WireDataMessage): WireDataMessage =>
+    isValidTimestamp(d.timestamp) ? d : { ...d, timestamp: fallback };
+  const edit = (e: WireEditMessage): WireEditMessage => ({
+    ...e,
+    dataMessage: data(e.dataMessage),
+  });
+  const sent = envelope.syncMessage?.sentMessage;
+  const typing = envelope.typingMessage;
+  return {
+    ...envelope,
+    timestamp: fix(envelope.timestamp),
+    ...(envelope.dataMessage ? { dataMessage: data(envelope.dataMessage) } : {}),
+    ...(envelope.editMessage ? { editMessage: edit(envelope.editMessage) } : {}),
+    ...(envelope.syncMessage && sent
+      ? {
+          syncMessage: {
+            ...envelope.syncMessage,
+            sentMessage: {
+              ...sent,
+              ...(sent.dataMessage ? { dataMessage: data(sent.dataMessage) } : {}),
+              ...(sent.editMessage ? { editMessage: edit(sent.editMessage) } : {}),
+            },
+          },
+        }
+      : {}),
+    ...(typing && typing.timestamp !== undefined
+      ? { typingMessage: { ...typing, timestamp: fix(typing.timestamp) } }
+      : {}),
+  };
 }
 
 /** Who sent the data message and where it belongs. */
@@ -85,7 +124,13 @@ export function normaliseReceive(payload: unknown, ctx: NormaliseContext): Adapt
   const { envelope, exception } = decoded.value;
   if (exception) {
     ctx.debug('daemon reported a receive exception', exception);
-    const notice = envelope ? decryptionFailure(envelope, exception.type, ctx) : null;
+    const notice = envelope
+      ? decryptionFailure(
+          withValidTimestamps(envelope, serverTime(envelope) ?? ctx.now),
+          exception.type,
+          ctx,
+        )
+      : null;
     if (notice) return [notice];
   }
   if (!envelope) return [];
@@ -111,7 +156,7 @@ function decryptionFailure(
   if (hasContent) return null;
   const raw = addressId(envelope.sourceUuid, envelope.sourceNumber, envelope.source);
   if (!raw || ctx.selfAliases.has(raw)) return null;
-  const name = stripBidiControls(ctx.nameOf(raw) ?? envelope.sourceName ?? raw);
+  const name = stripInvisible(ctx.nameOf(raw) ?? envelope.sourceName ?? raw).trim() || raw;
   if (type === 'UntrustedIdentityException') {
     // As Signal Desktop words it, with its "View safety number" button. signal-cli
     // holds the message until the user trusts the new key, then delivers it.
@@ -137,7 +182,9 @@ function decryptionFailure(
   };
 }
 
-export function normaliseEnvelope(envelope: WireEnvelope, ctx: NormaliseContext): AdapterEvent[] {
+export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): AdapterEvent[] {
+  // A time outside the Date range becomes the server's receive time, else ours.
+  const envelope = withValidTimestamps(wire, serverTime(wire) ?? ctx.now);
   const rawSource = addressId(envelope.sourceUuid, envelope.sourceNumber, envelope.source);
   if (!rawSource) {
     ctx.debug('ignored envelope without a source', envelope.timestamp);
@@ -152,7 +199,7 @@ export function normaliseEnvelope(envelope: WireEnvelope, ctx: NormaliseContext)
   // system sentences (timerSentence, the group-call line) that no later CSS
   // isolation can protect.
   const nameOf = (id: string, fallback?: string): string =>
-    id === ctx.selfId ? 'You' : stripBidiControls(ctx.nameOf(id) ?? fallback ?? id);
+    id === ctx.selfId ? 'You' : stripInvisible(ctx.nameOf(id) ?? fallback ?? id).trim() || id;
   // Server time, so a replayed message of the user's own expires on schedule
   // instead of getting a fresh timer from "now".
   const timerStart = Math.min(ctx.now, serverTime(envelope) ?? ctx.now);
@@ -456,6 +503,11 @@ function fromData(
     const r = data.reaction;
     const targetAuthorId = target(r);
     if (!targetAuthorId) return [];
+    // A reaction is one emoji; free text from a sender is dropped.
+    if (!isReactionEmoji(r.emoji)) {
+      ctx.debug('ignored a reaction that is not a single emoji');
+      return [];
+    }
     return [
       {
         kind: 'reaction',

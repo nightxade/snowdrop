@@ -653,7 +653,9 @@ it doesn't allow `eval` or inline scripts.
 The rest of the app keeps the same rule: fonts (Inter, JetBrains Mono) are
 bundled with `@fontsource-variable`, emoji data is served from our own origin
 (`devserver/emojibase.ts`) instead of the picker's default CDN, and link
-previews are off.
+previews are fetched by the desktop app's own guarded request (https only,
+never a private address), not by the page, so the CSP stays closed to them.
+They are on by default and can be turned off in Settings.
 
 ## Safe mode
 

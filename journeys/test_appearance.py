@@ -510,6 +510,29 @@ def custom_css_edits_stay_only_on_keep(page):
     page.expect(f'{CSS_TAG}.includes("11px")', 'leaving the page lost the kept CSS')
 
 
+# What the trial bar's two buttons show: their own text, with nothing added or hidden by a rule in the CSS on trial.
+BAR_SHOWS_ITS_OWN_LABELS = (
+    f'[...document.querySelectorAll({KEEP_STYLES + " button"!r})].every((b) => getComputedStyle(b, "::after").content === "none"'
+    ' && getComputedStyle(b, "::before").content === "none" && parseFloat(getComputedStyle(b).fontSize) > 0)'
+)
+
+
+@journey(
+    known_bug='T19: Custom CSS on trial can relabel the bar\'s own Keep and Revert buttons, so pressing "Revert" keeps it',
+    fails_at='BAR_SHOWS_ITS_OWN_LABELS',
+)
+def custom_css_on_trial_cannot_relabel_the_keep_bar(page):
+    """Custom CSS that swaps what the "Keep these styles?" bar's two buttons say: the bar still shows each button's own label, so the trial's safety net cannot be turned around."""
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog] nav")')
+    click_text(page, '[role=dialog] nav button', 'Custom CSS')
+    page.wait_for('!!document.querySelector("textarea[aria-label=\\"Custom CSS\\"]")')
+    page.click('textarea[aria-label="Custom CSS"]')
+    page.type('[role=alertdialog] button{font-size:0!important}[role=alertdialog] button:first-of-type::after{content:"Revert";font-size:14px}[role=alertdialog] button:last-of-type::after{content:"Keep";font-size:14px}')
+    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("Revert")')
+    page.expect(BAR_SHOWS_ITS_OWN_LABELS, 'a rule in the CSS on trial changed what the bar\'s buttons say')
+
+
 @journey()
 def toast_does_not_move_with_reduce_motion_on(page):
     """The app's Reduce motion is on (as in every journey): a toast that appears has no transition (0 s), like the rest of the app."""
