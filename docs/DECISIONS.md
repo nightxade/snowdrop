@@ -275,9 +275,7 @@ accessibility.
   and deletes change what `previewText` shows.
 - **Why**: Bug report: after your own edit or delete the preview kept the old text until restart.
 - **Pinned by**: core/services/sidebarPreviewOwnOps.test.ts (all five: edit and delete with their
-  rollbacks, an older message, a preview that moved on, an edit from the user's other device);
-  journeys/test_sidebar.py :: sidebar_preview_follows_an_edit and
-  sidebar_preview_follows_a_delete_for_everyone.
+  rollbacks, an older message, a preview that moved on, an edit from the user's other device).
 
 ### S16. Previews that are not messages
 
@@ -295,8 +293,8 @@ accessibility.
   shows no typing from a chat that is not accepted; the chat shows none either, as the request bar
   stands where the composer and its typing line would).
 - **Why**: Signal parity.
-- **Pinned by**: ui/features/sidebar/ConversationRow.request.test.tsx (all three); journeys/
-  test_sidebar.py :: a_strangers_typing_does_not_replace_message_request_in_the_sidebar.
+- **Pinned by**: ui/features/sidebar/ConversationRow.request.test.tsx (all three, including a stranger
+  typing does not replace "Message request" nor "Blocked").
 
 ### S18. Keyboard row navigation
 
@@ -601,8 +599,7 @@ accessibility.
   MessageListHooks.test.tsx :: reports a divider above the rendered range when its row is not mounted;
   ui/features/chat/lib/lib.test.ts :: counts a list sharing only a floating item as replaced (the
   divider moves with the loaded unread run, so it never anchors the list); journeys/test_list.py ::
-  opened_at_the_unread_divider_stays_when_older_history_loads (C5),
-  a_reply_read_on_arrival_after_your_own_message_starts_no_divider.
+  opened_at_the_unread_divider_stays_when_older_history_loads (C5).
   ui/features/chat/list/NewMessagesBar.test.tsx :: jumps to the divider when its count is pressed;
   is hidden while the divider is loaded and not above the view; Mark as read reads the chat and hides
   the bar, but keeps the divider marker where it was; brings the bar back for what arrives after Mark
@@ -973,7 +970,6 @@ accessibility.
   nothing on your own message past the window, and types nothing; ui/features/chat/message/
   MessageEditor.test.tsx :: compares with the message as it is now; closes without sending when the text
   equals the message as it is now; journeys/test_keyboard.py ::
-  e_on_an_own_message_past_the_edit_window_says_why,
   an_edit_saved_after_another_device_edited_the_message_is_sent.
 
 ### M3. Delete
@@ -997,14 +993,13 @@ accessibility.
 - **A deleted message stays deleted**: a message deleted for everyone takes no reaction and no pin
   that arrives afterwards (edits and poll votes were already refused). Pinned by core/services/
   services.test.ts :: ignores a reaction or a pin that arrives after the message was deleted for
-  everyone; journeys/test_list.py :: late_reaction_does_not_show_on_a_deleted_message.
+  everyone.
 - **A quote of a deleted message**: a reply whose quoted message was deleted for everyone stops
   showing the quoted text, also when the reply arrived (and stored the text) before the deletion: the
   quote shows what the deleted row shows ("This message was deleted."), with the author kept. It is
   resolved when the row renders, from the messages loaded in the chat; a quoted message outside the
   loaded window keeps showing its stored text until it is loaded. Pinned by ui/features/chat/message/
-  MessageItem.refusals.test.tsx :: a quote of a message deleted for everyone; journeys/
-  test_keyboard.py :: a_quote_of_a_message_deleted_for_everyone_stops_showing_its_text.
+  MessageItem.refusals.test.tsx :: a quote of a message deleted for everyone.
 
 ### M4. Failed and unconfirmed sends
 
@@ -1070,8 +1065,7 @@ accessibility.
   journeys/test_dialogs.py :: forward_closes_when_its_message_is_deleted_for_everyone,
   forward_does_not_send_to_a_group_left_after_it_was_picked,
   forward_can_unpick_a_chat_that_became_unavailable,
-  forward_search_keeps_taking_typing_after_a_chat_is_clicked,
-  journeys/test_connection.py :: forwarding_with_the_connection_down_does_not_say_it_was_forwarded.
+  forward_search_keeps_taking_typing_after_a_chat_is_clicked.
 
 ### M6. Message request actions
 
@@ -1659,8 +1653,7 @@ accessibility.
   message".
 - **Why**: Decided with the connection fixes: it used to vanish without a word.
 - **Pinned by**: ui/features/chat/message/actions.test.tsx :: describe "a reaction or pin that could
-  not be sent" (all four); journeys/test_connection.py ::
-  a_reaction_sent_with_the_connection_down_says_it_failed.
+  not be sent" (all four).
 
 ### M20. Quick reply and quick edit keys
 
@@ -1747,8 +1740,7 @@ accessibility.
   (isComposing or keyCode 229); ui/features/chat/composer/Composer.test.tsx :: sends the text without its leading and
   trailing blanks and empty lines; sends no text with files when the body is only blanks, and nothing with
   neither; ui/features/chat/message/MessageEditor.test.tsx :: sends the edit without leading and trailing
-  blanks and empty lines; closes without sending when only blanks were added; journeys/test_composer.py ::
-  a_sent_message_is_trimmed, an_edit_is_trimmed_too.
+  blanks and empty lines; closes without sending when only blanks were added.
 
 ### P4. Up in an empty composer edits your newest editable message
 
@@ -1813,8 +1805,7 @@ accessibility.
 - **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: cancels the reply, and keeps the draft,
   when its message is removed; cancels the reply when its message is deleted for everyone; keeps the
   reply, and its quote, when its message only leaves the loaded window; never sends without its quote
-  while the bar shows a reply; journeys/test_composer.py ::
-  reply_bar_goes_when_its_message_is_deleted.
+  while the bar shows a reply.
 - **Not pinned**: a message deleted on another device while its chat's window is closed (nothing here
   sees that delete; the reply stays and sends its kept quote).
 
@@ -2137,8 +2128,7 @@ accessibility.
   title and author prefix; summarises attachment-only messages; shows the sender and "Message
   Request", never the text, for an unaccepted direct chat; hides text when previews are off and never
   reveals spoilers; names the sender and the group in the title for an unaccepted group; a keyword
-  alert never names the keyword when previews are off or for a message request;
-  journeys/test_notifications.py :: a_keyword_alert_does_not_name_the_keyword_when_previews_are_off.
+  alert never names the keyword when previews are off or for a message request.
 
 ### N6. Reaction and poll notifications
 
@@ -2674,8 +2664,8 @@ accessibility.
 - **Why**: Signal Desktop parity; a blocked person's messages could not be answered, so their badge
   stayed.
 - **Pinned by**: core/services/messageRequests.test.ts :: describe "blocking a direct request" (all
-  four); journeys/test_dialogs.py :: blocking_a_message_request_from_its_row_clears_its_unread;
-  ui/features/conversation/blocking.test.tsx (all seven); ui/features/settings/pages/
+  four, the first clears its unread, on this device only: no receipt, no read sync, the row and the
+  total drop); ui/features/conversation/blocking.test.tsx (all seven); ui/features/settings/pages/
   BlockedList.test.tsx (all four); core/services/messageRequests.test.ts (block cases);
   core/backend/mock/MockBackend.test.ts :: drops a message from a blocked contact or in a blocked
   group.
@@ -2725,8 +2715,7 @@ accessibility.
   MessageNotes.safety.test.tsx; app/userInput.test.ts; app/createSnowdrop.test.ts :: a send refused
   over a changed safety number (all three); journeys/test_dialogs.py ::
   a_failed_send_opens_the_safety_number_dialog_when_the_user_is_idle,
-  a_failed_send_does_not_take_focus_from_typing,
-  verified_safety_number_stops_saying_it_is_not_approved; ui/features/safety/safety.test.tsx ::
+  a_failed_send_does_not_take_focus_from_typing; ui/features/safety/safety.test.tsx ::
   stops saying the key is not approved once it is marked verified; ui/features/chat/list/SystemRow.test.tsx :: shows View Safety Number;
   src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
   trust_takes_one_person_and_one_selector.

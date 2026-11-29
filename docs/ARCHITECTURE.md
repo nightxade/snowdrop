@@ -698,6 +698,9 @@ scrolling cost no waiting; `@journey(motion=True)` runs one with motion on, as m
 (all of `test_list.py` and `test_scrolling.py`, and the keyboard journeys about the painted current
 message and Page Up). Prefer `quiet(page)` (animations finished, a few painted frames) or a condition
 wait over `settle(page, ms)`; keep a fixed wait only where the check is that something does not happen.
+Enter text with `page.type_fast(text)` (and `send(page, text)`, which uses it) unless the journey is about
+keys: `page.type` stays for Vim, composer key handling, suggestion navigation, caret behaviour and the Esc,
+Enter and Tab rules, since `type_fast` fires no key events.
 
 ```sh
 npm run journeys                        # build the journey bundle, serve it, run the fast tier
@@ -773,18 +776,19 @@ A journey is a function in a `journeys/test_*.py` file, registered with
 `@journey()`, that drives a `Page` (`journeys/harness.py`) and reads like the
 behaviour it protects:
 
-| `Page` method                      | What it does                                                                                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `key(name, mods=[])`, `type(text)` | Real GDK key events; `key_down` / `key_up` hold a key across steps (Shift).                                           |
-| `click(sel)`, `hover(sel)`         | Real pointer motion and button events at the element's centre; held modifiers ride along.                             |
-| `scroll(sel, dy)`                  | Real wheel events until the element's `scrollTop` has moved by `dy` px.                                               |
-| `eval(js)`, `expect(js)`           | Run an expression (or a body starting with `return`/`const`/...) in the page.                                         |
-| `wait_for(js, timeout)`            | Poll until truthy (a throwing expression is retried). Use it instead of sleeping.                                     |
-| `expect_stays(js, duration)`       | The condition must hold on every poll (about 50 ms) for `duration`: "never changes". A throw fails, with its message. |
-| `shot(path)`                       | A screenshot (a failed journey saves one by itself).                                                                  |
-| `pixel(x, y)`                      | The painted colour at a page position, from a real snapshot.                                                          |
-| `window_focus(focused)`            | The GTK focus change a real window gets when the user switches apps (`focus`/`blur`, `document.hasFocus()`).          |
-| `click_notification(i)`            | Runs the click handler of a shown notification (with `notifications=True`).                                           |
+| `Page` method                      | What it does                                                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `key(name, mods=[])`, `type(text)` | Real GDK key events; `key_down` / `key_up` hold a key across steps (Shift).                                                                                  |
+| `type_fast(text)`                  | The text into the focused field in one step (WebKit's `InsertText`: one `beforeinput` and `input`, no key events). For journeys whose subject is not typing. |
+| `click(sel)`, `hover(sel)`         | Real pointer motion and button events at the element's centre; held modifiers ride along.                                                                    |
+| `scroll(sel, dy)`                  | Real wheel events until the element's `scrollTop` has moved by `dy` px.                                                                                      |
+| `eval(js)`, `expect(js)`           | Run an expression (or a body starting with `return`/`const`/...) in the page.                                                                                |
+| `wait_for(js, timeout)`            | Poll until truthy (a throwing expression is retried). Use it instead of sleeping.                                                                            |
+| `expect_stays(js, duration)`       | The condition must hold on every poll (about 50 ms) for `duration`: "never changes". A throw fails, with its message.                                        |
+| `shot(path)`                       | A screenshot (a failed journey saves one by itself).                                                                                                         |
+| `pixel(x, y)`                      | The painted colour at a page position, from a real snapshot.                                                                                                 |
+| `window_focus(focused)`            | The GTK focus change a real window gets when the user switches apps (`focus`/`blur`, `document.hasFocus()`).                                                 |
+| `click_notification(i)`            | Runs the click handler of a shown notification (with `notifications=True`).                                                                                  |
 
 `@journey(settings=..., notifications=True, microphone='denied')` starts a journey with stored
 settings merged over the defaults (a mode such as the TUI shell or Vim mode), a granted

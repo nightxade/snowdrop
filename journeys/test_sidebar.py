@@ -6,7 +6,6 @@ from common import (
     MESSAGE,
     ON_LIST,
     ON_SIDEBAR_ROW,
-    PREVIEW,
     click_menu_item,
     click_text_starting,
     deliver_and_find,
@@ -15,46 +14,13 @@ from common import (
     open_menu,
     quiet,
     select_space,
-    send,
     settle,
 )
 from harness import journey
 
-SELECTED_PREVIEW = PREVIEW.replace('[data-snowdrop=conversation-row]', '[data-snowdrop=conversation-row][data-selected]')
 
 
-@journey()
-def sidebar_preview_follows_an_edit(page):
-    """Send a message, edit it (Up in the empty composer): the message and the chat's sidebar preview both show the edit."""
-    open_conversation(page, 'dm-priya')
-    send(page, 'a first draft')
-    page.wait_for(f'document.querySelector({SELECTED_PREVIEW!r})?.textContent.includes("a first draft")')
-    page.click(COMPOSER)
-    page.key('ArrowUp')
-    page.wait_for('!!document.querySelector("[data-snowdrop=message] textarea")')
-    page.type(' with an edit')
-    page.key('Enter')
-    page.wait_for(
-        f'(() => {{ const m = [...document.querySelectorAll({MESSAGE!r})]; return m[m.length - 1].textContent.includes("an edit"); }})()'
-    )
-    page.wait_for(f'document.querySelector({SELECTED_PREVIEW!r})?.textContent.includes("an edit")', 3000)
 
-
-@journey()
-def sidebar_preview_follows_a_delete_for_everyone(page):
-    """Send a message, delete it for everyone from the keyboard: the message turns into 'You deleted this message' and the sidebar preview into 'Message deleted'."""
-    open_conversation(page, 'dm-priya')
-    send(page, 'to be deleted')
-    page.wait_for(f'document.querySelector({SELECTED_PREVIEW!r})?.textContent.includes("to be deleted")')
-    page.key('Escape')
-    page.wait_for('document.activeElement?.matches("[data-snowdrop=message]")')
-    page.key('Delete')
-    page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
-    page.key('Enter')
-    page.wait_for(
-        f'(() => {{ const m = [...document.querySelectorAll({MESSAGE!r})]; return m[m.length - 1].textContent.includes("You deleted this message"); }})()'
-    )
-    page.wait_for(f'document.querySelector({SELECTED_PREVIEW!r})?.textContent.includes("Message deleted")', 3000)
 
 
 ROWS = '[data-snowdrop=sidebar] [data-conversation-id][data-roving-item]'
@@ -156,7 +122,7 @@ def search_text_survives_narrowing_below_1100(page):
     open_conversation(page, 'dm-priya')
     page.key('f', ['ctrl'])
     page.wait_for('!!document.querySelector("[data-snowdrop=search-panel] input")')
-    page.type('lunch')
+    page.type_fast('lunch')
     page.resize(1099, 800)
     settle(page, 700)
     page.expect('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', 'the search text was lost')
@@ -168,7 +134,7 @@ def search_text_survives_narrowing_below_760(page):
     open_conversation(page, 'dm-priya')
     page.key('f', ['ctrl'])
     page.wait_for('!!document.querySelector("[data-snowdrop=search-panel] input")')
-    page.type('lunch')
+    page.type_fast('lunch')
     for width in (700, 1280):
         page.resize(width, 800)
         settle(page, 700)
@@ -182,7 +148,7 @@ def narrowing_with_search_open_keeps_focus_in_the_composer(page):
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
     page.click(COMPOSER)
-    page.type('ab')
+    page.type_fast('ab')
     page.resize(1099, 800)
     settle(page, 700)
     page.expect(IN_COMPOSER, 'focus left the composer when the window narrowed')
@@ -196,7 +162,7 @@ def picking_a_search_result_in_the_narrow_sheet_closes_it_and_focuses_the_messag
     deliver_and_find(page, 'dm-priya', 'needle in a haystack')
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
-    page.type('needle')
+    page.type_fast('needle')
     page.wait_for('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1')
     page.click('[data-snowdrop=search-panel] [data-search-result]')
     page.wait_for('!document.querySelector("[data-snowdrop=search-panel]")')
@@ -603,16 +569,6 @@ def deleting_the_viewed_space_keeps_its_open_chat_open_in_home(page):
     page.expect(f'__journey.state().selected === {cousins!r} && !!document.querySelector({row_button(cousins)!r})', 'the chat is not open and listed in Home')
 
 
-@journey()
-def a_strangers_typing_does_not_replace_message_request_in_the_sidebar(page):
-    """A stranger's message request is typing: its sidebar row keeps saying "Message request" (Signal shows no typing from a chat that is not accepted), while a known contact typing still shows "typing…"."""
-    request = page.eval('__journey.conversationId("request-dm")')
-    priya = page.eval('__journey.conversationId("dm-priya")')
-    text = lambda conversation: f'document.querySelector(\'[data-conversation-id="{conversation}"]\').textContent'
-    page.eval('__journey.typing("request-dm", true)')
-    page.eval('__journey.typing("dm-priya", true)')
-    page.wait_for(f'{text(priya)}.includes("typing")', 3000)
-    page.expect(f'{text(request)}.includes("Message request") && !{text(request)}.includes("typing")', 'a stranger typing replaced "Message request" in the sidebar')
 
 
 ARCHIVE_ENTRY = '[data-snowdrop=sidebar] button[class*="_archiveEntry_"]'

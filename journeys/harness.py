@@ -666,6 +666,23 @@ class Page:
         self._input_barrier(sent)
         pump(30)
 
+    @_step
+    def type_fast(self, text):
+        """Enters text into the focused field in one step, through WebKit's own editing command
+        (`InsertText`: the path an input method's commit or a paste of plain text takes). The page sees
+        what it sees for typed text, minus the keys: one `beforeinput` and one `input` (`insertText`)
+        on the field, the same final value, selection and undo entry. No `keydown` or `keyup` fires, so
+        use `type` where the journey is about keys (shortcuts, Esc, Enter, Tab, Vim, navigating a list)."""
+        if '\n' in text:
+            raise ValueError('type_fast takes one line: press Enter with `key`')
+        if not text:
+            return
+        self.webview.execute_editing_command_with_argument('InsertText', text)
+        # The command and this script reach the page's process in order: when the script answers, the input
+        # (and the update the app makes for it) has been handled.
+        self._run('return 1;', 5000)
+        pump(10)
+
     # ------------------------------------------------------------ pointer
 
     def _pointer_event(self, etype, x, y, **fields):

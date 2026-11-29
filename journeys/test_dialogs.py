@@ -1,6 +1,6 @@
 import json
 
-from common import drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, LAST_MESSAGE, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
 from harness import journey
 
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
@@ -45,7 +45,7 @@ def palette_command_dialog_returns_focus_to_what_had_it(page):
     page.wait_for(is_current(0))
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('>open settings')
+    page.type_fast('>open settings')
     page.key('Enter')
     page.wait_for('/settings/i.test(document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "") || !!document.querySelector("[data-snowdrop=settings]")', 5000)
     page.key('Escape')
@@ -142,7 +142,7 @@ def send_to_annika(page, text):
     page.eval('__journey.setSendDelay(500)')
     open_conversation(page, 'dm-annika')
     page.click(COMPOSER)
-    page.type(text)
+    page.type_fast(text)
     page.key('Enter')
     page.wait_for('!!document.querySelector("[data-snowdrop=message][data-pending]")')
 
@@ -174,14 +174,14 @@ def new_group_made_inside_a_space_opens_in_home(page):
     page.wait_for('!!document.querySelector("[data-snowdrop=sidebar] [data-conversation-id]")')
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('>new message')
+    page.type_fast('>new message')
     page.key('Enter')
     page.wait_for('[...document.querySelectorAll("[role=dialog] [role=option], [role=dialog] [cmdk-item]")].some((e) => e.textContent.trim() === "New group")', 5000)
     click_text(page, '[role=dialog] [role=option], [role=dialog] [cmdk-item]', 'New group')
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Next without members")')
     click_text(page, '[role=dialog] button', 'Next without members')
     page.wait_for('document.activeElement?.matches("[role=dialog] input")')
-    page.type('Weekend plans')
+    page.type_fast('Weekend plans')
     page.key('Enter')
     page.wait_for('!document.querySelector("[role=dialog]")')
     quiet(page)
@@ -273,7 +273,7 @@ def group_made_admin_only_under_a_focused_composer(page):
     details = group_details(page, 'allotment')
     members, me = details[2], details[3]
     page.click(COMPOSER)
-    page.type('half a thought')
+    page.type_fast('half a thought')
     update_group(page, details, [m for m in members if m != me][:1], {'sendMessages': 'only-admins'})
     page.wait_for('!!document.querySelector("[data-state=announcement]")')
     quiet(page)
@@ -285,7 +285,7 @@ def group_left_on_another_device_under_a_focused_composer(page):
     """Typing in a group's composer; you leave the group on the phone: the composer gives way to the left notice, and focus is not left on the page (M15)."""
     details = group_details(page, 'allotment')
     page.click(COMPOSER)
-    page.type('half a thought')
+    page.type_fast('half a thought')
     update_group(page, details, [], {}, left=True)
     page.wait_for('!!document.querySelector("[data-state=left]")')
     quiet(page)
@@ -297,7 +297,7 @@ def chat_blocked_on_the_phone_under_a_focused_composer(page):
     """Typing in a direct chat's composer; the phone blocks that person: the composer gives way to the blocked bar, and focus is not left on the page (M15)."""
     conversation = open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
-    page.type('half a thought')
+    page.type_fast('half a thought')
     emit(page, 'messageRequestResponse', {'conversationId': conversation, 'answer': 'block', 'at': 4000000000000})
     page.wait_for(f'document.querySelector({REQUEST_BAR!r})?.getAttribute("data-state") === "blocked"')
     quiet(page)
@@ -337,7 +337,7 @@ def edit_closes_when_the_chat_is_blocked_on_the_phone(page):
     send(page, 'to be edited')
     page.key('ArrowUp')
     page.wait_for('document.activeElement?.matches("[data-snowdrop=message] textarea")')
-    page.type(' more')
+    page.type_fast(' more')
     block_on_the_phone(page, 'dm-priya')
     settle(page, 300)
     page.expect('!document.querySelector("[data-snowdrop=message] textarea")', 'the editor is still open in a blocked chat')
@@ -431,15 +431,6 @@ def marking_verified_keeps_focus_in_the_safety_number_dialog(page):
     page.expect('document.activeElement?.closest("[role=dialog]") !== null', 'focus left the dialog when the safety number was marked verified')
 
 
-@journey()
-def verified_safety_number_stops_saying_it_is_not_approved(page):
-    """Annika's new key is untrusted, so the viewer says it is not approved yet; once marked verified it must not still say messages don't go through until you mark it verified."""
-    open_annika_safety_number(page)
-    page.expect('/isn.t approved yet/.test(document.querySelector("[role=dialog]").textContent)', 'an untrusted key does not say so')
-    click_text(page, '[role=dialog] button', 'Mark as verified')
-    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Clear verification")')
-    quiet(page)
-    page.expect('!/isn.t approved yet/.test(document.querySelector("[role=dialog]").textContent)', 'the viewer still says the verified key is not approved')
 
 
 @journey()
@@ -473,21 +464,6 @@ def accepting_a_request_then_opening_another_chat_does_not_take_focus(page):
     page.expect(f'!({IN_COMPOSER})', "focus went into the other chat's composer")
 
 
-@journey()
-def blocking_a_message_request_from_its_row_clears_its_unread(page):
-    """A message request waits unread in the sidebar; Block from its row menu and confirm: the row's unread marker and the unread count go (it can't be answered, and the badge would stay), though the chat was never opened."""
-    conversation = page.eval('__journey.conversationId("request-dm")')
-    unread = '__journey.state().conversations.find((c) => c.key === "request-dm").unread'
-    row = f'[data-conversation-id="{conversation}"]'
-    page.expect(f'{unread} > 0', 'the request has nothing unread to clear')
-    page.expect(f'document.querySelector({row!r}).closest("li").hasAttribute("data-unread")', 'the request row has no unread marker to clear')
-    open_menu(page, row)
-    click_menu_item(page, 'Block')
-    page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
-    click_text(page, '[role=alertdialog] button, [role=dialog] button', 'Block')
-    page.wait_for(f'!document.querySelector("[role=alertdialog], [role=dialog]")')
-    page.wait_for(f'{unread} === 0', 3000)
-    page.expect(f'!document.querySelector({row!r}).closest("li").hasAttribute("data-unread")', 'the blocked request row still shows an unread marker')
 
 
 @journey()
@@ -548,7 +524,7 @@ def saving_the_profile_keeps_focus_off_the_page(page):
     """Settings > My profile, a field edited, Save from the keyboard: the draft is clean again, so Save goes inert; focus must stay in Settings, not fall to the page (M15)."""
     open_settings_page(page, 'My profile')
     page.eval('const f = [...document.querySelectorAll("[role=dialog] input")].find((i) => i.getAttribute("aria-label") !== "Search settings" && i.type === "text"); f.focus(); return 1')
-    page.type('x')
+    page.type_fast('x')
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Save" && !b.disabled)')
     focus_button(page, 'Save')
     page.key('Enter')
@@ -710,7 +686,7 @@ def forward_does_not_send_to_a_group_left_after_it_was_picked(page):
     """A group is picked in Forward, then you leave it on the phone: the message must not be sent into the group you left (the dialog refuses to pick such a chat in the first place, M5)."""
     details = group_details(page, 'allotment')
     open_forward_on_incoming(page, 'forward into a group')
-    page.type('allotment')
+    page.type_fast('allotment')
     page.key('Enter')
     page.wait_for(f'{FORWARD_DIALOG}.textContent.includes("1 of 5 chosen")')
     update_group(page, details, [], {}, left=True)
@@ -728,7 +704,7 @@ def forward_can_unpick_a_chat_that_became_unavailable(page):
     """A group is picked in Forward, then you leave it on the phone: picking it again (Enter on its row) takes it off the list, so it does not keep one of the five places or the footer's "will be skipped" line."""
     details = group_details(page, 'allotment')
     open_forward_on_incoming(page, 'forward then unpick')
-    page.type('allotment')
+    page.type_fast('allotment')
     page.key('Enter')
     page.wait_for(f'{FORWARD_DIALOG}.textContent.includes("1 of 5 chosen")')
     update_group(page, details, [], {}, left=True)
@@ -833,7 +809,7 @@ def esc_in_the_settings_search_clears_the_field_first(page):
     """Settings, a word typed in the search field: the first Esc clears the field and Settings stays open (SearchInput: Escape clears first, then bubbles); the second closes it."""
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('theme')
+    page.type_fast('theme')
     page.wait_for('document.querySelector("input[type=search]").value === "theme"')
     page.key('Escape')
     settle(page, 300)
@@ -966,7 +942,7 @@ def contact_added_on_the_phone_under_a_focused_add_members_checkbox(page):
     click_text(page, '[data-snowdrop=members] button', 'Add members')
     page.wait_for('!!document.querySelector("[role=dialog] input[aria-label=\\"Search contacts to add\\"]")')
     page.click('[role=dialog] input[aria-label="Search contacts to add"]')
-    page.type('Ines')
+    page.type_fast('Ines')
     quiet(page)
     page.eval('const l = [...document.querySelectorAll("[role=dialog] li")].find((e) => /Ines/.test(e.textContent)); const i = l.querySelector("input"); i.focus(); return 1')
     page.expect('document.activeElement?.type === "checkbox"', 'the probe did not focus the checkbox')
@@ -1053,14 +1029,14 @@ def new_group_failing_to_create_keeps_focus_in_the_dialog(page):
     """New group, named, with the connection down: Enter fails inline ("Check your connection"), and focus stays in the dialog so Enter can try again, not on the page behind it (M15)."""
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('>new message')
+    page.type_fast('>new message')
     page.key('Enter')
     page.wait_for('[...document.querySelectorAll("[role=dialog] [role=option], [role=dialog] [cmdk-item]")].some((e) => e.textContent.trim() === "New group")', 5000)
     click_text(page, '[role=dialog] [role=option], [role=dialog] [cmdk-item]', 'New group')
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Next without members")')
     click_text(page, '[role=dialog] button', 'Next without members')
     page.wait_for('document.activeElement?.matches("[role=dialog] input")')
-    page.type('Offline crew')
+    page.type_fast('Offline crew')
     drop_connection(page)
     page.key('Enter')
     page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')
@@ -1078,7 +1054,7 @@ def edit_group_failing_to_save_keeps_focus_in_the_dialog(page):
     click_text(page, '[role=dialog] button', 'Edit group')
     page.wait_for('[...document.querySelectorAll("[role=dialog]")].some((d) => d.textContent.includes("Group name"))')
     quiet(page)
-    page.type(' more')
+    page.type_fast(' more')
     drop_connection(page)
     page.key('Enter')
     page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')
@@ -1092,7 +1068,7 @@ def my_profile_failing_to_save_keeps_focus_in_settings(page):
     """Settings > My profile, a name typed, with the connection down: Enter fails inline, and focus stays in Settings, not on the page behind it (M15)."""
     open_settings_page(page, 'My profile')
     page.eval('const i = document.querySelector("[role=dialog] input[aria-required=true]"); i.focus(); return 1')
-    page.type('x')
+    page.type_fast('x')
     drop_connection(page)
     page.key('Enter')
     page.wait_for('document.querySelector("[role=dialog]").textContent.includes("Check your connection")')

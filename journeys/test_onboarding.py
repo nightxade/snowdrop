@@ -52,7 +52,7 @@ def leaving_the_demo_forgets_its_drafts(page):
     while the settings stay."""
     open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
-    page.type('an unsent thought')
+    page.type_fast('an unsent thought')
     page.wait_for('/an unsent thought/.test(localStorage.getItem("snowdrop.local:demo") || "")')
     leave_demo(page)
     assert page.eval('localStorage.getItem("snowdrop.local:demo")') is None, 'the demo\'s drafts were kept'

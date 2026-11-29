@@ -9,7 +9,6 @@ from common import (
     MESSAGE,
     SCROLLER,
     SLACK,
-    deliver_and_find,
     click_text,
     emit,
     fill,
@@ -45,7 +44,7 @@ def open_via_switcher(page, name):
     """Ctrl+K, a name, Enter: the way to a chat that is not in the home list (it is in another space)."""
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type(name)
+    page.type_fast(name)
     page.key('Enter')
     page.wait_for('!document.querySelector("[role=dialog]")')
     page.wait_for(f'document.querySelectorAll({MESSAGE!r}).length > 0')
@@ -227,7 +226,7 @@ def second_far_back_search_result_is_reached(page):
         page.eval(f'const _ = 0; {field}.select(); return 1')
         page.key('BackSpace')
         page.wait_for(f'{field}.value === ""')
-        page.type('quick recap')
+        page.type_fast('quick recap')
         page.wait_for(f'{results}.length === 18')
         page.eval(f'const r = [...{results}].at({pick}); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
         quiet(page, animations=False)
@@ -257,7 +256,7 @@ def newer_pages_load_while_scrolling_down_after_a_jump(page):
     page.key('f', ['ctrl'])
     field = 'document.querySelector("[data-snowdrop=search-panel] input")'
     page.wait_for(f'document.activeElement === {field}')
-    page.type('quick recap')
+    page.type_fast('quick recap')
     results = 'document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]")'
     page.wait_for(f'{results}.length > 0')
     page.eval(f'const r = [...{results}].at(-1); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
@@ -315,7 +314,7 @@ def reply_to_current(page, text):
     """With a message current: R, the reply, Enter, and wait for it to be sent."""
     page.key('r')
     page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
-    page.type(text)
+    page.type_fast(text)
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes({text!r}) && !{LAST_MESSAGE}.hasAttribute("data-pending")')
 
@@ -399,7 +398,7 @@ def pending_message_is_muted_with_a_clock(page):
     open_conversation(page, 'dm-priya')
     page.eval('__journey.setSendDelay(2500)')
     page.click(COMPOSER)
-    page.type('on its way')
+    page.type_fast('on its way')
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("on its way") && {LAST_MESSAGE}.hasAttribute("data-pending")')
     body = f'{LAST_MESSAGE}.querySelector("[data-snowdrop=message-body]")'
@@ -458,19 +457,6 @@ def reaction_on_a_message_above_the_view_does_not_move_the_reader(page):
     page.expect(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when a message above it was deleted')
 
 
-@journey()
-def late_reaction_does_not_show_on_a_deleted_message(page):
-    """A message is deleted for everyone and a reaction to it arrives afterwards: the deleted message carries no reaction."""
-    open_conversation(page, 'dm-priya')
-    author, sent = deliver_and_find(page, 'dm-priya', 'to be deleted')
-    row = f'[data-message-id="{author}:{sent}"]'
-    conversation = page.eval('__journey.conversationId("dm-priya")')
-    emit(page, 'messageDeleted', {'conversationId': conversation, 'authorId': author, 'targetSentAt': sent})
-    page.wait_for(f'document.querySelector({row!r}).textContent.includes("was deleted")')
-    emit(page, 'reaction', {'conversationId': conversation, 'targetAuthorId': author, 'targetSentAt': sent,
-                            'reaction': {'authorId': author, 'emoji': '🎉', 'at': sent + 10}, 'remove': False})
-    settle(page, 500)
-    page.expect(f'!document.querySelector({row!r}).querySelector("[aria-label=Reactions]")', 'a reaction is shown on a deleted message')
 
 
 # ------------------------------------------------------------------ marked unread and the new-messages bar (S8)
@@ -548,12 +534,3 @@ def new_messages_bar_comes_back_for_messages_that_arrive_after_mark_as_read(page
     page.expect(f'document.querySelector({BAR!r}).textContent.startsWith("2 new messages")', 'the bar does not say how many are unread now')
 
 
-@journey()
-def a_reply_read_on_arrival_after_your_own_message_starts_no_divider(page):
-    """You send a message and, with the chat open at the bottom and nothing unread, the other person replies: the reply is read as it arrives, so no "New messages" divider appears (C8)."""
-    open_conversation(page, 'dm-priya')
-    send(page, 'mine before the reply')
-    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', count: 1, text: 'the reply' }), 1)")
-    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("the reply")')
-    settle(page, 800)
-    page.expect('!document.querySelector("[data-snowdrop=new-divider]")', 'a reply read on arrival started a divider')

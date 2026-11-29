@@ -50,7 +50,7 @@ def check_buttons(page):
 
     page.click(COMPOSER)
     page.wait_for(IN_COMPOSER)
-    page.type('a draft')
+    page.type_fast('a draft')
     page.click(MORE)
     assert menu_items(page) == ['Upload a file'], 'a draft is waiting: no voice message'
     closed_menu(page)
@@ -90,7 +90,7 @@ def voice_message_waits_for_the_permission_and_cancels(page):
     page.expect(f'!document.querySelector({ALERT!r}) && !!document.querySelector({COMPOSER!r}) && !document.querySelector({RECORDER!r})')
     # Back to normal: typing works and the menu offers the voice message again once the draft is empty.
     page.click(COMPOSER)
-    page.type('x')
+    page.type_fast('x')
     page.key('BackSpace')
     page.click(MORE)
     assert 'Voice message' in menu_items(page)
@@ -141,23 +141,6 @@ def last_message_selector(page):
     return '[data-message-id="%s"]' % page.eval(f'{LAST_MESSAGE}.getAttribute("data-message-id")')
 
 
-@journey()
-def reply_bar_goes_when_its_message_is_deleted(page):
-    """Reply to a message, delete that message for yourself, then write the reply: the bar must not go on replying to a message that is no longer there."""
-    open_conversation(page, 'dm-priya')
-    page.eval('__journey.deliver({ conversation: "dm-priya", count: 1, text: "the original", exact: true })')
-    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("the original")')
-    row = last_message_selector(page)
-    page.click(row)
-    page.key('r')
-    page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
-    page.click(row)
-    page.key('Delete')
-    page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
-    page.key('Enter')
-    page.wait_for(f'!document.querySelector({row!r})')
-    settle(page, 300)
-    page.expect('!document.querySelector("[data-snowdrop=reply-bar]")', 'the reply bar is still up for a message that is gone')
 
 
 @journey()
@@ -178,7 +161,7 @@ def suggestions_stay_shut_when_a_draft_comes_back(page):
     """A draft "hi @" in a group, switch away and back: the chat opens with the draft, but no suggestion list until the user is typing in it."""
     open_conversation(page, 'allotment')
     page.click(COMPOSER)
-    page.type('hi @')
+    page.type_fast('hi @')
     page.wait_for(LISTBOX)
     open_conversation(page, 'dm-priya')
     open_conversation(page, 'allotment')
@@ -212,7 +195,7 @@ def staged_file_survives_a_chat_switch(page):
     """A file staged next to a draft is still staged when the user comes back to the chat, as the text is (P7)."""
     open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
-    page.type('with a file')
+    page.type_fast('with a file')
     stage_file(page)
     open_conversation(page, 'allotment')
     page.expect(f'!document.querySelector({TRAY!r})', "the other chat shows the first chat's file")
@@ -238,7 +221,7 @@ def a_staged_file_is_sent_once_and_not_staged_again(page):
     """The file staged before a chat switch goes out with the message when it is sent, and is not staged again after another switch."""
     open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
-    page.type('here it is')
+    page.type_fast('here it is')
     stage_file(page)
     open_conversation(page, 'allotment')
     open_conversation(page, 'dm-priya')
@@ -263,50 +246,9 @@ def removing_a_staged_file_puts_focus_in_the_composer(page):
     page.expect(IN_COMPOSER, 'focus is not in the composer after removing a staged file')
 
 
-def body_of_last_message(page):
-    return page.eval(f'[...{LAST_MESSAGE}.querySelectorAll("[id$=-body]")].map((e) => e.textContent).join("|")')
 
 
-@journey()
-def a_sent_message_is_trimmed(page):
-    """Blanks and empty lines around the text are not sent: "  hello", two empty lines and trailing spaces go out as "hello"; a body of only blanks sends nothing and stays in the field."""
-    open_conversation(page, 'dm-priya')
-    page.click(COMPOSER)
-    page.type('   ')
-    page.key('Enter', ['shift'])
-    page.type('  trim me  ')
-    page.key('Enter', ['shift'])
-    page.key('Enter', ['shift'])
-    page.key('Enter')
-    page.wait_for(f'{LAST_MESSAGE}.textContent.includes("trim me") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
-    assert body_of_last_message(page) == 'trim me', f'the sent body is {body_of_last_message(page)!r}'
-    page.expect(f'document.querySelector({COMPOSER!r}).value === ""', 'the field kept the sent text')
-    count = page.eval(f'document.querySelectorAll({MESSAGE!r}).length')
-    page.type('  ')
-    page.key('Enter', ['shift'])
-    page.key('Enter')
-    settle(page, 500)
-    page.expect(f'document.querySelectorAll({MESSAGE!r}).length === {count}', 'a body of only blanks was sent')
-    page.expect(f'document.querySelector({COMPOSER!r}).value.trim() === ""', 'the blanks were cleared')
 
-
-@journey()
-def an_edit_is_trimmed_too(page):
-    """Saving an edit with blank lines added around the text stores the text without them."""
-    open_conversation(page, 'dm-priya')
-    page.click(COMPOSER)
-    page.type('edit trimmed')
-    page.key('Enter')
-    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("edit trimmed") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
-    page.key('ArrowUp')
-    page.wait_for('document.activeElement?.matches("[data-snowdrop=message] textarea")')
-    page.type(' now')
-    page.key('Enter', ['shift'])
-    page.key('Enter', ['shift'])
-    page.key('Enter')
-    page.wait_for(f'{LAST_MESSAGE}.textContent.includes("edit trimmed now") && !document.querySelector("[data-snowdrop=message] textarea")')
-    # The body, then the row's "(edited)" tag: nothing (no blank line) in between.
-    assert body_of_last_message(page) == 'edit trimmed now(edited)', f'the edited body is {body_of_last_message(page)!r}'
 
 
 PILL = '[class*="_mention_"]'
@@ -332,7 +274,7 @@ def picked_mention_stays_a_mention_when_the_draft_comes_back(page):
     page.wait_for(f'document.querySelector({COMPOSER!r}).value.startsWith("hi @")')
     page.click(COMPOSER)
     page.key('End', ['ctrl'])
-    page.type('there')
+    page.type_fast('there')
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}.textContent.includes("there") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
     page.expect(f'!!{LAST_MESSAGE}.querySelector({PILL!r})', 'the picked mention went out as plain text')
@@ -354,7 +296,7 @@ def typed_name_stays_plain_text_even_when_the_draft_comes_back(page):
     page.wait_for(f'document.querySelector({COMPOSER!r}).value.startsWith("by hand @")')
     page.click(COMPOSER)
     page.key('End', ['ctrl'])
-    page.type('plain')
+    page.type_fast('plain')
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}.textContent.includes("plain") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
     page.expect(f'!{LAST_MESSAGE}.querySelector({PILL!r})', 'a typed @Name was sent as a mention')

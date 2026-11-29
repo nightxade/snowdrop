@@ -49,7 +49,7 @@ def edit_closes_when_its_message_is_deleted_on_another_device(page):
     page.click(COMPOSER)
     page.key('ArrowUp')
     page.wait_for('document.activeElement?.matches("[data-snowdrop=message] textarea")')
-    page.type(' and more')
+    page.type_fast(' and more')
     author, _, sent = page.eval(f'{LAST_MESSAGE}.getAttribute("data-message-id")').rpartition(':')
     row = f'[data-message-id="{author}:{sent}"]'
     emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': int(sent)})
@@ -65,7 +65,7 @@ def deleting_a_message_that_is_sending_discards_it_when_the_send_fails(page):
     page.eval('__journey.setSendDelay(700)')
     open_conversation(page, 'dm-annika')
     page.click(COMPOSER)
-    page.type('never mind')
+    page.type_fast('never mind')
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}?.hasAttribute("data-pending") === true')
     page.eval(f'({LAST_MESSAGE}.focus(), 1)')

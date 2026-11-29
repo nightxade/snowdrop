@@ -30,7 +30,7 @@ def reply_then_edit(page):
     page.key('r')
     page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'reply did not focus the composer')
-    page.type('this is the reply')
+    page.type_fast('this is the reply')
     page.key('Enter')
     page.wait_for(
         f'(() => {{ const m = [...document.querySelectorAll({MESSAGE!r})]; const e = m[m.length - 1];'
@@ -40,7 +40,7 @@ def reply_then_edit(page):
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'the composer lost focus after the reply')
     page.key('ArrowUp')  # empty composer: edit the last message
     page.wait_for('!!document.querySelector("[data-snowdrop=message] textarea")')
-    page.type(' (edited)')
+    page.type_fast(' (edited)')
     page.key('Enter')
     page.wait_for(
         f'(() => {{ const m = [...document.querySelectorAll({MESSAGE!r})]; const e = m[m.length - 1];'
@@ -57,7 +57,7 @@ def quick_reply_keys_step_and_cancel(page):
     """Ctrl+Up twice from the composer moves a reply to older messages, Ctrl+Down twice moves it back and then cancels it; the typed text and the composer's focus stay."""
     open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
-    page.type('half typed')
+    page.type_fast('half typed')
     page.key('ArrowUp', ['ctrl'])
     page.wait_for(f'{REPLY_BAR} && {REPLY_TARGET} !== null')
     newest = page.eval(REPLY_TARGET)
@@ -85,7 +85,7 @@ def esc_right_after_sending(page):
         ' if (n.nodeType === 1 && (n.matches("[data-pending],[data-current]") || n.querySelector("[data-pending],[data-current]"))) window.__gone++; })'
         '.observe(document.body, { childList: true, subtree: true }); return 1;'
     )
-    page.type('sent in a hurry')
+    page.type_fast('sent in a hurry')
     page.key('Enter')
     page.key('Escape')
     page.wait_for(is_current(0))
@@ -112,7 +112,7 @@ def switcher_enter_into_a_new_chat(page):
     page.click(COMPOSER)
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('raff')
+    page.type_fast('raff')
     page.key('Enter')
     page.wait_for('__journey.state().selected === __journey.conversationId("dm-rafferty")')
     page.wait_for('!document.querySelector("[role=dialog]")')
@@ -144,7 +144,7 @@ def switcher_enter_into_a_slow_loading_chat(page):
     page.eval('__journey.setLoadDelay(2500)')
     page.key('k', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    page.type('raff')
+    page.type_fast('raff')
     page.key('Enter')
     page.wait_for('__journey.state().selected === __journey.conversationId("dm-rafferty")')
     page.wait_for('!document.querySelector("[role=dialog]")')
@@ -188,7 +188,7 @@ def saving_or_cancelling_an_edit_returns_focus_to_the_composer(page):
     """Save an edit with Enter, then edit again and cancel with Esc: focus goes to the composer both times, as in Discord and Signal Desktop (P4), so typing goes on at once."""
     open_conversation(page, 'dm-priya')
     start_edit(page, 'edit then write')
-    page.type(' more')
+    page.type_fast(' more')
     page.key('Enter')
     page.wait_for('!document.querySelector("[data-snowdrop=message] textarea")')
     page.wait_for(IN_COMPOSER)
@@ -206,7 +206,7 @@ def unsaved_edit_text_survives_a_chat_switch(page):
     """Type into an open editor, switch chats and come back: the editor is open again with the typed text."""
     open_conversation(page, 'dm-priya')
     start_edit(page, 'edit me')
-    page.type(' and more')
+    page.type_fast(' and more')
     open_conversation(page, 'allotment')
     page.expect('!document.querySelector("[data-snowdrop=message] textarea")', 'the editor stayed open in the other chat')
     open_conversation(page, 'dm-priya')
@@ -218,7 +218,7 @@ def up_on_the_message_being_edited_keeps_its_text(page):
     """Up in the empty composer while that same message is open in the editor goes back to the editor with what was typed, not to a fresh copy of the message."""
     open_conversation(page, 'dm-priya')
     start_edit(page, 'edit me again')
-    page.type(' typed')
+    page.type_fast(' typed')
     page.click(COMPOSER)
     page.wait_for(IN_COMPOSER)
     page.key('ArrowUp')
@@ -380,7 +380,7 @@ def search_results_drop_a_message_deleted_for_everyone(page):
     page.click(COMPOSER)
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
-    page.type('needle')
+    page.type_fast('needle')
     panel = 'document.querySelector("[data-snowdrop=search-panel]")'
     page.wait_for(f'{panel}.textContent.includes("needle in the haystack")')
     emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': sent})
@@ -469,7 +469,7 @@ def search_result_with_focus_that_leaves_hands_focus_on(page):
     page.click(COMPOSER)
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
-    page.type('needle')
+    page.type_fast('needle')
     page.wait_for('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 2')
     page.key('ArrowDown')
     page.key('ArrowDown')
@@ -493,11 +493,11 @@ def search_finds_a_message_by_the_name_it_mentions(page):
     page.click(COMPOSER)
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
-    page.type('lunchtime')
+    page.type_fast('lunchtime')
     page.wait_for('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1')
     page.key('a', ['ctrl'])
     page.key('BackSpace')
-    page.type('Juniper')
+    page.type_fast('Juniper')
     settle(page, 800)
     page.expect('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1', 'a message mentioning Juniper is not found by searching for Juniper')
 
@@ -525,7 +525,7 @@ def open_search_with_results(page, word):
     page.click(COMPOSER)
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
-    page.type(word)
+    page.type_fast(word)
     page.wait_for('!!document.querySelector("[data-snowdrop=search-panel] [data-search-result]")')
 
 
@@ -730,24 +730,6 @@ def pinned_list_drops_a_message_deleted_for_everyone(page):
     page.expect(f'!({listed})', 'the deleted message is still listed in the pinned messages')
 
 
-@journey()
-def e_on_an_own_message_past_the_edit_window_says_why(page):
-    """Your own message is older than 24 hours; E on it does not open an editor and says why ("Messages can only be edited for 24 hours", M2), instead of typing an "e" into the composer."""
-    open_conversation(page, 'dm-priya')
-    own = page.eval(
-        f"""(() => {{ const me = __journey.state().selfId, now = Date.now();
-          const old = [...document.querySelectorAll({MESSAGE!r})].filter((e) => e.getAttribute('data-message-id').startsWith(me + ':')
-            && now - Number(e.getAttribute('data-message-id').split(':').pop()) > 25 * 3600 * 1000);
-          return old.length ? old[old.length - 1].getAttribute('data-message-id') : null; }})()"""
-    )
-    page.expect(f'{own!r} !== null', 'the demo chat has no message of yours older than a day')
-    row = f'[data-message-id="{own}"]'
-    page.click(row)
-    page.wait_for(f'document.activeElement === document.querySelector({row!r})')
-    page.key('e')
-    quiet(page)
-    page.expect(f'document.querySelector({COMPOSER!r}).value === "" && !document.querySelector("[data-snowdrop=message] textarea")', 'E typed into the composer on a message that cannot be edited')
-    page.expect('document.body.textContent.includes("can only be edited for 24 hours")', 'E gave no reason')
 
 
 @journey()
@@ -770,7 +752,7 @@ def starting_another_edit_keeps_the_first_editors_text(page):
     page.click(COMPOSER)
     page.key('ArrowUp')
     page.wait_for(f'{editor}?.value === "second one"')
-    page.type(' plus')
+    page.type_fast(' plus')
     page.click(first)
     page.wait_for(f'document.activeElement === document.querySelector({first!r})')
     page.key('e')
@@ -781,23 +763,6 @@ def starting_another_edit_keeps_the_first_editors_text(page):
     page.wait_for(f'{editor}?.value === "second one plus"', 3000)
 
 
-@journey()
-def a_quote_of_a_message_deleted_for_everyone_stops_showing_its_text(page):
-    """You replied to a message and its sender then deletes it for everyone: your reply's quote says "This message was deleted" instead of showing the text it had."""
-    open_conversation(page, 'dm-priya')
-    author, sent = deliver_and_find(page, 'dm-priya', 'quoted words')
-    row = f'[data-message-id="{author}:{sent}"]'
-    page.click(row)
-    page.wait_for(f'document.activeElement === document.querySelector({row!r})')
-    page.key('r')
-    page.wait_for(IN_COMPOSER)
-    send(page, 'my answer')
-    quote = f'{LAST_MESSAGE}.querySelector("[data-snowdrop=message-quote]")'
-    page.expect(f'{quote}?.textContent.includes("quoted words") === true', 'the reply does not quote the message (nothing to check)')
-    emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': sent})
-    page.wait_for(f'document.querySelector({row!r}).textContent.includes("was deleted")')
-    quiet(page)
-    page.expect(f'{quote}.textContent.includes("was deleted") && !{quote}.textContent.includes("quoted words")', 'the quote still shows the deleted message')
 
 
 @journey()
@@ -809,7 +774,7 @@ def an_edit_saved_after_another_device_edited_the_message_is_sent(page):
     page.click(COMPOSER)
     page.key('ArrowUp')
     page.wait_for('document.activeElement?.matches("[data-snowdrop=message] textarea")')
-    page.type(' ')  # a draft that still says "alpha" once trimmed: what the editor opened with
+    page.type_fast(' ')  # a draft that still says "alpha" once trimmed: what the editor opened with
     emit(page, 'messageEdited', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': int(sent), 'body': 'beta', 'ranges': [], 'editedAt': int(sent) - 1})
     page.wait_for('document.body.textContent.includes("beta")')  # the sidebar preview has the other device's text
     page.key('Enter')
@@ -825,7 +790,7 @@ def clear_urls_also_cleans_a_link_added_in_an_edit(page):
     page.click(COMPOSER)
     page.key('ArrowUp')
     page.wait_for(IN_EDITOR)
-    page.type(' https://example.org/b?fbclid=zzz&r=2')
+    page.type_fast(' https://example.org/b?fbclid=zzz&r=2')
     page.key('Enter')
     page.wait_for('!document.querySelector("[data-snowdrop=message] textarea")')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("example.org")')

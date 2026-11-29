@@ -21,11 +21,15 @@ def open_conversation(page, key):
     return conversation
 
 
-def send(page, text):
+def send(page, text, keys=False):
     """Types into the composer and presses Enter; waits until the message is in the list and sent
-    (while it is pending the row is replaced when the send completes, which would take the focus with it)."""
+    (while it is pending the row is replaced when the send completes, which would take the focus with it).
+    The text goes in as one input (`type_fast`); `keys=True` types it key by key, for a journey about typing."""
     page.click(COMPOSER)
-    page.type(text)
+    if keys:
+        page.type(text)
+    else:
+        page.type_fast(text)
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes({text!r}) && {LAST_MESSAGE}.hasAttribute("data-pending") === false')
 
