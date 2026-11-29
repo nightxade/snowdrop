@@ -29,6 +29,10 @@
  * up in a conversation, can never duplicate a message — both paths write
  * through the same (serialised, per-repository) mutation path.
  *
+ * Deleted messages: the archive keeps what the user deleted for themselves
+ * (here or on another device), so a page is written without them (see
+ * `DeletedMessages`, which also holds a delete the import had not reached yet).
+ *
  * Resume: a small persisted record (per backend/account scope, so switching
  * accounts can't mix up cursors) tracks, per conversation, the oldest
  * archive cursor reached so far and whether that conversation is fully
@@ -66,6 +70,7 @@ import {
   type VersionedSchema,
 } from '@/core/persistence';
 import { isDeletedRequest, isSynced, type Stores } from '@/core/stores';
+import type { DeletedMessages } from './deletedMessages';
 import type { PendingOpsBuffer } from './PendingOpsBuffer';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -135,6 +140,8 @@ export interface HistoryImportServiceDeps {
   stores: Stores;
   /** Shared with SyncService: operations held for a message this import now brings in. */
   pendingOps?: PendingOpsBuffer;
+  /** What the user deleted for themselves: the import never brings it back. */
+  deleted?: DeletedMessages;
   storage: KeyValueStorage;
   /**
    * The persisted record's scope (backend kind + account): callers already
@@ -362,10 +369,12 @@ export class HistoryImportService {
       this.saveState(state);
       return;
     }
-    const held = this.deps.pendingOps?.applyTo(page.messages, this.deps.clock.now());
+    // The cursor below still follows the whole page; only what is written leaves the deleted out.
+    const archived = this.deps.deleted?.keep(page.messages) ?? page.messages;
+    const held = this.deps.pendingOps?.applyTo(archived, this.deps.clock.now());
     let stored: Message[];
     try {
-      stored = await this.deps.repository.upsertMany(held?.messages ?? page.messages, {
+      stored = await this.deps.repository.upsertMany(held?.messages ?? archived, {
         backfill: true,
         merge: mergeDuplicate,
       });

@@ -13,6 +13,7 @@ export * from './IdentityService';
 export * from './HistoryService';
 export * from './historyImport';
 export * from './sentMarkers';
+export * from './deletedMessages';
 export * from './ReceiptBuffer';
 export * from './PendingOpsBuffer';
 export * from './ReactionWatch';

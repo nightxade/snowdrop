@@ -27,6 +27,7 @@ import {
 import type { MessageRepository } from '@/core/persistence';
 import { systemClock, type Clock } from '@/core/lib';
 import { acceptForOutgoing, isDeletedRequest, type Stores } from '@/core/stores';
+import type { DeletedMessages } from './deletedMessages';
 import type { PendingOpsBuffer } from './PendingOpsBuffer';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -36,6 +37,8 @@ export interface HistoryServiceDeps {
   stores: Stores;
   /** Shared with SyncService: reactions, edits and deletes held for a message that backfill now brings in. */
   pendingOps?: PendingOpsBuffer;
+  /** What the user deleted for themselves: an archive page never brings it back. */
+  deleted?: DeletedMessages;
   clock?: Clock;
   /**
    * Asked to purge when a read brings up a message already past its expiry
@@ -322,35 +325,50 @@ export class HistoryService {
       return { messages: local, hasMoreBefore: false };
 
     // Local history ran out: backfill from the backend, older than what we have.
-    const boundary = local[0] ?? oldest;
-    const remote = await backend.fetchHistory(
-      conversationId,
-      boundary === undefined
-        ? { limit: limit - local.length }
-        : {
-            before: boundary.sentAt,
-            beforeId: boundary.id,
-            ...(boundary.historyCursor ? { beforeCursor: boundary.historyCursor } : {}),
-            limit: limit - local.length,
-          },
-    );
-    // Checked again after the (slow) fetch: the user may have deleted it meanwhile.
-    if (isDeletedRequest(this.deps.stores, conversationId))
-      return { messages: local, hasMoreBefore: false };
-    const now = (this.deps.clock ?? systemClock).now();
-    const held = this.deps.pendingOps?.applyTo(remote.messages, now);
-    let stored: Message[];
-    try {
-      stored = await repository.upsertMany(held?.messages ?? remote.messages, {
-        backfill: true,
-        merge: mergeDuplicate,
-      });
-    } catch (error) {
-      held?.restore();
-      throw error;
+    let boundary = local[0] ?? oldest;
+    const wanted = limit - local.length;
+    for (;;) {
+      const remote = await backend.fetchHistory(
+        conversationId,
+        boundary === undefined
+          ? { limit: wanted }
+          : {
+              before: boundary.sentAt,
+              beforeId: boundary.id,
+              ...(boundary.historyCursor ? { beforeCursor: boundary.historyCursor } : {}),
+              limit: wanted,
+            },
+      );
+      // Checked again after the (slow) fetch: the user may have deleted it meanwhile.
+      if (isDeletedRequest(this.deps.stores, conversationId))
+        return { messages: local, hasMoreBefore: false };
+      // What the user deleted is not brought back. A page that was nothing but
+      // deleted messages is not the end: the next one is asked for.
+      const archived = this.deps.deleted?.keep(remote.messages) ?? remote.messages;
+      const first = remote.messages[0];
+      if (archived.length === 0 && remote.hasMoreBefore && first) {
+        const cleared = this.deps.deleted?.clearedUpTo(conversationId);
+        const newest = remote.messages.at(-1);
+        if (cleared !== undefined && newest !== undefined && newest.sentAt <= cleared)
+          return { messages: local, hasMoreBefore: false };
+        boundary = first;
+        continue;
+      }
+      const now = (this.deps.clock ?? systemClock).now();
+      const held = this.deps.pendingOps?.applyTo(archived, now);
+      let stored: Message[];
+      try {
+        stored = await repository.upsertMany(held?.messages ?? archived, {
+          backfill: true,
+          merge: mergeDuplicate,
+        });
+      } catch (error) {
+        held?.restore();
+        throw error;
+      }
+      acceptForOutgoing(this.deps.stores, stored);
+      return { messages: [...stored, ...local], hasMoreBefore: remote.hasMoreBefore };
     }
-    acceptForOutgoing(this.deps.stores, stored);
-    return { messages: [...stored, ...local], hasMoreBefore: remote.hasMoreBefore };
   }
 
   /**

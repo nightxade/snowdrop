@@ -98,6 +98,7 @@ import { appendLocalSystemLine } from './localSystemLine';
 import { PendingOpsBuffer } from './PendingOpsBuffer';
 import { ReactionWatch } from './ReactionWatch';
 import { ReceiptBuffer } from './ReceiptBuffer';
+import type { DeletedMessages } from './deletedMessages';
 import type { SentMarkers } from './sentMarkers';
 import {
   consoleReporter,
@@ -144,6 +145,8 @@ export interface SendServiceDeps {
   onExpiry?: (at: number) => void;
   /** A message deleted for the user alone is remembered as gone, so a replay of it does not bring it back (the sync engine's tombstones). */
   rememberPurged?: (id: MessageId) => void;
+  /** A message deleted for the user alone is also remembered for good, so the history archive never brings it back. */
+  deleted?: DeletedMessages;
   /**
    * A send stopped because someone's safety number changed (the message is now
    * `failed` and lists them in `blockedByIdentity`): the app opens the review
@@ -1550,6 +1553,11 @@ export class SendService {
     }
     this.deps.stores.messages.getState().remove(conversationId, target.id);
     this.deps.rememberPurged?.(target.id);
+    try {
+      this.deps.deleted?.addMessages([target.id]);
+    } catch (error) {
+      this.onError(error, 'remembering a deleted message failed');
+    }
     // A message nobody read leaves the unread count with it (else the chat keeps a ghost unread).
     const selfId = this.deps.stores.session.getState().self?.id;
     if (selfId) this.deps.stores.conversations.getState().applyRemoval(target, selfId);

@@ -37,6 +37,7 @@ import {
   exportHistory,
   HistoryImportService,
   SentMarkers,
+  DeletedMessages,
   HistoryService,
   NotificationService,
   PendingOpsBuffer,
@@ -541,6 +542,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     const connection = stores.settings.getState().connection;
     return scopeFor(registration.kind, connection.account ?? (connection.desktop.account || null));
   };
+  // What the user deleted for themselves (kept encrypted with the rest of the
+  // account's local data): the history archive still holds it and must not bring it back.
+  const deleted = new DeletedMessages(storage, accountScope);
   // Declared before `readState`, `send` and `sync`, which all use it; `sync`
   // attaches its queue and connection to it when built.
   const expiry = new ExpiryService({
@@ -549,6 +553,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     stores,
     clock,
     scheduler,
+    deleted,
     onError: (error, context) => {
       syncLog.error(context, error);
     },
@@ -597,6 +602,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   });
   const send = new SendService({
     sentMarkers: new SentMarkers(storage, accountScope),
+    deleted,
     backend,
     repository,
     stores,
@@ -646,6 +652,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     phonePrivacy,
     profile,
     expiry,
+    deleted,
     directory,
     postConnect,
     onRequestAnswered: (e): Promise<void> => requests.applySynced(e),
@@ -692,6 +699,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     repository,
     stores,
     pendingOps,
+    deleted,
     clock,
     purgePastDue: () => {
       expiry.schedulePurge(0);
@@ -705,6 +713,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     repository,
     stores,
     pendingOps,
+    deleted,
     storage,
     // Same scoping as spaces/local (app/dataScope.ts): per backend/account,
     // so switching accounts can never resume a different account's import.

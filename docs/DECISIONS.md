@@ -1603,17 +1603,32 @@ accessibility.
   to the newest message the phone still had, with a full delete clearing what is left only when no
   real message remains. Unsent messages are kept. Deleted messages are remembered so a replay after a
   reconnect cannot bring them back, and an open chat updates once per synced delete. Only deletes
-  from your own other devices count.
+  from your own other devices count. The phone's history archive never brings a deleted message
+  back: what you delete for yourself (here, on another device, or by a purge of a disappearing
+  message) is kept in an encrypted per-account record (single messages by author and sent time,
+  newest 50 000; a chat delete as one "cleared up to" sent time per conversation), and neither the
+  older-history paging, the background import nor the first-sight seed writes a message it names. A
+  delete from the phone for a message or chat not imported yet is kept too, so the later import
+  skips it. A message that arrives live after a chat delete still shows. Sign-out and erasing local
+  data remove the record with the rest.
 - **Why**: User request (a delete made on one device should show on the others).
 - **Pinned by**: core/services/deleteSync.test.ts (all groups: outgoing, incoming messages, incoming
-  chat deletes, edited messages, tombstones, one store update, other chats and authors); core/backend/
+  chat deletes, edited messages, tombstones, one store update, other chats and authors);
+  core/services/deletedMessages.test.ts (the record, its bound and erase; a deleted oldest message
+  stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
+  message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
+  a message after a chat delete still shows); app/dataScope.test.ts :: includes the record of
+  deleted messages; core/backend/
   signal-cli/SignalCliBackend.test.ts :: describe "SignalCliBackend: delete for me sync" (sends the
   chat and each message as author and sent time; reports a deleteForMe from the user’s own device as a
   backend event); core/backend/signal-cli/normalise/normalise.test.ts :: describe "normaliseReceive:
   delete for me synced from the phone"; core/backend/signal-cli/capabilities.test.ts :: describe
   "supportsDeleteSync".
 - **Not pinned**: the Java side in signal-cli patch 0027 and signal-service-java 0004 (they run in
-  `scripts/build-signal-cli.sh --test`, not in Vitest).
+  `scripts/build-signal-cli.sh --test`, not in Vitest). Deleting only an attachment on the phone is
+  not carried (the sync names no attachment here), and signal-cli keeps the attachment file of a
+  deleted message (the Java side, not changed). Past 50 000 deleted messages the oldest entries
+  are dropped, and a message that old comes back if something pages the archive that far.
 
 ### M19. A reaction or pin that fails says so
 

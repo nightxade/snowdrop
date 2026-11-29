@@ -12,6 +12,10 @@
  * on to clear what is left (system lines included), and only when no real
  * message remains: Desktop's "local only" delete refuses while an addressable
  * message is left, and so does this.
+ *
+ * Both kinds are also remembered for good (`DeletedMessages`), even when the
+ * messages are not here yet: the phone's history archive still holds them, and
+ * the import or a page of older history must not bring them back.
  */
 import type { BackendEvents, DeletedForMeConversation, MessageRef } from '@/core/backend';
 import {
@@ -23,6 +27,7 @@ import {
 } from '@/core/domain';
 import { latestRealMessage, type MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
+import type { DeletedMessages } from './deletedMessages';
 import { refreshPreviewAfterRemoval } from './sidebarPreview';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -33,6 +38,12 @@ export interface DeleteSyncServiceDeps {
   announceRemoved: (message: Message) => void;
   /** A message is gone for good: a replay of it must not bring it back (the expiry path's tombstones). */
   rememberPurged: (id: MessageId) => void;
+  /**
+   * Remembers what was deleted so the history archive, which still holds it, never brings it
+   * back: the messages named, and a chat delete as "cleared up to" the newest message the
+   * phone had. Kept even when the target is not here yet (the import has not reached it).
+   */
+  deleted?: DeletedMessages;
   onError?: ErrorReporter;
 }
 
@@ -68,10 +79,14 @@ export class DeleteSyncService {
       return f;
     };
     const named = new Map<ConversationId, Map<MessageId, Message>>();
+    // Named by the phone, found or not: the archive may bring in one that is not here yet.
+    const gone: MessageId[] = [];
     for (const ref of e.messages) {
+      gone.push(messageId(ref.authorId, ref.sentAt));
       try {
         const message = await find(ref.conversationId)(ref);
         if (!message) continue;
+        gone.push(message.id);
         const group = named.get(ref.conversationId) ?? new Map<MessageId, Message>();
         group.set(message.id, message);
         named.set(ref.conversationId, group);
@@ -79,6 +94,7 @@ export class DeleteSyncService {
         this.onError(error, 'applying a synced message delete failed');
       }
     }
+    this.remember(() => this.deps.deleted?.addMessages(gone));
     for (const [conversationId, group] of named) {
       try {
         await this.remove(conversationId, [...group.values()]);
@@ -134,6 +150,7 @@ export class DeleteSyncService {
 
   private async clearConversation(c: DeletedForMeConversation, find: Find): Promise<void> {
     const { repository } = this.deps;
+    await this.noteCleared(c, find);
     const anchor =
       (await this.newest(c.mostRecent, find)) ?? (await this.newest(c.mostRecentNonExpiring, find));
     const cutoff = anchor?.seq;
@@ -144,6 +161,32 @@ export class DeleteSyncService {
     // A real message left (including one still being sent) means this is not an empty chat.
     if (await latestRealMessage(repository, c.conversationId)) return;
     await this.removeWhere(c.conversationId, () => true);
+  }
+
+  /**
+   * A chat delete is remembered as "everything sent up to T is gone", T being the sent time of the
+   * newest message the phone named (the stored copy's own time when it is here, as an edit moves
+   * the time a message is addressed by), whether or not that message exists here: the archive
+   * may still bring the chat in. A delete that names no message leaves no mark.
+   */
+  private async noteCleared(c: DeletedForMeConversation, find: Find): Promise<void> {
+    let upTo: number | undefined;
+    for (const ref of [...c.mostRecent, ...c.mostRecentNonExpiring]) {
+      const at = (await find(ref))?.sentAt ?? ref.sentAt;
+      if (upTo === undefined || at > upTo) upTo = at;
+    }
+    if (upTo === undefined) return;
+    const mark = upTo;
+    this.remember(() => this.deps.deleted?.clearUpTo(c.conversationId, mark));
+  }
+
+  /** A record that cannot be written is reported and never stops the delete itself. */
+  private remember(write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      this.onError(error, 'remembering a synced delete failed');
+    }
   }
 
   /** The newest (by arrival) of the named messages that exists in the conversation. */

@@ -317,6 +317,19 @@ describe('accountOfScope / accountDataKeys', () => {
     );
   });
 
+  it('includes the record of deleted messages, and its parked copy, and not another account’s', () => {
+    const withDeleted = [
+      ...keys,
+      `snowdrop.deleted:signal-cli:${account}`,
+      `snowdrop.deleted:signal-cli:${account}.backup`,
+      `snowdrop.deleted:signal-cli:${other}`,
+    ];
+    const cleared = accountDataKeys(withDeleted, 'signal-cli', account);
+    expect(cleared).toContain(`snowdrop.deleted:signal-cli:${account}`);
+    expect(cleared).toContain(`snowdrop.deleted:signal-cli:${account}.backup`);
+    expect(cleared).not.toContain(`snowdrop.deleted:signal-cli:${other}`);
+  });
+
   it('with no account known yet, only the pending placeholder’s data', () => {
     expect(accountDataKeys(keys, 'signal-cli', null)).toEqual([
       'snowdrop.local:signal-cli:pending',

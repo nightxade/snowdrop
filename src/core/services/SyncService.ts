@@ -72,6 +72,7 @@ import { ReactionWatch } from './ReactionWatch';
 import { PhonePrivacyService } from './PhonePrivacyService';
 import { ProfileService } from './ProfileService';
 import { DeleteSyncService } from './DeleteSyncService';
+import type { DeletedMessages } from './deletedMessages';
 import { ReadStateService } from './ReadStateService';
 import { ReceiptBuffer } from './ReceiptBuffer';
 import type { PostConnectRunner } from './PostConnect';
@@ -101,6 +102,12 @@ export interface SyncServiceDeps {
   profile?: ProfileService;
   /** Disappearing messages. Built here when not given. */
   expiry?: ExpiryService;
+  /**
+   * What the user deleted for themselves, which the history archive still holds: remembered
+   * from a delete made on another device, and kept out of the first-sight seed. Without it
+   * nothing is remembered.
+   */
+  deleted?: DeletedMessages;
   /** Which conversations are listed. Built here when not given. */
   directory?: ConversationDirectory;
   /**
@@ -319,6 +326,7 @@ export class SyncService {
         stores: deps.stores,
         clock: deps.clock,
         scheduler: deps.scheduler,
+        ...(deps.deleted ? { deleted: deps.deleted } : {}),
         ...(deps.purgeIntervalMs !== undefined ? { purgeIntervalMs: deps.purgeIntervalMs } : {}),
         onError: this.onError,
       });
@@ -376,6 +384,7 @@ export class SyncService {
       rememberPurged: (id) => {
         this.expiry.rememberPurged(id);
       },
+      ...(deps.deleted ? { deleted: deps.deleted } : {}),
       onError: this.onError,
     });
     this.catchUp = new CatchUpTracker({
@@ -875,7 +884,7 @@ export class SyncService {
       // Checked again after the (slow) fetch: the user may have deleted it meanwhile.
       const stored = isDeletedRequest(stores, conv.id)
         ? []
-        : await repository.upsertMany(page.messages, {
+        : await repository.upsertMany(this.deps.deleted?.keep(page.messages) ?? page.messages, {
             backfill: false,
             merge: mergeDuplicate,
           });

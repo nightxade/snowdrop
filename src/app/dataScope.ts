@@ -25,7 +25,11 @@ import {
   leftGroupsStorageKey,
   peersStorageKey,
 } from '@/core/backend/signal-cli/storageKeys';
-import { HISTORY_IMPORT_KEY_PREFIX, SENT_MARKERS_KEY_PREFIX } from '@/core/services';
+import {
+  DELETED_MESSAGES_KEY_PREFIX,
+  HISTORY_IMPORT_KEY_PREFIX,
+  SENT_MARKERS_KEY_PREFIX,
+} from '@/core/services';
 import { localSchema } from '@/core/stores';
 import {
   backupKey,
@@ -72,7 +76,8 @@ export function accountOfScope(scope: StorageScope): string | null {
  * "Signing out"): the account's local state (`snowdrop.local:<scope>`:
  * contact notes, pins, mutes, drafts, accepted/deleted message requests,
  * recent stickers, reaction usage, backfill markers), its imported-history
- * record, its record of sends awaiting completion, the signal-cli adapter's peers list and resume cursors, and the
+ * record, its record of messages deleted for the user alone (so the history
+ * archive can't bring them back), its record of sends awaiting completion, the signal-cli adapter's peers list and resume cursors, and the
  * `.backup` copies the loader parks next to any of them. The `pending`
  * placeholder scope of the same backend goes too: it only ever holds what was
  * written before the account was known.
@@ -95,7 +100,12 @@ export function accountDataKeys(
   const present = new Set(storageKeys);
   const wanted = new Set<string>();
   for (const scope of new Set([scopeFor(kind, accountId), scopeFor(kind, null)])) {
-    for (const base of [localSchema.key, HISTORY_IMPORT_KEY_PREFIX, SENT_MARKERS_KEY_PREFIX]) {
+    for (const base of [
+      localSchema.key,
+      HISTORY_IMPORT_KEY_PREFIX,
+      SENT_MARKERS_KEY_PREFIX,
+      DELETED_MESSAGES_KEY_PREFIX,
+    ]) {
       const key = scopedKey(base, scope);
       wanted.add(key);
       wanted.add(backupKey(key));

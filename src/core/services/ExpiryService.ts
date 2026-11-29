@@ -13,6 +13,7 @@ import type { ConversationId, Message, MessageId } from '@/core/domain';
 import type { Cancel, Clock, Scheduler } from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
+import type { DeletedMessages } from './deletedMessages';
 import { refreshPreviewAfterRemoval } from './sidebarPreview';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -22,6 +23,8 @@ export interface ExpiryServiceDeps {
   stores: Stores;
   clock: Clock;
   scheduler: Scheduler;
+  /** A purged message is also remembered for good, so the history archive never brings it back. */
+  deleted?: DeletedMessages;
   /** How often expired (disappearing) messages are purged. */
   purgeIntervalMs?: number;
   onError?: ErrorReporter;
@@ -156,6 +159,11 @@ export class ExpiryService {
       await repository.delete(m.id);
       await this.removeLocal(m, selfId);
       this.host.announceRemoved(m);
+    }
+    try {
+      this.deps.deleted?.addMessages(expired.map((m) => m.id));
+    } catch (error) {
+      this.onError(error, 'remembering purged messages failed');
     }
     await this.armForNextExpiry();
     return expired.length;
