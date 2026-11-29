@@ -65,6 +65,10 @@ describe('keybind parsing', () => {
       [CoreCommand.JumpToPresent]: 'Shift+PageDown',
       [CoreCommand.ShortcutHelp]: 'Mod+/',
       [CoreCommand.RecordVoiceNote]: 'Mod+Shift+Y',
+      [CoreCommand.QuickReplyOlder]: 'Mod+Up',
+      [CoreCommand.QuickReplyNewer]: 'Mod+Down',
+      [CoreCommand.QuickEditOlder]: 'Mod+Shift+Up',
+      [CoreCommand.QuickEditNewer]: 'Mod+Shift+Down',
     };
     expect(Object.keys(DEFAULT_KEYBINDS).sort()).toEqual(Object.keys(documented).sort());
     for (const [command, keys] of Object.entries(documented)) {

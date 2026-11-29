@@ -3,7 +3,7 @@ import { VirtuosoMockContext } from 'react-virtuoso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, createSnowdrop, SnowdropProvider, type Snowdrop } from '@/app';
 import { CoreCommand } from '@/core/commands';
-import type { ConversationId } from '@/core/domain';
+import { canEditMessage, messageId, type ConversationId, type Message } from '@/core/domain';
 import { createMemoryStorage } from '@/core/persistence';
 import { HOME, spacesSelectors, uiSelectors } from '@/core/stores';
 import { setViewport } from '@/test/bootDemo';
@@ -926,5 +926,121 @@ describe('Vim mode: lifecycle', () => {
     });
     await settle();
     expect(document.querySelector('[data-snowdrop="status-line"]')).toBeNull();
+  });
+});
+
+describe('Vim mode: quick reply and edit keys', () => {
+  const modUp = () => press('ArrowUp', { code: 'ArrowUp', ctrlKey: true });
+  const modDown = () => press('ArrowDown', { code: 'ArrowDown', ctrlKey: true });
+  const editUp = () => press('ArrowUp', { code: 'ArrowUp', ctrlKey: true, shiftKey: true });
+  const editDown = () => press('ArrowDown', { code: 'ArrowDown', ctrlKey: true, shiftKey: true });
+
+  const replyOf = (snowdrop: Snowdrop, id: ConversationId) =>
+    snowdrop.stores.ui.getState().replyTo[id];
+
+  const window_ = (snowdrop: Snowdrop, id: ConversationId): Message[] => {
+    const w = snowdrop.stores.messages.getState().windows[id]!;
+    return w.ids.map((m) => w.byId[m]!);
+  };
+
+  /** Our own message, recent enough to edit, at the end of the window. */
+  function addOwn(snowdrop: Snowdrop, id: ConversationId, body: string, ageMs: number): Message {
+    const selfId = snowdrop.stores.session.getState().self!.id;
+    const sentAt = Date.now() - ageMs;
+    const m: Message = {
+      id: messageId(selfId, sentAt),
+      conversationId: id,
+      authorId: selfId,
+      sentAt,
+      receivedAt: sentAt,
+      body,
+      ranges: [],
+      attachments: [],
+      reactions: [],
+      status: 'sent',
+      kind: 'normal',
+    };
+    act(() => {
+      snowdrop.stores.messages.getState().appendLive(m);
+    });
+    return m;
+  }
+
+  it('replies in Insert mode, steps and cancels, without leaving Insert mode or the field', async () => {
+    const { snowdrop, id } = await bootVim();
+    composer().focus();
+    expect(pill()).toBe('INSERT');
+    typeIn('typed text');
+    expect(modUp()).toBe(true);
+    const newest = replyOf(snowdrop, id);
+    expect(newest).toBe(window_(snowdrop, id).findLast((m) => m.kind === 'normal')?.id);
+    expect(pill()).toBe('INSERT');
+    expect(focused()).toBe(composer());
+    expect(composer().value).toBe('typed text');
+    modUp();
+    expect(replyOf(snowdrop, id)).not.toBe(newest);
+    modDown();
+    expect(replyOf(snowdrop, id)).toBe(newest);
+    modDown();
+    expect(replyOf(snowdrop, id)).toBeUndefined();
+    expect(pill()).toBe('INSERT');
+    expect(composer().value).toBe('typed text');
+  });
+
+  it('replies in Normal mode and stays in Normal mode (Mod+↑ is not a Vim key there)', async () => {
+    const { snowdrop, id } = await bootVim();
+    composer().focus();
+    press('Escape');
+    expect(pill()).toBe('NORMAL');
+    expect(modUp()).toBe(true);
+    expect(replyOf(snowdrop, id)).toBeDefined();
+    expect(pill()).toBe('NORMAL');
+    expect(focused()).toBe(composer());
+    modUp();
+    modDown();
+    modDown();
+    expect(replyOf(snowdrop, id)).toBeUndefined();
+    expect(pill()).toBe('NORMAL');
+    // The Vim keys still work after them: `i` goes back to Insert mode.
+    press('i');
+    expect(pill()).toBe('INSERT');
+  });
+
+  it('edits in Normal mode and in Insert mode, without changing the mode', async () => {
+    const { snowdrop, id } = await bootVim();
+    const mine = addOwn(snowdrop, id, 'mine to edit', 1000);
+    const selfId = snowdrop.stores.session.getState().self!.id;
+    const editable = window_(snowdrop, id)
+      .filter((m) => canEditMessage(m, { selfId, now: Date.now() }))
+      .map((m) => m.id);
+    expect(editable).toContain(mine.id);
+    const edited = () => snowdrop.stores.ui.getState().editing?.messageId;
+    composer().focus();
+    press('Escape');
+    expect(pill()).toBe('NORMAL');
+    expect(editUp()).toBe(true);
+    expect(edited()).toBe(editable.at(-1));
+    expect(pill()).toBe('NORMAL');
+    editDown();
+    expect(edited()).toBeUndefined();
+    // Insert mode, too.
+    composer().focus();
+    press('i');
+    expect(pill()).toBe('INSERT');
+    editUp();
+    expect(edited()).toBe(editable.at(-1));
+    editDown();
+    expect(edited()).toBeUndefined();
+    expect(pill()).toBe('INSERT');
+  });
+
+  it('works from the message list with the navigation keys on, handing focus to the composer', async () => {
+    const { snowdrop, id } = await bootVim();
+    blur();
+    press('j');
+    expect(onMessageList()).toBe(true);
+    expect(modUp()).toBe(true);
+    expect(replyOf(snowdrop, id)).toBeDefined();
+    expect(focused()).toBe(composer());
   });
 });

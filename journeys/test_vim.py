@@ -223,6 +223,26 @@ def vim_composer_modes_and_caret(page):
     page.expect(f'!document.querySelector({VIM_CARET!r})')
 
 
+@journey(settings=VIM_SETTINGS)
+def vim_normal_mode_quick_edit_key_opens_the_edit(page):
+    """Vim mode, composer in Normal mode: Ctrl+Shift+Up opens the editor on your last message without leaving Normal mode, and Ctrl+Shift+Down closes it, back on the message list."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.wait_for(IN_COMPOSER)
+    page.type('to be edited')
+    page.key('Enter')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("to be edited") && {LAST_MESSAGE}.hasAttribute("data-pending") === false')
+    page.key('Escape')
+    page.wait_for(f'{MODE} === "normal"')
+    page.key('ArrowUp', ['ctrl', 'shift'])
+    page.wait_for('!!document.querySelector("[data-snowdrop=message] textarea")')
+    page.expect('document.activeElement === document.querySelector("[data-snowdrop=message] textarea")', 'the editor did not take focus')
+    page.key('ArrowDown', ['ctrl', 'shift'])
+    page.wait_for('!document.querySelector("[data-snowdrop=message] textarea")')
+    page.wait_for(ON_LIST)
+    page.expect(f'{MODE} === "normal"', 'the composer left Normal mode')
+
+
 @journey(settings={**VIM_SETTINGS, **TUI_SETTINGS})
 def vim_mode_shows_on_the_tui_status_line(page):
     """Vim mode in the TUI shell: the status line says INSERT in a fresh composer and NORMAL after Esc."""

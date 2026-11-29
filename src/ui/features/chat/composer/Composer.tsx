@@ -229,7 +229,10 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
       text === '' &&
       state.attachments.length === 0 &&
       !e.shiftKey &&
-      !e.altKey
+      !e.altKey &&
+      // Mod+↑ is the quick reply key, not this one.
+      !e.ctrlKey &&
+      !e.metaKey
     ) {
       // The newest message the edit rules allow (never a sticker, a voice note or one too old).
       const last = messagesSelectors.newestWhere(

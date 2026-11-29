@@ -15,20 +15,22 @@ press the new keys; Esc or Tab cancels, Backspace or Delete removes it). A plain
 letter is refused (a short message says so): it would stop buttons activating and the typed
 character starting a message; add Ctrl, Alt or Cmd.
 
-| Action                              | Keys                               |
-| ----------------------------------- | ---------------------------------- |
-| Quick switcher                      | Mod+K                              |
-| New message                         | Mod+N (as in Signal Desktop)       |
-| Previous / next conversation        | Alt+↑ / Alt+↓                      |
-| Previous / next unread conversation | Alt+Shift+↑ / Alt+Shift+↓          |
-| Mark conversation read              | Esc (when the composer is empty)   |
-| Toggle member list                  | Mod+Shift+M                        |
-| Settings                            | Mod+,                              |
-| Search in conversation              | Mod+F                              |
-| Search all chats                    | Mod+Shift+F                        |
-| Jump to latest                      | Shift+PageDown                     |
-| Keyboard shortcuts                  | Mod+/                              |
-| Record a voice message              | Mod+Shift+Y (as in Signal Desktop) |
+| Action                               | Keys                               |
+| ------------------------------------ | ---------------------------------- |
+| Quick switcher                       | Mod+K                              |
+| New message                          | Mod+N (as in Signal Desktop)       |
+| Previous / next conversation         | Alt+↑ / Alt+↓                      |
+| Previous / next unread conversation  | Alt+Shift+↑ / Alt+Shift+↓          |
+| Mark conversation read               | Esc (when the composer is empty)   |
+| Toggle member list                   | Mod+Shift+M                        |
+| Settings                             | Mod+,                              |
+| Search in conversation               | Mod+F                              |
+| Search all chats                     | Mod+Shift+F                        |
+| Jump to latest                       | Shift+PageDown                     |
+| Keyboard shortcuts                   | Mod+/                              |
+| Record a voice message               | Mod+Shift+Y (as in Signal Desktop) |
+| Reply to the previous / next message | Mod+↑ / Mod+↓                      |
+| Edit your previous / next message    | Mod+Shift+↑ / Mod+Shift+↓          |
 
 These have no default keys but are in the quick switcher (type `>`) and can
 be bound in Settings → Keybinds: create a space, toggle compact mode, toggle
@@ -96,6 +98,8 @@ The list is one tab stop (the newest message by default).
 | + (or =)                   | Add a reaction                                                                                        |
 | Delete / Backspace         | Delete: for everyone on your own messages, for you on others' (asks first; with **Shift** it doesn't) |
 | Mod+Shift+S                | Forward (Signal Desktop's shortcut): pick up to five chats, edit, send                                |
+| Mod+↑ / Mod+↓              | Reply to the previous / next message (see Composer)                                                   |
+| Mod+Shift+↑ / Mod+Shift+↓  | Edit your previous / next message (see Composer)                                                      |
 | Shift+F10, Menu, Mod+Enter | Message menu (copy, copy as Markdown, pin, …)                                                         |
 
 R, E, +, = and Delete are always the message's keys: when one is refused (E past the 24 hour
@@ -114,9 +118,36 @@ Clicking a quoted message (or Enter on it) jumps to the original and focuses it.
 | ↑ in an empty composer      | Edit your last message (on the one already open in the editor: back to it, with what you typed)                              |
 | Esc                         | Close suggestions → cancel the reply → mark read (when empty and unread) → leave the field for the message list (draft kept) |
 | Esc (while recording)       | Cancel the voice message and return to the field (with Vim mode on too)                                                      |
+| Mod+↑ / Mod+↓               | Quick reply: reply to the previous / next message (below)                                                                    |
+| Mod+Shift+↑ / Mod+Shift+↓   | Quick edit: edit your previous / next message (below)                                                                        |
 | Mod+B / Mod+I / Mod+Shift+X | Bold / italic / strikethrough the selection                                                                                  |
 | `@`, `:`, `/`               | Suggest members, emoji and slash commands                                                                                    |
 | ↑ / ↓, Tab or Enter, Esc    | Move through / accept / dismiss suggestions                                                                                  |
+
+**Quick reply and quick edit** work from the composer (in Vim mode's Insert and Normal mode too, and
+with a reply or an edit already open), from the message list and from the inline editor; they are default
+shortcuts, so they can be rebound under Settings → Keybinds. They do nothing in a dialog, a menu, a
+picker, the switcher or search, or while a voice message is recording, and with Alt held (or the other
+of Ctrl and Cmd) they don't match. In the composer they replace the field's own Mod+↑ / Mod+↓ (jump by
+paragraph); Shift+↑ / Shift+↓ without Mod still select as usual.
+
+- **Mod+↑** with no reply open starts replying to the newest message that can be replied to; each
+  further **Mod+↑** moves the reply to the next older one and **Mod+↓** to the next newer one. **Mod+↓**
+  past the newest cancels the reply (**Mod+↓** with no reply does nothing). Messages **R** refuses are
+  skipped (system lines, deleted and failed messages, and every message in a chat you cannot write in,
+  where the keys do nothing). **Mod+↑** at the oldest loaded message that can be replied to loads older
+  history and stays there; press it again to continue. What you have typed stays and focus stays in the
+  composer (from the message list, focus goes to the composer, as with R). The message is scrolled into
+  view when it is off screen, and gets the same "replying to" bar and mark R gives.
+- **Mod+Shift+↑** with no edit open starts editing your newest message that can be edited (the rules of
+  **E**: 24 hours, has text, ten edits, note-to-self exempt); each further press moves the edit to your
+  next older or, with **Mod+Shift+↓**, newer editable message, and **Mod+Shift+↓** past the newest closes
+  the edit. **Mod+Shift+↑** at the oldest stays there. Moving off an edit with typed text, or closing it
+  this way, keeps that text for when the message is edited again (unlike Esc, which cancels the edit and
+  drops it). Closing from the inline editor sends focus to the composer, or to the message list with Vim
+  mode's navigation keys on.
+- In Vim mode both pairs work in Insert and Normal mode and never change the mode; they are not Vim
+  keys there. From the message list with Vim's navigation keys on they work too.
 
 The composer's buttons all sit to the right of the field: Stickers, Emoji and
 **More options** (⋯) last. More options opens a menu with **Upload a file**,
@@ -246,6 +277,8 @@ Normal mode.
   Normal-mode Esc, so a first Esc in Insert mode never marks anything read).
 - **Suggestions** (`@` `:` `/`) appear only in Insert mode. While the list is
   open it owns Esc and the arrows, so Esc closes it and keeps you in Insert.
+- **Quick reply / quick edit** (**Mod+↑ / Mod+↓**, **Mod+Shift+↑ / Mod+Shift+↓**, see Composer above)
+  work in Insert and Normal mode alike and leave the mode as it is.
 - **Mode pill:** `INSERT` (quiet), `NORMAL` (accent), `VISUAL` / `V-LINE`
   (highlight), inside the field next to the emoji button. The field's
   accessible description is the current mode ("Vim: Normal mode"), so it is

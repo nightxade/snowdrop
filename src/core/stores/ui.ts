@@ -138,6 +138,12 @@ export interface UiState {
   clearRevealRequest(): void;
   setReplyTo(conversationId: ConversationId, messageId: MessageId | null, source?: Message): void;
   setEditing(target: EditingTarget | null): void;
+  /**
+   * Closes the open edit without losing what was typed: with a typed draft it is kept for when
+   * that message is edited again (as when another message's edit starts); without one it is
+   * just closed. No-op when nothing is being edited.
+   */
+  closeEditingKeepingDraft(): void;
   /** Updates the open editor's text (no-op when nothing is being edited). */
   setEditDraft(draft: string): void;
   /** Replaces the open editor's picked mentions (no-op when nothing is being edited). */
@@ -284,6 +290,18 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
             ...target,
             session: fresh && back ? ++editSessions : (editing.session ?? ++editSessions),
           },
+        };
+      });
+    },
+    closeEditingKeepingDraft: () => {
+      set((s) => {
+        const open = s.editing;
+        if (!open) return s;
+        return {
+          editing: null,
+          ...(open.draft !== undefined
+            ? { parkedDrafts: { ...s.parkedDrafts, [draftKey(open)]: open } }
+            : {}),
         };
       });
     },

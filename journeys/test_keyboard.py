@@ -48,6 +48,30 @@ def reply_then_edit(page):
     )
 
 
+REPLY_TARGET = '(document.querySelector("[data-reply-target]")?.getAttribute("data-message-id") ?? null)'
+REPLY_BAR = '!!document.querySelector("[data-snowdrop=reply-bar]")'
+
+
+@journey()
+def quick_reply_keys_step_and_cancel(page):
+    """Ctrl+Up twice from the composer moves a reply to older messages, Ctrl+Down twice moves it back and then cancels it; the typed text and the composer's focus stay."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.type('half typed')
+    page.key('ArrowUp', ['ctrl'])
+    page.wait_for(f'{REPLY_BAR} && {REPLY_TARGET} !== null')
+    newest = page.eval(REPLY_TARGET)
+    page.key('ArrowUp', ['ctrl'])
+    page.wait_for(f'{REPLY_TARGET} !== null && {REPLY_TARGET} !== {newest!r}')
+    older = page.eval(REPLY_TARGET)
+    page.key('ArrowDown', ['ctrl'])
+    page.wait_for(f'{REPLY_TARGET} === {newest!r}')
+    page.key('ArrowDown', ['ctrl'])
+    page.wait_for(f'{REPLY_TARGET} === null && !({REPLY_BAR})')
+    page.expect(f'document.activeElement === document.querySelector({COMPOSER!r}) && document.querySelector({COMPOSER!r}).value === "half typed"', 'the field lost focus or its text')
+    page.expect(f'{older!r} !== {newest!r}')
+
+
 @journey()
 def esc_right_after_sending(page):
     """Esc straight after Enter, before the send has finished: the newest message stays current."""

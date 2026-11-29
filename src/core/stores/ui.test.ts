@@ -75,6 +75,26 @@ describe('uiStore', () => {
     expect(ui.getState().parkedDrafts).toEqual({});
   });
 
+  it('closes an edit keeping its typed text, and just closes one with none', () => {
+    const ui = createUiStore();
+    const conversationId = conversationIdFor('a');
+    const target = { conversationId, messageId: 'm-1' as MessageId };
+    ui.getState().closeEditingKeepingDraft();
+    expect(ui.getState().editing).toBeNull();
+    // Nothing typed: closed, nothing kept.
+    ui.getState().setEditing(target);
+    ui.getState().closeEditingKeepingDraft();
+    expect(ui.getState().editing).toBeNull();
+    expect(ui.getState().parkedDrafts).toEqual({});
+    // Typed text comes back when the message is edited again.
+    ui.getState().setEditing(target);
+    ui.getState().setEditDraft('typed');
+    ui.getState().closeEditingKeepingDraft();
+    expect(ui.getState().editing).toBeNull();
+    ui.getState().setEditing(target);
+    expect(ui.getState().editing).toMatchObject({ messageId: 'm-1', draft: 'typed' });
+  });
+
   it('caps the toast queue', () => {
     let n = 0;
     const store = createUiStore(() => `t${++n}`);

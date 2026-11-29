@@ -1626,6 +1626,40 @@ accessibility.
   not be sent" (all four); journeys/test_connection.py ::
   a_reaction_sent_with_the_connection_down_says_it_failed.
 
+### M20. Quick reply and quick edit keys
+
+- **Rule**: Mod+↑ / Mod+↓ reply to the previous / next message, and Mod+Shift+↑ / Mod+Shift+↓ edit
+  your previous / next message. They are ordinary default shortcuts (rebindable and listed in
+  Settings → Keybinds; Mod is Cmd on macOS; with Alt, or the other of Ctrl and Cmd, held they do not
+  match). They work wherever focus is in the open chat: the composer (also in Vim mode's Insert and
+  Normal mode, and with a reply or an edit already open), the message list, a message's controls and
+  the inline editor; and nowhere else: a dialog, a menu, a picker, the composer's suggestions, the
+  switcher, search, Settings or a voice message being recorded leaves them to their own meaning. In
+  the composer they replace the field's own paragraph jump. **Reply**: with none pending Mod+↑ starts
+  one to the newest message R would accept; each further Mod+↑ moves it to the next older one that R
+  accepts, Mod+↓ to the next newer one, and Mod+↓ past the newest cancels it (with none pending it
+  does nothing). Mod+↑ at the oldest loaded message asks for older history, as ↑ on the list does,
+  and stays; a chat with no message R accepts (one you cannot write in) does nothing. What is typed
+  stays; focus stays in the composer, and from the message list goes to the composer, as with R. The
+  message is scrolled into view only when it is off screen and gets the reply bar and mark R gives.
+  **Edit**: Mod+Shift+↑ starts editing your newest message E accepts (24 hours, has text, ten edits,
+  note-to-self exempt), then steps to older or, with Mod+Shift+↓, newer ones, stays on the oldest, and
+  closes the edit past the newest. Leaving an edit that way, to another message or to close it, keeps
+  its typed text for when that message is edited again (Esc still cancels and drops it). Closing
+  from the inline editor puts focus in the composer, or on the message list with Vim's navigation
+  keys on. The keys never change Vim's mode and are not Vim keys.
+- **Why**: User request (reply to and edit messages from the keyboard without leaving the field,
+  also with Vim mode on).
+- **Pinned by**: core/commands/commands.test.ts :: binds each default to the keys docs/KEYBOARD.md
+  lists, and lists nothing else; core/stores/ui.test.ts :: closes an edit keeping its typed text, and
+  just closes one with none; ui/features/chat/quickKeys.test.tsx (all: the reply walk, skipping what
+  R refuses, the oldest message, from the list, a chat you cannot write in; the edit walk, the oldest,
+  typed text kept, from the inline editor, Mod+↑ is not "edit the last message"; Alt and the wrong Mod,
+  a dialog, a menu or recording, focus outside the chat; rebinding); ui/plugins/vim/vim.integration.test.tsx
+  :: describe "Vim mode: quick reply and edit keys" (Insert, Normal, from the list);
+  journeys/test_keyboard.py :: quick_reply_keys_step_and_cancel; journeys/test_vim.py ::
+  vim_normal_mode_quick_edit_key_opens_the_edit.
+
 ---
 
 ## P. Composer

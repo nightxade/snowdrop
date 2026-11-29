@@ -158,6 +158,10 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
       },
 
       focusLatest,
+
+      loadOlder() {
+        d().loadOlder();
+      },
     };
   }, []);
 }

@@ -18,6 +18,10 @@ export const CoreCommand = {
   JumpToPresent: 'core.jumpToPresent',
   ShortcutHelp: 'core.shortcutHelp',
   RecordVoiceNote: 'core.recordVoiceNote',
+  QuickReplyOlder: 'core.quickReplyOlder',
+  QuickReplyNewer: 'core.quickReplyNewer',
+  QuickEditOlder: 'core.quickEditOlder',
+  QuickEditNewer: 'core.quickEditNewer',
 } as const;
 
 export type CoreCommandId = (typeof CoreCommand)[keyof typeof CoreCommand];
@@ -43,6 +47,12 @@ export const DEFAULT_KEYBINDS: Readonly<Record<CoreCommandId, string>> = {
   [CoreCommand.ShortcutHelp]: 'Mod+/',
   // The same shortcut Signal Desktop uses to start a voice message.
   [CoreCommand.RecordVoiceNote]: 'Mod+Shift+Y',
+  // Reply to the previous / next message, and edit your previous / next message, from the
+  // composer or the message list without leaving the keyboard.
+  [CoreCommand.QuickReplyOlder]: 'Mod+Up',
+  [CoreCommand.QuickReplyNewer]: 'Mod+Down',
+  [CoreCommand.QuickEditOlder]: 'Mod+Shift+Up',
+  [CoreCommand.QuickEditNewer]: 'Mod+Shift+Down',
 };
 
 /**

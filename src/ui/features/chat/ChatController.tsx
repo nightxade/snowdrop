@@ -31,6 +31,8 @@ export interface ListNavigation {
   focus(): void;
   /** Focuses the newest message and scrolls it into view (composer → messages). */
   focusLatest(): void;
+  /** Loads older history when there is any, as ↑ on the oldest loaded message does; focus stays. */
+  loadOlder(): void;
 }
 
 export interface ListHandle extends ListNavigation {

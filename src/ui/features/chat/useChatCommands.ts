@@ -11,6 +11,7 @@ import { useSnowdrop } from '@/ui/hooks';
 import { markUnread } from '@/ui/features/conversation';
 import { useChatController } from './ChatController';
 import type { MessageAction } from './list/rowState';
+import { quickEdit, quickKeysAvailable, quickReply } from './quickKeys';
 
 const MESSAGE_ACTIONS: readonly [id: string, title: string, action: MessageAction][] = [
   [MessageCommand.Reply, 'Reply to focused message', 'reply'],
@@ -94,6 +95,26 @@ export function useChatCommands(): void {
           chat.startVoiceNote();
         },
       }),
+      ...(
+        [
+          [CoreCommand.QuickReplyOlder, 'Reply to the previous message', quickReply, 'older'],
+          [CoreCommand.QuickReplyNewer, 'Reply to the next message', quickReply, 'newer'],
+          [CoreCommand.QuickEditOlder, 'Edit your previous message', quickEdit, 'older'],
+          [CoreCommand.QuickEditNewer, 'Edit your next message', quickEdit, 'newer'],
+        ] as const
+      ).map(([id, title, quick, step]) =>
+        commands.register({
+          id,
+          title,
+          category: 'Messages',
+          keybind: DEFAULT_KEYBINDS[id],
+          allowInInputs: true,
+          enabled: () => quickKeysAvailable(app),
+          run: () => {
+            quick(app, chat, step);
+          },
+        }),
+      ),
       commands.register({
         id: NavCommand.OpenSearch,
         title: 'Open search in conversation',
