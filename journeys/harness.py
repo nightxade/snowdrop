@@ -3,7 +3,7 @@ Drives the app in real WebKitGTK (the engine of the desktop build) for user
 journeys: real GDK key, pointer and scroll events, in an offscreen window.
 
 Needs only the system PyGObject (Gtk 3, WebKit2 4.1). Nothing here touches the
-user's data: every journey gets a fresh webview with an ephemeral data manager.
+user's data: every journey gets a fresh page load in a webview with an ephemeral data manager.
 """
 import functools
 import gc
@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+from urllib.parse import urlsplit
 
 # No GPU or compositor under an offscreen window: render in software, and use
 # the X11 backend (XWayland on Wayland desktops), where synthetic input into
@@ -160,6 +161,17 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
 # settings that make the demo open straight into the app, quiet and themed.
 # `__SETTINGS__` is the stored settings object (JSON), `__NOTIFICATIONS__` and `__MIC_DENIED__` true or false.
 PRELOAD_JS = r"""
+// What this page started with, before anything of ours or the app's touches storage: the runner checks that
+// it is nothing (see Page.open), since the webview is reused between journeys.
+window.__started = { local: null, session: null, cookie: null, idb: null, navigation: null };
+(function () {
+  var s = window.__started;
+  try { s.local = Object.keys(localStorage); } catch (e) { s.local = 'unreadable: ' + e; }
+  try { s.session = Object.keys(sessionStorage); } catch (e) { s.session = 'unreadable: ' + e; }
+  try { s.cookie = document.cookie; } catch (e) { s.cookie = 'unreadable: ' + e; }
+  try { s.navigation = performance.getEntriesByType('navigation')[0].type; } catch (e) { s.navigation = 'unreadable: ' + e; }
+  try { indexedDB.databases().then(function (dbs) { s.idb = dbs.map(function (d) { return d.name; }); }, function (e) { s.idb = 'unreadable: ' + e; }); } catch (e) { s.idb = 'unreadable: ' + e; }
+})();
 (function () {
   // A fixed clock: the demo world is built from the current time, so without this the chats hold
   // different messages at different hours and dates. Every run starts at the same local moment
@@ -190,6 +202,18 @@ window.__inputSeen = 0;
     try { window.webkit.messageHandlers.inputseen.postMessage(window.__inputSeen); } catch (e) { /* counted anyway */ }
   }, true);
 });
+// The app is up once the driver is installed (`window.__journey`) and the conversation list shows a row: the
+// page tells the runner (with what it started with) instead of the runner polling for it.
+(function () {
+  var driver, posted = false;
+  function check() {
+    if (posted || !driver || !document.querySelector('[data-snowdrop=conversation-row]')) return;
+    posted = true;
+    try { window.webkit.messageHandlers.pageready.postMessage(JSON.stringify(window.__started)); } catch (e) { /* the runner falls back to polling */ }
+  }
+  Object.defineProperty(window, '__journey', { configurable: true, get: function () { return driver; }, set: function (v) { driver = v; check(); } });
+  new MutationObserver(function (_m, obs) { check(); if (posted) obs.disconnect(); }).observe(document, { childList: true, subtree: true });
+})();
 window.__errors = [];
 window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });
 window.addEventListener('unhandledrejection', function (e) { window.__errors.push('rejection: ' + String(e.reason)); });
@@ -308,9 +332,12 @@ def _step(fn):
 
 
 # One web context (and so one web process and one memory cache) with an ephemeral data manager per
-# runner process, reused by every journey that process runs: each journey still gets its own webview
-# and a fresh page load (nothing of the app is reset in place), and everything the previous journey
-# stored (local and session storage, IndexedDB, cookies, caches) is cleared when it closes.
+# runner process, reused by every journey that process runs. Each journey gets a fresh page load (the app
+# is never reset in place) and, in the same webview and window as the journey before it (`_SHELL`: opening
+# a webview costs ~0.15 s, a navigation inside one far less), unless that journey resized the window or the
+# webview did not go blank in time. Everything the previous journey stored (local and session storage,
+# IndexedDB, cookies) is cleared when it closes, and every page checks at its start that it found none
+# (`Page._check_fresh`).
 _CONTEXT = {}
 
 
@@ -345,6 +372,9 @@ def _clear_website_data():
         raise JourneyFailure(f'could not clear the website data between journeys: {done.get("error", "timed out")}')
 
 
+_SHELL = {}
+
+
 class Page:
     """One webview showing the app. Everything a journey does goes through here."""
 
@@ -356,27 +386,41 @@ class Page:
         self.mods = Gdk.ModifierType(0)  # modifier keys currently held down
         self._seen_mark = 0  # the page's input count when the last step's barrier returned
         self._seen = 0  # the page's input count as last posted by the page
+        self._resized = False
         display = Gdk.Display.get_default()
         seat = display.get_default_seat()
         self._keymap = Gdk.Keymap.get_for_display(display)
         self._keyboard = seat.get_keyboard()
         self._pointer = seat.get_pointer()
 
+        self._page_ready = False  # the page said the app is up (`pageready`, see PRELOAD_JS)
+        script = WebKit2.UserScript.new(
+            preload_js(stored_settings, notifications, microphone),
+            WebKit2.UserContentInjectedFrames.ALL_FRAMES,
+            WebKit2.UserScriptInjectionTime.START,
+            [f'{urlsplit(base_url).scheme}://{urlsplit(base_url).hostname}/*'],  # the app only, not the blank page between journeys
+            None,
+        )
+        shell = _SHELL.get('shell')
+        if shell is not None:
+            shell['page'] = self
+            shell['content'].remove_all_scripts()
+            shell['content'].add_script(script)
+            self.webview, self.window = shell['webview'], shell['window']
+            self._shell = shell
+            self.phases['init'] = time.monotonic() - t_init
+            return
+
         context = _shared_context()
         settings = WebKit2.Settings()
         settings.set_property('hardware-acceleration-policy', WebKit2.HardwareAccelerationPolicy.NEVER)
         content = WebKit2.UserContentManager()
-        content.add_script(
-            WebKit2.UserScript.new(
-                preload_js(stored_settings, notifications, microphone),
-                WebKit2.UserContentInjectedFrames.ALL_FRAMES,
-                WebKit2.UserScriptInjectionTime.START,
-                None,
-                None,
-            )
-        )
+        content.add_script(script)
+        shell = {'page': self, 'content': content}
         content.register_script_message_handler('inputseen')
-        content.connect('script-message-received::inputseen', self._on_input_seen)
+        content.connect('script-message-received::inputseen', lambda m, msg: shell['page']._on_input_seen(m, msg))
+        content.register_script_message_handler('pageready')
+        content.connect('script-message-received::pageready', lambda m, msg: shell['page']._on_page_ready(m, msg))
         self.webview = WebKit2.WebView(web_context=context, user_content_manager=content, settings=settings)
         # Nothing in the runner has a microphone, camera or location to give: a permission prompt that reaches
         # here is answered "no". (In practice a microphone request in the offscreen window is never answered at all;
@@ -388,6 +432,8 @@ class Page:
         self.window.add(self.webview)
         self.window.show_all()
         pump(25)
+        shell.update(webview=self.webview, window=self.window)
+        self._shell = shell
         self.phases['init'] = time.monotonic() - t_init
 
     # ------------------------------------------------------------ window
@@ -395,6 +441,7 @@ class Page:
     @_step
     def resize(self, width, height):
         """Resizes the window (and so the page), as a user dragging its edge would."""
+        self._resized = True
         self.webview.set_size_request(width, height)
         self.window.set_default_size(width, height)
         self.window.resize(width, height)
@@ -413,19 +460,26 @@ class Page:
             if event == WebKit2.LoadEvent.FINISHED:
                 done['ok'] = True
 
-        self.webview.connect('load-changed', on_load)
+        load_handler = self.webview.connect('load-changed', on_load)
         url = self.base_url + (('?' + self.query) if self.query else '')
         self.webview.load_uri(url)
-        if not pump_until(lambda: 'ok' in done, 20000):
-            raise JourneyFailure('the app did not finish loading')
-        t_loaded = time.monotonic()
-        self.phases['load'] = t_loaded - t_open
         # An offscreen window never becomes the active window, so the page
-        # would never count as focused and WebKit drops keyboard input.
+        # would never count as focused and WebKit drops keyboard input. Given while the page loads, so the
+        # app boots focused, as in a window the user has just opened, and the pauses cost no time of their own.
         self.webview.grab_focus()
         pump(10)
         self.window_focus(True)
-        self.wait_for('!!window.__journey && !!document.querySelector("[data-snowdrop=conversation-row]")', 20000)
+        loaded = pump_until(lambda: 'ok' in done, 20000)
+        self.webview.disconnect(load_handler)
+        if not loaded:
+            raise JourneyFailure('the app did not finish loading')
+        t_loaded = time.monotonic()
+        self.phases['load'] = t_loaded - t_open
+        # The page says when the app is up (no polling); if it never does, the same condition is polled for
+        # the usual failure message.
+        if not pump_until(lambda: self._page_ready, 20000):
+            self.wait_for('!!window.__journey && !!document.querySelector("[data-snowdrop=conversation-row]")', 1000)
+        self._check_fresh()
         self.phases['ready'] = time.monotonic() - t_loaded
 
     @_step
@@ -440,9 +494,48 @@ class Page:
         self.webview.emit('focus-in-event' if focused else 'focus-out-event', ev)
         pump(40)
 
+    def _check_fresh(self):
+        """The webview is reused between journeys: the page must have started with no local or session storage,
+        no IndexedDB database and no cookie, as a plain navigation (not a reload or a history entry)."""
+        started = getattr(self, '_started', None)
+        if started is None:
+            raise JourneyFailure('the page did not report what it started with')
+        stale = {k: v for k, v in started.items() if k != 'navigation' and v not in ([], '')}
+        if started.get('navigation') != 'navigate':
+            stale['navigation'] = started.get('navigation')
+        if stale:
+            raise JourneyFailure(f'the page did not start fresh (left from the journey before?): {stale}')
+
+    def _blank(self):
+        """Shows an empty page in place of the app (so it stops running and lets go of its storage);
+        False if that did not happen in time."""
+        if self._resized:
+            return False
+        done = {}
+
+        def on_load(_wv, event):
+            if event == WebKit2.LoadEvent.FINISHED:
+                done['ok'] = True
+
+        handler = self.webview.connect('load-changed', on_load)
+        self.webview.load_uri('about:blank')
+        ok = pump_until(lambda: 'ok' in done, 3000)
+        self.webview.disconnect(handler)
+        return ok
+
     def close(self):
+        """Ends the journey: the webview is kept for the next one (an empty page replaces the app, then the
+        stored data is cleared), unless it was resized or did not blank in time: then it is destroyed."""
         t_close = time.monotonic()
+        if self._blank():
+            self.webview = self.window = None
+            _SHELL['shell'] = self._shell
+            _clear_website_data()
+            self.phases['close'] = time.monotonic() - t_close
+            return
+        _SHELL.clear()
         self.window.destroy()
+        self._shell.clear()  # it holds the view too
         # Let go of the webview before clearing: a view that is still referenced holds the clear up for seconds.
         self.webview = self.window = None
         gc.collect()
@@ -563,6 +656,13 @@ class Page:
         return r['x'] + r['w'] / 2.0, r['y'] + r['h'] / 2.0
 
     # ------------------------------------------------------------ input barrier
+
+    def _on_page_ready(self, _manager, message):
+        try:
+            self._started = json.loads(message.get_js_value().to_string())
+        except (ValueError, TypeError):
+            self._started = None
+        self._page_ready = True
 
     def _on_input_seen(self, _manager, message):
         self._seen = int(message.get_js_value().to_double())

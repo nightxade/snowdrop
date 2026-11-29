@@ -674,16 +674,26 @@ four minutes on a busy machine; `--area` and `--changed` run just a part).
 Journeys run four at a time (`--jobs N`, or `JOURNEY_JOBS`; `--jobs 1` runs them in turn; more than
 four did not make a run faster, since four already keep the cores busy, and made it flakier): each
 worker is its own WebKit process, taking journeys from one queue, slowest first by the last run's
-times (`journeys/shots/timings.json`, pruned to the journeys that exist). A worker shares one web
-context (one web process and memory cache, one ephemeral data manager) across its journeys, but each
-journey gets a new webview and a fresh page load, and the website data (local and session storage,
-IndexedDB, cookies) is cleared when it closes, so nothing carries over. Every input step waits until the page
+times (`journeys/shots/timings.json`, pruned to the journeys that exist; `--shuffle [--seed N]` runs them
+in a random order instead, to show that none depends on the one before it). A worker shares one web
+context (one web process and memory cache, one ephemeral data manager) across its journeys, and one
+webview and window too (opening a webview costs more than a navigation inside one), but every journey
+gets a fresh page load: the app is never reset in place. When a journey ends the webview goes to a blank
+page (the app stops) and the website data (local and session storage, IndexedDB, cookies) is cleared, so
+nothing carries over, and each page checks at its very start, before the app or the harness touches
+storage, that it found none (and that it was a plain navigation): a journey that finds anything left fails
+with that said. A journey that resized the window, or a webview that did not go blank in time, is
+destroyed instead and the next journey opens a new one. Every input step waits until the page
 has received its own key and pointer events (the page counts them), so under load a step never
 returns with keys still queued for the next step to overtake.
 
-The journey bundle's demo backend answers with almost no latency until the conversation list is in
-(`src/app/journeyDriver.ts`), so the boot costs a journey about a third of a second less; after that it
-has its normal 120 ms round trip. `--timing` prints where a run's time went.
+How a journey starts: the harness gives the window focus while the page loads (so the app boots focused),
+and the page itself says when the app is up (the driver is installed and the conversation list shows a row:
+a message to the runner, not polling). The journey bundle's demo backend answers with almost no latency
+for the whole boot (connect, the conversation list, and the history each chat opens with), so the boot
+costs a journey about half a second less; its normal 120 ms round trip is back as soon as the session is
+ready (`src/app/journeyDriver.ts`), before the journey's first step. `--timing` prints where a run's time
+went.
 
 Two tiers. `npm run journeys` runs the fast tier, the commit gate: every journey except those
 marked `slow=True` (`@journey(slow=True)`), today only
@@ -796,7 +806,7 @@ settings merged over the defaults (a mode such as the TUI shell or Vim mode), a 
 user refused. Without `microphone`, a microphone request is never answered in the runner (the
 recorder waits in its starting state); it has no microphone either way.
 
-Each journey runs in a fresh webview with an ephemeral data store, and fails if
+Each journey runs on a fresh page load with an ephemeral, empty data store, and fails if
 the page reports an uncaught error, an unhandled rejection or a `console.error`
 (or does not answer at the end). Pick selectors from the `data-snowdrop`
 hooks (docs/THEMING.md) and ARIA roles; a CSS-module class only by its stable

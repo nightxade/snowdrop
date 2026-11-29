@@ -16,7 +16,13 @@ import type { MockBackend } from '@/core/backend/mock';
 import { MOCK_EMOJI_PNG } from '@/core/backend/mock/content/customEmoji';
 import { AppError } from '@/core/lib';
 import { messageId, type ConversationId, type Message } from '@/core/domain';
-import { attentionOf, isMuted, selectConversationView, uiSelectors } from '@/core/stores';
+import {
+  attentionOf,
+  isMuted,
+  selectConversationView,
+  sessionSelectors,
+  uiSelectors,
+} from '@/core/stores';
 import { previewText } from '@/ui/features/conversation';
 import type { Snowdrop } from './createSnowdrop';
 
@@ -30,9 +36,10 @@ let normalLatencyMs = 0;
 type WithLatency = { latencyMs: number };
 
 /**
- * A journey does not test the boot: the first few round trips (connect, the conversation list) run with
- * almost no latency, so each journey starts about a third of a second sooner. The demo's normal latency
- * is back as soon as the conversation list is in, before the journey takes its first step.
+ * A journey does not test the boot: the round trips of the boot (connect, the conversation list, the
+ * history each chat opens with) run with almost no latency, so each journey starts about half a second
+ * sooner. The demo's normal latency is back as soon as the initial sync is done (the session is ready,
+ * which is when the conversation list shows), before the journey takes its first step.
  */
 function bootWithoutLatency(backend: MockBackend): void {
   const target = backend as unknown as WithLatency;
@@ -40,16 +47,16 @@ function bootWithoutLatency(backend: MockBackend): void {
   if (normalLatencyMs > 1) target.latencyMs = 1;
 }
 
-function restoreLatencyOnceListed(snowdrop: Snowdrop, backend: MockBackend): void {
+function restoreLatencyOnceReady(snowdrop: Snowdrop, backend: MockBackend): void {
   const target = backend as unknown as WithLatency;
   if (target.latencyMs === normalLatencyMs) return;
   const restore = (): boolean => {
-    if (Object.keys(snowdrop.stores.conversations.getState().byId).length === 0) return false;
+    if (!sessionSelectors.ready(snowdrop.stores.session.getState())) return false;
     target.latencyMs = normalLatencyMs;
     return true;
   };
   if (restore()) return;
-  const stop = snowdrop.stores.conversations.subscribe(() => {
+  const stop = snowdrop.stores.session.subscribe(() => {
     if (restore()) stop();
   });
 }
@@ -422,11 +429,39 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
   };
 }
 
-/** Installs `window.__journey` once the demo backend is up. */
+/** Longest wait for the plugins before the driver is installed anyway. */
+const PLUGINS_SETTLE_MS = 5000;
+
+/**
+ * Resolves once every enabled plugin has started or failed (at once in safe mode, where none
+ * start). The conversation list can show before the plugins start, and a journey's first key
+ * must reach the plugins' key layers (e.g. Vim's Esc).
+ */
+export function pluginsSettled(snowdrop: Pick<Snowdrop, 'plugins'>): Promise<void> {
+  const { plugins } = snowdrop;
+  const settled = () =>
+    plugins.safeMode ||
+    plugins.list().every((p) => !p.enabled || p.status === 'running' || p.status === 'failed');
+  if (settled()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      unsubscribe();
+      clearTimeout(timer);
+      resolve();
+    };
+    const unsubscribe = plugins.subscribe(() => {
+      if (settled()) done();
+    });
+    const timer = setTimeout(done, PLUGINS_SETTLE_MS);
+  });
+}
+
+/** Installs `window.__journey` once the demo backend is up and the plugins have started. */
 export function installJourneyDriver(snowdrop: Snowdrop): void {
-  void snowdrop.backendReady.then(() => {
+  void snowdrop.backendReady.then(async () => {
     if (!prepared) return;
-    restoreLatencyOnceListed(snowdrop, prepared);
+    restoreLatencyOnceReady(snowdrop, prepared);
+    await pluginsSettled(snowdrop);
     Object.assign(window, { __journey: createJourneyDriver(snowdrop, prepared) });
   });
 }

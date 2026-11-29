@@ -19,7 +19,13 @@ import type { ConversationId } from '@/core/domain';
 import { bootSnowdrop } from '@/test/renderWithSnowdrop';
 import { createMemoryStorage } from '@/core/persistence';
 import { createSnowdrop } from './createSnowdrop';
-import { createJourneyDriver } from './journeyDriver';
+import { sessionSelectors } from '@/core/stores';
+import {
+  createJourneyDriver,
+  installJourneyDriver,
+  pluginsSettled,
+  prepareJourneyBackend,
+} from './journeyDriver';
 import { installBootHelpers } from './installBootHelpers';
 
 const SRC = join(process.cwd(), 'src');
@@ -130,6 +136,86 @@ describe('journey driver', () => {
     const stop = installBootHelpers({ snowdrop, safeMode: false });
     expect('__journey' in window).toBe(false);
     stop();
+  });
+});
+
+describe('journey driver: the boot', () => {
+  it('runs the whole initial sync with almost no latency, and has the demo’s own back once the session is ready', async () => {
+    const snowdrop = createSnowdrop({ storage: createMemoryStorage(), mockLatencyMs: 120 });
+    snowdrop.stores.settings
+      .getState()
+      .update('connection', { backend: 'mock', mockLiveliness: false });
+    const backend = (await snowdrop.backendReady) as MockBackend;
+    const latency = () => (backend as unknown as { latencyMs: number }).latencyMs;
+    prepareJourneyBackend(backend);
+    installJourneyDriver(snowdrop);
+    expect(latency()).toBe(1);
+    // The conversation list is in well before the sync is done (each chat's history is still to be seeded).
+    let latencyWhenListed: number | null = null;
+    const stop = snowdrop.stores.conversations.subscribe((state) => {
+      if (latencyWhenListed === null && Object.keys(state.byId).length > 0)
+        latencyWhenListed = latency();
+    });
+    try {
+      await act(async () => {
+        await snowdrop.start();
+        await snowdrop.sync.idle();
+      });
+      expect(latencyWhenListed).toBe(1);
+      expect(sessionSelectors.ready(snowdrop.stores.session.getState())).toBe(true);
+      expect(latency()).toBe(120);
+    } finally {
+      stop();
+      Reflect.deleteProperty(window, '__journey');
+      await snowdrop.dispose();
+    }
+  });
+});
+
+describe('journey driver: the plugins', () => {
+  type Info = { enabled: boolean; status: string };
+  function fakePlugins(initial: Info[], safeMode = false) {
+    let list = initial;
+    const listeners = new Set<() => void>();
+    const plugins = {
+      safeMode,
+      list: () => list,
+      subscribe: (fn: () => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    };
+    const set = (next: Info[]) => {
+      list = next;
+      for (const fn of listeners) fn();
+    };
+    return { snowdrop: { plugins } as never, set };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('waits until every enabled plugin has started or failed', async () => {
+    const f = fakePlugins([
+      { enabled: true, status: 'starting' },
+      { enabled: false, status: 'stopped' },
+    ]);
+    let done = false;
+    void pluginsSettled(f.snowdrop).then(() => (done = true));
+    await flush();
+    expect(done).toBe(false);
+    f.set([
+      { enabled: true, status: 'running' },
+      { enabled: false, status: 'stopped' },
+    ]);
+    await flush();
+    expect(done).toBe(true);
+  });
+
+  it('does not wait in safe mode, where no plugin starts', async () => {
+    const f = fakePlugins([{ enabled: true, status: 'stopped' }], true);
+    let done = false;
+    void pluginsSettled(f.snowdrop).then(() => (done = true));
+    await flush();
+    expect(done).toBe(true);
   });
 });
 

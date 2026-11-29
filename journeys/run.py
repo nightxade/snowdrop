@@ -7,7 +7,7 @@ Runs the user journeys (journeys/test_*.py) against a served journey build.
 Without names it runs the fast tier (the commit gate); `--full` adds the journeys marked `slow=True`.
 Naming journeys runs exactly those, whatever their tier.
 
-Each journey gets a fresh webview. One line per journey; a failure prints the
+Each journey gets a fresh page load and empty storage (the webview itself is reused, see harness.py). One line per journey; a failure prints the
 journeys/ line that failed and saves a screenshot under journeys/shots/.
 `--jobs N` (default 4) runs N journeys at once, each worker its own WebKit.
 Exit status is non-zero if any journey failed.
@@ -16,6 +16,7 @@ import argparse
 import importlib.util
 import json
 import os
+import random
 import selectors
 import subprocess
 import sys
@@ -79,7 +80,7 @@ def is_the_known_failure(entry, exc, where):
 
 
 def run_one(entry, base_url, shots, phases=None):
-    """Runs one journey in a fresh webview; returns its failure, or None. `phases`, if given, is filled with
+    """Runs one journey on a fresh page load; returns its failure, or None. `phases`, if given, is filled with
     where the time went (see harness.Page.phases)."""
     page = harness.Page(base_url, entry['query'], entry.get('settings'), entry.get('notifications', False), entry.get('microphone'))
     failure = None
@@ -169,10 +170,10 @@ def slowest_first(selected):
 WORKER_TIMES = []
 
 
-def run_parallel(selected, base_url, jobs):
+def run_parallel(selected, base_url, jobs, keep_order=False):
     """`jobs` worker processes (each its own WebKit, pages ephemeral as always) take journeys from one
-    queue, slowest first; results are yielded as they finish."""
-    queue = [entry['name'] for entry in slowest_first(selected)]
+    queue, slowest first (or in the order given, with `keep_order`); results are yielded as they finish."""
+    queue = [entry['name'] for entry in (selected if keep_order else slowest_first(selected))]
     workers = []
     run_start = time.monotonic()
     WORKER_TIMES.clear()
@@ -265,7 +266,7 @@ def print_timing(total, took_by_name, phases_by_name):
 
 
 def run_fuzz(args):
-    """`--fuzz`: seeded random walks, one fresh webview per seed. Every seed runs, even after one fails;
+    """`--fuzz`: seeded random walks, one fresh page load per seed. Every seed runs, even after one fails;
     each failure is printed with its replay command. Returns 1 if any seed failed."""
     import fuzz
 
@@ -321,7 +322,8 @@ def main():
     ap.add_argument('--url', required=True)
     ap.add_argument('names', nargs='*')
     ap.add_argument('--fuzz', action='store_true', help='run the random walk (journeys/fuzz.py) instead of the journeys')
-    ap.add_argument('--seed', type=int, action='append', help='fuzz: a seed (repeat for several)')
+    ap.add_argument('--seed', type=int, action='append', help='fuzz: a seed (repeat for several); with --shuffle: the order\'s seed')
+    ap.add_argument('--shuffle', action='store_true', help='run the journeys in a random order (not slowest first), to show none depends on the one before it; prints its seed')
     ap.add_argument('--seeds', help='fuzz: a range of seeds, A-B (inclusive)')
     ap.add_argument('--mode', default='standard', help='fuzz: standard, vim, tui, compact, theme, or seed (one of them by the seed)')
     ap.add_argument('--steps', type=int, default=300, help='fuzz: steps per seed (default 300)')
@@ -365,11 +367,17 @@ def main():
         if areas:
             print(f'running {len(selected)} journeys of the area(s): {", ".join(sorted(areas))}', flush=True)
 
+    if args.shuffle:
+        seed = args.seed[-1] if args.seed else random.SystemRandom().randrange(1, 10**6)
+        selected = list(selected)
+        random.Random(seed).shuffle(selected)
+        print(f'shuffled: the journeys run in a random order, seed {seed} (repeat it with --shuffle --seed {seed})', flush=True)
+
     shots = HERE / 'shots'
     started = time.monotonic()
     jobs = max(1, min(args.jobs, len(selected)))
     if jobs > 1:
-        results = run_parallel(selected, args.url, jobs)
+        results = run_parallel(selected, args.url, jobs, keep_order=args.shuffle)
     else:
         results = (outcome(entry, *timed(entry, args.url, shots)) for entry in selected)
     failed = still_known = 0
