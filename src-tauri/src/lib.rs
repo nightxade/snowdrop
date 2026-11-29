@@ -22,6 +22,7 @@ pub mod link_preview;
 pub mod logfile;
 pub mod mic_gate;
 pub mod native_build;
+pub mod navigation;
 pub mod notifications;
 pub mod paste_gate;
 pub mod perf;
@@ -196,6 +197,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(Arc::new(notifications::Notifications::default()))
         .plugin(tauri_plugin_opener::init())
+        // The main webview never leaves the app (`navigation.rs`).
+        .plugin(navigation::plugin())
         // Voice notes: the microphone, once, right after a real click or key
         // press; nothing else is ever granted (`mic_gate.rs`).
         .on_permission_request(|webview, kind| {

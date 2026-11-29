@@ -350,7 +350,10 @@ After import:
 - Importing a theme whose id you already have asks before replacing it.
 - A theme **with CSS** applies on probation: a "Keep this theme?" bar counts
   down 10 seconds and reverts automatically unless you press Keep, so CSS that
-  hides the UI can't stick.
+  hides the UI can't stick. The bar can't be restyled by the CSS on trial: it
+  lives in a shadow root on a host with `!important` inline styles, and uses
+  plain system colours. (Another element drawn over it is the one thing that
+  can still hide it; the countdown is the backstop.)
 - Stored themes are validated again every time they load (`toTheme`):
   storage is untrusted too.
 - Tokens a theme leaves out keep Dusk's values. A light theme should therefore
@@ -594,16 +597,24 @@ themes can't fetch anything, with two independent layers.
 `sanitizeUserCss` (`src/core/themes/sanitize.ts`) runs on Custom CSS and theme
 CSS on import, on load and again inside the engine, whatever the caller did.
 
-- The CSS is split into statements at `{`, `;` and `}` outside strings,
-  comments and parentheses (so the `;` in `url(data:…;base64,…)` doesn't split).
-- Each statement is judged on a **normalised copy**: comments stripped, CSS
-  escapes decoded (`@\69mport`, `https\3a //`), lower-cased. Tricks like
-  `@import/**/url()` or escaped letters therefore can't hide a reference.
-- A statement that mentions `@import`, `url(`, `src(`, `image-set(`,
-  `image(`, `cross-fade(` or `element(` is **removed** unless every target is
-  inline (`data:` or `blob:`). A `var()` inside `src(` or `image-set(` counts
-  as remote, since the custom property could hold a URL (the property itself,
-  a plain string, is harmless and stays). If the reference is in a block's
+- The CSS is **tokenised once** (strings, comments, escapes, `url(` tokens,
+  functions). That one token stream is used both to split the CSS into
+  statements at `{`, `;` and `}` (outside strings, comments and parentheses, so
+  the `;` in `url(data:…;base64,…)` doesn't split) and to judge each statement,
+  so a `/*` inside a string can't hide anything.
+- Names are compared decoded and lower-cased (`@\69mport`, `https\3a //`), and
+  comments are dropped. Tricks like `@import/**/url()` or escaped letters
+  therefore can't hide a reference.
+- `@import` is **always removed**, whatever it imports, `data:` URLs included:
+  the imported sheet is never sanitised, so nothing a user's CSS imports can be
+  safe.
+- A statement that contains `url(`, `src(`, `image-set(` (also
+  `-webkit-image-set(`), `image(`, `cross-fade(` or `element(` is **removed**
+  unless every target is inline (`data:` or `blob:`). Every string or `url(`
+  token inside one of those functions is a target, so one inline candidate
+  can't vouch for a remote one next to it. A `var()` inside them counts as
+  remote, since the custom property could hold a URL (the property itself, a
+  plain string, is harmless and stays). If the reference is in a block's
   prelude, the whole block goes. Surviving statements are emitted exactly as
   written.
 
@@ -611,6 +622,7 @@ For example:
 
 ```css
 @import url('https://example.com/a.css'); /* removed */
+@import 'data:text/css,a{color:red}'; /* removed: no @import is kept */
 .a {
   color: red;
   background: url(https://example.com/p.png); /* this declaration removed */

@@ -7,3 +7,4 @@ export { DesktopBootedApp, type DesktopBootedAppProps } from './DesktopBootedApp
 export { installBootHelpers, type InstallBootHelpersOptions } from './installBootHelpers';
 export { StorageGate, type StorageGateProps } from './StorageGate';
 export { desktopStorageAdmin, installTerminalErrorLog, isTauri } from './platform';
+export { blockStrayDrops } from './strayDrops';

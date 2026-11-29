@@ -8,6 +8,7 @@ import { axe } from 'vitest-axe';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { ThemesPage } from './ThemesPage';
+import { findBar, inBar, queryBar } from './probationQueries';
 
 let snowdrop: Snowdrop | null = null;
 afterEach(async () => {
@@ -32,7 +33,7 @@ async function importTheme(container: HTMLElement) {
     fireEvent.change(input, { target: { files: [file] } });
     await Promise.resolve();
   });
-  return screen.findByRole('alertdialog', { name: 'Keep this theme?' });
+  return findBar('Keep this theme?');
 }
 
 describe('ThemesPage: import trial', () => {
@@ -42,9 +43,13 @@ describe('ThemesPage: import trial', () => {
     const { container, unmount } = renderWithSnowdrop(snowdrop, <ThemesPage />);
     const trial = await importTheme(container);
     expect(snowdrop.stores.settings.getState().appearance.themeId).toBe('trial');
-    expect((await axe(trial)).violations).toEqual([]);
+    // The host, not the bar: axe looks into its shadow root, and moves a node that sits outside the page.
+    expect(trial.isConnected).toBe(true);
+    expect(
+      (await axe(document.querySelector<HTMLElement>('[data-probation-host]')!)).violations,
+    ).toEqual([]);
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+      fireEvent.click(inBar().getByRole('button', { name: 'Keep' }));
     });
     unmount();
     expect(snowdrop.stores.settings.getState().appearance.themeId).toBe('trial');
@@ -92,7 +97,7 @@ describe('ThemesPage: import trial', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Replace/u }));
       await Promise.resolve();
     });
-    await screen.findByRole('alertdialog', { name: 'Keep this theme?' });
+    await findBar('Keep this theme?');
     unmount();
     expect(settings.getState().appearance.themeId).toBe(before);
     expect(settings.getState().customThemes.find((t) => t.id === 'trial')?.name).toBe('Original');
@@ -129,7 +134,7 @@ describe('ThemesPage: import trial', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Replace/u }));
       await Promise.resolve();
     });
-    await screen.findByRole('alertdialog', { name: 'Keep this theme?' });
+    await findBar('Keep this theme?');
     expect(settings.getState().appearance.themeId).toBe('trial');
     unmount();
     expect(settings.getState().appearance.themeId).toBe(before);
@@ -151,12 +156,12 @@ describe('ThemesPage: import trial', () => {
         });
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(screen.getByRole('alertdialog', { name: 'Keep this theme?' })).toBeTruthy();
+      expect(queryBar('Keep this theme?')).toBeTruthy();
       for (let i = 0; i < 10; i++)
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1000);
         });
-      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(queryBar('Keep this theme?')).toBeNull();
       expect(settings.getState().appearance.themeId).toBe(before);
       expect(settings.getState().customThemes.some((t) => t.id === 'trial')).toBe(false);
     } finally {

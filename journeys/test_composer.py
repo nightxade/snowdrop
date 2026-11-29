@@ -1,6 +1,6 @@
 """The composer's buttons (DECISIONS P2) and voice notes as far as a runner with no microphone can take them (P13)."""
 from common import COMPOSER, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle
-from harness import journey
+from harness import ExpectationFailed, journey
 
 FIELD = f'{COMPOSER}'
 BUTTONS = ('Stickers', 'Emoji', 'More options')
@@ -472,3 +472,40 @@ def slash_command_keeps_typed_text_literal_with_markdown_off(page):
     page.key('Enter')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("literal") && !{LAST_MESSAGE}.hasAttribute("data-pending")')
     page.expect(f'{LAST_MESSAGE}.querySelector("em") === null', 'the typed *these* was turned into italics')
+
+
+# A drag carrying a file (or a link), played as the page's own drag events: the harness has no native drag.
+def drag(selector, types, file=False):
+    """JS that plays dragenter, dragover and drop on `selector`; the result says which of them nothing cancelled."""
+    return (
+        '(() => { const dt = new DataTransfer();'
+        + (" dt.items.add(new File(['abc'], 'dropped.txt', { type: 'text/plain' }));" if file else '')
+        + ''.join(f' dt.setData({t!r}, "https://example.com/");' for t in types)
+        + f' const target = document.querySelector({selector!r});'
+        ' return ["dragenter", "dragover", "drop"].map((type) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }))); })()'
+    )
+
+
+@journey()
+def a_file_or_link_dropped_outside_the_chat_is_cancelled(page):
+    """A file, then a link, is dropped on the sidebar (outside every drop zone): the drop is cancelled, so the window can't navigate to it, and nothing is staged."""
+    open_conversation(page, 'dm-priya')
+    page.expect('document.querySelector("[data-snowdrop=sidebar]") !== null')
+    over_file = page.eval(drag('[data-snowdrop=sidebar]', [], file=True))
+    if over_file[1] or over_file[2]:
+        raise ExpectationFailed(f'a dropped file was left to the window (dragover, drop not cancelled: {over_file})')
+    over_link = page.eval(drag('[data-snowdrop=sidebar]', ['text/uri-list']))
+    if over_link[1] or over_link[2]:
+        raise ExpectationFailed(f'a dropped link was left to the window (dragover, drop not cancelled: {over_link})')
+    quiet(page)
+    page.expect(f'!document.querySelector({TRAY!r})', 'a file dropped on the sidebar was staged')
+
+
+@journey()
+def a_file_dropped_on_the_chat_is_still_staged(page):
+    """A file is dropped on the open chat: it is staged in the composer as before, and the drop is cancelled there too."""
+    open_conversation(page, 'dm-priya')
+    result = page.eval(drag('[data-snowdrop=message-pane]', [], file=True))
+    page.wait_for(f'!!document.querySelector({TRAY!r}) && document.querySelector({TRAY!r}).textContent.includes("dropped.txt")')
+    if result[2]:
+        raise ExpectationFailed(f'the drop on the chat was not cancelled ({result})')

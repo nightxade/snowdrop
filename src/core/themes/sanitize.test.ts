@@ -50,6 +50,56 @@ describe('Custom CSS sanitiser (B1)', () => {
     expect(out.removed.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    [
+      'a string holding a comment opener',
+      'a::before{content:"/*" url(https://evil.example/s1.png)}',
+    ],
+    [
+      'a comment opener in a string before a string target',
+      'a{background:image-set("/*" 1x, "https://evil.example/s2.png" 2x)}',
+    ],
+    [
+      'image-set with a data URL first',
+      'a{background:image-set(url(data:image/png;base64,AAAA) 2x, "https://evil.example/s3.png" 1x)}',
+    ],
+    [
+      'prefixed image-set with a data URL first',
+      'a{background:-webkit-image-set(url(data:image/png;base64,AAAA) 2x, "https://evil.example/s4.png" 1x)}',
+    ],
+    [
+      'cross-fade with a string',
+      'a{background:cross-fade(url(data:image/png;base64,AA), "https://evil.example/s5.png", 50%)}',
+    ],
+    [
+      'a quoted url() after a stray comment',
+      'a{background:url(/**/"https://evil.example/s6.png")}',
+    ],
+  ])('removes %s', (_label, css) => {
+    const out = sanitizeUserCss(css);
+    expect(out.css).not.toMatch(/evil\.example/u);
+    expect(out.removed.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['a data URL', '@import "data:text/css,a%7Bcolor%3Ared%7D";'],
+    ['a data url()', '@import url(data:text/css;base64,YXtjb2xvcjpyZWR9);'],
+    ['a blob URL', '@import "blob:http://x/1";'],
+    [
+      'a nested remote fetch',
+      '@import "data:text/css,a%7Bbackground%3A%75rl(https%3A%2F%2Fevil.example%2Fx)%7D";',
+    ],
+  ])('refuses @import of %s outright', (_label, css) => {
+    const out = sanitizeUserCss(css);
+    expect(out.css).not.toMatch(/import/u);
+    expect(out.removed).toHaveLength(1);
+  });
+
+  it('keeps the statements around a string that holds a comment opener', () => {
+    const css = 'a::before{content:"/* x"}\nb{color:red}';
+    expect(sanitizeUserCss(css)).toEqual({ css, removed: [] });
+  });
+
   it('removes a custom property URL used through image-set(var())', () => {
     const css =
       ':root{--u:"https://evil.example/v.png"}\na{background-image:image-set(var(--u) 1x)}';

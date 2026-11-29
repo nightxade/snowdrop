@@ -2312,9 +2312,13 @@ accessibility.
 
 ### T3. Theme and CSS sanitising
 
-- **Rule**: Remote `@import`, `url()`, `image-set()` and `src()` (also through `var()`) are removed;
-  themes and Custom CSS make no remote fetches; unknown tokens are rejected; accent text moves to
-  4.5:1 contrast. Stored CSS is sanitised again at load (R11).
+- **Rule**: `@import` is removed whatever it imports (a `data:` sheet included: the imported sheet is
+  never sanitised), and so are `url()`, `image-set()` (also `-webkit-`), `src()`, `image()`,
+  `cross-fade()` and `element()` unless every target is inline `data:`/`blob:`; any string or `url()`
+  inside one of those functions is a target, and a `var()` there counts as remote. The CSS is
+  tokenised once and that one token stream both splits it into statements and judges them, so a `/*`
+  inside a string hides nothing. Themes and Custom CSS make no remote fetches; unknown tokens are
+  rejected; accent text moves to 4.5:1 contrast. Stored CSS is sanitised again at load (R11).
 - **Why**: Security design.
 - **Pinned by**: core/themes/sanitize.test.ts (all); core/themes/custom.test.ts (all);
   test/themeExport.test.ts; test/contrast.test.ts (all); test/tokens-sync.test.ts;
@@ -2521,13 +2525,20 @@ accessibility.
   what Keep last saved) with no click, so CSS that hides the bar cannot stick; Revert does it at
   once, and leaving the page or closing Settings mid-trial reverts too. Empty CSS and a return to the
   kept CSS need no trial (Reset clears for good). The bar and countdown are the theme trial's
-  (`themes/probation.tsx`). The text is capped at 100 kB, the size a theme's CSS has: a paste past
+  (`themes/probation.tsx`). The bar sits in a shadow root (closed in the real app) on a host whose
+  inline style pins position, offsets, z-index (the maximum), display, visibility, opacity,
+  transform, filter, clip-path, pointer-events, font size, colour and content-visibility, all
+  `!important` after `all: initial`, so the CSS on trial can't hide, move or relabel it; inside, the
+  bar has its own styles in plain system colours (not the app's tokens, which that CSS can redefine).
+  Accepted residual: another element of the page can still be drawn over the host (an overlay with a
+  z-index as high placed later in the page); the countdown reverting by itself is the backstop. The text is capped at 100 kB, the size a theme's CSS has: a paste past
   it is refused whole, with a message, and the CSS stays as it was. The editor's line numbers are one
   text node, so a large paste does not build a span per line.
 - **Why**: User request (a safety net like the theme trial); a huge paste froze the page.
 - **Pinned by**: ui/features/settings/themes/CustomCssPage.test.tsx (all seven);
+  ui/features/settings/themes/probation.test.tsx (the host's inline style and shadow root);
   ui/primitives/CodeEditor.test.tsx (both); journeys/test_appearance.py ::
-  custom_css_edits_stay_only_on_keep.
+  custom_css_edits_stay_only_on_keep, custom_css_on_trial_cannot_relabel_the_keep_bar.
 - **Plugin settings numbers** are typed freely and clamped when the field is left or Enter is pressed,
   not on every keystroke. Pinned by ui/features/settings/plugins/plugins.test.tsx :: lets the value be
   typed freely and clamps it when the field is left.
@@ -2992,10 +3003,25 @@ accessibility.
 
 ### H14. Links open in the system browser
 
-- **Rule**: Only web and mail links open, in the system browser; the app navigates nowhere.
-- **Why**: Security audit.
-- **Pinned by**: src-tauri/src/commands.rs :: opens_only_web_and_mail_links; platform/tauri/
-  TauriTransport.test.ts :: opens web links in the system browser instead of navigating.
+- **Rule**: Only web and mail links open, in the system browser; the app navigates nowhere. The
+  desktop shell enforces it for the main webview itself (`navigation.rs`, a plugin `on_navigation`
+  hook): the app's own origins load (`tauri://localhost`, `http(s)://tauri.localhost`, the dev server
+  in dev, and `blob:` URLs made on those origins, which `<a download>` needs), an `http`/`https`
+  URL (the native context menu's "Open Link") is refused and handed to the system browser through
+  the same checks as a click, and everything else (`file:`, `data:`, `javascript:`, `about:blank`,
+  `mailto:`, other schemes) is refused, logged at debug without the URL. A new-window request has no
+  handler on a window made from the config, which Tauri answers by opening nothing. A file or link
+  dropped outside the drop zones is cancelled by the page (`app/strayDrops.ts`). Accepted residual:
+  a URL the `url` crate can't parse is let through by Tauri's own glue before the hook sees it.
+- **Why**: Security audit: right-click "Open Link" or a dropped file could replace the app with a page
+  that looks like the unlock screen.
+- **Pinned by**: src-tauri/src/commands.rs :: opens_only_web_and_mail_links; src-tauri/src/navigation.rs
+  (all six); app/strayDrops.test.ts (all four); journeys/test_composer.py ::
+  a_file_or_link_dropped_outside_the_chat_is_cancelled, a_file_dropped_on_the_chat_is_still_staged;
+  platform/tauri/TauriTransport.test.ts :: opens web links in the system browser instead of
+  navigating.
+- **Not pinned**: the native context menu and a real file drop in the running app (no headless
+  driver for them).
 
 ### H15. Linux notifications
 

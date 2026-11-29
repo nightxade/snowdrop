@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   App,
   AppErrorBoundary,
+  blockStrayDrops,
   createSnowdrop,
   desktopStorageAdmin,
   DesktopBootedApp,
@@ -16,6 +17,9 @@ import { markStartup } from '@/core/lib';
 import '@/ui/styles/global.css';
 
 markStartup('bundle evaluated');
+
+// A file or link dropped outside a drop zone does nothing (it would navigate the window).
+blockStrayDrops(document);
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');

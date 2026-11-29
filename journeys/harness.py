@@ -528,8 +528,10 @@ class Page:
 
     def rect(self, selector):
         r = self._run(
-            f'const e = document.querySelector({json.dumps(selector)});'
-            ' if (!e) return null; const r = e.getBoundingClientRect();'
+            # `host >>> inner` looks inside the host's (open) shadow root.
+            f'let e = document; for (const part of {json.dumps(selector)}.split(" >>> ")) {{'
+            ' e = (e.shadowRoot ?? e).querySelector(part); if (!e) return null; }'
+            ' const r = e.getBoundingClientRect();'
             ' return { x: r.x, y: r.y, w: r.width, h: r.height };',
             10000,
         )

@@ -268,19 +268,35 @@ mod tests {
             let (mut socket, _) = listener.accept().unwrap();
             let mut seen = Vec::new();
             let mut buf = [0u8; 4096];
-            while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+            // Read the whole request (head and Content-Length body): closing a
+            // socket with unread bytes makes the kernel reset the connection,
+            // which can cut the reply off mid-read.
+            let request_len = loop {
+                if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                    let body_len = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0);
+                    break end + 4 + body_len;
+                }
+                let n = socket.read(&mut buf).unwrap();
+                if n == 0 {
+                    break seen.len();
+                }
+                seen.extend_from_slice(&buf[..n]);
+            };
+            while seen.len() < request_len {
                 let n = socket.read(&mut buf).unwrap();
                 if n == 0 {
                     break;
                 }
                 seen.extend_from_slice(&buf[..n]);
             }
-            // The request body is tiny and arrives with the head or just after.
-            std::thread::sleep(Duration::from_millis(50));
             let body = format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"data\":\"{}\"}}}}", "A".repeat(payload_len));
             let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
             let _ = socket.write_all(head.as_bytes());
             let _ = socket.write_all(body.as_bytes());
+            // Close gracefully: end our side, then wait for the client to close.
+            let _ = socket.shutdown(std::net::Shutdown::Write);
+            while matches!(socket.read(&mut buf), Ok(n) if n > 0) {}
         });
         (ExternalDaemon::new(&DaemonUrl { base }), handle)
     }

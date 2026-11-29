@@ -360,6 +360,12 @@ pub async fn desktop_info(app: AppHandle) -> DesktopInfo {
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), Error> {
     let _t = CommandTimer::start("open_external");
+    open_in_system_browser(&url)
+}
+
+/// Opens a web or `mailto:` link in the system browser: the one code path
+/// behind `open_external` and the navigation guard (`navigation.rs`).
+pub fn open_in_system_browser(url: &str) -> Result<(), Error> {
     // The string that is checked is the string that is opened.
     let url = url.trim().to_owned();
     if !is_external_url(&url) {

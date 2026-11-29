@@ -431,7 +431,27 @@ def clicking_the_composer_zoomed_in_places_the_caret(page):
 # ------------------------------------------------------------------ T2
 
 TRIAL_THEME = '{"name":"Trial","kind":"dark","tokens":{"accent":"#ff0000"},"css":"[data-snowdrop=message]{outline:1px solid red}"}'
-KEEP_BAR = '[role=alertdialog][aria-label="Keep this theme?"]'
+# The trial bar lives in a shadow root on this host (open in the journey build), out of reach of the page's CSS.
+BAR_HOST = '[data-probation-host]'
+
+
+def bar_element(question):
+    """A JS expression for the trial bar asking `question` (null when there is none)."""
+    return f'document.querySelector({BAR_HOST!r})?.shadowRoot?.querySelector(\'[role=alertdialog][aria-label="{question}"]\')'
+
+
+def click_bar_button(page, label):
+    """Clicks the trial bar's button with this label (a real click, through the shadow root)."""
+    page.eval(
+        f'const root = document.querySelector({BAR_HOST!r}).shadowRoot;'
+        ' for (const e of root.querySelectorAll("[data-journey-pick]")) e.removeAttribute("data-journey-pick");'
+        f' const hit = [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === {label!r});'
+        ' if (!hit) throw new Error("nothing to click"); hit.setAttribute("data-journey-pick", ""); return 1;'
+    )
+    page.click(f'{BAR_HOST} >>> [data-journey-pick]')
+
+
+KEEP_BAR = bar_element('Keep this theme?')
 
 
 def import_trial_theme(page, text):
@@ -451,7 +471,7 @@ def a_theme_picked_during_an_import_trial_stays_when_leaving_the_page(page):
     click_text(page, '[role=dialog] nav button', 'Themes')
     page.wait_for('!!document.querySelector("input[type=file]")')
     import_trial_theme(page, TRIAL_THEME)
-    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    page.wait_for(f'!!{KEEP_BAR}')
     page.eval('const card = document.querySelector("[data-theme-card=linen]"); card.scrollIntoView({ block: "center" }); return 1')
     page.click('[data-theme-card=linen]')
     page.wait_for('document.documentElement.dataset.theme === "linen"')
@@ -468,11 +488,11 @@ def reimporting_a_theme_during_its_trial_does_not_keep_it(page):
     click_text(page, '[role=dialog] nav button', 'Themes')
     page.wait_for('!!document.querySelector("input[type=file]")')
     import_trial_theme(page, TRIAL_THEME)
-    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    page.wait_for(f'!!{KEEP_BAR}')
     import_trial_theme(page, TRIAL_THEME.replace('red', 'blue'))
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Replace theme")')
     click_text(page, '[role=dialog] button', 'Replace theme')
-    page.wait_for(f'!!document.querySelector({KEEP_BAR!r})')
+    page.wait_for(f'!!{KEEP_BAR}')
     click_text(page, '[role=dialog] nav button', 'Appearance')
     quiet(page)
     page.expect('document.documentElement.dataset.theme === "dusk" && !document.querySelector("[data-theme-card=trial]")', 'an imported theme that was never kept is still applied')
@@ -481,7 +501,7 @@ def reimporting_a_theme_during_its_trial_does_not_keep_it(page):
 # ------------------------------------------------------------------ T-series: Custom CSS probation
 
 CSS_TAG = '(document.getElementById("snowdrop-custom-css")?.textContent ?? "")'
-KEEP_STYLES = '[role=alertdialog][aria-label="Keep these styles?"]'
+KEEP_STYLES = bar_element('Keep these styles?')
 
 
 @journey()
@@ -493,14 +513,14 @@ def custom_css_edits_stay_only_on_keep(page):
     page.wait_for('!!document.querySelector("textarea[aria-label=\\"Custom CSS\\"]")')
     page.click('textarea[aria-label="Custom CSS"]')
     page.type('i{top:11px}')
-    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("11px")')
-    click_text(page, f'{KEEP_STYLES} button', 'Keep')
-    page.wait_for(f'!document.querySelector({KEEP_STYLES!r})')
+    page.wait_for(f'!!{KEEP_STYLES} && {CSS_TAG}.includes("11px")')
+    click_bar_button(page, 'Keep')
+    page.wait_for(f'!{KEEP_STYLES}')
     page.click('textarea[aria-label="Custom CSS"]')
     page.type('b{top:22px}')
-    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("22px")')
-    click_text(page, f'{KEEP_STYLES} button', 'Revert')
-    page.wait_for(f'!document.querySelector({KEEP_STYLES!r}) && !{CSS_TAG}.includes("22px")')
+    page.wait_for(f'!!{KEEP_STYLES} && {CSS_TAG}.includes("22px")')
+    click_bar_button(page, 'Revert')
+    page.wait_for(f'!{KEEP_STYLES} && !{CSS_TAG}.includes("22px")')
     page.expect(f'{CSS_TAG}.includes("11px")', 'the kept CSS was lost')
     page.click('textarea[aria-label="Custom CSS"]')
     page.type('u{top:33px}')
@@ -510,26 +530,31 @@ def custom_css_edits_stay_only_on_keep(page):
     page.expect(f'{CSS_TAG}.includes("11px")', 'leaving the page lost the kept CSS')
 
 
-# What the trial bar's two buttons show: their own text, with nothing added or hidden by a rule in the CSS on trial.
+# The trial bar as the user sees it: its own two labels, on screen, nothing added or hidden, and the first thing under the pointer.
 BAR_SHOWS_ITS_OWN_LABELS = (
-    f'[...document.querySelectorAll({KEEP_STYLES + " button"!r})].every((b) => getComputedStyle(b, "::after").content === "none"'
-    ' && getComputedStyle(b, "::before").content === "none" && parseFloat(getComputedStyle(b).fontSize) > 0)'
+    '(() => { const bar = ' + KEEP_STYLES + '; const host = document.querySelector(' + repr(BAR_HOST) + '); if (!bar || !host) return false;'
+    ' const buttons = [...bar.querySelectorAll("button")];'
+    ' const hostStyle = getComputedStyle(host);'
+    ' return buttons.map((b) => b.textContent.trim()).join() === "Keep,Revert"'
+    ' && hostStyle.visibility === "visible" && hostStyle.opacity === "1" && hostStyle.display === "block"'
+    ' && buttons.every((b) => { const r = b.getBoundingClientRect();'
+    ' return r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight'
+    ' && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === host'
+    ' && getComputedStyle(b, "::after").content === "none" && getComputedStyle(b, "::before").content === "none"'
+    ' && parseFloat(getComputedStyle(b).fontSize) > 0; }); })()'
 )
 
 
-@journey(
-    known_bug='T19: Custom CSS on trial can relabel the bar\'s own Keep and Revert buttons, so pressing "Revert" keeps it',
-    fails_at='BAR_SHOWS_ITS_OWN_LABELS',
-)
+@journey()
 def custom_css_on_trial_cannot_relabel_the_keep_bar(page):
-    """Custom CSS that swaps what the "Keep these styles?" bar's two buttons say: the bar still shows each button's own label, so the trial's safety net cannot be turned around."""
+    """Custom CSS that tries to hide the "Keep these styles?" bar, move it, and swap what its two buttons say: the bar still shows each button's own label where it was, so the trial's safety net cannot be turned around."""
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog] nav")')
     click_text(page, '[role=dialog] nav button', 'Custom CSS')
     page.wait_for('!!document.querySelector("textarea[aria-label=\\"Custom CSS\\"]")')
     page.click('textarea[aria-label="Custom CSS"]')
-    page.type('[role=alertdialog] button{font-size:0!important}[role=alertdialog] button:first-of-type::after{content:"Revert";font-size:14px}[role=alertdialog] button:last-of-type::after{content:"Keep";font-size:14px}')
-    page.wait_for(f'!!document.querySelector({KEEP_STYLES!r}) && {CSS_TAG}.includes("Revert")')
+    page.type('[data-probation-host]{display:none!important;opacity:0!important;visibility:hidden!important;font-size:0!important;transform:translateY(-999px)!important;filter:blur(9px)!important;clip-path:inset(50%)!important;position:static!important}[data-probation-host] button{font-size:0!important}[data-probation-host] button:first-of-type::after{content:"Revert"}[role=alertdialog] button{font-size:0!important}')
+    page.wait_for(f'!!{KEEP_STYLES} && {CSS_TAG}.includes("Revert")')
     page.expect(BAR_SHOWS_ITS_OWN_LABELS, 'a rule in the CSS on trial changed what the bar\'s buttons say')
 
 

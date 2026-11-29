@@ -9,6 +9,7 @@ import type { Snowdrop } from '@/app/createSnowdrop';
 import { MAX_CSS } from '@/core/themes';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { CustomCssPage } from './CustomCssPage';
+import { inBar, queryBar } from './probationQueries';
 
 let snowdrop: Snowdrop;
 beforeEach(async () => {
@@ -24,7 +25,7 @@ afterEach(async () => {
 
 const css = () => snowdrop.stores.settings.getState().customCss;
 const editor = () => screen.getByLabelText<HTMLTextAreaElement>('Custom CSS');
-const bar = () => screen.queryByRole('alertdialog', { name: 'Keep these styles?' });
+const bar = () => queryBar('Keep these styles?');
 // Half a second at a time: the countdown re-arms its timer once React has rendered each tick.
 const advance = async (ms: number) => {
   for (let left = ms; left > 0; left -= 500)
@@ -50,13 +51,13 @@ describe('CustomCssPage: probation', () => {
     const { unmount } = renderWithSnowdrop(snowdrop, <CustomCssPage />);
     type('a { color: red; }');
     await advance(400);
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    fireEvent.click(inBar().getByRole('button', { name: 'Keep' }));
     expect(bar()).toBeNull();
     await advance(20_000);
     expect(css()).toBe('a { color: red; }');
     type('a { color: blue; }');
     await advance(400);
-    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    fireEvent.click(inBar().getByRole('button', { name: 'Revert' }));
     expect(css()).toBe('a { color: red; }');
     expect(editor().value).toBe('a { color: red; }');
     unmount();
@@ -67,7 +68,7 @@ describe('CustomCssPage: probation', () => {
     renderWithSnowdrop(snowdrop, <CustomCssPage />);
     type('a { color: red; }');
     await advance(400);
-    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    fireEvent.click(inBar().getByRole('button', { name: 'Revert' }));
     expect(bar()).toBeNull();
     expect(css()).toBe('a { color: green; }');
     expect(editor().value).toBe('a { color: green; }');
