@@ -67,8 +67,14 @@ class ScriptThrew(JourneyFailure):
     """A script the journey ran threw."""
 
 
-def pump(ms):
+# Where a journey's time went, for `--timing`: seconds in fixed pauses (`pump`), in the polling pause of
+# `wait_for` / `expect_stays`, and in scripts run in the page (`_run`).
+SPENT = {'pause': 0.0, 'poll': 0.0, 'script': 0.0}
+
+
+def pump(ms, kind='pause'):
     """Run the GTK main loop for `ms` (the multi-process WebKit needs it)."""
+    SPENT[kind] += ms / 1000.0
     end = time.monotonic() + ms / 1000.0
     while time.monotonic() < end:
         if MAIN_CTX.pending():
@@ -343,6 +349,8 @@ class Page:
     """One webview showing the app. Everything a journey does goes through here."""
 
     def __init__(self, base_url, query='', stored_settings=None, notifications=False, microphone=None):
+        t_init = time.monotonic()
+        self.phases = {}  # seconds spent opening the webview ('init'), loading ('load'), booting ('ready') and closing ('close')
         self.base_url = base_url
         self.query = query
         self.mods = Gdk.ModifierType(0)  # modifier keys currently held down
@@ -380,6 +388,7 @@ class Page:
         self.window.add(self.webview)
         self.window.show_all()
         pump(25)
+        self.phases['init'] = time.monotonic() - t_init
 
     # ------------------------------------------------------------ window
 
@@ -398,6 +407,7 @@ class Page:
 
     def open(self):
         done = {}
+        t_open = time.monotonic()
 
         def on_load(_wv, event):
             if event == WebKit2.LoadEvent.FINISHED:
@@ -408,12 +418,15 @@ class Page:
         self.webview.load_uri(url)
         if not pump_until(lambda: 'ok' in done, 20000):
             raise JourneyFailure('the app did not finish loading')
+        t_loaded = time.monotonic()
+        self.phases['load'] = t_loaded - t_open
         # An offscreen window never becomes the active window, so the page
         # would never count as focused and WebKit drops keyboard input.
         self.webview.grab_focus()
         pump(10)
         self.window_focus(True)
         self.wait_for('!!window.__journey && !!document.querySelector("[data-snowdrop=conversation-row]")', 20000)
+        self.phases['ready'] = time.monotonic() - t_loaded
 
     @_step
     def window_focus(self, focused):
@@ -428,12 +441,14 @@ class Page:
         pump(40)
 
     def close(self):
+        t_close = time.monotonic()
         self.window.destroy()
         # Let go of the webview before clearing: a view that is still referenced holds the clear up for seconds.
         self.webview = self.window = None
         gc.collect()
         pump(20)
         _clear_website_data()
+        self.phases['close'] = time.monotonic() - t_close
 
     # ------------------------------------------------------------ JavaScript
 
@@ -452,8 +467,10 @@ class Page:
                 out['gerror'] = str(e)
             out['done'] = True
 
+        t_script = time.monotonic()
         self.webview.call_async_javascript_function(wrapped, -1, None, None, None, None, cb, None)
         pump_until(lambda: 'done' in out, timeout_ms)
+        SPENT['script'] += time.monotonic() - t_script
         if 'gerror' in out:
             raise JourneyFailure(f'script error: {out["gerror"]}')
         if 'text' not in out:
@@ -495,7 +512,7 @@ class Page:
                 if threw is not None:
                     raise JourneyFailure(f'timed out after {timeout} ms, and the last try threw: {threw}: {one_line(js)}')
                 raise ExpectationFailed(f'timed out after {timeout} ms waiting for: {one_line(js)}')
-            pump(int(POLL_S * 1000))
+            pump(int(POLL_S * 1000), 'poll')
 
     @_step
     def expect_stays(self, js, duration=1000):
@@ -515,7 +532,7 @@ class Page:
                     f'stopped holding after {int((time.monotonic() - start) * 1000)} ms '
                     f'(poll {polls}, got {value!r}): {one_line(js)}'
                 )
-            pump(int(POLL_S * 1000))
+            pump(int(POLL_S * 1000), 'poll')
 
     @_step
     def expect(self, js, message=None):

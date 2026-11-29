@@ -1,0 +1,209 @@
+{
+  "comment": "Which journeys a changed file can affect. Used by `npm run journeys -- --changed`. For each changed file the FIRST rule whose `match` globs fit decides: `run` is \"all\" (the whole fast tier), \"none\", \"self\" (the journey file itself) or a list of areas (journey files: test_composer.py is `composer`). A file no rule fits runs everything. The areas run are the union over the changed files. `*` is within one path segment, `**` crosses segments. Prefer too many areas to too few.",
+  "rules": [
+    {
+      "match": ["**/*.md", "docs/**", "LICENSE", "src-tauri/**", "patches/**"],
+      "run": "none",
+      "why": "docs, the Rust side and the Java patches are not in the journey bundle"
+    },
+    {
+      "match": [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/test/**",
+        "devserver/**/*.test.ts",
+        "scripts/**/*.test.mjs"
+      ],
+      "run": "none",
+      "why": "unit tests and their helpers"
+    },
+    {
+      "match": [
+        ".gitignore",
+        ".prettierrc.json",
+        ".prettierignore",
+        ".snowdrop*",
+        "eslint.config.js",
+        "journeys/fuzz.py",
+        "journeys/shots/**",
+        "scripts/build-signal-cli.sh",
+        "scripts/desktop-update.mjs",
+        "scripts/fetch-signal-cli.mjs",
+        "scripts/gen-*.mjs",
+        "scripts/tauri-build.mjs",
+        "scripts/verify-boundaries.mjs",
+        "scripts/fake-signal-cli/**",
+        "scripts/lib/updateState.mjs"
+      ],
+      "run": "none",
+      "why": "tooling that is not part of the journey bundle or the runner (fuzz.py only runs with --fuzz)"
+    },
+    {
+      "match": ["journeys/test_*.py"],
+      "run": "self",
+      "why": "a journey file runs its own journeys"
+    },
+    {
+      "match": [
+        "journeys/harness.py",
+        "journeys/common.py",
+        "journeys/run.py",
+        "journeys/areas.json",
+        "scripts/journeys.mjs",
+        "scripts/lib/journeyAreas.mjs",
+        "package.json",
+        "package-lock.json",
+        "index.html",
+        "vite.config.ts",
+        "tsconfig*.json",
+        "public/**",
+        "devserver/**",
+        "src/app/journeyDriver.ts"
+      ],
+      "run": "all",
+      "why": "the runner, the driver, the build and its inputs touch every journey"
+    },
+    {
+      "match": ["src/core/backend/signal-cli/**"],
+      "run": ["onboarding", "connection"],
+      "why": "the demo backend runs every journey; the signal-cli one only the connection setup and outage journeys reach"
+    },
+    {
+      "match": ["src/platform/tauri/notifications.ts"],
+      "run": ["notifications"],
+      "why": "the desktop notification adapter (the journeys' recording Notification stands in for it)"
+    },
+    {
+      "match": ["src/platform/tauri/**"],
+      "run": ["onboarding", "connection", "notifications"],
+      "why": "desktop-only adapters: the journeys run in a browser, so only the setup, outage and notification journeys come near"
+    },
+    {
+      "match": [
+        "src/core/**",
+        "src/app/**",
+        "src/platform/**",
+        "src/ui/primitives/**",
+        "src/ui/hooks/**",
+        "src/ui/lib/**",
+        "src/ui/styles/global.css",
+        "src/ui/styles/reset.css",
+        "src/ui/styles/tokens.css",
+        "src/ui/features/shell/**",
+        "src/ui/features/chat/*",
+        "src/ui/features/chat/lib/**",
+        "src/ui/features/chat/message/**",
+        "src/main.tsx",
+        "src/vite-env.d.ts"
+      ],
+      "run": "all",
+      "why": "shared code: stores, services, the demo backend, the app shell, primitives, global CSS, the chat column, message rows"
+    },
+    {
+      "match": ["src/ui/styles/tui/**"],
+      "run": ["appearance", "composer", "dialogs", "vim"],
+      "why": "the TUI shell's CSS"
+    },
+    {
+      "match": ["src/ui/features/chat/composer/**"],
+      "run": ["composer", "send", "keyboard", "vim", "dialogs", "appearance"],
+      "why": "the composer: typing, staged files, stickers and emoji, reply and edit, vim's composer modes, popovers"
+    },
+    {
+      "match": ["src/ui/features/chat/voice/**"],
+      "run": ["composer", "dialogs", "vim"],
+      "why": "voice notes: recording (composer), the mini player (dialogs), Esc cancelling a recording (vim)"
+    },
+    {
+      "match": ["src/ui/features/chat/list/**"],
+      "run": [
+        "list",
+        "scrolling",
+        "notifications",
+        "keyboard",
+        "delete",
+        "expiry",
+        "vim",
+        "catch_up",
+        "sidebar",
+        "appearance"
+      ],
+      "why": "the message list: following, paging, the new-messages bar, focus on messages"
+    },
+    {
+      "match": ["src/ui/features/chat/header/**"],
+      "run": ["keyboard", "dialogs", "sidebar", "list", "vim", "appearance"],
+      "why": "search, pinned messages, mentions inbox"
+    },
+    {
+      "match": ["src/ui/features/chat/gallery/**"],
+      "run": ["dialogs", "notifications"],
+      "why": "the photo viewer and the media gallery"
+    },
+    {
+      "match": ["src/ui/features/chat/request/**"],
+      "run": ["dialogs", "sidebar", "catch_up"],
+      "why": "message request bars"
+    },
+    {
+      "match": ["src/ui/features/forward/**"],
+      "run": ["dialogs", "connection"],
+      "why": "forwarding"
+    },
+    {
+      "match": ["src/ui/features/groups/**"],
+      "run": ["dialogs", "composer", "sidebar", "keyboard"],
+      "why": "group dialogs"
+    },
+    {
+      "match": ["src/ui/features/members/**"],
+      "run": ["dialogs", "keyboard", "appearance"],
+      "why": "member list and profile popout"
+    },
+    {
+      "match": ["src/ui/features/newChat/**"],
+      "run": ["dialogs", "keyboard", "sidebar"],
+      "why": "the new message dialog"
+    },
+    {
+      "match": ["src/ui/features/onboarding/**"],
+      "run": ["onboarding", "connection"],
+      "why": "first-run and connection setup"
+    },
+    {
+      "match": ["src/ui/features/rail/**", "src/ui/features/spaces/**"],
+      "run": ["sidebar", "catch_up", "dialogs", "keyboard", "appearance", "vim"],
+      "why": "the space rail, folders and space dialogs"
+    },
+    {
+      "match": ["src/ui/features/safety/**"],
+      "run": ["dialogs"],
+      "why": "safety numbers"
+    },
+    {
+      "match": ["src/ui/features/search/**", "src/ui/features/switcher/**"],
+      "run": ["sidebar", "keyboard", "dialogs", "vim", "list"],
+      "why": "global search and the quick switcher"
+    },
+    {
+      "match": ["src/ui/features/settings/**"],
+      "run": ["dialogs", "appearance", "vim", "onboarding", "notifications", "composer", "list"],
+      "why": "the settings overlay and its pages"
+    },
+    {
+      "match": ["src/ui/features/sidebar/**", "src/ui/features/conversation/**"],
+      "run": ["sidebar", "catch_up", "dialogs", "keyboard", "appearance", "list", "vim"],
+      "why": "the conversation list, its rows and the helpers they share"
+    },
+    {
+      "match": ["src/ui/plugins/vim/**"],
+      "run": ["vim", "dialogs", "composer"],
+      "why": "vim mode"
+    },
+    {
+      "match": ["src/ui/plugins/*"],
+      "run": ["notifications", "dialogs", "list", "vim"],
+      "why": "the built-in UI plugins (keyword highlight, timestamps, message tools, contact notes)"
+    }
+  ]
+}

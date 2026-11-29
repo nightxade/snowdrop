@@ -669,9 +669,10 @@ focus, timing or real input, or on events arriving in the middle of what the use
 is doing. The page clock starts at the same local moment on every run (10 June 2026, 15:00) and
 then runs normally, because the demo world is built from the current time: without it the chats
 hold different messages at different hours. Run it before every commit (the fast tier: about
-two and a quarter minutes; the full tier about two and three quarters).
+four minutes on a busy machine; `--area` and `--changed` run just a part).
 
-Journeys run four at a time (`--jobs N`, or `JOURNEY_JOBS`; `--jobs 1` runs them in turn): each
+Journeys run four at a time (`--jobs N`, or `JOURNEY_JOBS`; `--jobs 1` runs them in turn; more than
+four did not make a run faster, since four already keep the cores busy, and made it flakier): each
 worker is its own WebKit process, taking journeys from one queue, slowest first by the last run's
 times (`journeys/shots/timings.json`, pruned to the journeys that exist). A worker shares one web
 context (one web process and memory cache, one ephemeral data manager) across its journeys, but each
@@ -679,6 +680,10 @@ journey gets a new webview and a fresh page load, and the website data (local an
 IndexedDB, cookies) is cleared when it closes, so nothing carries over. Every input step waits until the page
 has received its own key and pointer events (the page counts them), so under load a step never
 returns with keys still queued for the next step to overtake.
+
+The journey bundle's demo backend answers with almost no latency until the conversation list is in
+(`src/app/journeyDriver.ts`), so the boot costs a journey about a third of a second less; after that it
+has its normal 120 ms round trip. `--timing` prints where a run's time went.
 
 Two tiers. `npm run journeys` runs the fast tier, the commit gate: every journey except those
 marked `slow=True` (`@journey(slow=True)`), today only
@@ -700,7 +705,28 @@ npm run journeys -- --full              # the fast and the slow tier (also: npm 
 npm run journeys -- esc_from_the_composer send_a_message   # only these
 npm run journeys -- --no-build          # reuse dist-journey/
 npm run journeys -- --jobs 1            # one at a time
+npm run journeys -- --area composer     # only one journey file's journeys (repeatable: --area list --area scrolling)
+npm run journeys -- --changed           # only what the files changed since HEAD can affect (working tree and untracked)
+npm run journeys -- --changed main      # the same, against another git ref
+npm run journeys -- --changed --paths src/ui/features/chat/composer/Composer.tsx   # a made-up changed-file list
+npm run journeys -- --timing            # also print where the time went (per phase, per worker, the slowest 30)
 ```
+
+**Subsets.** An area is a journey file: `test_composer.py` is `composer`. `--area` (or
+`--file test_composer.py`) runs those files' journeys of the fast tier (`--full` adds their slow ones);
+an unknown area is an error listing the areas. `--changed [ref]` picks the areas from the files changed
+since `ref` (default `HEAD`: the working tree, staged and untracked files included) through the table
+`journeys/areas.json`. It prints each changed file with what it asks for and why, then the areas run
+and their journey count. The table is an ordered list of `{match, run, why}` rules: for each file the
+first rule whose globs fit decides (`**` crosses directories, `*` does not); `run` is `"all"`, `"none"`,
+`"self"` (a `journeys/test_*.py` runs its own area) or a list of areas, and the areas of all files are
+united. A file no rule fits runs the whole fast tier, as does anything shared (stores, services, the
+demo backend, the app shell, primitives, global CSS, the driver, the harness, package files, the vite
+config); docs, `src-tauri/`, `patches/`, unit tests and `fuzz.py` run nothing (the run says so and does
+not build). The table errs on the side of too many areas. Adding a journey file needs no entry for the
+file itself (the `self` rule); add its area to the rules of the source directories it exercises. The
+logic is `scripts/lib/journeyAreas.mjs`, pinned by `journeyAreas.test.mjs` (which also fails when a rule
+names an area with no journey file).
 
 It needs the system PyGObject with WebKit2 4.1 and Gtk 3 (no pip packages). The
 script (`scripts/journeys.mjs`) builds `vite build --mode journey` into the

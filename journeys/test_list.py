@@ -15,6 +15,7 @@ from common import (
     fill,
     is_current,
     open_conversation,
+    quiet,
     send,
     scroll_to_distance,
     settle,
@@ -203,16 +204,17 @@ def second_far_back_search_result_is_reached(page):
     """History loaded back through a long chat, Ctrl+F finds 18 messages; the oldest result is clicked and the list lands on it; the field is used again and a middle result is clicked: the list lands on that one too, with focus on it (C14)."""
     open_via_switcher(page, 'Engineering')
     scroller = f'document.querySelector({SCROLLER!r})'
-    last = -1
-    for _ in range(40):
+    intro = 'document.querySelector("[data-snowdrop=conversation-intro]") !== null'
+    last = page.eval(f'{scroller}.scrollHeight')
+    for _ in range(60):
         page.eval(f'const _ = 0; {scroller}.scrollTop = 0; return 1')
-        settle(page, 400)
-        height = page.eval(f'{scroller}.scrollHeight')
-        if height == last:
+        # Older messages come in as the top is reached, until the start of the chat (its intro) shows.
+        page.wait_for(f'{scroller}.scrollHeight !== {last} || {intro}', 5000)
+        if page.eval(intro):
             break
-        last = height
+        last = page.eval(f'{scroller}.scrollHeight')
     page.eval(f'const _ = 0; {scroller}.scrollTop = {scroller}.scrollHeight; return 1')
-    settle(page, 800)
+    quiet(page, animations=False)
     results = 'document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]")'
     for pick in (-1, 12):
         if pick == -1:
@@ -228,10 +230,12 @@ def second_far_back_search_result_is_reached(page):
         page.type('quick recap')
         page.wait_for(f'{results}.length === 18')
         page.eval(f'const r = [...{results}].at({pick}); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
-        settle(page, 200)
+        quiet(page, animations=False)
         page.click('[data-journey-pick]')
         page.eval('const _ = 0; document.querySelector("[data-journey-pick]")?.removeAttribute("data-journey-pick"); return 1')
-        settle(page, 2000)
+        page.wait_for(ON_A_MESSAGE, 10000)
+        quiet(page, animations=False)
+        page.expect_stays(ON_A_MESSAGE, 300)
         if pick == -1:
             page.expect(ON_A_MESSAGE, 'the oldest found message was not reached')
         else:
@@ -257,11 +261,11 @@ def newer_pages_load_while_scrolling_down_after_a_jump(page):
     results = 'document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]")'
     page.wait_for(f'{results}.length > 0')
     page.eval(f'const r = [...{results}].at(-1); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
-    settle(page, 200)
+    quiet(page, animations=False)
     page.click('[data-journey-pick]')
     page.eval('const _ = 0; document.querySelector("[data-journey-pick]")?.removeAttribute("data-journey-pick"); return 1')
     page.wait_for(ON_A_MESSAGE, 20000)
-    settle(page, 800)
+    quiet(page, animations=False)
     page.expect(f'({NEWEST_ID}) !== {newest!r}', 'the jump did not leave the present: nothing to page in')
     for _ in range(80):
         if page.eval(f'({NEWEST_ID}) === {newest!r} && {DISTANCE} < 400'):
@@ -418,7 +422,7 @@ def reaction_on_a_message_above_the_view_does_not_move_the_reader(page):
     fill(page, 'dm-priya', 60)
     page.wait_for(AT_BOTTOM)
     page.scroll(SCROLLER, -1500)
-    settle(page, 600)
+    quiet(page, animations=False)
     reading = page.eval(f"""(() => {{
       const top = document.querySelector({SCROLLER!r}).getBoundingClientRect().top;
       return [...document.querySelectorAll({MESSAGE!r})].find((m) => m.getBoundingClientRect().top >= top).getAttribute('data-message-id');
@@ -490,7 +494,7 @@ def mark_unread_from_its_row(page, key):
 def marked_unread_open_chat_holds_until_the_reader_interacts(page):
     """"Mark as unread" on the chat that is open holds while messages arrive in it (they are not read for the user); the first scroll, key in the list, or typing in the chat ends it, and what arrived is read then."""
     open_conversation(page, 'dm-priya')
-    settle(page, 400)
+    quiet(page, animations=False)
     steps = (
         ('a scroll', lambda: page.scroll(SCROLLER, 50)),
         ('a key in the list', lambda: (page.eval(f'([...document.querySelectorAll({MESSAGE!r})].at(-1).focus(), 1)'), page.key('ArrowDown'))),
@@ -511,7 +515,7 @@ def marked_unread_open_chat_holds_until_the_reader_interacts(page):
 def marked_unread_open_chat_is_cleared_by_reopening_it(page):
     """"Mark as unread" on the open chat, then the chat is left and opened again: the flag is gone."""
     open_conversation(page, 'dm-priya')
-    settle(page, 400)
+    quiet(page, animations=False)
     mark_unread_from_its_row(page, 'dm-priya')
     page.wait_for(f'{PRIYA}.hasUnread === true')
     open_conversation(page, 'dm-ines')
@@ -530,9 +534,10 @@ def new_messages_bar_comes_back_for_messages_that_arrive_after_mark_as_read(page
     open_conversation(page, 'dm-ines')
     page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
     page.wait_for(DIVIDER_NEAR_TOP)
-    settle(page, 1500)
+    quiet(page, 30, animations=False)
+    page.wait_for(DIVIDER_NEAR_TOP)
     page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 700, 1)')
-    settle(page, 600)
+    quiet(page, animations=False)
     page.wait_for(f'!!document.querySelector({BAR!r})', 3000)
     page.expect(f'parseInt(document.querySelector({BAR!r}).textContent) === {DINES}.unread && {DINES}.unread >= 80', 'the bar does not count the unread messages')
     click_text(page, f'{BAR} button', 'Mark as read')

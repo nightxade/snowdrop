@@ -23,10 +23,41 @@ import type { Snowdrop } from './createSnowdrop';
 /** Set before the backend connects, read when the driver is installed. */
 const held = { enabled: false, released: false, seq: 0 };
 let prepared: MockBackend | null = null;
+/** The demo's own round-trip latency, which the boot runs without (see `bootWithoutLatency`). */
+let normalLatencyMs = 0;
+
+/** The backend's latency, which is read-only to everyone but this driver. */
+type WithLatency = { latencyMs: number };
+
+/**
+ * A journey does not test the boot: the first few round trips (connect, the conversation list) run with
+ * almost no latency, so each journey starts about a third of a second sooner. The demo's normal latency
+ * is back as soon as the conversation list is in, before the journey takes its first step.
+ */
+function bootWithoutLatency(backend: MockBackend): void {
+  const target = backend as unknown as WithLatency;
+  normalLatencyMs = target.latencyMs;
+  if (normalLatencyMs > 1) target.latencyMs = 1;
+}
+
+function restoreLatencyOnceListed(snowdrop: Snowdrop, backend: MockBackend): void {
+  const target = backend as unknown as WithLatency;
+  if (target.latencyMs === normalLatencyMs) return;
+  const restore = (): boolean => {
+    if (Object.keys(snowdrop.stores.conversations.getState().byId).length === 0) return false;
+    target.latencyMs = normalLatencyMs;
+    return true;
+  };
+  if (restore()) return;
+  const stop = snowdrop.stores.conversations.subscribe(() => {
+    if (restore()) stop();
+  });
+}
 
 /** Called by the mock registration once the backend exists, before it connects. */
 export function prepareJourneyBackend(backend: MockBackend): void {
   prepared = backend;
+  bootWithoutLatency(backend);
   held.enabled = new URLSearchParams(window.location.search).get('journeyCatchUp') === 'held';
   if (!held.enabled) return;
   backend.capabilities.setFeature('catchingUpSignal', true);
@@ -395,6 +426,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
 export function installJourneyDriver(snowdrop: Snowdrop): void {
   void snowdrop.backendReady.then(() => {
     if (!prepared) return;
+    restoreLatencyOnceListed(snowdrop, prepared);
     Object.assign(window, { __journey: createJourneyDriver(snowdrop, prepared) });
   });
 }

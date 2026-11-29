@@ -24,7 +24,8 @@ without a visible effect belong in [ARCHITECTURE.md](ARCHITECTURE.md), the short
 - **Journeys** (`journeys/test_*.py`, run with `npm run journeys`, see
   [ARCHITECTURE.md](ARCHITECTURE.md#journeys)) drive the production build in real WebKitGTK with
   real key, pointer and scroll events. A rule that depends on layout, scrolling, focus, timing or
-  input should have a journey. Entries are written `journeys/<file>::<journey>`.
+  input should have a journey. Entries are written `journeys/<file>::<journey>`. A change to one
+  area can run just its journeys (`npm run journeys -- --changed`, `--area <file>`).
 
 Entries are grouped by area: **S** sidebar, rail and switcher; **C** chat list and scrolling;
 **M** message actions and keyboard; **P** composer; **N** notifications and catch-up; **D** media

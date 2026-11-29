@@ -17,6 +17,13 @@ import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  areasOnDisk,
+  changedFiles,
+  describePlan,
+  planRun,
+  unknownAreas,
+} from './lib/journeyAreas.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = 'dist-journey';
@@ -26,8 +33,22 @@ const VITE = path.join(root, 'node_modules/vite/bin/vite.js');
 
 const args = process.argv.slice(2);
 const noBuild = args.includes('--no-build');
-// Everything else goes to journeys/run.py: journey names, or `--fuzz --seed N --steps M`.
-const forwarded = args.filter((a) => a !== '--no-build');
+/** The value of `--flag value` (not another flag), removed from `rest`; `fallback` when it has none. */
+function takeValue(rest, flag, fallback) {
+  const at = rest.indexOf(flag);
+  if (at < 0) return undefined;
+  const next = rest[at + 1];
+  const hasValue = next !== undefined && !next.startsWith('-');
+  rest.splice(at, hasValue ? 2 : 1);
+  return hasValue ? next : fallback;
+}
+const rest = args.filter((a) => a !== '--no-build');
+const changedRef = takeValue(rest, '--changed', 'HEAD');
+const testPaths = takeValue(rest, '--paths', '');
+const dryRun = rest.includes('--dry-run');
+if (dryRun) rest.splice(rest.indexOf('--dry-run'), 1);
+// Everything else goes to journeys/run.py: journey names, areas, `--timing`, or `--fuzz --seed N --steps M`.
+const forwarded = rest;
 
 /** A failure of this script itself (not of a journey). */
 class Abort extends Error {}
@@ -139,7 +160,36 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
+const timing = args.includes('--timing');
+const t0 = Date.now();
+const note = (what, since) => {
+  if (timing) console.log(`timing: ${what} ${((Date.now() - since) / 1000).toFixed(1)}s`);
+};
+
+/** `--changed`: the areas the changed files can affect, as `--area` flags for the runner (none for all). */
+function planChanged() {
+  const table = JSON.parse(readFileSync(path.join(root, 'journeys/areas.json'), 'utf8'));
+  const known = areasOnDisk(path.join(root, 'journeys'));
+  const bad = unknownAreas(table, known);
+  if (bad.length)
+    throw new Abort(`journeys/areas.json names areas with no journey file: ${bad.join(', ')}`);
+  const files =
+    testPaths === undefined ? changedFiles(changedRef, root) : testPaths.split(',').filter(Boolean);
+  const plan = planRun(files, table);
+  console.log(describePlan(plan, files));
+  return plan;
+}
+
 async function main() {
+  if (changedRef !== undefined) {
+    const plan = planChanged();
+    if (dryRun || (!plan.all && plan.areas.length === 0)) return 0;
+    for (const area of plan.areas) forwarded.push('--area', area);
+  } else if (testPaths !== undefined) {
+    throw new Abort('--paths goes with --changed');
+  } else if (dryRun) {
+    throw new Abort('--dry-run goes with --changed');
+  }
   if (!noBuild) {
     const build = start(process.execPath, [VITE, 'build', '--mode', 'journey'], {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -147,6 +197,7 @@ async function main() {
     let output = '';
     for (const stream of [build.stdout, build.stderr]) stream.on('data', (d) => (output += d));
     const code = await exited(build);
+    note('bundle build', t0);
     started.delete(build);
     if (interrupted) return 130;
     if (code !== 0) {
@@ -182,7 +233,9 @@ async function main() {
     ],
     { stdio: 'ignore' },
   );
+  const tPreview = Date.now();
   await waitForServer(url, preview);
+  note('preview start', tPreview);
   if (interrupted) return 130;
   const run = start('python3', [path.join(root, 'journeys/run.py'), '--url', url, ...forwarded], {
     stdio: 'inherit',

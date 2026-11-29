@@ -31,16 +31,19 @@ def back_while_checking_the_daemon_does_not_connect(page):
     leave_demo(page)
     # A daemon that answers after a moment.
     page.eval(
-        'const slow = (window.fetch = (u, o) => new Promise((r) => setTimeout(() => {'
+        'const _ = 0; window.__asked = 0; window.__answered = 0;'
+        ' window.fetch = (u, o) => { window.__asked++; return new Promise((r) => setTimeout(() => {'
         ' let body = "{}"; try { body = JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(o.body).id, result: [] }); } catch (e) { /* the health check */ }'
-        ' r(new Response(body, { status: 200, headers: { "content-type": "application/json" } })); }, 1200))); return 1'
+        ' window.__answered++; r(new Response(body, { status: 200, headers: { "content-type": "application/json" } })); }, 1200)); }; return 1'
     )
     click_text_starting(page, 'button', 'Connect to signal-cli')
     page.wait_for('!!document.querySelector("input")')
     page.key('Enter')
     page.wait_for('/Checking/.test(document.body.textContent)')
     click_text(page, 'button', 'Back')
-    page.expect_stays(NOTHING_CHOSEN, 3500)
+    # The daemon's answer arrives after Back, and the app would act on it in the moments after: watch those.
+    page.wait_for('window.__asked > 0 && window.__answered === window.__asked', 6000)
+    page.expect_stays(NOTHING_CHOSEN, 800)
 
 
 @journey()

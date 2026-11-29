@@ -31,11 +31,36 @@ import harness  # noqa: E402
 
 
 def load_journeys():
+    """Every journey, each marked with the file it is in (`file`) and its area (the file's name without `test_`)."""
     for path in sorted(HERE.glob('test_*.py')):
+        before = len(harness.JOURNEYS)
         spec = importlib.util.spec_from_file_location(path.stem, path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        for entry in harness.JOURNEYS[before:]:
+            entry['file'] = path.name
+            entry['area'] = path.stem[len('test_'):]
     return harness.JOURNEYS
+
+
+def areas_of(journeys):
+    return sorted({j['area'] for j in journeys})
+
+
+def choose_areas(journeys, areas, files):
+    """The set of areas named by `--area` (repeatable, or comma separated) and `--file test_x.py`, or an error message."""
+    known = areas_of(journeys)
+    chosen, unknown = set(), []
+    for value in areas or []:
+        for name in (part.strip() for part in value.split(',') if part.strip()):
+            (chosen.add(name) if name in known else unknown.append(name))
+    for value in files or []:
+        for name in (part.strip() for part in value.split(',') if part.strip()):
+            area = name[len('test_'):-len('.py')] if name.startswith('test_') and name.endswith('.py') else name
+            (chosen.add(area) if area in known else unknown.append(name))
+    if unknown:
+        return None, f'unknown area(s): {", ".join(unknown)}; the areas are: {", ".join(known)}'
+    return chosen, None
 
 
 def failing_line(exc):
@@ -53,7 +78,9 @@ def is_the_known_failure(entry, exc, where):
     return isinstance(exc, harness.ExpectationFailed) and entry['fails_at'] in where
 
 
-def run_one(entry, base_url, shots):
+def run_one(entry, base_url, shots, phases=None):
+    """Runs one journey in a fresh webview; returns its failure, or None. `phases`, if given, is filled with
+    where the time went (see harness.Page.phases)."""
     page = harness.Page(base_url, entry['query'], entry.get('settings'), entry.get('notifications', False), entry.get('microphone'))
     failure = None
     try:
@@ -69,25 +96,38 @@ def run_one(entry, base_url, shots):
         failure += (shot if page.shot(shot) else None,)
     finally:
         page.close()
+        if phases is not None:
+            phases.update(page.phases)
     return failure
 
 
 def timed(entry, base_url, shots):
     t0 = time.monotonic()
-    failure = run_one(entry, base_url, shots)
-    return failure, time.monotonic() - t0
+    phases = {}
+    before = dict(harness.SPENT)
+    failure = run_one(entry, base_url, shots, phases)
+    took = time.monotonic() - t0
+    phases['body'] = max(0.0, took - sum(phases.values()))
+    for kind, seconds in harness.SPENT.items():
+        phases['body_' + kind] = seconds - before[kind]
+    return failure, took, phases
 
 
-def outcome(entry, failure, took):
-    """(name, 'pass' | 'fail' | 'known', seconds, the lines to print) for one journey run."""
+def outcome(entry, failure, took, phases=None):
+    """(name, 'pass' | 'fail' | 'known', seconds, the lines to print, phases) for one journey run."""
+    name, kind, lines = _outcome(entry, failure, took)
+    return name, kind, took, lines, phases or {}
+
+
+def _outcome(entry, failure, took):
     name, known = entry['name'], entry['known_bug']
     if failure is None and known is None:
-        return name, 'pass', took, [f'PASS  {name}  ({took:.1f}s)']
+        return name, 'pass', [f'PASS  {name}  ({took:.1f}s)']
     if failure is None:
-        return name, 'fail', took, [f'FAIL  {name}  ({took:.1f}s)', f'      it passes now: remove its known_bug marker ({known})']
+        return name, 'fail', [f'FAIL  {name}  ({took:.1f}s)', f'      it passes now: remove its known_bug marker ({known})']
     where, why, exc, shot = failure
     if known is not None and is_the_known_failure(entry, exc, where):
-        return name, 'known', took, [f'KNOWN {name}  ({took:.1f}s)  {known}', f'      still failing at {where}']
+        return name, 'known', [f'KNOWN {name}  ({took:.1f}s)  {known}', f'      still failing at {where}']
     lines = [f'FAIL  {name}  ({took:.1f}s)']
     if known is not None:
         lines += [f'      a known bug ({known}), but not failing the way it is known to:',
@@ -95,7 +135,7 @@ def outcome(entry, failure, took):
     lines += [f'      at {where}', f'      {why}']
     if shot:
         lines.append(f'      screenshot: {shot}')
-    return name, 'fail', took, lines
+    return name, 'fail', lines
 
 
 # ---------------------------------------------------------------- parallel runs
@@ -125,17 +165,26 @@ def slowest_first(selected):
     return sorted(selected, key=lambda entry: -known.get(entry['name'], 5.0))
 
 
+# Per worker, for `--timing`: when it started (the run's clock), when its first journey began, when it ran out of work.
+WORKER_TIMES = []
+
+
 def run_parallel(selected, base_url, jobs):
     """`jobs` worker processes (each its own WebKit, pages ephemeral as always) take journeys from one
     queue, slowest first; results are yielded as they finish."""
     queue = [entry['name'] for entry in slowest_first(selected)]
     workers = []
+    run_start = time.monotonic()
+    WORKER_TIMES.clear()
+    times = {}
     for _ in range(jobs):
         proc = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), '--url', base_url, '--worker'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         )
         workers.append(proc)
+        times[proc] = {'journeys': 0}
+        WORKER_TIMES.append(times[proc])
     busy = {}
     selector = selectors.DefaultSelector()
 
@@ -146,6 +195,7 @@ def run_parallel(selected, base_url, jobs):
             proc.stdin.flush()
         else:
             busy.pop(proc, None)
+            times[proc]['out_of_work'] = time.monotonic() - run_start
             proc.stdin.close()
             selector.unregister(proc.stdout)
 
@@ -162,13 +212,17 @@ def run_parallel(selected, base_url, jobs):
                     name = busy.pop(proc, None)
                     selector.unregister(proc.stdout)
                     if name:
-                        yield name, 'fail', 0.0, [f'FAIL  {name}', '      the worker running it exited']
+                        yield name, 'fail', 0.0, [f'FAIL  {name}', '      the worker running it exited'], {}
                     continue
                 *lines, pending[proc] = (pending[proc] + chunk).split(b'\n')
                 for raw in lines:
                     line = raw.decode()
                     if line.startswith(RESULT):
-                        yield tuple(json.loads(line[len(RESULT):]))
+                        result = tuple(json.loads(line[len(RESULT):]))
+                        times[proc]['journeys'] += 1
+                        times[proc].setdefault('first_began', time.monotonic() - run_start - result[2])
+                        times[proc]['last_ended'] = time.monotonic() - run_start
+                        yield result
                         hand_out(proc)
                     else:
                         print(line, flush=True)
@@ -189,6 +243,25 @@ def worker(base_url):
         print(RESULT + json.dumps(result), flush=True)
     return 0
 
+
+
+def print_timing(total, took_by_name, phases_by_name):
+    """`--timing`: the run's time by phase (summed over journeys), per worker, and the slowest 30 journeys."""
+    names = ('init', 'load', 'ready', 'body', 'close')
+    sums = {n: sum(p.get(n, 0.0) for p in phases_by_name.values()) for n in names}
+    count = max(1, len(took_by_name))
+    print(f'timing: {len(took_by_name)} journeys, {sum(took_by_name.values()):.0f}s of journey time in {total:.1f}s of wall time', flush=True)
+    print('  per journey (mean): ' + ', '.join(f'{n} {sums[n] / count:.2f}s' for n in names), flush=True)
+    print('  total: ' + ', '.join(f'{n} {sums[n]:.0f}s' for n in names), flush=True)
+    spent = {k: sum(p.get('body_' + k, 0.0) for p in phases_by_name.values()) for k in harness.SPENT}
+    print('  of all journey time: ' + ', '.join(f'{k} {v:.0f}s' for k, v in spent.items())
+          + ' (pause: fixed pumps in input steps; poll: wait_for / expect_stays polling pauses; script: time in page scripts, incl. waits on the page)', flush=True)
+    for i, w in enumerate(WORKER_TIMES):
+        began, ended, out = w.get('first_began', 0.0), w.get('last_ended', 0.0), w.get('out_of_work', 0.0)
+        print(f'  worker {i}: {w["journeys"]} journeys, first began at {began:.1f}s (startup), last ended at {ended:.1f}s, tail idle {total - ended:.1f}s', flush=True)
+    for name, took in sorted(took_by_name.items(), key=lambda item: -item[1])[:30]:
+        p = phases_by_name.get(name, {})
+        print(f'  {took:5.1f}s  {name}  ({", ".join(f"{n} {p.get(n, 0.0):.1f}" for n in names)})', flush=True)
 
 
 def run_fuzz(args):
@@ -255,6 +328,9 @@ def main():
     ap.add_argument('--jobs', type=int, default=int(os.environ.get('JOURNEY_JOBS', '4')),
                     help='journeys run at once, each in its own WebKit (default 4, or $JOURNEY_JOBS; 1 runs them in turn)')
     ap.add_argument('--full', action='store_true', help='also run the slow tier (journeys marked slow=True)')
+    ap.add_argument('--area', action='append', help='only the journeys of this area (a journey file: test_composer.py is `composer`); repeatable or comma separated')
+    ap.add_argument('--file', action='append', help='only the journeys in this file (test_composer.py); repeatable or comma separated')
+    ap.add_argument('--timing', action='store_true', help='print where the time went: per phase, per worker, the slowest 30')
     ap.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
 
@@ -272,12 +348,22 @@ def main():
     if unknown:
         print(f'unknown journey(s): {", ".join(unknown)}; known: {", ".join(sorted(known))}')
         return 2
+    areas, problem = choose_areas(journeys, args.area, args.file)
+    if problem:
+        print(problem)
+        return 2
+    if args.names and areas:
+        print('give journey names, or --area / --file, not both')
+        return 2
     if args.names:
         selected = [j for j in journeys if j['name'] in args.names]
         skipped = 0
     else:
-        selected = [j for j in journeys if args.full or not j['slow']]
-        skipped = len(journeys) - len(selected)
+        in_scope = [j for j in journeys if not areas or j['area'] in areas]
+        selected = [j for j in in_scope if args.full or not j['slow']]
+        skipped = len(in_scope) - len(selected)
+        if areas:
+            print(f'running {len(selected)} journeys of the area(s): {", ".join(sorted(areas))}', flush=True)
 
     shots = HERE / 'shots'
     started = time.monotonic()
@@ -288,8 +374,10 @@ def main():
         results = (outcome(entry, *timed(entry, args.url, shots)) for entry in selected)
     failed = still_known = 0
     took_by_name = {}
-    for name, kind, took, lines in results:
+    phases_by_name = {}
+    for name, kind, took, lines, phases in results:
         took_by_name[name] = took
+        phases_by_name[name] = phases
         failed += kind == 'fail'
         still_known += kind == 'known'
         print('\n'.join(lines), flush=True)
@@ -300,6 +388,8 @@ def main():
     if len(took_by_name) > 5:
         print('slowest: ' + ', '.join(f'{name} {took:.1f}s' for name, took in slowest), flush=True)
     tier = f' ({skipped} slow journeys not run: --full runs them)' if skipped else ''
+    if args.timing:
+        print_timing(total, took_by_name, phases_by_name)
     print(f'{passed} passed, {failed} failed, {still_known} known bugs in {total:.1f}s{tier}', flush=True)
     return 1 if failed else 0
 

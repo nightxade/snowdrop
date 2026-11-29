@@ -2,10 +2,12 @@
 asks it to show is what a desktop notification would be. Window focus goes in as the GTK focus event a real window gets."""
 from common import (
     DISTANCE,
+    LAST_MESSAGE,
     SCROLLER,
     SLACK,
     fill,
     open_conversation,
+    quiet,
     scroll_to_distance,
     select_space,
     send,
@@ -95,7 +97,7 @@ def looking_at_a_chat_is_quiet(page):
     # Back at the bottom: quiet again.
     page.eval(f'const s = document.querySelector("[data-snowdrop=message-pane] [data-virtuoso-scroller]"); s.scrollTop = s.scrollHeight; return 1;')
     page.wait_for(f'!__journey.state().scrolledUp && {DISTANCE} < 3')
-    settle(page, 300)
+    quiet(page)
     arrive(page, 'dm-priya', 'at the bottom again')
     page.expect_stays(f'{COUNT} === 2', 500)
 
@@ -118,9 +120,10 @@ def a_message_in_the_open_chat_behind_settings_is_not_taken_as_seen(page):
     page.wait_for('__journey.state().windowFocused')
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    settle(page, 300)
+    quiet(page)
     arrive(page, 'dm-priya', 'while in settings')
-    settle(page, 1000)
+    page.wait_for(SAYS('while in settings'))
+    quiet(page)
     page.expect("__journey.state().conversations.find((c) => c.key === 'dm-priya').unread === 1", 'the message was marked read under Settings')
     page.expect(SAYS('while in settings'), 'the message behind Settings was not announced')
 
@@ -132,7 +135,7 @@ def a_message_in_the_open_chat_behind_the_photo_viewer_is_not_taken_as_seen(page
     open_conversation(page, 'orchard-design')
     tile = '[data-open-attachment]'
     page.wait_for(f'!!document.querySelector({tile!r})')
-    settle(page, 600)
+    quiet(page)
     page.eval(f'(document.querySelector({tile!r}).focus(), 1)')
     page.key('Enter')
     page.wait_for('!!document.querySelector("[role=dialog] img")')
@@ -140,9 +143,10 @@ def a_message_in_the_open_chat_behind_the_photo_viewer_is_not_taken_as_seen(page
     # (the viewer opened from a tile): put it at the end so the only thing that can make the arrival unseen is the cover.
     page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop = s.scrollHeight; return 1;')
     page.wait_for('!__journey.state().scrolledUp && __journey.state().windowFocused')
-    settle(page, 400)
+    quiet(page)
     arrive(page, 'orchard-design', 'behind the photo')
-    settle(page, 1000)
+    page.wait_for(SAYS('behind the photo'))
+    quiet(page)
     page.expect("__journey.state().conversations.find((c) => c.key === 'orchard-design').unread === 1", 'the message behind the photo viewer was read unseen')
     page.expect(SAYS('behind the photo'), 'the message behind the photo viewer was not announced')
 
@@ -174,17 +178,18 @@ NEW_BAR = '[data-snowdrop=new-messages-bar]'
 def a_burst_below_the_new_messages_bar_is_announced_once_or_twice(page):
     """Opened at 80 unread and scrolled past the divider: ten more messages arrive 150 ms apart. The announcements stay batched (the announcer says one line; the bar is not a live region and may not speak ten times)."""
     page.eval("__journey.deliver({ conversation: 'dm-ines', count: 80, text: 'while away' })")
-    settle(page, 2500)
+    page.wait_for("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 80", 10000)
     open_conversation(page, 'dm-ines')
     page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
-    settle(page, 1500)
+    quiet(page, 30)
     page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 700, 1)')
-    settle(page, 600)
+    quiet(page)
     page.wait_for(f'!!document.querySelector({NEW_BAR!r})', 3000)
     page.expect(f'!document.querySelector({NEW_BAR!r}).closest("[role=status], [aria-live]")', 'the new-messages bar is a live region')
     page.eval(WATCH(ANNOUNCER))
     page.eval("return (__journey.deliver({ conversation: 'dm-ines', count: 10, spacingMs: 150, text: 'burst' }), 1)")
-    settle(page, 4500)
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("burst 10")', 10000)
+    settle(page, 2500)  # the announcer's throttle is 1.5 s: what it would say about the burst has been said by then
     page.expect('window.__announced.length >= 1 && window.__announced.length <= 2', 'the announcer changed ' + str(page.eval('window.__announced.length')) + ' times for ten messages')
 
 

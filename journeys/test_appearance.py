@@ -46,7 +46,7 @@ def choose_theme(page, theme_id):
 def chat_paint(page):
     """The pixel painted in an empty strip at the right end of the message list, and the colour the theme says it should be."""
     page.hover('[data-snowdrop=rail]')  # a hovered row is tinted: keep the pointer off the chat
-    settle(page, 150)
+    quiet(page, 6)
     box = page.rect('[data-snowdrop=message-pane]')
     return page.pixel(box['x'] + box['w'] - 4, box['y'] + box['h'] / 2), rgb(page.eval(BG_CHAT))
 
@@ -65,7 +65,7 @@ def theme_switch_keeps_style_tags_and_repaints(page):
         '   .observe(document.head, { childList: true }), true)' % (list(THEME_TAGS), list(THEME_TAGS))
     )
     choose_theme(page, 'linen')
-    settle(page, 300)
+    quiet(page)
     painted, wanted = chat_paint(page)
     assert painted == wanted, f'linen: painted {painted}, the theme says {wanted}'
     assert page.eval(BG_CHAT) != before, 'the computed colour did not change'
@@ -74,7 +74,7 @@ def theme_switch_keeps_style_tags_and_repaints(page):
     undisplaced = 0
     for theme_id in ('midnight', 'linen', 'dusk', 'midnight', 'dusk'):
         choose_theme(page, theme_id)
-        settle(page, 300)
+        quiet(page)
         if page.eval('window.__inPlace'):
             undisplaced += 1
             page.expect('window.__moves === 0', 'a style tag was detached or added again by a switch with nothing displaced')
@@ -134,7 +134,7 @@ def tui_regions_are_boxed_and_titled(page):
 def tui_messages_sit_in_aligned_columns(page):
     """The TUI shell: every message row has its time, author and text starting at the same x as every other row, and unread counts in the sidebar read [n]."""
     open_conversation(page, 'dm-priya')
-    settle(page, 400)
+    quiet(page)
     page.expect(
         """(() => {
           const rows = [...document.querySelectorAll('[data-snowdrop=message]')];
@@ -162,10 +162,10 @@ def tui_jump_chip_sits_in_the_corner(page):
     # (The TUI list has padding below its last row, so its resting distance from the end is not 0.)
     page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop = s.scrollHeight - s.clientHeight - {page.eval(SLACK)} - 100; return 1;')
     page.wait_for(f'{DISTANCE} > {page.eval(SLACK)} + 50')
-    settle(page, 250)
+    quiet(page)
     page.eval("__journey.deliver({ conversation: 'dm-priya', text: 'one more' })")
     page.wait_for(f'!!document.querySelector({JUMP_PILL!r})')
-    settle(page, 400)
+    quiet(page)
     page.expect(
         f"""(() => {{
           const chip = document.querySelector({JUMP_PILL!r}).getBoundingClientRect();
