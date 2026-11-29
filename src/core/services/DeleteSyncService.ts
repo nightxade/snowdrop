@@ -17,10 +17,16 @@
  * messages are not here yet: the phone's history archive still holds them, and
  * the import or a page of older history must not bring them back.
  */
-import type { BackendEvents, DeletedForMeConversation, MessageRef } from '@/core/backend';
+import type {
+  BackendEvents,
+  DeletedForMeAttachment,
+  DeletedForMeConversation,
+  MessageRef,
+} from '@/core/backend';
 import {
   isPendingMessageId,
   messageId,
+  type Attachment,
   type ConversationId,
   type Message,
   type MessageId,
@@ -28,7 +34,7 @@ import {
 import { latestRealMessage, type MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
 import type { DeletedMessages } from './deletedMessages';
-import { refreshPreviewAfterRemoval } from './sidebarPreview';
+import { followPreview, refreshPreviewAfterRemoval } from './sidebarPreview';
 import { consoleReporter, type ErrorReporter } from './types';
 
 export interface DeleteSyncServiceDeps {
@@ -44,6 +50,8 @@ export interface DeleteSyncServiceDeps {
    * phone had. Kept even when the target is not here yet (the import has not reached it).
    */
   deleted?: DeletedMessages;
+  /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
+  releaseAttachments?: (messages: readonly Message[]) => void;
   onError?: ErrorReporter;
 }
 
@@ -109,6 +117,48 @@ export class DeleteSyncService {
         this.onError(error, 'applying a synced chat delete failed');
       }
     }
+    for (const attachment of e.attachments ?? []) {
+      try {
+        await this.removeAttachment(attachment, find(attachment.conversationId));
+      } catch (error) {
+        this.onError(error, 'applying a synced attachment delete failed');
+      }
+    }
+  }
+
+  /**
+   * One attachment removed from a message on the other device: it goes from the message here, and
+   * the message stays. The attachment is the one carrying the named client uuid, else the one with
+   * the named digest of the encrypted blob (a plaintext hash is never matched: a received
+   * attachment here does not carry one); with no match nothing changes. A message left with
+   * nothing to show is removed the way a message delete removes it. Only that removal is
+   * remembered for the history archive; a partial delete leaves no mark.
+   */
+  private async removeAttachment(a: DeletedForMeAttachment, find: Find): Promise<void> {
+    const message = await find(a);
+    if (!message) return;
+    const matches = attachmentMatcher(message.attachments, a);
+    if (!matches) return;
+    const removed = message.attachments.filter(matches);
+    const left = (m: Message): Message => ({
+      ...m,
+      attachments: m.attachments.filter((att) => !matches(att)),
+    });
+    if (isEmptyMessage(left(message))) {
+      this.remember(() =>
+        this.deps.deleted?.addMessages([message.id, messageId(a.authorId, a.sentAt)]),
+      );
+      await this.remove(message.conversationId, [message]);
+      return;
+    }
+    const { repository, stores } = this.deps;
+    const updated = await repository.update(message.id, left);
+    if (!updated) return;
+    stores.messages.getState().update(message.conversationId, message.id, left);
+    followPreview(stores.conversations, message.conversationId, message.id, left);
+    // Only the removed attachments leave for good.
+    const { previews: _previews, customEmoji: _customEmoji, sticker: _sticker, ...rest } = message;
+    this.deps.releaseAttachments?.([{ ...rest, attachments: removed }]);
   }
 
   /**
@@ -248,6 +298,7 @@ export class DeleteSyncService {
     messages: readonly Message[],
   ): Promise<void> {
     if (messages.length === 0) return;
+    this.deps.releaseAttachments?.(messages);
     const { stores, repository, announceRemoved, rememberPurged } = this.deps;
     const selfId = stores.session.getState().self?.id;
     const previewId = stores.conversations.getState().lastMessage[conversationId]?.id;
@@ -265,4 +316,36 @@ export class DeleteSyncService {
       await refreshPreviewAfterRemoval(stores.conversations, repository, conversationId, preview);
     }
   }
+}
+
+/**
+ * Which of a message's attachments a synced delete names: those with its client uuid, else those
+ * with its digest. Undefined when it names none of them (or only a hash this side does not have).
+ */
+function attachmentMatcher(
+  attachments: readonly Attachment[],
+  named: Pick<DeletedForMeAttachment, 'clientUuid' | 'digest'>,
+): ((a: Attachment) => boolean) | undefined {
+  const { clientUuid, digest } = named;
+  if (clientUuid !== undefined && attachments.some((a) => a.clientUuid === clientUuid)) {
+    return (a) => a.clientUuid === clientUuid;
+  }
+  if (digest !== undefined && attachments.some((a) => a.digest === digest)) {
+    return (a) => a.digest === digest;
+  }
+  return undefined;
+}
+
+/** A normal message with no text, attachment, sticker, poll, preview, custom emoji or quote shows nothing. */
+function isEmptyMessage(m: Message): boolean {
+  return (
+    m.kind === 'normal' &&
+    m.body.trim() === '' &&
+    m.attachments.length === 0 &&
+    m.sticker === undefined &&
+    m.poll === undefined &&
+    (m.previews?.length ?? 0) === 0 &&
+    (m.customEmoji?.length ?? 0) === 0 &&
+    m.quote === undefined
+  );
 }

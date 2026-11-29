@@ -1611,6 +1611,19 @@ accessibility.
   delete from the phone for a message or chat not imported yet is kept too, so the later import
   skips it. A message that arrives live after a chat delete still shows. Sign-out and erasing local
   data remove the record with the rest.
+  Deleting a single attachment on the phone is applied too: the attachment goes from the message here
+  (matched by its client uuid, else the digest of its encrypted blob; no match changes nothing) and
+  the message stays. A message left with no text, attachment, sticker, poll, preview, custom emoji
+  or quote is removed like a deleted message (and remembered for the archive); a partial delete
+  leaves no mark. The app never sends one (no UI deletes a single attachment).
+  Once a message has left the app for good (deleted for me here or on another device, deleted for
+  everyone by someone else or by a group admin, expired, its message request or chat deleted, or an
+  attachment deleted on the phone), signal-cli is told to remove what it keeps for the attachments:
+  the downloaded file, its preview, the stored key and any pending re-download request. It runs in
+  the background and never delays or undoes the removal, a failure is only logged (no toast), an
+  attachment another stored message still shows is left alone, and an older signal-cli simply skips
+  it. Not covered: the user's own delete for everyone, and "clear history" (the archive is
+  re-imported after it).
 - **Why**: User request (a delete made on one device should show on the others).
 - **Pinned by**: core/services/deleteSync.test.ts (all groups: outgoing, incoming messages, incoming
   chat deletes, edited messages, tombstones, one store update, other chats and authors);
@@ -1623,12 +1636,19 @@ accessibility.
   chat and each message as author and sent time; reports a deleteForMe from the user’s own device as a
   backend event); core/backend/signal-cli/normalise/normalise.test.ts :: describe "normaliseReceive:
   delete for me synced from the phone"; core/backend/signal-cli/capabilities.test.ts :: describe
-  "supportsDeleteSync".
-- **Not pinned**: the Java side in signal-cli patch 0027 and signal-service-java 0004 (they run in
-  `scripts/build-signal-cli.sh --test`, not in Vitest). Deleting only an attachment on the phone is
-  not carried (the sync names no attachment here), and signal-cli keeps the attachment file of a
-  deleted message (the Java side, not changed). Past 50 000 deleted messages the oldest entries
-  are dropped, and a message that old comes back if something pages the archive that far.
+  "supportsDeleteSync"; core/services/attachmentCleanup.test.ts (a synced attachment delete by client
+  uuid or digest, no match, an emptied message, text kept; the files dropped after a delete for me
+  and a delete for everyone, an attachment another message shows left alone, no feature, a failure
+  reported); core/persistence/MessageRepository.attachmentsInUse.test.ts; SignalCliBackend.test.ts ::
+  describe "SignalCliBackend: deleteAttachments"; normalise.test.ts (attachment deletes and the
+  identifiers a received attachment carries); capabilities.test.ts :: describe
+  "supportsAttachmentDelete".
+- **Not pinned**: the Java side in signal-cli patches 0027 and 0028 and signal-service-java 0004 and
+  0005 (they run in `scripts/build-signal-cli.sh --test`, not in Vitest). Past 50 000 deleted
+  messages the oldest entries are dropped, and a message that old comes back if something pages the
+  archive that far. With the encrypted vault on, an attachment whose file was already evicted from
+  the runtime directory when it was deleted keeps its encrypted copy in the vault (docs/ENCRYPTION.md,
+  "Attachment budget"); the pointer, and with it the key signal-cli holds, is gone either way.
 
 ### M19. A reaction or pin that fails says so
 

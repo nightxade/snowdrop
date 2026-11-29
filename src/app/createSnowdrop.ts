@@ -9,7 +9,7 @@ import type { ChatBackend, DesktopAdmin, OutgoingLinkPreview, StorageAdmin } fro
 // Type-only: the adapter itself is loaded on demand (its own chunk).
 import type { FetchLike } from '@/core/backend/signal-cli';
 import { type CommandRegistry, isMacPlatform, KeybindDispatcher } from '@/core/commands';
-import type { ConversationId } from '@/core/domain';
+import type { ConversationId, Message } from '@/core/domain';
 import {
   createLogger,
   ignore,
@@ -48,6 +48,7 @@ import {
   ReadStateService,
   PhonePrivacyService,
   ConversationDirectory,
+  AttachmentCleanup,
   ExpiryService,
   ProfileService,
   MessageRequestService,
@@ -547,6 +548,17 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   const deleted = new DeletedMessages(storage, accountScope);
   // Declared before `readState`, `send` and `sync`, which all use it; `sync`
   // attaches its queue and connection to it when built.
+  // What signal-cli keeps of the attachments of a message that left for good is dropped.
+  const attachmentCleanup = new AttachmentCleanup({
+    backend,
+    repository,
+    onError: (error, context) => {
+      syncLog.error(context, error);
+    },
+  });
+  const releaseAttachments = (messages: readonly Message[]): void => {
+    attachmentCleanup.release(messages);
+  };
   const expiry = new ExpiryService({
     backend,
     repository,
@@ -554,6 +566,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     clock,
     scheduler,
     deleted,
+    releaseAttachments,
     onError: (error, context) => {
       syncLog.error(context, error);
     },
@@ -603,6 +616,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   const send = new SendService({
     sentMarkers: new SentMarkers(storage, accountScope),
     deleted,
+    releaseAttachments,
     backend,
     repository,
     stores,
@@ -653,6 +667,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     profile,
     expiry,
     deleted,
+    releaseAttachments,
     directory,
     postConnect,
     onRequestAnswered: (e): Promise<void> => requests.applySynced(e),
@@ -667,6 +682,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     stores,
     sync,
     clock,
+    releaseAttachments,
     onConversationDeleted: (id) => {
       send.forgetConversation(id);
       // Open when it went (the phone deleted it): the pane shows what it shows with nothing open.

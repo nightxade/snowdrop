@@ -159,6 +159,7 @@ const mockBackend: BackendRegistration = {
     'stickerPackInstall',
     'attachmentBackfill',
     'deleteSync',
+    'attachmentDelete',
   ]),
   // The world is regenerated relative to "now" on each launch; persisting it would mix timelines.
   history: { kind: 'memory' },

@@ -3,6 +3,7 @@
  * regenerated every launch), and as a fallback when IndexedDB is unavailable.
  */
 import {
+  attachmentIdsOf,
   hasGalleryItems,
   pendingMessageId,
   type ConversationId,
@@ -248,6 +249,14 @@ export class MemoryMessageRepository implements MessageRepository {
         .slice(0, limit)
         .map(clone),
     );
+  }
+
+  attachmentsInUse(ids: ReadonlySet<string>): Promise<Set<string>> {
+    const used = new Set<string>();
+    for (const m of this.messages.values()) {
+      for (const id of attachmentIdsOf(m)) if (ids.has(id)) used.add(id);
+    }
+    return Promise.resolve(used);
   }
 
   expired(now: number, limit: number): Promise<Message[]> {

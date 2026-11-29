@@ -65,6 +65,9 @@ export const wireAttachment = object({
   caption: optStr,
   uploadTimestamp: optNum,
   isVoiceNote: optBool,
+  /** Base64: the pointer's client uuid and the SHA-256 of the encrypted blob (patches/signal-cli "0028"). */
+  clientUuid: optStr,
+  digest: optStr,
 });
 export type WireAttachment = Infer<typeof wireAttachment>;
 
@@ -263,6 +266,16 @@ export const wireSyncDeleteForMe = object({
     }),
   ),
   localOnlyConversationDeletes: list(object({ conversation: maybe(wireDeleteForMeConversation) })),
+  /** One attachment removed from a message ("0028"); the byte fields are base64. */
+  attachmentDeletes: list(
+    object({
+      conversation: maybe(wireDeleteForMeConversation),
+      targetMessage: maybe(wireDeleteForMeMessage),
+      clientUuid: optStr,
+      fallbackDigest: optStr,
+      fallbackPlaintextHash: optStr,
+    }),
+  ),
 });
 export type WireSyncDeleteForMe = Infer<typeof wireSyncDeleteForMe>;
 
@@ -476,6 +489,7 @@ export type WireIdentity = Infer<typeof wireIdentities>[number];
 export const wireStartLink = object({ deviceLinkUri: str });
 export const wireFinishLink = object({ number: optStr, aci: optStr, historyTransfer: optStr });
 export const wireAttachmentData = object({ data: str });
+export const wireDeletedAttachments = object({ deleted: num });
 export const wireVersion = object({ version: optStr });
 /** `getConfiguration`: each value is a boolean, or null/absent while the phone hasn't said. */
 export const wirePhonePrivacy = object({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MIN_ATTACHMENT_BACKFILL_PATCH_LEVEL,
+  MIN_ATTACHMENT_DELETE_PATCH_LEVEL,
   MIN_CATCHING_UP_SIGNAL_PATCH_LEVEL,
   MIN_CUSTOM_EMOJI_PATCH_LEVEL,
   MIN_DELETE_SYNC_PATCH_LEVEL,
@@ -11,6 +12,7 @@ import {
   MIN_STICKER_PACK_INSTALL_PATCH_LEVEL,
   featuresForVersion,
   supportsAttachmentBackfill,
+  supportsAttachmentDelete,
   supportsCatchingUpSignal,
   supportsCustomEmojiDelivery,
   supportsDeleteSync,
@@ -203,5 +205,24 @@ describe('supportsDeleteSync', () => {
     expect(featuresForVersion('0.14.8-snowdrop-history.27').has('deleteSync')).toBe(true);
     expect(featuresForVersion('0.14.8-snowdrop-history.26').has('deleteSync')).toBe(false);
     expect(featuresForVersion(undefined).has('deleteSync')).toBe(false);
+  });
+});
+
+describe('supportsAttachmentDelete', () => {
+  it('is false for an unknown or foreign version', () => {
+    expect(supportsAttachmentDelete(undefined)).toBe(false);
+    expect(supportsAttachmentDelete('0.14.8')).toBe(false);
+    expect(supportsAttachmentDelete('0.14.8-some-other-fork.30')).toBe(false);
+  });
+
+  it('is false below patch level 28 and true from it', () => {
+    expect(MIN_ATTACHMENT_DELETE_PATCH_LEVEL).toBe(28);
+    expect(supportsAttachmentDelete('0.14.8-snowdrop-history.27')).toBe(false);
+    expect(supportsAttachmentDelete('0.14.8-snowdrop-history.28')).toBe(true);
+  });
+
+  it('is reported as the attachmentDelete feature', () => {
+    expect(featuresForVersion('0.14.8-snowdrop-history.28').has('attachmentDelete')).toBe(true);
+    expect(featuresForVersion('0.14.8-snowdrop-history.27').has('attachmentDelete')).toBe(false);
   });
 });

@@ -655,6 +655,90 @@ describe('normaliseReceive: delete for me synced from the phone', () => {
     });
   });
 
+  it('maps single attachment deletes with the identifiers the phone gave', () => {
+    const { events } = run(
+      deleteForMe({
+        attachmentDeletes: [
+          {
+            conversation: { threadServiceId: ALICE },
+            targetMessage: msg(ALICE, T0),
+            clientUuid: 'AQID',
+            fallbackDigest: 'BAUG',
+            fallbackPlaintextHash: 'BwgJ',
+          },
+          {
+            conversation: GROUP_THREAD,
+            targetMessage: { authorE164: BOB_NUMBER, sentTimestamp: T0 + 2 },
+            fallbackDigest: 'DIG',
+          },
+        ],
+      }),
+    );
+    expect(only(events, 'deleteForMe').payload).toEqual({
+      messages: [],
+      conversations: [],
+      attachments: [
+        {
+          conversationId: DM_ALICE,
+          authorId: ALICE,
+          sentAt: T0,
+          clientUuid: 'AQID',
+          digest: 'BAUG',
+          plaintextHash: 'BwgJ',
+        },
+        { conversationId: GROUP, authorId: BOB_NUMBER, sentAt: T0 + 2, digest: 'DIG' },
+      ],
+    });
+  });
+
+  it('drops attachment deletes naming no chat, no message or no attachment', () => {
+    const { events } = run(
+      deleteForMe({
+        attachmentDeletes: [
+          { targetMessage: msg(ALICE, T0), clientUuid: 'AQID' },
+          { conversation: { threadServiceId: ALICE }, clientUuid: 'AQID' },
+          { conversation: { threadServiceId: ALICE }, targetMessage: msg(ALICE, T0) },
+        ],
+      }),
+    );
+    expect(events.filter((e) => e.kind === 'deleteForMe')).toEqual([]);
+  });
+
+  it('an attachment-only delete is an event, and a delete from anyone but us is not', () => {
+    const body = {
+      attachmentDeletes: [
+        {
+          conversation: { threadServiceId: ALICE },
+          targetMessage: msg(ALICE, T0),
+          clientUuid: 'AQID',
+        },
+      ],
+    };
+    expect(only(run(deleteForMe(body)).events, 'deleteForMe').payload.attachments).toHaveLength(1);
+    const foreign = receive('alice', {
+      syncMessage: { deleteForMe: { messageDeletes: [], conversationDeletes: [], ...body } },
+    });
+    expect(run(foreign).events.filter((e) => e.kind === 'deleteForMe')).toEqual([]);
+  });
+
+  it('keeps the client uuid and digest a received attachment carries', () => {
+    const { events } = run(
+      receive('alice', {
+        dataMessage: {
+          timestamp: T0,
+          message: 'x',
+          attachments: [
+            { contentType: 'image/png', id: 'a.png', clientUuid: 'AQID', digest: 'BAUG' },
+          ],
+        },
+      }),
+    );
+    const received = events.find((e) => e.kind === 'message');
+    expect(received && 'payload' in received ? received.payload : undefined).toMatchObject({
+      attachments: [{ id: 'a.png', clientUuid: 'AQID', digest: 'BAUG' }],
+    });
+  });
+
   it('folds a PNI-addressed chat and author like any other id (the prefix is dropped)', () => {
     const { events } = run(
       deleteForMe({

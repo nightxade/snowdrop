@@ -102,6 +102,9 @@ export interface SyncServiceDeps {
   profile?: ProfileService;
   /** Disappearing messages. Built here when not given. */
   expiry?: ExpiryService;
+  /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
+  releaseAttachments?: (messages: readonly Message[]) => void;
+
   /**
    * What the user deleted for themselves, which the history archive still holds: remembered
    * from a delete made on another device, and kept out of the first-sight seed. Without it
@@ -327,6 +330,7 @@ export class SyncService {
         clock: deps.clock,
         scheduler: deps.scheduler,
         ...(deps.deleted ? { deleted: deps.deleted } : {}),
+        ...(deps.releaseAttachments ? { releaseAttachments: deps.releaseAttachments } : {}),
         ...(deps.purgeIntervalMs !== undefined ? { purgeIntervalMs: deps.purgeIntervalMs } : {}),
         onError: this.onError,
       });
@@ -385,6 +389,7 @@ export class SyncService {
         this.expiry.rememberPurged(id);
       },
       ...(deps.deleted ? { deleted: deps.deleted } : {}),
+      ...(deps.releaseAttachments ? { releaseAttachments: deps.releaseAttachments } : {}),
       onError: this.onError,
     });
     this.catchUp = new CatchUpTracker({
@@ -1568,6 +1573,8 @@ export class SyncService {
       return;
     }
     await this.updateMessage(conversationId, id, (m) => applyDelete(m, deletedBy));
+    // The delete took its attachments with it.
+    this.deps.releaseAttachments?.([before]);
     const selfId = this.selfId();
     if (selfId) this.deps.stores.conversations.getState().applyRemoval(before, selfId);
     this.announceRemoved(before);

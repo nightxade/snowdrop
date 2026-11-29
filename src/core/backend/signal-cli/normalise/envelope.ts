@@ -18,6 +18,7 @@ import {
 import { isReactionEmoji, stripInvisible } from '@/core/lib';
 import type {
   BackendEvents,
+  DeletedForMeAttachment,
   DeletedForMeConversation,
   MessageRef,
   ReceiptType,
@@ -447,7 +448,21 @@ function deleteForMeEvent(
         : [];
     }),
   ];
-  return messages.length > 0 || conversations.length > 0 ? { messages, conversations } : null;
+  const attachments: DeletedForMeAttachment[] = deleted.attachmentDeletes.flatMap((d) => {
+    const conversationId = d.conversation && deletedConversationId(d.conversation, resolve);
+    const ref = d.targetMessage && deletedMessageRef(d.targetMessage, resolve);
+    // Naming no attachment, nor the message it was on, there is nothing to find.
+    if (!conversationId || !ref) return [];
+    const named = {
+      ...(d.clientUuid ? { clientUuid: d.clientUuid } : {}),
+      ...(d.fallbackDigest ? { digest: d.fallbackDigest } : {}),
+      ...(d.fallbackPlaintextHash ? { plaintextHash: d.fallbackPlaintextHash } : {}),
+    };
+    return Object.keys(named).length > 0 ? [{ ...ref, conversationId, ...named }] : [];
+  });
+  return messages.length > 0 || conversations.length > 0 || attachments.length > 0
+    ? { messages, conversations, ...(attachments.length > 0 ? { attachments } : {}) }
+    : null;
 }
 
 function fromEdit(

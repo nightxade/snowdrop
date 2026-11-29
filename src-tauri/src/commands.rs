@@ -88,6 +88,11 @@ pub(crate) const ALLOWED_METHODS: &[&str] = &[
     "sendSyncRequest",
     // Attachments (attachments.ts).
     "getAttachment",
+    // Removes the files, stored pointers and pending re-download requests of
+    // attachments that left the app for good (patch 0028, SignalCliBackend.ts:
+    // deleteAttachments). Sends nothing to anyone; rpc_guard.rs lets through
+    // only a list of plain attachment ids (no path separator, no `..`).
+    "deleteAttachments",
     // Stickers (attachments.ts: getSticker; SignalCliBackend.ts: a history
     // sticker's pack is registered locally, never installed or synced).
     "getSticker",

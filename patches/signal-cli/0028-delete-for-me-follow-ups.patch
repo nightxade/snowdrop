@@ -1,0 +1,1476 @@
+diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
+index 6868878..a190fbc 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
++++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
+@@ -469,6 +469,16 @@ public interface Manager extends Closeable {
+      */
+     boolean syncDeleteForMe(RecipientIdentifier conversation, List<DeleteForMeTarget> messages) throws IOException;
+ 
++    /**
++     * Removes everything this account keeps for attachments that have left the app for good: the downloaded file
++     * and its preview, the persisted pointer (which holds the key) and any pending backfill request for them. The
++     * ids are the ones {@link #retrieveAttachment} takes. Nothing is sent to the phone; an id nothing is kept for is
++     * not an error.
++     *
++     * @return how many of the ids had a file or a pointer removed.
++     */
++    int deleteAttachments(List<String> ids) throws IOException;
++
+     /** Notified once per {@code SyncMessage.attachmentBackfillResponse} our primary answers with. */
+     void addAttachmentBackfillListener(AttachmentBackfillListener listener);
+ 
+diff --git a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
+index 6cdd224..eda99ed 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
++++ b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
+@@ -1,5 +1,7 @@
+ package org.asamk.signal.manager.api;
+ 
++import okio.ByteString;
++
+ import org.whispersystems.signalservice.internal.push.AddressableMessage;
+ import org.whispersystems.signalservice.internal.push.ConversationIdentifier;
+ import org.whispersystems.signalservice.internal.push.SyncMessage;
+@@ -12,13 +14,14 @@ import java.util.Optional;
+  * A "delete for me" made on one of our own other devices ({@code SyncMessage.deleteForMe}): messages or whole
+  * conversations the user removed from that device only. Identifiers are carried as the protocol states them
+  * (service id string or E164, group id bytes) and are not resolved against the recipient store. Entries the
+- * protocol leaves incomplete (no conversation, no author, no timestamp) are dropped. Attachment deletes are not
+- * carried.
++ * protocol leaves incomplete (no conversation, no author, no timestamp, an attachment delete naming no attachment)
++ * are dropped.
+  */
+ public record DeleteForMeMessage(
+         List<MessageDeletes> messageDeletes,
+         List<ConversationDelete> conversationDeletes,
+-        List<Conversation> localOnlyConversationDeletes
++        List<Conversation> localOnlyConversationDeletes,
++        List<AttachmentDelete> attachmentDeletes
+ ) {
+ 
+     public record Conversation(Optional<String> serviceId, Optional<String> e164, Optional<GroupId> groupId) {
+@@ -79,6 +82,39 @@ public record DeleteForMeMessage(
+             boolean isFullDelete
+     ) {}
+ 
++    /**
++     * One attachment removed from a message on the other device. The attachment is named the way Signal states it:
++     * the {@code clientUuid} of its pointer, else the SHA-256 of the encrypted blob ({@code fallbackDigest}), else the
++     * SHA-256 of the plaintext ({@code fallbackPlaintextHash}); at least one is present.
++     */
++    public record AttachmentDelete(
++            Conversation conversation,
++            Message targetMessage,
++            Optional<byte[]> clientUuid,
++            Optional<byte[]> fallbackDigest,
++            Optional<byte[]> fallbackPlaintextHash
++    ) {
++
++        static Optional<AttachmentDelete> from(final SyncMessage.DeleteForMe.AttachmentDelete delete) {
++            final var conversation = Conversation.from(delete.conversation);
++            final var target = Message.from(delete.targetMessage);
++            if (conversation.isEmpty() || target.isEmpty()) {
++                return Optional.empty();
++            }
++            final var clientUuid = bytes(delete.clientUuid);
++            final var digest = bytes(delete.fallbackDigest);
++            final var plaintextHash = bytes(delete.fallbackPlaintextHash);
++            if (clientUuid.isEmpty() && digest.isEmpty() && plaintextHash.isEmpty()) {
++                return Optional.empty();
++            }
++            return Optional.of(new AttachmentDelete(conversation.get(), target.get(), clientUuid, digest, plaintextHash));
++        }
++
++        private static Optional<byte[]> bytes(final ByteString bytes) {
++            return bytes == null || bytes.size() == 0 ? Optional.empty() : Optional.of(bytes.toByteArray());
++        }
++    }
++
+     public static DeleteForMeMessage from(final SyncMessage.DeleteForMe deleteForMe) {
+         final var messageDeletes = deleteForMe.messageDeletes.stream().<MessageDeletes>mapMulti((d, out) -> {
+             final var conversation = Conversation.from(d.conversation);
+@@ -101,7 +137,11 @@ public record DeleteForMeMessage(
+                 .map(d -> Conversation.from(d.conversation))
+                 .flatMap(Optional::stream)
+                 .toList();
+-        return new DeleteForMeMessage(messageDeletes, conversationDeletes, localOnly);
++        final var attachmentDeletes = deleteForMe.attachmentDeletes.stream()
++                .map(AttachmentDelete::from)
++                .flatMap(Optional::stream)
++                .toList();
++        return new DeleteForMeMessage(messageDeletes, conversationDeletes, localOnly, attachmentDeletes);
+     }
+ 
+     private static List<Message> messages(final List<AddressableMessage> messages) {
+diff --git a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
+index 5b065ac..96e28d2 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
++++ b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
+@@ -329,9 +329,60 @@ public record MessageEnvelope(
+                 Optional<Integer> height,
+                 boolean isVoiceNote,
+                 boolean isGif,
+-                boolean isBorderless
++                boolean isBorderless,
++                Optional<byte[]> clientUuid,
++                Optional<byte[]> digest
+         ) {
+ 
++            /** An attachment that carries no cross-device identifier (a stream, a quoted or contact attachment). */
++            public Attachment(
++                    Optional<String> id,
++                    Optional<File> file,
++                    Optional<String> fileName,
++                    String contentType,
++                    Optional<Long> uploadTimestamp,
++                    Optional<Long> size,
++                    Optional<byte[]> preview,
++                    Optional<Attachment> thumbnail,
++                    Optional<String> caption,
++                    Optional<Integer> width,
++                    Optional<Integer> height,
++                    boolean isVoiceNote,
++                    boolean isGif,
++                    boolean isBorderless
++            ) {
++                this(id,
++                        file,
++                        fileName,
++                        contentType,
++                        uploadTimestamp,
++                        size,
++                        preview,
++                        thumbnail,
++                        caption,
++                        width,
++                        height,
++                        isVoiceNote,
++                        isGif,
++                        isBorderless,
++                        Optional.empty(),
++                        Optional.empty());
++            }
++
++            /**
++             * The {@code clientUuid} of a pointer as its 16 bytes: the identifier Signal's clients use to name one
++             * attachment across devices (a synced "delete for me" of a single attachment carries it).
++             */
++            private static Optional<byte[]> clientUuidBytes(final java.util.UUID uuid) {
++                if (uuid == null) {
++                    return Optional.empty();
++                }
++                return Optional.of(java.nio.ByteBuffer.allocate(16)
++                        .putLong(uuid.getMostSignificantBits())
++                        .putLong(uuid.getLeastSignificantBits())
++                        .array());
++            }
++
+             static Attachment from(SignalServiceAttachment signalAttachment, AttachmentFileProvider fileProvider) {
+                 if (signalAttachment.isPointer()) {
+                     final var a = signalAttachment.asPointer();
+@@ -349,7 +400,9 @@ public record MessageEnvelope(
+                             a.getHeight() == 0 ? Optional.empty() : Optional.of(a.getHeight()),
+                             a.getVoiceNote(),
+                             a.isGif(),
+-                            a.isBorderless());
++                            a.isBorderless(),
++                            clientUuidBytes(a.getUuid()),
++                            a.getDigest());
+                 } else {
+                     Attachment attachment = null;
+                     try (final var a = signalAttachment.asStream()) {
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
+index 07a93c5..08f0a70 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
+@@ -4,6 +4,7 @@ import org.asamk.signal.manager.api.AttachmentInvalidException;
+ import org.asamk.signal.manager.api.AttachmentNotAvailableException;
+ import org.asamk.signal.manager.config.ServiceConfig;
+ import org.asamk.signal.manager.internal.SignalDependencies;
++import org.asamk.signal.manager.storage.AttachmentBackfillStore;
+ import org.asamk.signal.manager.storage.AttachmentPointerStore;
+ import org.asamk.signal.manager.storage.AttachmentStore;
+ import org.asamk.signal.manager.util.AttachmentUtils;
+@@ -30,6 +31,7 @@ import java.io.InputStream;
+ import java.io.OutputStream;
+ import java.nio.file.Files;
+ import java.util.ArrayList;
++import java.util.Collection;
+ import java.util.List;
+ 
+ public class AttachmentHelper {
+@@ -39,6 +41,7 @@ public class AttachmentHelper {
+     private final SignalDependencies dependencies;
+     private final AttachmentStore attachmentStore;
+     private final AttachmentPointerStore attachmentPointerStore;
++    private final AttachmentBackfillStore attachmentBackfillStore;
+     private final Context context;
+ 
+     public AttachmentHelper(final Context context) {
+@@ -46,6 +49,64 @@ public class AttachmentHelper {
+         this.dependencies = context.getDependencies();
+         this.attachmentStore = context.getAttachmentStore();
+         this.attachmentPointerStore = new AttachmentPointerStore(context.getAccount().getAccountDatabase());
++        this.attachmentBackfillStore = new AttachmentBackfillStore(context.getAccount().getAccountDatabase());
++    }
++
++    /**
++     * Removes everything signal-cli keeps for attachments that have left the app for good: any pending backfill
++     * request for them (so a late answer cannot bring the pointer back), the persisted pointer (which holds the
++     * key), and the downloaded file with its preview. See {@link #deleteAttachments(Collection, AttachmentStore,
++     * AttachmentPointerStore, AttachmentBackfillStore)}.
++     */
++    public int deleteAttachments(final Collection<String> ids) throws IOException {
++        return deleteAttachments(ids, attachmentStore, attachmentPointerStore, attachmentBackfillStore);
++    }
++
++    /**
++     * @return how many of {@code ids} had anything removed. Ids nothing is kept for are skipped, so repeating a call
++     * is harmless. An id the attachment store would not name a file that way (see {@link
++     * AttachmentStore#deleteAttachmentFiles}) never touches a file, but its pointer and pending request, which are
++     * keyed by the id as given, are still removed (that is all a {@code history:...} id has). Every id is handled
++     * even if one fails; the first failure is then thrown.
++     */
++    static int deleteAttachments(
++            final Collection<String> ids,
++            final AttachmentStore attachmentStore,
++            final AttachmentPointerStore pointerStore,
++            final AttachmentBackfillStore backfillStore
++    ) throws IOException {
++        final var unique = new java.util.LinkedHashSet<>(ids);
++        IOException failure = null;
++        // First, so a backfill answer arriving meanwhile is ignored rather than re-creating a pointer.
++        var requestsRemoved = false;
++        try {
++            requestsRemoved = backfillStore.removeRequestsFor(unique) > 0;
++        } catch (IOException e) {
++            failure = e;
++        }
++        var deleted = 0;
++        for (final var id : unique) {
++            try {
++                var removed = pointerStore.remove(id);
++                removed |= attachmentStore.deleteAttachmentFiles(id);
++                if (removed) {
++                    deleted++;
++                }
++            } catch (IOException e) {
++                if (failure == null) {
++                    failure = e;
++                } else {
++                    failure.addSuppressed(e);
++                }
++            }
++        }
++        if (failure != null) {
++            throw failure;
++        }
++        if (requestsRemoved) {
++            logger.debug("Dropped pending attachment backfill requests for deleted attachments.");
++        }
++        return deleted;
+     }
+ 
+     public File getAttachmentFile(SignalServiceAttachmentPointer pointer) {
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
+index 7c54c1d..7d1d965 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
+@@ -4,11 +4,14 @@ import okio.ByteString;
+ 
+ import org.asamk.signal.manager.api.GroupId;
+ import org.asamk.signal.manager.api.RecipientAddress;
++import org.asamk.signal.manager.api.RecipientIdentifier;
+ import org.whispersystems.signalservice.internal.push.AddressableMessage;
+ import org.whispersystems.signalservice.internal.push.ConversationIdentifier;
+ import org.whispersystems.signalservice.internal.push.SyncMessage;
+ 
+ import java.util.List;
++import java.util.Optional;
++import java.util.function.Function;
+ 
+ /**
+  * Builds the {@code SyncMessage.DeleteForMe} for messages the user removed on this device only, the way Signal's own
+@@ -19,6 +22,27 @@ public final class DeleteForMeBuilder {
+ 
+     private DeleteForMeBuilder() {}
+ 
++    /**
++     * The address a delete for me names a person or an author by, from what this device already knows and
++     * <em>never</em> from the network. A number is looked up in the recipient store only ({@code storedByNumber}); a
++     * number nobody knows, or a known one with no service id, stays an E164-only address, as Signal's clients send
++     * for a person they cannot identify any better. A service id is completed from the store ({@code byServiceId}).
++     * A username is not looked up: it cannot be addressed ({@link #conversation} refuses it).
++     */
++    public static RecipientAddress address(
++            final RecipientIdentifier.Single identifier,
++            final Function<String, Optional<RecipientAddress>> storedByNumber,
++            final Function<RecipientIdentifier.Single, RecipientAddress> byServiceId
++    ) {
++        return switch (identifier) {
++            case RecipientIdentifier.Number number -> storedByNumber.apply(number.number())
++                    .orElseGet(identifier::toPartialRecipientAddress);
++            case RecipientIdentifier.Uuid ignored -> byServiceId.apply(identifier);
++            case RecipientIdentifier.Pni ignored -> byServiceId.apply(identifier);
++            case RecipientIdentifier.Username ignored -> identifier.toPartialRecipientAddress();
++        };
++    }
++
+     public static ConversationIdentifier conversation(final RecipientAddress person) {
+         final var serviceId = serviceId(person);
+         if (serviceId != null) {
+diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
+index b51d221..02ceeac 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
++++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
+@@ -2111,13 +2111,29 @@ public class ManagerImpl implements Manager {
+         return true;
+     }
+ 
++    @Override
++    public int deleteAttachments(final List<String> ids) throws IOException {
++        return context.getAttachmentHelper().deleteAttachments(ids);
++    }
++
++    /** From the recipient store only: a delete sync never asks the server (contact discovery) who a number is. */
+     private org.asamk.signal.manager.api.RecipientAddress resolveAddress(final RecipientIdentifier.Single identifier) {
+-        try {
+-            final var recipientId = context.getRecipientHelper().resolveRecipient(identifier);
+-            return account.getRecipientAddressResolver().resolveRecipientAddress(recipientId).toApiRecipientAddress();
+-        } catch (UnregisteredRecipientException e) {
+-            return identifier.toPartialRecipientAddress();
+-        }
++        return DeleteForMeBuilder.address(identifier,
++                number -> account.getRecipientStore()
++                        .resolveRecipientByNumberOptional(number)
++                        .map(recipientId -> account.getRecipientAddressResolver()
++                                .resolveRecipientAddress(recipientId)
++                                .toApiRecipientAddress()),
++                serviceId -> {
++                    try {
++                        final var recipientId = context.getRecipientHelper().resolveRecipient(serviceId);
++                        return account.getRecipientAddressResolver()
++                                .resolveRecipientAddress(recipientId)
++                                .toApiRecipientAddress();
++                    } catch (UnregisteredRecipientException e) {
++                        return serviceId.toPartialRecipientAddress();
++                    }
++                });
+     }
+ 
+     @Override
+diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
+index ebc59f0..a7d298a 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
++++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
+@@ -152,6 +152,47 @@ public class AttachmentBackfillStore {
+         }
+     }
+ 
++    /**
++     * Forgets every pending request that asked for any of {@code attachmentIds}, for attachments that have left the
++     * app for good: a late answer to such a request is then ignored as unknown (see {@code
++     * AttachmentBackfillHelper#handleResponse}) instead of re-creating a pointer for an attachment nobody has any
++     * more. Requests are pruned after minutes, so there are only ever a handful of rows to look at.
++     *
++     * @return how many requests were forgotten.
++     */
++    public int removeRequestsFor(final java.util.Collection<String> attachmentIds) throws java.io.IOException {
++        final var select = ("""
++                            SELECT target_author, target_timestamp, attachment_ids FROM %s
++                            """).formatted(TABLE_ATTACHMENT_BACKFILL);
++        final var doomed = new java.util.ArrayList<java.util.Map.Entry<String, Long>>();
++        try (final var connection = database.getConnection();
++             final var statement = connection.prepareStatement(select);
++             final var result = statement.executeQuery()) {
++            while (result.next()) {
++                if (java.util.Arrays.stream(result.getString("attachment_ids").split(ID_SEPARATOR))
++                        .anyMatch(attachmentIds::contains)) {
++                    doomed.add(java.util.Map.entry(result.getString("target_author"),
++                            result.getLong("target_timestamp")));
++                }
++            }
++        } catch (SQLException e) {
++            throw new java.io.IOException("Failed to read pending attachment backfill requests", e);
++        }
++        final var delete = ("""
++                            DELETE FROM %s WHERE target_author = ? AND target_timestamp = ?
++                            """).formatted(TABLE_ATTACHMENT_BACKFILL);
++        try (final var connection = database.getConnection(); final var statement = connection.prepareStatement(delete)) {
++            for (final var key : doomed) {
++                statement.setString(1, key.getKey());
++                statement.setLong(2, key.getValue());
++                statement.executeUpdate();
++            }
++        } catch (SQLException e) {
++            throw new java.io.IOException("Failed to remove pending attachment backfill requests", e);
++        }
++        return doomed.size();
++    }
++
+     private void pruneOlderThan(final long cutoffMillis) {
+         final var sql = ("""
+                          DELETE FROM %s WHERE created_at < ?
+diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
+index b4f7058..c9ea998 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
++++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
+@@ -85,6 +85,24 @@ public class AttachmentPointerStore {
+         }
+     }
+ 
++    /**
++     * Forgets the pointer (which holds the attachment's key) for {@code attachmentId}, for an attachment that has
++     * left the app for good. Unlike {@link #store} this reports a failure instead of ignoring it.
++     *
++     * @return whether a pointer was removed.
++     */
++    public boolean remove(final String attachmentId) throws java.io.IOException {
++        final var sql = ("""
++                         DELETE FROM %s WHERE attachment_id = ?
++                         """).formatted(TABLE_ATTACHMENT_POINTER);
++        try (final var connection = database.getConnection(); final var statement = connection.prepareStatement(sql)) {
++            statement.setString(1, attachmentId);
++            return statement.executeUpdate() > 0;
++        } catch (SQLException e) {
++            throw new java.io.IOException("Failed to remove a persisted attachment pointer", e);
++        }
++    }
++
+     /** The persisted pointer for {@code attachmentId}, if any was ever recorded. */
+     public Optional<SignalServiceAttachmentPointer> get(final String attachmentId) {
+         final var sql = ("""
+diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
+index fb7bed3..0abfef4 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
++++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
+@@ -66,6 +66,35 @@ public class AttachmentStore {
+         }
+     }
+ 
++    /**
++     * Deletes the stored file for {@code id} and the inline preview stored next to it ({@code <id>.preview}), for
++     * an attachment that has left the app for good. Unlike {@link #deleteAttachment} this reports failures, and it
++     * only ever touches a file the store itself would have named that way: an id that {@link #sanitizeId} would
++     * change (anything outside {@code A-Za-z0-9_.-}, so a {@code history:...} id, a path or an id that would only
++     * share a file with another one) is refused and nothing is deleted, as are {@code .} and {@code ..} and
++     * anything that is not a plain file. A file that is not there is not an error.
++     *
++     * @return whether a file was actually removed.
++     */
++    public boolean deleteAttachmentFiles(final String id) throws IOException {
++        if (!isStoredName(id)) {
++            return false;
++        }
++        var deleted = false;
++        for (final var name : new String[]{id, id + ".preview"}) {
++            final var path = new File(attachmentsPath, name).toPath();
++            if (Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
++                deleted |= Files.deleteIfExists(path);
++            }
++        }
++        return deleted;
++    }
++
++    /** Whether {@code id} is, as is, a file name the store can have created for an attachment. */
++    public static boolean isStoredName(final String id) {
++        return id != null && !id.isEmpty() && !id.equals(".") && !id.equals("..") && sanitizeId(id).equals(id);
++    }
++
+     private void storeAttachment(final File attachmentFile, final AttachmentStorer storer) throws IOException {
+         createAttachmentsDir();
+         try (OutputStream output = new FileOutputStream(attachmentFile)) {
+diff --git a/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
+index a8f70e8..ab2847f 100644
+--- a/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
++++ b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
+@@ -13,6 +13,7 @@ import java.util.List;
+ import java.util.Optional;
+ import java.util.UUID;
+ 
++import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+ import static org.junit.jupiter.api.Assertions.assertEquals;
+ import static org.junit.jupiter.api.Assertions.assertFalse;
+ import static org.junit.jupiter.api.Assertions.assertTrue;
+@@ -129,4 +130,59 @@ class DeleteForMeMessageTest {
+         assertEquals(1, result.conversationDeletes().size());
+         assertTrue(result.conversationDeletes().getFirst().mostRecentMessages().isEmpty());
+     }
++    private static SyncMessage.DeleteForMe.AttachmentDelete.Builder attachmentDelete() {
++        return new SyncMessage.DeleteForMe.AttachmentDelete.Builder().conversation(person())
++                .targetMessage(message(ACI.toString(), 30L));
++    }
++
++    @Test
++    void attachmentDeletesKeepTheTargetMessageAndEveryIdentifier() {
++        final var result = from(new SyncMessage.DeleteForMe.Builder().attachmentDeletes(List.of(attachmentDelete()
++                .clientUuid(ByteString.of((byte) 1, (byte) 2))
++                .fallbackDigest(ByteString.of((byte) 3))
++                .fallbackPlaintextHash(ByteString.of((byte) 4, (byte) 5))
++                .build())).build());
++
++        assertEquals(1, result.attachmentDeletes().size());
++        final var delete = result.attachmentDeletes().getFirst();
++        assertEquals(Optional.of(ACI.toString()), delete.conversation().serviceId());
++        assertEquals(new DeleteForMeMessage.Message(Optional.of(ACI.toString()), Optional.empty(), 30L),
++                delete.targetMessage());
++        assertArrayEquals(new byte[]{1, 2}, delete.clientUuid().orElseThrow());
++        assertArrayEquals(new byte[]{3}, delete.fallbackDigest().orElseThrow());
++        assertArrayEquals(new byte[]{4, 5}, delete.fallbackPlaintextHash().orElseThrow());
++    }
++
++    @Test
++    void anAttachmentDeleteWithOnlyOneIdentifierIsKept() {
++        final var result = from(new SyncMessage.DeleteForMe.Builder().attachmentDeletes(List.of(attachmentDelete().fallbackDigest(
++                ByteString.of((byte) 9)).build())).build());
++
++        final var delete = result.attachmentDeletes().getFirst();
++        assertTrue(delete.clientUuid().isEmpty());
++        assertTrue(delete.fallbackPlaintextHash().isEmpty());
++        assertArrayEquals(new byte[]{9}, delete.fallbackDigest().orElseThrow());
++    }
++
++    @Test
++    void incompleteAttachmentDeletesAreDropped() {
++        final var result = from(new SyncMessage.DeleteForMe.Builder().attachmentDeletes(List.of(
++                // no conversation
++                new SyncMessage.DeleteForMe.AttachmentDelete.Builder().targetMessage(message(ACI.toString(), 30L))
++                        .clientUuid(ByteString.of((byte) 1))
++                        .build(),
++                // no target message
++                new SyncMessage.DeleteForMe.AttachmentDelete.Builder().conversation(person())
++                        .clientUuid(ByteString.of((byte) 1))
++                        .build(),
++                // target message without a timestamp
++                attachmentDelete().targetMessage(message(ACI.toString(), null))
++                        .clientUuid(ByteString.of((byte) 1))
++                        .build(),
++                // names no attachment, or only with empty bytes
++                attachmentDelete().build(),
++                attachmentDelete().clientUuid(ByteString.EMPTY).fallbackDigest(ByteString.EMPTY).build())).build());
++
++        assertTrue(result.attachmentDeletes().isEmpty());
++    }
+ }
+diff --git a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java
+new file mode 100644
+index 0000000..fd668a0
+--- /dev/null
++++ b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.api;
++
++import okio.ByteString;
++
++import org.junit.jupiter.api.Test;
++import org.whispersystems.signalservice.api.util.AttachmentPointerUtil;
++import org.whispersystems.signalservice.internal.push.AttachmentPointer;
++
++import java.io.File;
++import java.nio.ByteBuffer;
++import java.util.UUID;
++
++import static org.junit.jupiter.api.Assertions.assertArrayEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/** A received attachment carries what a synced "delete for me" of one attachment names it by. */
++class MessageEnvelopeAttachmentIdentifiersTest {
++
++    private static final UUID CLIENT_UUID = UUID.fromString("a1b2c3d4-e5f6-7890-abcd-ef1234567890");
++
++    private static AttachmentPointer.Builder pointer() {
++        return new AttachmentPointer.Builder().cdnId(7L)
++                .cdnNumber(2)
++                .key(ByteString.of((byte) 1, (byte) 2, (byte) 3))
++                .contentType("image/jpeg")
++                .digest(ByteString.of((byte) 4, (byte) 5))
++                .size(100)
++                .uploadTimestamp(42L);
++    }
++
++    private static MessageEnvelope.Data.Attachment attachment(final AttachmentPointer proto) throws Exception {
++        final var pointer = AttachmentPointerUtil.createSignalAttachmentPointer(proto);
++        return MessageEnvelope.Data.Attachment.from(pointer, p -> new File("stored.jpg"));
++    }
++
++    @Test
++    void theClientUuidIsItsSixteenBytesAndTheDigestIsTheBlobsHash() throws Exception {
++        final var bytes = ByteBuffer.allocate(16)
++                .putLong(CLIENT_UUID.getMostSignificantBits())
++                .putLong(CLIENT_UUID.getLeastSignificantBits())
++                .array();
++
++        final var attachment = attachment(pointer().clientUuid(ByteString.of(bytes)).build());
++
++        assertArrayEquals(bytes, attachment.clientUuid().orElseThrow());
++        assertArrayEquals(new byte[]{4, 5}, attachment.digest().orElseThrow());
++    }
++
++    @Test
++    void anAttachmentWithoutAClientUuidHasNone() throws Exception {
++        final var attachment = attachment(pointer().build());
++
++        assertTrue(attachment.clientUuid().isEmpty());
++        assertArrayEquals(new byte[]{4, 5}, attachment.digest().orElseThrow());
++    }
++}
+diff --git a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
+index 0fb3a8f..d29ebcc 100644
+--- a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
++++ b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
+@@ -32,4 +32,25 @@ class MessageEnvelopeDeleteForMeTest {
+         final var result = MessageEnvelope.Sync.from(sync(), Map.of(), null, null, null, false);
+         assertTrue(result.deleteForMe().isEmpty());
+     }
++    private static SignalServiceSyncMessage attachmentOnlySync() {
++        return SignalServiceSyncMessage.forDeleteForMe(new SyncMessage.DeleteForMe.Builder().attachmentDeletes(List.of(new SyncMessage.DeleteForMe.AttachmentDelete.Builder()
++                .conversation(new ConversationIdentifier.Builder().threadE164("+15551234567").build())
++                .targetMessage(new org.whispersystems.signalservice.internal.push.AddressableMessage.Builder().authorE164(
++                        "+15551234567").sentTimestamp(5L).build())
++                .clientUuid(okio.ByteString.of((byte) 1))
++                .build())).build());
++    }
++
++    @Test
++    void anAttachmentOnlyDeleteIsSurfacedFromOurOwnOtherDevice() {
++        final var result = MessageEnvelope.Sync.from(attachmentOnlySync(), Map.of(), null, null, null, true);
++        assertEquals(1, result.deleteForMe().orElseThrow().attachmentDeletes().size());
++        assertTrue(result.deleteForMe().orElseThrow().messageDeletes().isEmpty());
++    }
++
++    @Test
++    void anAttachmentOnlyDeleteFromAnyoneElseIsIgnored() {
++        final var result = MessageEnvelope.Sync.from(attachmentOnlySync(), Map.of(), null, null, null, false);
++        assertTrue(result.deleteForMe().isEmpty());
++    }
+ }
+diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
+new file mode 100644
+index 0000000..4a6b492
+--- /dev/null
++++ b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
+@@ -0,0 +1,218 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.helper;
++
++import org.asamk.signal.manager.storage.AccountDatabase;
++import org.asamk.signal.manager.storage.AttachmentBackfillStore;
++import org.asamk.signal.manager.storage.AttachmentPointerStore;
++import org.asamk.signal.manager.storage.AttachmentStore;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++import org.whispersystems.signalservice.api.messages.SendMessageResult;
++import org.whispersystems.signalservice.api.messages.SignalServiceAttachmentPointer;
++import org.whispersystems.signalservice.api.push.SignalServiceAddress;
++import org.whispersystems.signalservice.api.util.AttachmentPointerUtil;
++import org.whispersystems.signalservice.internal.push.AddressableMessage;
++import org.whispersystems.signalservice.internal.push.AttachmentPointer;
++import org.whispersystems.signalservice.internal.push.SyncMessage;
++
++import java.io.File;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
++import java.util.UUID;
++
++import okio.ByteString;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/**
++ * What signal-cli keeps for an attachment that left the app for good is removed: the file and its preview, the
++ * persisted pointer and a pending backfill request, and nothing that belongs to another id or lies outside the
++ * attachment directory.
++ */
++class AttachmentDeletionTest {
++
++    private static final String AUTHOR = UUID.fromString("00000000-0000-0000-0000-0000000000a1").toString();
++    private static final long TIMESTAMP = 1_700_000_000_000L;
++
++    @TempDir Path directory;
++
++    private AccountDatabase database;
++    private Path attachments;
++    private AttachmentStore attachmentStore;
++    private AttachmentPointerStore pointerStore;
++    private AttachmentBackfillStore backfillStore;
++
++    @BeforeEach
++    void setUp() throws Exception {
++        database = AccountDatabase.init(directory.resolve("account.db").toFile());
++        attachments = directory.resolve("attachments");
++        Files.createDirectories(attachments);
++        attachmentStore = new AttachmentStore(attachments.toFile());
++        pointerStore = new AttachmentPointerStore(database);
++        backfillStore = new AttachmentBackfillStore(database);
++    }
++
++    @AfterEach
++    void tearDown() {
++        database.close();
++    }
++
++    private static SignalServiceAttachmentPointer pointer(final long cdnId) throws Exception {
++        return AttachmentPointerUtil.createSignalAttachmentPointer(new AttachmentPointer.Builder().cdnId(cdnId)
++                .cdnNumber(2)
++                .key(ByteString.of((byte) 1, (byte) 2, (byte) 3))
++                .contentType("image/jpeg")
++                .uploadTimestamp(42L)
++                .digest(ByteString.of((byte) 4, (byte) 5))
++                .size(100)
++                .build());
++    }
++
++    private Path file(final String name) throws IOException {
++        final var path = attachments.resolve(name);
++        Files.writeString(path, "bytes");
++        return path;
++    }
++
++    private int delete(final String... ids) throws IOException {
++        return AttachmentHelper.deleteAttachments(List.of(ids), attachmentStore, pointerStore, backfillStore);
++    }
++
++    @Test
++    void removesTheFileItsPreviewAndThePointerAndKeepsOtherAttachments() throws Exception {
++        file("a.jpg");
++        file("a.jpg.preview");
++        file("b.jpg");
++        pointerStore.store("a.jpg", pointer(1));
++        pointerStore.store("b.jpg", pointer(2));
++
++        assertEquals(1, delete("a.jpg"));
++
++        assertFalse(Files.exists(attachments.resolve("a.jpg")));
++        assertFalse(Files.exists(attachments.resolve("a.jpg.preview")));
++        assertTrue(pointerStore.get("a.jpg").isEmpty());
++        assertTrue(Files.exists(attachments.resolve("b.jpg")));
++        assertTrue(pointerStore.get("b.jpg").isPresent());
++    }
++
++    @Test
++    void anIdNothingIsKeptForIsNotAnErrorAndTheCallCanBeRepeated() throws Exception {
++        file("a.jpg");
++        pointerStore.store("a.jpg", pointer(1));
++
++        assertEquals(0, delete("never-seen.jpg"));
++        assertEquals(1, delete("a.jpg", "never-seen.jpg"));
++        assertEquals(0, delete("a.jpg", "never-seen.jpg"));
++    }
++
++    @Test
++    void countsEachDistinctIdOnce() throws Exception {
++        file("a.jpg");
++        file("c.jpg");
++
++        assertEquals(2, delete("a.jpg", "c.jpg", "a.jpg"));
++    }
++
++    @Test
++    void aFileWithoutAPointerAndAPointerWithoutAFileAreBothRemoved() throws Exception {
++        file("only-file.jpg");
++        pointerStore.store("only-pointer.jpg", pointer(3));
++
++        assertEquals(2, delete("only-file.jpg", "only-pointer.jpg"));
++
++        assertFalse(Files.exists(attachments.resolve("only-file.jpg")));
++        assertTrue(pointerStore.get("only-pointer.jpg").isEmpty());
++    }
++
++    @Test
++    void aPendingBackfillRequestForTheAttachmentIsForgottenSoALateAnswerIsIgnored() throws Exception {
++        final var sunk = new ArrayList<String>();
++        final var helper = new AttachmentBackfillHelper(backfillStore,
++                request -> SendMessageResult.success(new SignalServiceAddress(org.signal.core.models.ServiceId.ACI.from(
++                        new UUID(1, 2))), List.of(), false, false, 0, java.util.Optional.empty()),
++                (id, p) -> sunk.add(id));
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg", "b.jpg"));
++        backfillStore.store(AUTHOR, TIMESTAMP + 1, List.of("other.jpg"));
++        pointerStore.store("other.jpg", pointer(9));
++
++        delete("a.jpg");
++
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isEmpty());
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP + 1).isPresent());
++        helper.handleResponse(SignalServiceAddress.DEFAULT_DEVICE_ID,
++                new SyncMessage.AttachmentBackfillResponse.Builder().targetMessage(new AddressableMessage.Builder().authorServiceId(
++                                AUTHOR).sentTimestamp(TIMESTAMP).build())
++                        .attachments(new SyncMessage.AttachmentBackfillResponse.AttachmentDataList.Builder().attachments(
++                                List.of(new SyncMessage.AttachmentBackfillResponse.AttachmentData.Builder().attachment(
++                                        AttachmentPointerUtil.createAttachmentPointer(pointer(5))).build(),
++                                        new SyncMessage.AttachmentBackfillResponse.AttachmentData.Builder().attachment(
++                                                AttachmentPointerUtil.createAttachmentPointer(pointer(6))).build()))
++                                .build())
++                        .build());
++        assertTrue(sunk.isEmpty(), "a late backfill answer must not re-create a pointer");
++        assertTrue(pointerStore.get("a.jpg").isEmpty());
++    }
++
++    @Test
++    void aHistoryIdLosesItsBackfilledPointerButNeverTouchesAFile() throws Exception {
++        final var historyId = "history:archive:12:attachment:0";
++        pointerStore.store(historyId, pointer(4));
++        // The file name the attachment store would give that id; it is not this attachment's file.
++        file("history_archive_12_attachment_0");
++
++        assertEquals(1, delete(historyId));
++
++        assertTrue(pointerStore.get(historyId).isEmpty());
++        assertTrue(Files.exists(attachments.resolve("history_archive_12_attachment_0")));
++    }
++
++    @Test
++    void anIdThatWouldLeaveTheAttachmentDirectoryDeletesNothing() throws Exception {
++        final var outside = Files.writeString(directory.resolve("outside.txt"), "keep");
++        Files.createDirectories(attachments.resolve("dir"));
++        file("dir.jpg");
++
++        assertEquals(0, delete("../outside.txt", "..", ".", "dir/../../outside.txt", "dir", ""));
++
++        assertTrue(Files.exists(outside));
++        assertTrue(Files.isDirectory(attachments.resolve("dir")));
++        assertTrue(Files.exists(attachments.resolve("dir.jpg")));
++        assertTrue(Files.exists(attachments));
++    }
++
++    @Test
++    void theStoreRefusesWhatItWouldNotHaveNamed() throws Exception {
++        assertTrue(AttachmentStore.isStoredName("abc_1-2.jpg"));
++        for (final var bad : Set.of("a/b", "a\\b", "a:b", "..", ".", "", "a b", "a\u0000b")) {
++            assertFalse(AttachmentStore.isStoredName(bad), bad);
++        }
++        assertFalse(AttachmentStore.isStoredName(null));
++        final var outside = Files.writeString(directory.resolve("x.jpg"), "keep");
++        assertFalse(attachmentStore.deleteAttachmentFiles("../x.jpg"));
++        assertTrue(Files.exists(outside));
++    }
++
++    @Test
++    void aSymlinkIsNotFollowed() throws Exception {
++        final var target = Files.writeString(directory.resolve("target.jpg"), "keep");
++        final File link = attachments.resolve("link.jpg").toFile();
++        try {
++            Files.createSymbolicLink(link.toPath(), target);
++        } catch (UnsupportedOperationException | IOException e) {
++            return;
++        }
++
++        assertEquals(0, delete("link.jpg"));
++
++        assertTrue(Files.exists(target));
++        assertTrue(Files.isSymbolicLink(link.toPath()));
++    }
++}
+diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
+index 2d2c8f8..e078aa3 100644
+--- a/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
++++ b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
+@@ -3,10 +3,13 @@ package org.asamk.signal.manager.helper;
+ 
+ import org.asamk.signal.manager.api.GroupId;
+ import org.asamk.signal.manager.api.RecipientAddress;
++import org.asamk.signal.manager.api.RecipientIdentifier;
+ import org.junit.jupiter.api.Test;
+ import org.whispersystems.signalservice.internal.push.SyncMessage;
+ 
++import java.util.ArrayList;
+ import java.util.List;
++import java.util.Optional;
+ 
+ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+ import static org.junit.jupiter.api.Assertions.assertEquals;
+@@ -96,6 +99,71 @@ class DeleteForMeBuilderTest {
+                         null)), List.of()));
+     }
+ 
++    private static final RecipientAddress KNOWN = new RecipientAddress(ACI, null, "+15551234567", null);
++
++    private static RecipientAddress address(
++            final RecipientIdentifier.Single identifier,
++            final List<String> numberLookups,
++            final List<RecipientIdentifier.Single> idLookups,
++            final java.util.Map<String, RecipientAddress> store
++    ) {
++        return DeleteForMeBuilder.address(identifier, number -> {
++            numberLookups.add(number);
++            return Optional.ofNullable(store.get(number));
++        }, id -> {
++            idLookups.add(id);
++            return KNOWN;
++        });
++    }
++
++    @Test
++    void aKnownNumberIsAddressedByWhatTheStoreHoldsForIt() {
++        final var numberLookups = new ArrayList<String>();
++        final var result = address(new RecipientIdentifier.Number("+15551234567"),
++                numberLookups,
++                new ArrayList<>(),
++                java.util.Map.of("+15551234567", KNOWN));
++        assertEquals(KNOWN, result);
++        assertEquals(List.of("+15551234567"), numberLookups);
++    }
++
++    @Test
++    void anUnknownNumberStaysAnE164OnlyAddressAndNeverAsksTheServer() {
++        final var idLookups = new ArrayList<RecipientIdentifier.Single>();
++        final var result = address(new RecipientIdentifier.Number("+15559998888"),
++                new ArrayList<>(),
++                idLookups,
++                java.util.Map.of());
++        assertEquals(new RecipientAddress("+15559998888"), result);
++        assertEquals(DeleteForMeBuilder.conversation(result).threadE164, "+15559998888");
++        assertEquals(0, idLookups.size());
++    }
++
++    @Test
++    void aServiceIdIsCompletedFromTheStoreWithoutANumberLookup() {
++        final var numberLookups = new ArrayList<String>();
++        final var aci = new RecipientIdentifier.Uuid(java.util.UUID.fromString(ACI));
++        final var pni = new RecipientIdentifier.Pni(java.util.UUID.fromString(PNI.substring(4)));
++        final var idLookups = new ArrayList<RecipientIdentifier.Single>();
++        assertEquals(KNOWN, address(aci, numberLookups, idLookups, java.util.Map.of()));
++        assertEquals(KNOWN, address(pni, numberLookups, idLookups, java.util.Map.of()));
++        assertEquals(List.of(aci, pni), idLookups);
++        assertEquals(0, numberLookups.size());
++    }
++
++    @Test
++    void aUsernameIsNeitherLookedUpNorAddressed() {
++        final var numberLookups = new ArrayList<String>();
++        final var idLookups = new ArrayList<RecipientIdentifier.Single>();
++        final var result = address(new RecipientIdentifier.Username("alice.01"),
++                numberLookups,
++                idLookups,
++                java.util.Map.of());
++        assertEquals(0, numberLookups.size());
++        assertEquals(0, idLookups.size());
++        assertThrows(IllegalArgumentException.class, () -> DeleteForMeBuilder.conversation(result));
++    }
++
+     @Test
+     void theBuiltMessageSurvivesTheWireFormat() throws Exception {
+         final var built = DeleteForMeBuilder.messageDeletes(DeleteForMeBuilder.conversation(GroupId.unknownVersion(new byte[32])),
+diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
+index 9051982..85184d1 100644
+--- a/src/main/java/org/asamk/signal/commands/Commands.java
++++ b/src/main/java/org/asamk/signal/commands/Commands.java
+@@ -19,6 +19,7 @@ public class Commands {
+         addCommand(new FinishLinkCommand());
+         addCommand(new HangupCallCommand());
+         addCommand(new GetAttachmentCommand());
++        addCommand(new DeleteAttachmentsCommand());
+         addCommand(new GetAvatarCommand());
+         addCommand(new GetStickerCommand());
+         addCommand(new GetConfigurationCommand());
+diff --git a/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java b/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java
+new file mode 100644
+index 0000000..bd3ec49
+--- /dev/null
++++ b/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java
+@@ -0,0 +1,87 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.commands;
++
++import net.sourceforge.argparse4j.inf.Namespace;
++import net.sourceforge.argparse4j.inf.Subparser;
++
++import org.asamk.signal.commands.exceptions.CommandException;
++import org.asamk.signal.commands.exceptions.IOErrorException;
++import org.asamk.signal.commands.exceptions.UserErrorException;
++import org.asamk.signal.manager.Manager;
++import org.asamk.signal.output.JsonWriter;
++import org.asamk.signal.output.OutputWriter;
++import org.asamk.signal.output.PlainTextWriter;
++
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Removes what signal-cli keeps for attachments that have left the app for good (a message deleted, expired or
++ * synced away): the downloaded file and its preview, the persisted pointer and any pending backfill request. The ids
++ * are the ones {@code getAttachment} takes. Nothing is sent to the phone and an id nothing is kept for is not an
++ * error. Result: {@code {"deleted": n}}, the number of ids that had a file or a pointer removed. See
++ * patches/signal-cli/README.md "0028".
++ */
++public class DeleteAttachmentsCommand implements JsonRpcLocalCommand {
++
++    /** More than a client has any reason to batch; a bigger list is refused rather than half-processed. */
++    static final int MAX_IDS = 1000;
++
++    @Override
++    public String getName() {
++        return "deleteAttachments";
++    }
++
++    @Override
++    public void attachToSubparser(final Subparser subparser) {
++        subparser.help("Remove downloaded attachment files and their stored pointers (attachments that are gone for good).");
++        subparser.addArgument("--id").required(true).nargs("+").help("The ID of an attachment file, as getAttachment takes it.");
++    }
++
++    @Override
++    public void handleCommand(
++            final Namespace ns,
++            final Manager m,
++            final OutputWriter outputWriter
++    ) throws CommandException {
++        final List<?> rawIds;
++        try {
++            rawIds = ns.getList("id");
++        } catch (ClassCastException e) {
++            throw new UserErrorException("Invalid ids: expected a list of attachment ids");
++        }
++        final var ids = parseIds(rawIds);
++
++        final int deleted;
++        try {
++            deleted = m.deleteAttachments(ids);
++        } catch (IOException e) {
++            // The message names no id.
++            throw new IOErrorException("Could not remove all of the attachments", e);
++        }
++
++        switch (outputWriter) {
++            case PlainTextWriter writer -> writer.println("Deleted " + deleted);
++            case JsonWriter writer -> writer.write(Map.of("deleted", deleted));
++        }
++    }
++
++    static List<String> parseIds(final List<?> raw) throws UserErrorException {
++        if (raw == null || raw.isEmpty()) {
++            throw new UserErrorException("Missing ids parameter");
++        }
++        if (raw.size() > MAX_IDS) {
++            throw new UserErrorException("Too many ids");
++        }
++        final var ids = new ArrayList<String>(raw.size());
++        for (final var item : raw) {
++            if (!(item instanceof String id) || id.isEmpty()) {
++                throw new UserErrorException("Invalid id: expected a non-empty string");
++            }
++            ids.add(id);
++        }
++        return ids;
++    }
++}
+diff --git a/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
+index 5876e20..7183245 100644
+--- a/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
++++ b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
+@@ -60,7 +60,13 @@ public class SendDeleteForMeSyncCommand implements JsonRpcLocalCommand {
+                 ? new RecipientIdentifier.Group(CommandUtil.getGroupId(groupIdString))
+                 : CommandUtil.getSingleRecipientIdentifier(recipientString, m.getSelfNumber());
+ 
+-        final List<?> rawMessages = ns.getList("message");
++        final List<?> rawMessages;
++        try {
++            rawMessages = ns.getList("message");
++        } catch (ClassCastException e) {
++            // A JSON-RPC client sent something other than a list: the caller's mistake, not an internal error.
++            throw new UserErrorException("Invalid messages: expected a list of {author, targetTimestamp}");
++        }
+         final var messages = parseMessages(rawMessages, m.getSelfNumber());
+ 
+         final boolean sent;
+diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
+index fe55892..3f6a3a8 100644
+--- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
++++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
+@@ -782,6 +782,12 @@ public class DbusManagerImpl implements Manager {
+         return false;
+     }
+ 
++    @Override
++    public int deleteAttachments(final List<String> ids) {
++        // Not supported over DBus
++        return 0;
++    }
++
+     @Override
+     public void addAttachmentBackfillListener(final AttachmentBackfillListener listener) {
+         // Not supported over DBus
+diff --git a/src/main/java/org/asamk/signal/json/JsonAttachment.java b/src/main/java/org/asamk/signal/json/JsonAttachment.java
+index aaec36b..3262470 100644
+--- a/src/main/java/org/asamk/signal/json/JsonAttachment.java
++++ b/src/main/java/org/asamk/signal/json/JsonAttachment.java
+@@ -1,7 +1,12 @@
+ package org.asamk.signal.json;
+ 
++import com.fasterxml.jackson.annotation.JsonInclude;
++
+ import org.asamk.signal.manager.api.MessageEnvelope;
+ 
++import java.util.Base64;
++import java.util.Optional;
++
+ import io.micronaut.jsonschema.JsonSchema;
+ 
+ @JsonSchema(title = "Attachment")
+@@ -14,7 +19,11 @@ record JsonAttachment(
+         Integer height,
+         String caption,
+         Long uploadTimestamp,
+-        boolean isVoiceNote
++        boolean isVoiceNote,
++        // What a synced "delete for me" of a single attachment names it by (standard Base64): the pointer's
++        // clientUuid (16 bytes) and the SHA-256 digest of the encrypted blob. Absent when the sender gave none.
++        @JsonInclude(JsonInclude.Include.NON_NULL) String clientUuid,
++        @JsonInclude(JsonInclude.Include.NON_NULL) String digest
+ ) {
+ 
+     static JsonAttachment from(MessageEnvelope.Data.Attachment attachment) {
+@@ -34,6 +43,12 @@ record JsonAttachment(
+                 height,
+                 caption,
+                 uploadTimestamp,
+-                attachment.isVoiceNote());
++                attachment.isVoiceNote(),
++                base64(attachment.clientUuid()),
++                base64(attachment.digest()));
++    }
++
++    private static String base64(Optional<byte[]> bytes) {
++        return bytes.map(b -> Base64.getEncoder().encodeToString(b)).orElse(null);
+     }
+ }
+diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
+index a5b14e6..9b564d5 100644
+--- a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
++++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
+@@ -7,13 +7,14 @@ import java.util.List;
+ import io.micronaut.jsonschema.JsonSchema;
+ 
+ /**
+- * Messages or conversations deleted "for me" on one of our own other devices. Attachment deletes are not carried.
++ * Messages, conversations or single attachments deleted "for me" on one of our own other devices.
+  */
+ @JsonSchema(title = "SyncDeleteForMe")
+ record JsonSyncDeleteForMe(
+         List<JsonSyncDeleteForMeMessageDeletes> messageDeletes,
+         List<JsonSyncDeleteForMeConversationDelete> conversationDeletes,
+-        List<JsonSyncDeleteForMeLocalOnlyConversationDelete> localOnlyConversationDeletes
++        List<JsonSyncDeleteForMeLocalOnlyConversationDelete> localOnlyConversationDeletes,
++        List<JsonSyncDeleteForMeAttachmentDelete> attachmentDeletes
+ ) {
+ 
+     static JsonSyncDeleteForMe from(DeleteForMeMessage deleteForMe) {
+@@ -25,6 +26,7 @@ record JsonSyncDeleteForMe(
+                 deleteForMe.localOnlyConversationDeletes()
+                         .stream()
+                         .map(JsonSyncDeleteForMeLocalOnlyConversationDelete::from)
+-                        .toList());
++                        .toList(),
++                deleteForMe.attachmentDeletes().stream().map(JsonSyncDeleteForMeAttachmentDelete::from).toList());
+     }
+ }
+diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java
+new file mode 100644
+index 0000000..71a3900
+--- /dev/null
++++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java
+@@ -0,0 +1,37 @@
++package org.asamk.signal.json;
++
++import com.fasterxml.jackson.annotation.JsonInclude;
++
++import org.asamk.signal.manager.api.DeleteForMeMessage;
++
++import java.util.Base64;
++import java.util.Optional;
++
++import io.micronaut.jsonschema.JsonSchema;
++
++/**
++ * One attachment deleted from a message on one of our own other devices. {@code targetMessage} is identified like
++ * the entries of {@code messageDeletes}; the attachment by at least one of {@code clientUuid}, {@code fallbackDigest}
++ * (SHA-256 of the encrypted blob) and {@code fallbackPlaintextHash}, all standard Base64.
++ */
++@JsonSchema(title = "SyncDeleteForMeAttachmentDelete")
++record JsonSyncDeleteForMeAttachmentDelete(
++        JsonSyncDeleteForMeConversation conversation,
++        JsonSyncDeleteForMeMessage targetMessage,
++        @JsonInclude(JsonInclude.Include.NON_NULL) String clientUuid,
++        @JsonInclude(JsonInclude.Include.NON_NULL) String fallbackDigest,
++        @JsonInclude(JsonInclude.Include.NON_NULL) String fallbackPlaintextHash
++) {
++
++    static JsonSyncDeleteForMeAttachmentDelete from(DeleteForMeMessage.AttachmentDelete delete) {
++        return new JsonSyncDeleteForMeAttachmentDelete(JsonSyncDeleteForMeConversation.from(delete.conversation()),
++                JsonSyncDeleteForMeMessage.from(delete.targetMessage()),
++                base64(delete.clientUuid()),
++                base64(delete.fallbackDigest()),
++                base64(delete.fallbackPlaintextHash()));
++    }
++
++    private static String base64(Optional<byte[]> bytes) {
++        return bytes.map(b -> Base64.getEncoder().encodeToString(b)).orElse(null);
++    }
++}
+diff --git a/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java b/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java
+new file mode 100644
+index 0000000..8189217
+--- /dev/null
++++ b/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.commands;
++
++import org.asamk.signal.commands.exceptions.IOErrorException;
++import org.asamk.signal.commands.exceptions.UserErrorException;
++import org.asamk.signal.manager.Manager;
++import org.junit.jupiter.api.Test;
++
++import java.io.IOException;
++import java.lang.reflect.Proxy;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicReference;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class DeleteAttachmentsCommandTest {
++
++    private static Manager manager(final List<List<String>> calls, final int deleted, final IOException failure) {
++        return (Manager) Proxy.newProxyInstance(Manager.class.getClassLoader(),
++                new Class<?>[]{Manager.class},
++                (proxy, method, args) -> {
++                    if (method.getName().equals("deleteAttachments")) {
++                        @SuppressWarnings("unchecked") final var ids = (List<String>) args[0];
++                        calls.add(ids);
++                        if (failure != null) {
++                            throw failure;
++                        }
++                        return deleted;
++                    }
++                    throw new AssertionError("unexpected call " + method.getName());
++                });
++    }
++
++    private static Map<String, Object> args(final Object ids) {
++        final var map = new HashMap<String, Object>();
++        map.put("ids", ids);
++        return map;
++    }
++
++    @Test
++    void passesTheIdsOnAndReportsHowManyWereDeleted() throws Exception {
++        final var calls = new ArrayList<List<String>>();
++        final var output = new AtomicReference<Object>();
++
++        new DeleteAttachmentsCommand().handleCommand(args(List.of("a.jpg", "b.png")),
++                manager(calls, 2, null),
++                output::set);
++
++        assertEquals(List.of(List.of("a.jpg", "b.png")), calls);
++        assertEquals(Map.of("deleted", 2), output.get());
++    }
++
++    @Test
++    void anUnknownIdIsNotAnError() throws Exception {
++        final var output = new AtomicReference<Object>();
++        new DeleteAttachmentsCommand().handleCommand(args(List.of("never-seen.jpg")),
++                manager(new ArrayList<>(), 0, null),
++                output::set);
++        assertEquals(Map.of("deleted", 0), output.get());
++    }
++
++    @Test
++    void refusesMissingOrBrokenIds() {
++        final var calls = new ArrayList<List<String>>();
++        final var command = new DeleteAttachmentsCommand();
++        final var tooMany = new ArrayList<String>();
++        for (int i = 0; i <= DeleteAttachmentsCommand.MAX_IDS; i++) {
++            tooMany.add("id-" + i);
++        }
++        final var withNull = new ArrayList<Object>();
++        withNull.add(null);
++        for (final Object bad : new Object[]{
++                null, List.of(), List.of(""), List.of(5), withNull, List.of("ok", ""), tooMany,
++                "not a list", Map.of("a", "b"), 7,
++        }) {
++            final var error = assertThrows(Exception.class,
++                    () -> command.handleCommand(args(bad), manager(calls, 0, null), o -> {}),
++                    String.valueOf(bad).length() > 80 ? "too many" : String.valueOf(bad));
++            assertTrue(error instanceof UserErrorException, String.valueOf(error));
++        }
++        assertTrue(calls.isEmpty());
++    }
++
++    @Test
++    void aFailureIsAnErrorThatNamesNoId() {
++        final var error = assertThrows(IOErrorException.class,
++                () -> new DeleteAttachmentsCommand().handleCommand(args(List.of("secret-id.jpg")),
++                        manager(new ArrayList<>(), 0, new IOException("disk")),
++                        o -> {}));
++        assertTrue(!String.valueOf(error.getMessage()).contains("secret-id"));
++    }
++
++    @Test
++    void theCommandIsRegistered() {
++        assertNotNull(Commands.getCommand("deleteAttachments"));
++    }
++}
+diff --git a/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
+index 9ba34ee..becb282 100644
+--- a/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
++++ b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
+@@ -147,6 +147,21 @@ class SendDeleteForMeSyncCommandTest {
+         assertTrue(calls.isEmpty());
+     }
+ 
++    @Test
++    void messagesThatAreNotAListAreAUserError() {
++        final var calls = new ArrayList<Call>();
++        final var command = new SendDeleteForMeSyncCommand();
++        for (final Object notAList : new Object[]{
++                "not a list", message(AUTHOR, 5L), 7, true,
++        }) {
++            final var error = assertThrows(Exception.class,
++                    () -> command.handleCommand(args(PEER, null, notAList), recordingManager(calls, true), o -> {}),
++                    String.valueOf(notAList));
++            assertInstanceOf(UserErrorException.class, error, String.valueOf(notAList));
++        }
++        assertTrue(calls.isEmpty());
++    }
++
+     @Test
+     void aSendFailureIsAnError() {
+         final var manager = (Manager) Proxy.newProxyInstance(Manager.class.getClassLoader(),
+diff --git a/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java b/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
+index f407016..502020c 100644
+--- a/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
++++ b/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
+@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
+ import java.util.Optional;
+ 
+ import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
+ import static org.junit.jupiter.api.Assertions.assertTrue;
+ 
+ class JsonAttachmentTest {
+@@ -44,4 +45,45 @@ class JsonAttachmentTest {
+         assertTrue(json.has("isVoiceNote"));
+         assertEquals(isVoiceNote, json.get("isVoiceNote").booleanValue());
+     }
++    private static MessageEnvelope.Data.Attachment withIdentifiers(
++            final Optional<byte[]> clientUuid,
++            final Optional<byte[]> digest
++    ) {
++        return new MessageEnvelope.Data.Attachment(Optional.of("file-id.jpg"),
++                Optional.empty(),
++                Optional.empty(),
++                "image/jpeg",
++                Optional.empty(),
++                Optional.empty(),
++                Optional.empty(),
++                Optional.empty(),
++                Optional.empty(),
++                Optional.empty(),
++                Optional.empty(),
++                false,
++                false,
++                false,
++                clientUuid,
++                digest);
++    }
++
++    @Test
++    void carriesTheCrossDeviceIdentifiersAsBase64() {
++        final var json = Util.createJsonObjectMapper()
++                .valueToTree(JsonAttachment.from(withIdentifiers(Optional.of(new byte[]{1, 2, 3, 4}),
++                        Optional.of(new byte[]{5, 6, 7}))));
++
++        assertEquals("AQIDBA==", json.get("clientUuid").textValue());
++        assertEquals("BQYH", json.get("digest").textValue());
++        assertEquals("file-id.jpg", json.get("id").textValue());
++    }
++
++    @Test
++    void omitsIdentifiersTheSenderDidNotGive() {
++        final var json = Util.createJsonObjectMapper()
++                .valueToTree(JsonAttachment.from(withIdentifiers(Optional.empty(), Optional.empty())));
++
++        assertFalse(json.has("clientUuid"));
++        assertFalse(json.has("digest"));
++    }
+ }
+diff --git a/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
+index 7451017..a1849bf 100644
+--- a/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
++++ b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
+@@ -45,12 +45,14 @@ class JsonSyncDeleteForMeTest {
+                 List.of(new Message(Optional.of(ACI), Optional.empty(), 1700000000123L),
+                         new Message(Optional.empty(), Optional.of("+15551234567"), 5L)))),
+                 List.of(),
++                List.of(),
+                 List.of())));
+ 
+         assertEquals("{\"deleteForMe\":{\"messageDeletes\":[{\"conversation\":{\"threadServiceId\":\"" + ACI
+                 + "\"},\"messages\":[{\"authorServiceId\":\"" + ACI
+                 + "\",\"sentTimestamp\":1700000000123},{\"authorE164\":\"+15551234567\",\"sentTimestamp\":5}]}],"
+-                + "\"conversationDeletes\":[],\"localOnlyConversationDeletes\":[]}}", node.toString());
++                + "\"conversationDeletes\":[],\"localOnlyConversationDeletes\":[],\"attachmentDeletes\":[]}}",
++                node.toString());
+     }
+ 
+     @Test
+@@ -62,7 +64,8 @@ class JsonSyncDeleteForMeTest {
+                         List.of(new Message(Optional.of(ACI), Optional.empty(), 9L)),
+                         List.of(),
+                         true)),
+-                List.of(new Conversation(Optional.empty(), Optional.of("+15551234567"), Optional.empty())))));
++                List.of(new Conversation(Optional.empty(), Optional.of("+15551234567"), Optional.empty())),
++                List.of())));
+ 
+         final var deleteForMe = node.get("deleteForMe");
+         final var delete = deleteForMe.get("conversationDeletes").get(0);
+@@ -74,6 +77,33 @@ class JsonSyncDeleteForMeTest {
+                 deleteForMe.get("localOnlyConversationDeletes").get(0).get("conversation").get("threadE164").asText());
+     }
+ 
++    @Test
++    void attachmentDeletesCarryTheTargetMessageAndBase64Identifiers() throws Exception {
++        final var conversation = new Conversation(Optional.of(ACI), Optional.empty(), Optional.empty());
++        final var target = new Message(Optional.of(ACI), Optional.empty(), 1700000000123L);
++        final var node = json(Optional.of(new DeleteForMeMessage(List.of(),
++                List.of(),
++                List.of(),
++                List.of(new DeleteForMeMessage.AttachmentDelete(conversation,
++                                target,
++                                Optional.of(new byte[]{1, 2, 3, 4}),
++                                Optional.of(new byte[]{5, 6, 7}),
++                                Optional.empty()),
++                        new DeleteForMeMessage.AttachmentDelete(conversation,
++                                target,
++                                Optional.empty(),
++                                Optional.empty(),
++                                Optional.of(new byte[]{9}))))));
++
++        final var deletes = node.get("deleteForMe").get("attachmentDeletes");
++        assertEquals(2, deletes.size());
++        assertEquals("{\"conversation\":{\"threadServiceId\":\"" + ACI + "\"},\"targetMessage\":{\"authorServiceId\":\""
++                + ACI + "\",\"sentTimestamp\":1700000000123},\"clientUuid\":\"AQIDBA==\",\"fallbackDigest\":\"BQYH\"}",
++                deletes.get(0).toString());
++        assertEquals("CQ==", deletes.get(1).get("fallbackPlaintextHash").asText());
++        assertTrue(!deletes.get(1).has("clientUuid") && !deletes.get(1).has("fallbackDigest"));
++    }
++
+     @Test
+     void absentWhenTheSyncHasNoDeleteForMe() throws Exception {
+         assertTrue(json(Optional.empty()).isEmpty());

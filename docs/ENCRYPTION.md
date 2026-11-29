@@ -146,7 +146,7 @@ A manifest entry whose relpath is absent from the runtime dir normally means it 
 **When to sync:**
 
 - About 2 s, debounced, after a receive batch is acknowledged or a send succeeds.
-- After any other call that writes signal-cli state succeeds: `updateGroup`, `updateContact`, `quitGroup`, `block`, `unblock`, `remoteDelete`, `updateProfile` and `getAvatar` (which refreshes a stale profile), `trust` (safety-number verification), `updateConfiguration`, `registerHistoryStickerPack`, `installKnownStickerPack`, `requestAttachmentBackfill`. A unit test sorts every allow-listed method into trigger or read-only, so a new one has to be decided.
+- After any other call that writes signal-cli state succeeds: `updateGroup`, `updateContact`, `quitGroup`, `block`, `unblock`, `remoteDelete`, `updateProfile` and `getAvatar` (which refreshes a stale profile), `trust` (safety-number verification), `updateConfiguration`, `registerHistoryStickerPack`, `installKnownStickerPack`, `requestAttachmentBackfill`, `deleteAttachments`. A unit test sorts every allow-listed method into trigger or read-only, so a new one has to be decided.
 - After linking finishes.
 - Every 60 s while there are unsynced changes.
 - On shutdown, while still blocking exit.
@@ -158,6 +158,7 @@ A manifest entry whose relpath is absent from the runtime dir normally means it 
 - Restore hydrates everything except media; media is restored on demand.
 - Snowdrop already proxies signal-cli requests. When a `getAttachment` names a file missing from the runtime dir but present in the vault, it's decrypted into place first, then the request continues.
 - After each sync, media not read for 10 minutes is evicted from the runtime dir, oldest first, once the runtime media total exceeds 256 MiB. That's safe because every evicted file is already in the vault — and because an evicted file no longer counts as "materialized" (see "Sync" above), so the very next sync can't mistake its absence for signal-cli having deleted it.
+- **Deleting an attachment** (`deleteAttachments`, patch 0028, called once a message has left the app for good) removes the file and its inline preview from the runtime dir, the stored pointer (which holds the key) from `account.db`, and any pending backfill request. The next sync then drops the file's manifest entry and garbage-collects its blob, because the file was materialized and is now gone. **Limit:** a file that was already evicted from the runtime dir (see above) is not materialized, so its absence is never read as a deletion: signal-cli has nothing to delete, and its encrypted blob stays in the vault, still named by the manifest, for as long as the vault exists (a sync never drops it; nothing hydrates it again once its pointer is gone). Deleting it from the vault would need either hydrating it first, which for a large file risks filling the RAM-backed folder, or a vault call that forgets a media entry, which does not exist yet. The key signal-cli holds for it is gone either way, but the vault's own copy is encrypted with the vault key like everything else in it.
 - **If the RAM-backed folder fills up mid-write:** signal-cli's write fails and Snowdrop surfaces a "Storage full" error. Eviction then runs immediately.
 
 **Crash recovery:**

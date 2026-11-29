@@ -62,7 +62,9 @@ const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 /// `remoteDelete`, the profile (`updateProfile`, and `getAvatar`, which
 /// refreshes a stale one), safety numbers (`trust`), the phone-synced privacy
 /// settings (`updateConfiguration`), stickers (`registerHistoryStickerPack`,
-/// `installKnownStickerPack`), `requestAttachmentBackfill` and `finishLink`.
+/// `installKnownStickerPack`), `requestAttachmentBackfill`, `deleteAttachments`
+/// (it removes attachment files, which the next sync must drop from the vault)
+/// and `finishLink`.
 /// Receipts and the contacts-sync request advance session state like any
 /// other send, so they count; typing indicators are frequent and the one send
 /// that is worth skipping, since each sync is a pass over every changed
@@ -85,6 +87,7 @@ pub fn triggers_sync(method: &str) -> bool {
                 | "registerHistoryStickerPack"
                 | "installKnownStickerPack"
                 | "requestAttachmentBackfill"
+                | "deleteAttachments"
                 | "getAvatar"
         )
 }
@@ -457,6 +460,8 @@ mod tests {
         "registerHistoryStickerPack",
         "installKnownStickerPack",
         "requestAttachmentBackfill",
+        // Removes attachment files and stored pointers from signal-cli's data.
+        "deleteAttachments",
         // A profile avatar fetch refreshes a stale profile in the database.
         "getAvatar",
     ];

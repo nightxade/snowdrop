@@ -94,6 +94,7 @@ export const FORWARDING: Record<Keys, Forwarding> = {
   installStickerPack: 'async',
   requestAttachmentBackfill: 'async',
   syncDeleteForMe: 'async',
+  deleteAttachments: 'async',
   readPhonePrivacy: 'async',
   updatePhonePrivacy: 'async',
   updateProfile: 'async',

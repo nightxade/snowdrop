@@ -27,6 +27,7 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from '
 import type { OutgoingAttachment, SendInput } from '@/core/backend';
 import {
   GALLERY_KINDS,
+  attachmentIdsOf,
   hasGalleryItems,
   mentionsOf,
   pendingMessageId,
@@ -1153,6 +1154,31 @@ export class IdbMessageRepository implements MessageRepository {
       signal?.throwIfAborted();
     }
     return found;
+  }
+
+  async attachmentsInUse(ids: ReadonlySet<string>, signal?: AbortSignal): Promise<Set<string>> {
+    const used = new Set<string>();
+    if (ids.size === 0) return used;
+    signal?.throwIfAborted();
+    let upper = Infinity;
+    let tail = new Set<string>();
+    for (;;) {
+      const slice = await this.readSearchSlice(undefined, upper, tail);
+      if (slice.length === 0) break;
+      const last = slice[slice.length - 1] as MessageRow;
+      tail = new Set([
+        ...(last.seq === upper ? tail : []),
+        ...slice.filter((row) => row.seq === last.seq).map((row) => row.id),
+      ]);
+      upper = last.seq;
+      for (const message of await this.fromRows(slice)) {
+        for (const id of attachmentIdsOf(message)) if (ids.has(id)) used.add(id);
+      }
+      if (used.size === ids.size || slice.length < SEARCH_SLICE) break;
+      await yieldToEventLoop();
+      signal?.throwIfAborted();
+    }
+    return used;
   }
 
   /** The stored size of the originals under these attachment ids; ids with no copy count nothing. */

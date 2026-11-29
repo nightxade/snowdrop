@@ -227,6 +227,13 @@ export interface Attachment {
    * message.
    */
   original?: boolean;
+  /**
+   * What a "delete for me" of this one attachment, made on another device, names it by (base64):
+   * the attachment's client uuid and the digest of its encrypted blob. Absent when the sender
+   * gave none (older messages, or a signal-cli build that does not report them).
+   */
+  clientUuid?: string;
+  digest?: string;
 }
 
 /**

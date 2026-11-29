@@ -14,6 +14,7 @@ import {
   requestAnswerText,
   systemMessageId,
   type ConversationId,
+  type Message,
   type RequestAnswer,
 } from '@/core/domain';
 import { stripBidiControls, type Clock } from '@/core/lib';
@@ -32,6 +33,8 @@ export interface MessageRequestServiceDeps {
   clock: Clock;
   /** Called just before a deleted request's stored messages go (its in-flight sends must not come back). */
   onConversationDeleted?: (id: ConversationId) => void;
+  /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
+  releaseAttachments?: (messages: readonly Message[]) => void;
   onError?: ErrorReporter;
 }
 
@@ -95,11 +98,37 @@ export class MessageRequestService {
     stores.conversations.getState().setUnread(id, NO_UNREAD);
     stores.messages.getState().closeWindow(id);
     this.deps.onConversationDeleted?.(id);
+    // Read before the messages go: once they are gone nothing says which attachments they had.
+    const doomed = await this.storedMessages(id);
     try {
       await repository.deleteConversation(id);
     } catch (error) {
       this.onError(error, 'deleting a message request failed');
+      return;
     }
+    if (doomed.length > 0) this.deps.releaseAttachments?.(doomed);
+  }
+
+  /** Every stored message of a chat, only when something wants them (see `releaseAttachments`). */
+  private async storedMessages(id: ConversationId): Promise<Message[]> {
+    if (!this.deps.releaseAttachments) return [];
+    const found: Message[] = [];
+    try {
+      let before: number | undefined;
+      for (;;) {
+        const page = await this.deps.repository.page(id, {
+          ...(before === undefined ? {} : { before }),
+          limit: 200,
+        });
+        const oldest = page[0];
+        if (!oldest || oldest.seq === undefined) break;
+        before = oldest.seq;
+        found.push(...page);
+      }
+    } catch (error) {
+      this.onError(error, 'reading a deleted message request failed');
+    }
+    return found;
   }
 
   /**

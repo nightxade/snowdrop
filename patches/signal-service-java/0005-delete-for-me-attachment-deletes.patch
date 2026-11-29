@@ -1,0 +1,123 @@
+diff --git a/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceContentDeleteForMeAttachmentTest.kt b/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceContentDeleteForMeAttachmentTest.kt
+new file mode 100644
+index 00000000..148bdd5e
+--- /dev/null
++++ b/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceContentDeleteForMeAttachmentTest.kt
+@@ -0,0 +1,117 @@
++/*
++ * Licensed according to the LICENSE file in this repository.
++ */
++
++package org.whispersystems.signalservice.api.messages
++
++import assertk.assertThat
++import assertk.assertions.isEqualTo
++import assertk.assertions.isNotNull
++import assertk.assertions.isNull
++import assertk.assertions.isTrue
++import okio.ByteString.Companion.toByteString
++import org.junit.Test
++import org.signal.core.models.ServiceId.ACI
++import org.whispersystems.signalservice.api.crypto.EnvelopeMetadata
++import org.whispersystems.signalservice.api.messages.multidevice.SignalServiceSyncMessage
++import org.whispersystems.signalservice.internal.push.AddressableMessage
++import org.whispersystems.signalservice.internal.push.ConversationIdentifier
++import org.whispersystems.signalservice.internal.push.Content
++import org.whispersystems.signalservice.internal.push.Envelope
++import org.whispersystems.signalservice.internal.push.SyncMessage
++import java.util.UUID
++
++/**
++ * The attachment deletes of a synced DeleteForMe reach the application intact: the library hands the decoded
++ * proto on as is (see [SignalServiceContentDeleteForMeTest]), so every field of each entry, the target message,
++ * the client uuid and both fallback hashes, must survive the wire round trip, and an entry that names only some of
++ * them is kept as the sender wrote it (the application decides what to match on).
++ */
++class SignalServiceContentDeleteForMeAttachmentTest {
++
++  private val self = ACI.from(UUID.fromString("11111111-2222-3333-4444-555555555555"))
++  private val other = UUID.fromString("66666666-7777-8888-9999-000000000000")
++
++  private fun decode(deleteForMe: SyncMessage.DeleteForMe): SignalServiceSyncMessage {
++    val content = Content.ADAPTER.decode(Content(syncMessage = SyncMessage(deleteForMe = deleteForMe)).encode())
++    val metadata = EnvelopeMetadata(
++      sourceServiceId = self,
++      sourceE164 = null,
++      sourceDeviceId = 2,
++      sealedSender = false,
++      groupId = null,
++      destinationServiceId = self,
++      ciphertextMessageType = 0
++    )
++    val decoded = SignalServiceContent.createFrom(null, Envelope(), metadata, content, 0)!!
++    assertThat(decoded.syncMessage.isPresent).isTrue()
++    return decoded.syncMessage.get()
++  }
++
++  @Test
++  fun `an attachment delete keeps its conversation, target message and identifiers`() {
++    val sync = decode(
++      SyncMessage.DeleteForMe(
++        attachmentDeletes = listOf(
++          SyncMessage.DeleteForMe.AttachmentDelete(
++            conversation = ConversationIdentifier(threadServiceId = other.toString()),
++            targetMessage = AddressableMessage(authorServiceId = other.toString(), sentTimestamp = 4321L),
++            clientUuid = byteArrayOf(1, 2, 3, 4).toByteString(),
++            fallbackDigest = byteArrayOf(5, 6, 7).toByteString(),
++            fallbackPlaintextHash = byteArrayOf(8, 9).toByteString()
++          )
++        )
++      )
++    )
++
++    val deletes = sync.deleteForMe.get().attachmentDeletes
++    assertThat(deletes.size).isEqualTo(1)
++    assertThat(deletes[0].conversation!!.threadServiceId).isEqualTo(other.toString())
++    assertThat(deletes[0].targetMessage!!.authorServiceId).isEqualTo(other.toString())
++    assertThat(deletes[0].targetMessage!!.sentTimestamp).isEqualTo(4321L)
++    assertThat(deletes[0].clientUuid!!.toByteArray().toList()).isEqualTo(listOf<Byte>(1, 2, 3, 4))
++    assertThat(deletes[0].fallbackDigest!!.toByteArray().toList()).isEqualTo(listOf<Byte>(5, 6, 7))
++    assertThat(deletes[0].fallbackPlaintextHash!!.toByteArray().toList()).isEqualTo(listOf<Byte>(8, 9))
++  }
++
++  @Test
++  fun `an attachment delete naming only some identifiers is passed through as sent`() {
++    val sync = decode(
++      SyncMessage.DeleteForMe(
++        attachmentDeletes = listOf(
++          SyncMessage.DeleteForMe.AttachmentDelete(
++            conversation = ConversationIdentifier(threadE164 = "+15550001111"),
++            targetMessage = AddressableMessage(authorE164 = "+15550002222", sentTimestamp = 7L),
++            fallbackPlaintextHash = byteArrayOf(9).toByteString()
++          )
++        )
++      )
++    )
++
++    val delete = sync.deleteForMe.get().attachmentDeletes[0]
++    assertThat(delete.conversation!!.threadE164).isEqualTo("+15550001111")
++    assertThat(delete.targetMessage!!.authorE164).isEqualTo("+15550002222")
++    assertThat(delete.clientUuid).isNull()
++    assertThat(delete.fallbackDigest).isNull()
++    assertThat(delete.fallbackPlaintextHash).isNotNull()
++  }
++
++  @Test
++  fun `a delete carrying only attachment deletes still reaches the application`() {
++    val sync = decode(
++      SyncMessage.DeleteForMe(
++        attachmentDeletes = listOf(
++          SyncMessage.DeleteForMe.AttachmentDelete(
++            conversation = ConversationIdentifier(threadServiceId = other.toString()),
++            targetMessage = AddressableMessage(authorServiceId = other.toString(), sentTimestamp = 1L),
++            clientUuid = byteArrayOf(1).toByteString()
++          )
++        )
++      )
++    )
++
++    assertThat(sync.deleteForMe.isPresent).isTrue()
++    assertThat(sync.deleteForMe.get().messageDeletes.size).isEqualTo(0)
++    assertThat(sync.deleteForMe.get().attachmentDeletes.size).isEqualTo(1)
++  }
++}

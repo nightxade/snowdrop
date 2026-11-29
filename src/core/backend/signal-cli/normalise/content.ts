@@ -62,6 +62,8 @@ export function toAttachment(a: WireAttachment, fallbackId: string): Attachment 
   if (a.width !== undefined && a.width > 0) out.width = a.width;
   if (a.height !== undefined && a.height > 0) out.height = a.height;
   if (a.isVoiceNote === true) out.voiceNote = true;
+  if (a.clientUuid !== undefined && a.clientUuid !== '') out.clientUuid = a.clientUuid;
+  if (a.digest !== undefined && a.digest !== '') out.digest = a.digest;
   return out;
 }
 

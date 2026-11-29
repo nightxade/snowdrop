@@ -254,9 +254,64 @@ fn validate_trust_params(params: Option<&Map<String, Value>>) -> Result<(), Erro
     }
 }
 
+/// The most ids one `deleteAttachments` call may name (signal-cli refuses more, too).
+const MAX_DELETE_ATTACHMENT_IDS: usize = 1000;
+
+/// The longest attachment id accepted (a `history:` id is the longest kind, far shorter).
+const MAX_ATTACHMENT_ID_LEN: usize = 512;
+
+/// A plain attachment id, the kind `getAttachment` takes: non-empty, no path
+/// separator (`/`, `\\`), no `..`, no NUL or other control character.
+/// signal-cli sanitises an id into a file name itself; this keeps anything
+/// that is not an id from reaching it at all.
+fn is_plain_attachment_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ATTACHMENT_ID_LEN
+        && !id.contains("..")
+        && !id.chars().any(|c| c == '/' || c == '\\' || c.is_control())
+}
+
+/// `deleteAttachments` (patch 0028) removes files and stored keys from
+/// signal-cli's data, so only the one shape the UI sends passes: `ids`, a list
+/// of one to [`MAX_DELETE_ATTACHMENT_IDS`] plain attachment ids, and the
+/// multi-account selector `account`. Nothing else, and never a single `id` or a
+/// non-list.
+fn validate_delete_attachments_params(params: Option<&Map<String, Value>>) -> Result<(), Error> {
+    let reject = || {
+        Error::new(
+            ErrorKind::Config,
+            "Snowdrop may only remove attachments by a list of plain attachment ids through deleteAttachments.",
+        )
+    };
+    let Some(params) = params else { return Err(reject()) };
+    let mut lists = 0;
+    for (key, value) in params {
+        let ok = match canonical(key).as_str() {
+            "account" => matches!(value, Value::String(_) | Value::Null),
+            "ids" => {
+                lists += 1;
+                value.as_array().is_some_and(|ids| {
+                    !ids.is_empty()
+                        && ids.len() <= MAX_DELETE_ATTACHMENT_IDS
+                        && ids.iter().all(|id| id.as_str().is_some_and(is_plain_attachment_id))
+                })
+            }
+            _ => false,
+        };
+        if !ok {
+            return Err(reject());
+        }
+    }
+    if lists == 1 {
+        Ok(())
+    } else {
+        Err(reject())
+    }
+}
+
 /// Every request's parameter check: the file-reference rules for all methods,
 /// plus the strict key allow-lists for `updateConfiguration`, `updateProfile`,
-/// `getAvatar`, `listIdentities` and `trust`.
+/// `getAvatar`, `listIdentities`, `trust` and `deleteAttachments`.
 pub fn validate_request(method: &str, params: Option<&Map<String, Value>>) -> Result<(), Error> {
     validate_params(params)?;
     match method {
@@ -265,6 +320,7 @@ pub fn validate_request(method: &str, params: Option<&Map<String, Value>>) -> Re
         "getAvatar" => validate_avatar_params(params)?,
         "listIdentities" => validate_list_identities_params(params)?,
         "trust" => validate_trust_params(params)?,
+        "deleteAttachments" => validate_delete_attachments_params(params)?,
         _ => {}
     }
     Ok(())
@@ -587,6 +643,42 @@ mod tests {
             assert!(check_request("listIdentities", bad.clone()).is_err(), "{bad}");
         }
         assert!(validate_request("listIdentities", None).is_err());
+    }
+
+    #[test]
+    fn delete_attachments_takes_a_list_of_plain_ids() {
+        let ok = |v: Value| validate_request("deleteAttachments", v.as_object()).is_ok();
+        assert!(ok(json!({ "ids": ["abc123.jpg"] })));
+        assert!(ok(json!({ "ids": ["a.png", "history:archive:12:attachment:0"], "account": "+15550000000" })));
+        assert!(ok(json!({ "ids": ["a.png"], "account": null })));
+        assert!(ok(json!({ "ids": ["with space.png", "über.jpg"] })));
+    }
+
+    #[test]
+    fn delete_attachments_rejects_everything_else() {
+        let bad = |v: Value| validate_request("deleteAttachments", v.as_object()).is_err();
+        assert!(validate_request("deleteAttachments", None).is_err());
+        assert!(bad(json!({})));
+        assert!(bad(json!({ "ids": [] })));
+        assert!(bad(json!({ "ids": "a.jpg" })));
+        assert!(bad(json!({ "id": "a.jpg" })));
+        assert!(bad(json!({ "id": ["a.jpg"] })));
+        assert!(bad(json!({ "ids": null })));
+        assert!(bad(json!({ "ids": [5] })));
+        assert!(bad(json!({ "ids": [null] })));
+        assert!(bad(json!({ "ids": [["a.jpg"]] })));
+        assert!(bad(json!({ "ids": ["a.jpg"], "extra": true })));
+        assert!(bad(json!({ "ids": ["a.jpg"], "account": 5 })));
+        // Not plain ids: empty, a path, a traversal, NUL or another control character.
+        for id in ["", "../x", "..", "a/b", "/etc/passwd", "a\\b", "a\0b", "a\nb", "x..y", "a\u{7f}b"] {
+            assert!(bad(json!({ "ids": ["fine.jpg", id] })), "{id:?}");
+        }
+        let long = "a".repeat(MAX_ATTACHMENT_ID_LEN + 1);
+        assert!(bad(json!({ "ids": [long] })));
+        let many: Vec<String> = (0..=MAX_DELETE_ATTACHMENT_IDS).map(|i| format!("id-{i}")).collect();
+        assert!(bad(json!({ "ids": many })));
+        let enough: Vec<String> = (0..MAX_DELETE_ATTACHMENT_IDS).map(|i| format!("id-{i}")).collect();
+        assert!(validate_request("deleteAttachments", json!({ "ids": enough }).as_object()).is_ok());
     }
 
     #[test]

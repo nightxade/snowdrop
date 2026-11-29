@@ -158,6 +158,7 @@ export class MockBackend implements ChatBackend {
     'stickerPackInstall',
     'attachmentBackfill',
     'deleteSync',
+    'attachmentDelete',
   ]);
 
   readonly kind = 'mock' as const;
@@ -177,6 +178,10 @@ export class MockBackend implements ChatBackend {
   readSummary: ReadSummary | undefined = undefined;
   /** Every `syncDeleteForMe` call, for tests asserting what was (not) sent. */
   readonly deleteSyncs: { conversationId: ConversationId; messages: MessageRef[] }[] = [];
+  /** Every `deleteAttachments` call (the ids), for tests asserting what was (not) cleaned up. */
+  readonly attachmentDeletes: string[][] = [];
+  /** Errors the next `deleteAttachments` calls reject with, oldest first. */
+  readonly attachmentDeleteFailures: Error[] = [];
   /** Errors the next `syncDeleteForMe` calls reject with, oldest first (tests simulate a failed sync). */
   readonly deleteSyncFailures: Error[] = [];
   /** Every `markRead` call, for tests asserting what was (not) sent. */
@@ -774,6 +779,16 @@ export class MockBackend implements ChatBackend {
     this.deleteSyncs.push({ conversationId, messages: messages.map((m) => ({ ...m })) });
   }
 
+  /** The demo keeps no files of its own: the call is recorded and resolves. */
+  async deleteAttachments(ids: readonly string[]): Promise<number> {
+    await this.delay();
+    if (!this.capabilities.features.has('attachmentDelete') || ids.length === 0) return 0;
+    const failure = this.attachmentDeleteFailures.shift();
+    if (failure) throw failure;
+    this.attachmentDeletes.push([...ids]);
+    return ids.length;
+  }
+
   async updateProfile(update: ProfileUpdate): Promise<Contact> {
     await this.delay();
     this.assertOnline();
@@ -1002,6 +1017,11 @@ export class MockBackend implements ChatBackend {
   /** Injects a "delete for me" made on another of the user's devices, as if it arrived from the network. */
   deliverDeleteForMe(event: BackendEvents['deleteForMe']): void {
     this.emitter.emit('deleteForMe', event);
+  }
+
+  /** Injects a delete for everyone made by someone else, as if it arrived from the network. */
+  deliverMessageDeleted(event: BackendEvents['messageDeleted']): void {
+    this.emitter.emit('messageDeleted', event);
   }
 
   /**

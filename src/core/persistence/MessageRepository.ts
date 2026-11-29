@@ -169,6 +169,13 @@ export interface MessageRepository {
   mentions(contactId: string, query: { before?: number; limit: number }): Promise<Message[]>;
   /** Pinned messages of a conversation, newest first (the header's pins popover). */
   pinned(conversationId: ConversationId, limit: number): Promise<Message[]>;
+  /**
+   * Which of these attachment ids (see `attachmentIdsOf`) a stored message still shows. Decides
+   * whether the backend may drop what it keeps for an attachment that left with a deleted message:
+   * two messages can name the same one. A scan of the whole history (sliced and yielding, like
+   * `search`) that stops early once every id was found; honours `signal`.
+   */
+  attachmentsInUse(ids: ReadonlySet<string>, signal?: AbortSignal): Promise<Set<string>>;
   /** Messages whose expiresAt has passed (disappearing messages). */
   expired(now: number, limit: number): Promise<Message[]>;
   /** The earliest expiresAt of any stored message (readable or not), if there is one. */

@@ -3614,3 +3614,42 @@ describe('SignalCliBackend + SyncService: startup and catch-up edges', () => {
     await sync.stop();
   });
 });
+
+describe('SignalCliBackend: deleteAttachments (patches/signal-cli 0028)', () => {
+  const connectedWith = async (version: string | null) => {
+    const { daemon } = daemonWithAccount();
+    daemon.reply('deleteAttachments', { deleted: 2 });
+    if (version) daemon.reply('version', { version });
+    const { backend } = await connected({ daemon });
+    return { daemon, backend };
+  };
+
+  it('is a feature from build 28 only', async () => {
+    const old = await connectedWith('0.14.8-snowdrop-history.27');
+    expect(old.backend.capabilities.features.has('attachmentDelete')).toBe(false);
+    await old.backend.disconnect();
+    const current = await connectedWith('0.14.8-snowdrop-history.28');
+    expect(current.backend.capabilities.features.has('attachmentDelete')).toBe(true);
+    await current.backend.disconnect();
+  });
+
+  it('sends the ids and returns how many were deleted', async () => {
+    const { daemon, backend } = await connectedWith('0.14.8-snowdrop-history.28');
+    expect(await backend.deleteAttachments(['a.jpg', 'history:x:1:attachment:0'])).toBe(2);
+    expect(daemon.callsTo('deleteAttachments')).toEqual([
+      { ids: ['a.jpg', 'history:x:1:attachment:0'], account: SELF_ACI },
+    ]);
+    await backend.disconnect();
+  });
+
+  it('does nothing against an older daemon, or with no ids', async () => {
+    const old = await connectedWith('0.14.8-snowdrop-history.27');
+    expect(await old.backend.deleteAttachments(['a.jpg'])).toBe(0);
+    expect(old.daemon.callsTo('deleteAttachments')).toEqual([]);
+    await old.backend.disconnect();
+    const current = await connectedWith('0.14.8-snowdrop-history.28');
+    expect(await current.backend.deleteAttachments([])).toBe(0);
+    expect(current.daemon.callsTo('deleteAttachments')).toEqual([]);
+    await current.backend.disconnect();
+  });
+});

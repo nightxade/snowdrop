@@ -296,6 +296,18 @@ export interface DeletedForMeMessage extends MessageRef {
 }
 
 /**
+ * One attachment removed from a message "for me" on another device. The message is named like a
+ * `DeletedForMeMessage`; the attachment by whichever of these the phone gave (base64, as the
+ * received attachment carries them): its client uuid, the digest of the encrypted blob, or the
+ * hash of the plaintext (which a received attachment here does not carry).
+ */
+export interface DeletedForMeAttachment extends DeletedForMeMessage {
+  clientUuid?: string;
+  digest?: string;
+  plaintextHash?: string;
+}
+
+/**
  * A chat cleared "for me" on another device. The messages the other device
  * still held when it cleared the chat (its newest ones, the way Signal sends
  * them) say how far back to delete: everything up to and including the newest
@@ -519,6 +531,8 @@ export interface BackendEvents {
     messages: DeletedForMeMessage[];
     /** Whole chats cleared on that device. */
     conversations: DeletedForMeConversation[];
+    /** Single attachments removed from a message there (the message itself stays). */
+    attachments?: DeletedForMeAttachment[];
   };
   conversationUpdated: Conversation;
   contactUpdated: Contact;
@@ -661,6 +675,9 @@ export interface ReadSummary {
  * - `deleteSync`: `syncDeleteForMe` tells the user's other devices about a
  *   "delete for me", and the `deleteForMe` event reports theirs ("0027",
  *   build 27+).
+ * - `attachmentDelete`: `deleteAttachments` removes what signal-cli keeps for
+ *   attachments that left the app for good, and `deleteForMe` events carry
+ *   single attachment deletes ("0028", build 28+).
  */
 export type Feature =
   | 'history'
@@ -690,7 +707,8 @@ export type Feature =
   | 'orderedCatchingUp'
   | 'stickerPackInstall'
   | 'attachmentBackfill'
-  | 'deleteSync';
+  | 'deleteSync'
+  | 'attachmentDelete';
 
 /** A changing set of `Feature`s. `features` is a new set on every change, and `subscribe` fires once per change. */
 export interface BackendCapabilities {
@@ -1008,6 +1026,17 @@ export interface ChatBackend {
    * be sent (the local delete stands either way).
    */
   syncDeleteForMe(conversationId: ConversationId, messages: readonly MessageRef[]): Promise<void>;
+
+  /**
+   * Removes what the backend keeps for these attachments (the ids of received
+   * attachments, as `Attachment.id`), which left the app for good: the
+   * downloaded file, its stored pointer and key, and any pending re-download
+   * request. Nothing goes to the phone or anyone else. Needs the
+   * `attachmentDelete` feature; does nothing without it or with no ids. An id
+   * nothing is kept for is not an error. Resolves with how many had something
+   * removed (0 where unsupported).
+   */
+  deleteAttachments(ids: readonly string[]): Promise<number>;
 
   /**
    * Marks transport position `cursor` (from a `checkpoint` event) as durably

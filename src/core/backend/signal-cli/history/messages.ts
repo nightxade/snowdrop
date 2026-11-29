@@ -97,7 +97,12 @@ function isVoiceFlag(flag: unknown): boolean {
 }
 
 /** Only display metadata crosses into the domain; download keys stay in signal-cli. */
-function attachment(pointer: BackupRecord, id: string, flag?: unknown): Attachment {
+function attachment(
+  pointer: BackupRecord,
+  id: string,
+  flag?: unknown,
+  clientUuid?: unknown,
+): Attachment {
   const result: Attachment = {
     id,
     contentType: text(pointer.contentType) || 'application/octet-stream',
@@ -106,6 +111,10 @@ function attachment(pointer: BackupRecord, id: string, flag?: unknown): Attachme
   // Also used as an `<a download>` name, which CSS isolation can't protect.
   if (clean(pointer.fileName)) result.fileName = clean(pointer.fileName);
   if (text(pointer.blurHash)) result.blurhash = text(pointer.blurHash);
+  // What a synced single-attachment delete names it by (base64, as the live attachments carry them).
+  if (text(clientUuid)) result.clientUuid = text(clientUuid);
+  const digest = text(record(pointer.locatorInfo).encryptedDigest);
+  if (digest) result.digest = digest;
   const size = uint32(record(pointer.locatorInfo).size);
   const width = uint32(pointer.width);
   const height = uint32(pointer.height);
@@ -282,6 +291,7 @@ export function backupMessage({
               entry.pointer,
               `history:${archiveId}:${cursor}:attachment:${index}`,
               entry.flag,
+              entry.clientUuid,
             ),
           ]
         : [],

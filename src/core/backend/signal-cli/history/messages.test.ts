@@ -255,6 +255,29 @@ describe('phone-history messages', () => {
     });
     expect(JSON.stringify(result)).not.toContain('secret');
   });
+  it('keeps the client uuid and the encrypted digest a synced attachment delete names it by', () => {
+    const result = convert({
+      ...base,
+      standardMessage: {
+        attachments: [
+          {
+            clientUuid: 'AQID',
+            pointer: {
+              contentType: 'image/png',
+              locatorInfo: { size: 8, key: 'secret', encryptedDigest: 'BAUG' },
+            },
+          },
+          {
+            pointer: { contentType: 'image/png', locatorInfo: { size: 8, plaintextHash: 'HASH' } },
+          },
+        ],
+      },
+    });
+    expect(result?.attachments[0]).toMatchObject({ clientUuid: 'AQID', digest: 'BAUG' });
+    expect(result?.attachments[1]).not.toHaveProperty('clientUuid');
+    expect(result?.attachments[1]).not.toHaveProperty('digest');
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
   it('carries the archive voice-message flag (by name or number) and ignores the other flags', () => {
     const pointer = { contentType: 'audio/aac', locatorInfo: { size: 8 } };
     const result = convert({

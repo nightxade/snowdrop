@@ -128,6 +128,7 @@ import {
   wireStartLink,
   wireUserStatuses,
   wireVersion,
+  wireDeletedAttachments,
   type WireAccount,
 } from './wire';
 
@@ -1145,6 +1146,21 @@ export class SignalCliBackend implements ChatBackend {
       },
       ignoreResult,
     );
+  }
+
+  /**
+   * See `ChatBackend.deleteAttachments`. A no-op against a daemon without the
+   * `attachmentDelete` feature (an older build answers "method not found").
+   */
+  async deleteAttachments(ids: readonly string[]): Promise<number> {
+    this.assertAccount();
+    if (!this.capabilities.features.has('attachmentDelete') || ids.length === 0) return 0;
+    const { deleted } = await this.rpc.call(
+      'deleteAttachments',
+      { ids: [...ids] },
+      wireDeletedAttachments,
+    );
+    return deleted;
   }
 
   /**

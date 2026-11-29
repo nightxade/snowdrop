@@ -164,6 +164,21 @@ export function supportsDeleteSync(version: string | undefined): boolean {
   return Number(match[1]) >= MIN_DELETE_SYNC_PATCH_LEVEL;
 }
 
+/**
+ * Whether a running signal-cli build implements `deleteAttachments` and
+ * reports single attachment deletes of a synced "delete for me", and carries
+ * `clientUuid` and `digest` on received attachments (patches/signal-cli,
+ * "0028"). Same `snowdrop-history.N` scheme as the other capabilities.
+ */
+export const MIN_ATTACHMENT_DELETE_PATCH_LEVEL = 28;
+
+export function supportsAttachmentDelete(version: string | undefined): boolean {
+  if (!version) return false;
+  const match = SNOWDROP_PATCH_LEVEL.exec(version);
+  if (!match?.[1]) return false;
+  return Number(match[1]) >= MIN_ATTACHMENT_DELETE_PATCH_LEVEL;
+}
+
 /** Every version-dependent `Feature` the given signal-cli build has (none for an unknown version). */
 export function featuresForVersion(version: string | undefined): Set<Feature> {
   const decided: Array<[Feature, (version: string | undefined) => boolean]> = [
@@ -175,6 +190,7 @@ export function featuresForVersion(version: string | undefined): Set<Feature> {
     ['catchingUpSignal', supportsCatchingUpSignal],
     ['orderedCatchingUp', supportsOrderedCatchingUp],
     ['deleteSync', supportsDeleteSync],
+    ['attachmentDelete', supportsAttachmentDelete],
   ];
   return new Set(decided.filter(([, supported]) => supported(version)).map(([feature]) => feature));
 }

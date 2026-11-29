@@ -145,6 +145,8 @@ export interface SendServiceDeps {
   onExpiry?: (at: number) => void;
   /** A message deleted for the user alone is remembered as gone, so a replay of it does not bring it back (the sync engine's tombstones). */
   rememberPurged?: (id: MessageId) => void;
+  /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
+  releaseAttachments?: (messages: readonly Message[]) => void;
   /** A message deleted for the user alone is also remembered for good, so the history archive never brings it back. */
   deleted?: DeletedMessages;
   /**
@@ -1526,7 +1528,7 @@ export class SendService {
     if (this.refusal(conversationId) !== undefined) return false;
     const selfId = this.selfId();
     if (!isWithinDeleteWindow(target, this.deps.clock.now(), selfId)) return false;
-    return this.optimistic(conversationId, target.id, {
+    const done = await this.optimistic(conversationId, target.id, {
       context: 'delete failed',
       apply: (m) => applyDelete(m, selfId),
       revert: (m) => restoreDeleted(m, target, this.reactionWatch.removed(target.id)),
@@ -1537,6 +1539,9 @@ export class SendService {
           sentAt: real.sentAt,
         }),
     });
+    // Confirmed: what was received with it is no longer shown anywhere.
+    if (done) this.deps.releaseAttachments?.([target]);
+    return done;
   }
 
   /**
@@ -1562,6 +1567,7 @@ export class SendService {
     const selfId = this.deps.stores.session.getState().self?.id;
     if (selfId) this.deps.stores.conversations.getState().applyRemoval(target, selfId);
     await this.deps.repository.delete(target.id);
+    this.deps.releaseAttachments?.([target]);
     await refreshPreviewAfterRemoval(
       this.deps.stores.conversations,
       this.deps.repository,

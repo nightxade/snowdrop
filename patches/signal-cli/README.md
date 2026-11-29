@@ -65,7 +65,7 @@ regression tests. The second patch adds protobuf decoding and JSON conversion
 that preserve expiration fields and exact 64-bit IDs, plus an official Signal
 fixture test. The third patch adds transactional storage in the account database
 and a `getHistory` CLI/JSON-RPC command. The build version
-(`0.14.8-snowdrop-history.N`, currently `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
+(`0.14.8-snowdrop-history.N`, currently `.28`, which adds the delete-for-me follow-ups of `0028` (single attachment deletes, `deleteAttachments`, no network lookup when addressing a delete) on top of `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
 `deleteForMe` field of a received sync message, both described below, with the signal-service-java `0004` patch) on top of the synced message-request answer, synced verification and streamed
 `getAttachment` described below (`.26` also carries the signal-service-java `0003` fix that lets SPAM and BLOCK_AND_SPAM reach them), and the backfill, link-import, listener, custom-emoji and
 multi-account fixes) is set in this one place, a single
@@ -79,8 +79,8 @@ reported through the link result while keeping the linked account usable;
 retrying requires a fresh link.
 Existing linked accounts do not gain older history automatically.
 
-The distribution builds locally and `scripts/build-signal-cli.sh --test` passes (signal-cli: 299 tests, 237 in `:libsignal-cli` and 62 in the root project;
-signal-service-java: 637 tests, 7 skipped), including an
+The distribution builds locally and `scripts/build-signal-cli.sh --test` passes (signal-cli: 383 tests, 285 in `:libsignal-cli` and 98 in the root project;
+signal-service-java: 648 tests, 7 skipped; the jlink smoke test needs a writable temporary directory, as libsignal unpacks its native library there), including an
 encrypted-download-to-retrieval fixture. A real-phone transfer has not been
 verified. Upstream bundles only a Linux x86-64 JNI library. The local build at
 `dist/signal-cli/bin/signal-cli` also includes a Linux ARM64 JNI library built
@@ -1159,8 +1159,8 @@ A conversation is exactly one of `threadServiceId` (an ACI, or `PNI:` plus a PNI
 wire is read too), `threadGroupId` (base64) or `threadE164`; an author is `authorServiceId` or `authorE164`.
 Identifiers are passed as the protocol states them, not resolved against the recipient store. Entries the
 protocol leaves incomplete (no conversation, no usable message, a conversation delete naming no message that
-is not a full delete) are dropped. `attachmentDeletes` are not passed through: Snowdrop has nothing to do
-with them. `mostRecentNonExpiringMessages` is passed because Signal Desktop falls back to it when none of
+is not a full delete) are dropped. `attachmentDeletes` are passed through from `0028` on (see below).
+`mostRecentNonExpiringMessages` is passed because Signal Desktop falls back to it when none of
 `mostRecentMessages` exists locally.
 
 Tests: `DeleteForMeBuilderTest` (identifier choice, group bytes, wire round trip), `DeleteForMeMessageTest`
@@ -1168,6 +1168,71 @@ Tests: `DeleteForMeBuilderTest` (identifier choice, group bytes, wire round trip
 `IncomingMessageHandlerOwnDeviceTest` (own-device filtering), `JsonSyncDeleteForMeTest` (JSON shape),
 `SendDeleteForMeSyncCommandTest` (parameter parsing, no linked device, errors, registration). Not verified
 against a real phone. First shipped as build `0.14.8-snowdrop-history.27`.
+
+## 0028: delete-for-me follow-ups
+
+Needs `patches/signal-service-java` `0005` (library `snowdrop.4`). Four changes on top of 0027.
+
+**No network lookup when addressing a delete.** `sendDeleteForMeSync` resolved a number author or
+conversation through `RecipientHelper.resolveRecipient`, which asks the server (contact discovery) when
+the number has no stored service id, and swallows a failure. `DeleteForMeBuilder.address` now looks a
+number up in the recipient store only (`RecipientStore.resolveRecipientByNumberOptional`); a number
+nobody knows, or a known one with no service id, stays an E164-only address. A service id is completed
+from the store as before. A username is no longer looked up and is refused, like a recipient known
+only by username already was. Tests: `DeleteForMeBuilderTest`.
+
+**A non-list `messages` is a user error.** `JsonRpcNamespace.getList` threw a `ClassCastException` for an
+object or string, which became INTERNAL_ERROR. `sendDeleteForMeSync` now answers it as a user error.
+Test: `SendDeleteForMeSyncCommandTest`.
+
+**Attachment deletes from the phone.** Deleting one attachment of a message on another device sends
+`DeleteForMe.attachmentDeletes`; 0027 dropped them. They now come out under
+`syncMessage.deleteForMe.attachmentDeletes` (always a list, empty when none), only from the user's own
+other devices (the same filter as the rest):
+
+```json
+"attachmentDeletes": [{ "conversation": { "threadServiceId": "..." },
+                        "targetMessage": { "authorServiceId": "...", "sentTimestamp": 123 },
+                        "clientUuid": "base64", "fallbackDigest": "base64",
+                        "fallbackPlaintextHash": "base64" }]
+```
+
+The conversation and the target message are identified exactly as in `messageDeletes`. The three byte
+fields are standard Base64; at least one is present (an entry naming none, no conversation or no
+usable target message is dropped), and an absent one is omitted. So that a client can match one, a
+received attachment's JSON (`JsonAttachment`: live messages, custom emoji) now also carries
+`clientUuid` (the 16 bytes of the pointer's client uuid) and `digest` (the SHA-256 of the encrypted
+blob, which is the `fallbackDigest` the phone sends), Base64, omitted when the sender gave none.
+Attachments of history messages already carry both in the archive's own JSON
+(`attachments[].clientUuid`, `pointer.locatorInfo.encryptedDigest`). Tests: `DeleteForMeMessageTest`,
+`MessageEnvelopeDeleteForMeTest`, `MessageEnvelopeAttachmentIdentifiersTest`, `JsonSyncDeleteForMeTest`,
+`JsonAttachmentTest`.
+
+**`deleteAttachments`.** A JSON-RPC (and CLI, `--id ID...`) command that removes what signal-cli keeps for
+attachments that left the app for good. `ids` is a list (1 to 1000) of ids exactly as `getAttachment`
+takes them. Per id, in this order, so a late answer cannot undo it:
+
+1. any pending backfill request that asked for it (`snowdrop_attachment_backfill`, 0014), so a backfill
+   answer arriving afterwards is ignored as unknown instead of re-creating the pointer;
+2. its row in `snowdrop_attachment_pointer` (0012), which holds the key, matched on the id as given;
+3. its downloaded file under `<config>/attachments/` and the inline preview stored beside it
+   (`<id>.preview`). `AttachmentStore` only deletes a file it would have named that way: an id that its
+   own sanitising (anything outside `A-Za-z0-9_.-` becomes `_`) would change, such as a `history:...` id,
+   a path, or an id that would only share a file with another, never touches a file; nor do `.`, `..`,
+   directories or symlinks. (Steps 1 and 2 still apply to such an id, which is how a history id's
+   backfilled pointer goes.)
+
+An id nothing is kept for is not an error, and repeating a call changes nothing. Every id is handled
+even if one fails; a failure is then reported as an I/O error that names no id. The result is
+`{ "deleted": n }`, how many ids had a pointer or a file removed. Nothing is sent to the phone. Not
+supported over DBus (returns 0). The temporary files of 0025 (`<config>/snowdrop-tmp`) are not touched:
+they hold a download for the few seconds a stream is open, are named at random (no id maps to one),
+are deleted when the stream closes and are swept at the next start.
+
+No storage or `DATABASE_VERSION` change; no new table. Not verified against a real phone.
+Tests: `AttachmentDeletionTest` (file, preview, pointer and request removed and nothing else; missing
+ids; a history id; ids that would leave the attachment directory; symlinks; a late backfill answer
+ignored), `DeleteAttachmentsCommandTest`. First shipped as build `0.14.8-snowdrop-history.28`.
 
 ## The native build
 

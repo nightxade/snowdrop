@@ -25,6 +25,8 @@ export interface ExpiryServiceDeps {
   scheduler: Scheduler;
   /** A purged message is also remembered for good, so the history archive never brings it back. */
   deleted?: DeletedMessages;
+  /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
+  releaseAttachments?: (messages: readonly Message[]) => void;
   /** How often expired (disappearing) messages are purged. */
   purgeIntervalMs?: number;
   onError?: ErrorReporter;
@@ -188,6 +190,7 @@ export class ExpiryService {
   private async removeLocal(message: Message, selfId: string | undefined): Promise<void> {
     const { repository, stores } = this.deps;
     this.rememberPurged(message.id);
+    this.deps.releaseAttachments?.([message]);
     stores.messages.getState().remove(message.conversationId, message.id);
     if (selfId) stores.conversations.getState().applyRemoval(message, selfId);
     await refreshPreviewAfterRemoval(

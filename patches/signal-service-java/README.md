@@ -48,7 +48,7 @@ unknown-field slot before this patch.
 Files touched:
 
 - `lib/libsignal-service/build.gradle.kts` — bumps only this module's own published version to
-  `2.15.3_unofficial_153-snowdrop.3`. Its sibling modules (`core:network`, `core:util-jvm`,
+  `2.15.3_unofficial_153-snowdrop.4`. Its sibling modules (`core:network`, `core:util-jvm`,
   `core:models-jvm`), which this module depends on, keep the stock upstream version and are
   resolved from the normal `com.github.turasa` Maven coordinates — this patch republishes only
   the one jar it actually touches.
@@ -91,7 +91,7 @@ export SNOWDROP_SIGNAL_SERVICE_REPO=/path/to/a/local/maven/repo/dir
 ```
 
 This publishes the jar, sources, javadoc and Gradle module metadata to
-`$SNOWDROP_SIGNAL_SERVICE_REPO/com/github/turasa/signal-service-java/2.15.3_unofficial_153-snowdrop.3/`
+`$SNOWDROP_SIGNAL_SERVICE_REPO/com/github/turasa/signal-service-java/2.15.3_unofficial_153-snowdrop.4/`
 — a plain directory repo under this patch set's own work tree
 (`patches/signal-service-java/.work/m2repo` when driven by `scripts/build-signal-cli.sh`), never
 the shared `~/.m2` (`mavenLocal()`), so this never leaks into unrelated Gradle/Maven builds on the
@@ -100,7 +100,7 @@ target — it's Snowdrop build plumbing, kept out of the semantic patch, since i
 `PublishingExtension` from the outside rather than editing this module's own `build.gradle.kts`.
 
 `patches/signal-cli`'s own `lib/build.gradle.kts` patch then points at this jar: set
-`SNOWDROP_SIGNAL_SERVICE_VERSION=2.15.3_unofficial_153-snowdrop.3` and
+`SNOWDROP_SIGNAL_SERVICE_VERSION=2.15.3_unofficial_153-snowdrop.4` and
 `SNOWDROP_SIGNAL_SERVICE_REPO` (the same directory) when building signal-cli, and its Gradle
 dependency substitution does the rest. See `patches/signal-cli/README.md`.
 
@@ -162,10 +162,23 @@ send the same set (`attachmentBackfill`, `spqr`, `usernameChangeSyncMessage`, `o
 while that client sends and applies `DeleteForMe` syncs. The old `deleteSync` capability no longer
 exists in this tree or in Desktop's capability list; the word survives only in Desktop's UI strings.
 
+### Delete for me: attachment deletes (`0005`)
+
+`SyncMessage.DeleteForMe.attachmentDeletes` (one attachment removed from a message on another device:
+`conversation`, `targetMessage`, `clientUuid`, `fallbackDigest`, `fallbackPlaintextHash`) needs no
+library code: `0004` already hands the decoded `DeleteForMe` proto to the application as it is, with all
+four lists, and the application (`patches/signal-cli` 0028) reads and validates the entries. So
+`0005-delete-for-me-attachment-deletes.patch` adds only the new test
+`SignalServiceContentDeleteForMeAttachmentTest.kt`, which checks that every field of an attachment
+delete survives the wire round trip through `SignalServiceContent.createFrom` (the target message, the
+client uuid, both hashes, an entry naming only some of them, and a `DeleteForMe` that carries nothing
+but attachment deletes). The published version moves to `snowdrop.4` with it (the version line lives in
+`0001`), so a build that expects the attachment deletes is told apart from one that predates them.
+
 ## Verification performed
 
 - `./gradlew :lib:libsignal-service:test` (strict dependency verification): full
-  module suite, 637 tests, 0 failures, 0 errors, 7 skipped (includes the 3 new tests in
+  module suite, 648 tests, 0 failures, 0 errors, 7 skipped (includes the 3 new tests in
   `SignalServiceDataMessageUnknownFieldsTest`; `0003` adds 4 more in
   `SignalServiceContentMessageRequestResponseTest`, run on their own).
 - Published the jar to a scratch local repo and inspected the generated POM: confirms the jar
