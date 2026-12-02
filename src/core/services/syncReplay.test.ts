@@ -1,0 +1,152 @@
+/** What a replayed or out-of-order delivery must not change. */
+import { describe, expect, it, vi } from 'vitest';
+import { MockBackend } from '@/core/backend/mock';
+import { messageId, systemMessageId, type ConversationId, type Message } from '@/core/domain';
+import { ManualScheduler } from '@/core/lib';
+import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence';
+import { createStores } from '@/core/stores';
+import { DeletedMessages } from './deletedMessages';
+import { ExpiryService } from './ExpiryService';
+import { ReceiptBuffer } from './ReceiptBuffer';
+import { SyncService } from './SyncService';
+
+const NOW = Date.UTC(2026, 8, 30, 15, 30);
+
+const message = (
+  conversationId: ConversationId,
+  authorId: string,
+  sentAt: number,
+  extra: Partial<Message> = {},
+): Message => ({
+  id: messageId(authorId, sentAt),
+  conversationId,
+  authorId,
+  sentAt,
+  receivedAt: NOW,
+  body: 'hello',
+  ranges: [],
+  attachments: [],
+  reactions: [],
+  status: 'read',
+  kind: 'normal',
+  ...extra,
+});
+
+async function setup() {
+  const scheduler = new ManualScheduler(NOW);
+  const backend = new MockBackend({ seed: 7, clock: scheduler, scheduler, latencyMs: 0 });
+  const repository = new MemoryMessageRepository();
+  const stores = createStores();
+  const onError = vi.fn();
+  const deleted = new DeletedMessages(createMemoryStorage(), () => 'scope');
+  const expiry = new ExpiryService({
+    backend,
+    repository,
+    stores,
+    clock: scheduler,
+    scheduler,
+    deleted,
+    onError,
+  });
+  const sync = new SyncService({
+    backend,
+    repository,
+    stores,
+    clock: scheduler,
+    scheduler,
+    receipts: new ReceiptBuffer(),
+    expiry,
+    deleted,
+    onError,
+  });
+  await sync.start();
+  await sync.idle();
+  const conv = backend.world.conversationIds.get('crux')!;
+  const selfId = backend.world.self.id;
+  const peer = backend.world.conversations.get(conv)!.memberIds.find((m) => m !== selfId)!;
+  return { backend, repository, stores, sync, deleted, onError, conv, selfId, peer };
+}
+
+describe('a receipt that beats the phone’s copy of its own message', () => {
+  it('is applied when that message arrives', async () => {
+    const t = await setup();
+    t.backend.emit('receipt', { authorId: t.peer, sentAts: [NOW + 5], type: 'read' });
+    await t.sync.idle();
+    t.backend.deliver(message(t.conv, t.selfId, NOW + 5, { status: 'sent' }));
+    await t.sync.idle();
+    const stored = await t.repository.get(messageId(t.selfId, NOW + 5));
+    expect(stored?.status).toBe('read');
+    expect(stored?.receipts?.[t.peer]?.status).toBe('read');
+  });
+});
+
+describe('a replay after a restart', () => {
+  it('does not bring back a message deleted for me', async () => {
+    const t = await setup();
+    t.deleted.addMessages([messageId(t.peer, NOW + 5)]);
+    t.backend.deliver(message(t.conv, t.peer, NOW + 5));
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeUndefined();
+  });
+
+  it('does not bring back a message that expired', async () => {
+    const t = await setup();
+    t.deleted.addExpired([messageId(t.peer, NOW + 5)]);
+    t.backend.deliver(message(t.conv, t.peer, NOW + 5));
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeUndefined();
+  });
+
+  it('does not bring back a message from a chat that was cleared', async () => {
+    const t = await setup();
+    t.deleted.clearUpTo(t.conv, NOW + 10);
+    t.backend.deliver(message(t.conv, t.peer, NOW + 5));
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeUndefined();
+    // Something sent after the clear is new.
+    t.backend.deliver(message(t.conv, t.peer, NOW + 11));
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 11))).toBeDefined();
+  });
+
+  it('keeps an edit of a deleted message from bringing it back', async () => {
+    const t = await setup();
+    const id = messageId(t.peer, NOW + 5);
+    t.deleted.addMessages([id]);
+    t.backend.emit('messageEdited', {
+      conversationId: t.conv,
+      authorId: t.peer,
+      targetSentAt: NOW + 5,
+      body: 'edited',
+      ranges: [],
+      editedAt: NOW + 6,
+    });
+    await t.sync.idle();
+    t.backend.deliver(message(t.conv, t.peer, NOW + 5));
+    await t.sync.idle();
+    expect(await t.repository.get(id)).toBeUndefined();
+  });
+
+  it('does not flip a verified key to untrusted for a safety-number line already seen', async () => {
+    const t = await setup();
+    const line = (sentAt: number): Message =>
+      message(t.conv, t.peer, sentAt, {
+        id: systemMessageId(t.peer, sentAt, 'safety-number'),
+        kind: 'system',
+        body: 'Safety number changed',
+        systemAction: { kind: 'safety-number', contactId: t.peer },
+      });
+    t.backend.deliver(line(NOW + 5));
+    await t.sync.idle();
+    expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
+    // The user verified the new key; the same line arrives again.
+    t.stores.identities.getState().setTrust(t.peer, 'verified');
+    t.backend.deliver(line(NOW + 5));
+    await t.sync.idle();
+    expect(t.stores.identities.getState().trustById[t.peer]).toBe('verified');
+    // A genuinely new key change still flips it.
+    t.backend.deliver(line(NOW + 9));
+    await t.sync.idle();
+    expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
+  });
+});

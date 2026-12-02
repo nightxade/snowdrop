@@ -22,8 +22,10 @@ export function applyReaction(
   remove: boolean,
 ): Reaction[] {
   const others = reactions.filter((r) => r.authorId !== reaction.authorId);
+  const existing = reactions.find((r) => r.authorId === reaction.authorId);
+  // A replayed or late older reaction (or removal) must not undo a newer one.
+  if (existing && reaction.at < existing.at) return [...reactions];
   if (remove) {
-    const existing = reactions.find((r) => r.authorId === reaction.authorId);
     // Only remove if the emoji matches, otherwise a late "remove" could wipe a newer reaction.
     return existing && existing.emoji !== reaction.emoji ? [...reactions] : others;
   }

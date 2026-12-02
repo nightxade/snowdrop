@@ -368,6 +368,64 @@ describe('HistoryImportService', () => {
     expect(await h.repository.count(CONV_A)).toBe(2);
   });
 
+  describe('reset() while a page is being fetched', () => {
+    const KEY = `snowdrop.historyImport:${SCOPE}`;
+    /** Holds the first page request until released. */
+    function gateFirstPage(h: Harness): () => void {
+      const fetchHistory = h.backend.fetchHistory.bind(h.backend);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let first = true;
+      vi.spyOn(h.backend, 'fetchHistory').mockImplementation(async (...args) => {
+        const page = await fetchHistory(...args);
+        if (first) {
+          first = false;
+          await gate;
+        }
+        return page;
+      });
+      return release;
+    }
+
+    it('lets the old run write nothing after the reset', async () => {
+      const chats = new Map([[CONV_A, archive(CONV_A, 'alice', 6)]]);
+      const h = harness({ chats });
+      seedConversations(h.stores, [CONV_A]);
+      const release = gateFirstPage(h);
+      const svc = service(h);
+      const run = svc.start();
+      await new Promise<void>((r) => setTimeout(r, 20));
+      await h.repository.clear();
+      svc.reset();
+      release();
+      await run;
+      expect(h.storage.getItem(KEY)).toBeNull();
+      expect(await h.repository.count(CONV_A)).toBe(0);
+      expect(h.stores.session.getState().historyImport.status).toBe('idle');
+    });
+
+    it('starts from scratch when started again while the old run unwinds', async () => {
+      const chats = new Map([[CONV_A, archive(CONV_A, 'alice', 6)]]);
+      const h = harness({ chats });
+      seedConversations(h.stores, [CONV_A]);
+      const release = gateFirstPage(h);
+      const svc = service(h);
+      const old = svc.start();
+      await new Promise<void>((r) => setTimeout(r, 20));
+      await h.repository.clear();
+      svc.reset();
+      const again = svc.start();
+      release();
+      await Promise.all([old, again]);
+      expect(h.stores.session.getState().historyImport.status).toBe('done');
+      expect(await h.repository.count(CONV_A)).toBe(6);
+      // The newest page was asked for again by the new run, not skipped by the old run's progress.
+      expect(h.backend.calls.filter((c) => c.query.beforeCursor === undefined)).toHaveLength(2);
+    });
+  });
+
   describe('a message request the user deleted', () => {
     it('is never imported from the archive, even while still listed', async () => {
       const chats = new Map([

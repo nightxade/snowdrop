@@ -64,6 +64,7 @@ async function setup(
     backend,
     repository,
     stores,
+    onError,
     sync,
     send,
     history,
@@ -280,5 +281,115 @@ describe('sync start races', () => {
       body: 'during failed start',
     });
     expect(s.stores.conversations.getState().unread[id]?.count).toBe(1);
+  });
+});
+
+describe('staging a send', () => {
+  it('removes the optimistic row and reports when the outbox write fails', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const sendSpy = vi.spyOn(s.backend, 'send');
+    vi.spyOn(s.repository, 'stageOutgoing').mockRejectedValue(new Error('disk full'));
+    const before = s.list(id).length;
+    await expect(s.send.send(draft(id, 'hi'))).rejects.toThrow('disk full');
+    expect(s.list(id).filter((m) => m.status === 'pending')).toEqual([]);
+    expect(s.list(id).length).toBe(before);
+    expect(s.onError).toHaveBeenCalledTimes(1);
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(await s.repository.listOutbox()).toEqual([]);
+  });
+
+  it('a discard while the outbox write is in flight leaves nothing stored', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const sendSpy = vi.spyOn(s.backend, 'send');
+    const stage = s.repository.stageOutgoing.bind(s.repository);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(s.repository, 'stageOutgoing').mockImplementation(async (...args) => {
+      await gate;
+      return stage(...args);
+    });
+    const sending = s.send.send(draft(id, 'hi'));
+    await flush();
+    await s.send.discard(id, 'nonce-1');
+    release();
+    await sending;
+    expect(await s.repository.listOutbox()).toEqual([]);
+    expect(await s.repository.get(pendingMessageId('nonce-1'))).toBeUndefined();
+    expect(sendSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('overlapping reactions', () => {
+  it('a failed earlier reaction does not undo a later one that went through', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const target = s.list(id).at(-1)!;
+    let fail!: () => void;
+    const first = new Promise<never>((_, reject) => {
+      fail = () => {
+        reject(new Error('rejected'));
+      };
+    });
+    vi.spyOn(s.backend, 'react').mockImplementationOnce(() => first);
+    const slow = s.send.react(id, target, '👍');
+    await flush();
+    s.scheduler.advance(10);
+    expect(await s.send.react(id, target, '❤️')).toBe(true);
+    fail();
+    expect(await slow).toBe(false);
+    const mine = (m: Message | undefined) =>
+      m?.reactions.filter((r) => r.authorId === s.selfId).map((r) => r.emoji);
+    expect(mine(s.list(id).find((m) => m.id === target.id))).toEqual(['❤️']);
+    expect(mine(await s.repository.get(target.id))).toEqual(['❤️']);
+  });
+
+  it('a failed reaction still restores the one it replaced', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const target = s.list(id).at(-1)!;
+    await s.send.react(id, target, '👍');
+    const reacted = s.list(id).find((m) => m.id === target.id)!;
+    vi.spyOn(s.backend, 'react').mockRejectedValueOnce(new Error('rejected'));
+    expect(await s.send.react(id, reacted, '❤️')).toBe(false);
+    const mine = s
+      .list(id)
+      .find((m) => m.id === target.id)!
+      .reactions.filter((r) => r.authorId === s.selfId);
+    expect(mine.map((r) => r.emoji)).toEqual(['👍']);
+  });
+});
+
+describe('the sidebar preview after an unsent message goes', () => {
+  const preview = (s: Awaited<ReturnType<typeof setup>>, id: ConversationId) =>
+    s.stores.conversations.getState().lastMessage[id];
+
+  it('moves off a failed message that was discarded', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const before = preview(s, id)?.id;
+    s.backend.failNext();
+    await s.send.send(draft(id, 'will fail'));
+    expect(preview(s, id)?.body).toBe('will fail');
+    await s.send.discard(id, 'nonce-1');
+    expect(preview(s, id)?.id).toBe(before);
+  });
+
+  it('moves off a message whose outbox write failed', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const before = preview(s, id)?.id;
+    vi.spyOn(s.repository, 'stageOutgoing').mockRejectedValue(new Error('disk full'));
+    await expect(s.send.send(draft(id, 'never stored'))).rejects.toThrow();
+    expect(preview(s, id)?.id).toBe(before);
   });
 });

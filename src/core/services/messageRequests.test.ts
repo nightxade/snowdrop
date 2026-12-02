@@ -287,6 +287,21 @@ describe('answering a request', () => {
     expect(stores.conversations.getState().byId[dm]).toBeUndefined();
   });
 
+  it('a delete whose stored messages could not be removed is finished later', async () => {
+    const { repository, requests, onError, dm } = await setup();
+    const remove = vi.spyOn(repository, 'deleteConversation');
+    remove.mockRejectedValueOnce(new Error('disk full'));
+    expect(await requests.remove(dm)).toBe(true);
+    expect(onError).toHaveBeenCalled();
+    expect(await repository.count(dm)).toBeGreaterThan(0);
+    // The next start or connect finishes it; a second pass has nothing left to do.
+    await requests.finishDeletes();
+    expect(await repository.count(dm)).toBe(0);
+    remove.mockClear();
+    await requests.finishDeletes();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it('delete drops the draft that was typed for the chat', async () => {
     const { stores, requests, dm } = await setup();
     stores.local.getState().setDraft(dm, 'a reply I never sent');

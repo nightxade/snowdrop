@@ -350,3 +350,32 @@ describe('read sync: failures are visible', () => {
     expect(json(lines[0]!.message)).toMatchObject(summary);
   });
 });
+
+describe('a read sync that beats its message', () => {
+  it('is applied when the message arrives, so it does not arrive unread', async () => {
+    const { backend, stores, sync, repository, conv, peerOf } = await setup();
+    stores.ui.getState().setWindowFocused(false);
+    await sync.markConversationRead(conv);
+    const author = peerOf(conv);
+    backend.emit('readSync', { messages: [{ authorId: author, sentAt: NOW + 7 }] });
+    await sync.idle();
+    backend.deliver(incoming(conv, author, NOW + 7));
+    await sync.idle();
+    const stored = await repository.get(messageId(author, NOW + 7));
+    expect(stores.conversations.getState().readCursors[conv]).toBeGreaterThanOrEqual(stored!.seq!);
+    expect(stores.conversations.getState().unread[conv]?.count ?? 0).toBe(0);
+  });
+
+  it('is applied once: a later message is unread as usual', async () => {
+    const { backend, stores, sync, conv, peerOf } = await setup();
+    stores.ui.getState().setWindowFocused(false);
+    await sync.markConversationRead(conv);
+    const author = peerOf(conv);
+    backend.emit('readSync', { messages: [{ authorId: author, sentAt: NOW + 7 }] });
+    await sync.idle();
+    backend.deliver(incoming(conv, author, NOW + 7));
+    backend.deliver(incoming(conv, author, NOW + 8));
+    await sync.idle();
+    expect(stores.conversations.getState().unread[conv]?.count).toBe(1);
+  });
+});

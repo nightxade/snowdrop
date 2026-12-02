@@ -89,7 +89,7 @@ export class MessageRequestService {
 
   /** The local half of a delete: the chat is hidden, forgotten and its stored messages go. */
   private async deleteLocally(id: ConversationId, at: number): Promise<void> {
-    const { repository, stores } = this.deps;
+    const { stores } = this.deps;
     // Hidden first: nothing the backend or the history archive still names may bring it back.
     stores.local.getState().markDeleted(id, at);
     stores.conversations.getState().removeMany([id]);
@@ -98,6 +98,12 @@ export class MessageRequestService {
     stores.conversations.getState().setUnread(id, NO_UNREAD);
     stores.messages.getState().closeWindow(id);
     this.deps.onConversationDeleted?.(id);
+    await this.removeStored(id);
+  }
+
+  /** The stored messages of a deleted chat go; a failure is reported and left for `finishDeletes`. */
+  private async removeStored(id: ConversationId): Promise<void> {
+    const { repository } = this.deps;
     // Read before the messages go: once they are gone nothing says which attachments they had.
     const doomed = await this.storedMessages(id);
     try {
@@ -107,6 +113,25 @@ export class MessageRequestService {
       return;
     }
     if (doomed.length > 0) this.deps.releaseAttachments?.(doomed);
+  }
+
+  /**
+   * Finishes deletes whose stored messages could not be removed (the repository failed at the
+   * time): a chat still marked deleted (that mark is kept for good) that still holds messages
+   * has them removed now. Run on every connect; a chat with nothing stored is not touched.
+   */
+  async finishDeletes(): Promise<void> {
+    const { repository, stores } = this.deps;
+    for (const id of Object.keys(stores.local.getState().deletedChats) as ConversationId[]) {
+      try {
+        if ((await repository.count(id)) === 0) continue;
+      } catch (error) {
+        this.onError(error, 'deleting a message request failed');
+        continue;
+      }
+      // Gone from the lists already; only the stored messages remain.
+      await this.removeStored(id);
+    }
   }
 
   /** Every stored message of a chat, only when something wants them (see `releaseAttachments`). */

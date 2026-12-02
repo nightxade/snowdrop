@@ -21,6 +21,11 @@ import {
   selectMessageRequestState,
   type Stores,
 } from '@/core/stores';
+import {
+  PENDING_OPS_MAX,
+  PENDING_OPS_PER_AUTHOR_MAX,
+  PENDING_OPS_TTL_MS,
+} from './PendingOpsBuffer';
 import { consoleReporter, type ErrorReporter } from './types';
 
 export interface ReadStateServiceDeps {
@@ -67,6 +72,12 @@ export class ReadStateService {
     { messages: MessageRef[]; accepted: boolean; syncWithoutReceipt: boolean }
   >();
   /**
+   * Reads made on another device of messages that are not stored here yet (out of order),
+   * kept like the other operations that beat their message (`PendingOpsBuffer`): same
+   * count, per-author and time bounds. Applied when the message arrives (`claimParkedRead`).
+   */
+  private parkedReads = new Map<string, { ref: MessageRef; readAt?: number; at: number }>();
+  /**
    * Conversations that may hold a message from someone else whose countdown
    * waits for a read, so a read position that moves (the phone read, the user
    * replied from another device) only looks when there is something to start.
@@ -89,6 +100,7 @@ export class ReadStateService {
     this.receiptTail = Promise.resolve();
     this.heldReceipts = [];
     this.failedReads.clear();
+    this.parkedReads.clear();
     this.timersWaiting.clear();
     this.activityInFlight.clear();
   }
@@ -226,6 +238,7 @@ export class ReadStateService {
         continue;
       }
       const m = await this.deps.repository.get(messageId(ref.authorId, ref.sentAt));
+      if (!m) this.parkRead(ref, e.readAt);
       if (m?.seq === undefined) continue;
       latestByConv.set(m.conversationId, Math.max(latestByConv.get(m.conversationId) ?? 0, m.seq));
     }
@@ -240,6 +253,51 @@ export class ReadStateService {
         await this.startReadTimersBetween(conv, before, seq, e.readAt);
       await this.recomputeUnread(conv);
     }
+  }
+
+  private parkRead(ref: MessageRef, readAt: number | undefined): void {
+    const now = this.deps.clock.now();
+    for (const [key, parked] of this.parkedReads)
+      if (now - parked.at > PENDING_OPS_TTL_MS) this.parkedReads.delete(key);
+    const key = `${ref.authorId}\u0000${ref.sentAt}`;
+    this.parkedReads.delete(key);
+    this.parkedReads.set(key, { ref, ...(readAt === undefined ? {} : { readAt }), at: now });
+    let ofAuthor = 0;
+    for (const parked of this.parkedReads.values())
+      if (parked.ref.authorId === ref.authorId) ofAuthor++;
+    // Oldest first out: of this author past their bound, then overall.
+    for (const [oldKey, parked] of this.parkedReads) {
+      if (ofAuthor <= PENDING_OPS_PER_AUTHOR_MAX) break;
+      if (parked.ref.authorId !== ref.authorId) continue;
+      this.parkedReads.delete(oldKey);
+      ofAuthor--;
+    }
+    while (this.parkedReads.size > PENDING_OPS_MAX) {
+      const oldest = this.parkedReads.keys().next();
+      if (oldest.done) break;
+      this.parkedReads.delete(oldest.value);
+    }
+  }
+
+  /**
+   * A message that a read sync named before it arrived is now stored: apply that read, so the
+   * message does not show as unread. Called before the message is counted.
+   */
+  hasParkedRead(message: Message): boolean {
+    return this.parkedReads.has(`${message.authorId}\u0000${message.sentAt}`);
+  }
+
+  async claimParkedRead(message: Message): Promise<void> {
+    if (this.parkedReads.size === 0) return;
+    const key = `${message.authorId}\u0000${message.sentAt}`;
+    const parked = this.parkedReads.get(key);
+    if (!parked) return;
+    this.parkedReads.delete(key);
+    if (this.deps.clock.now() - parked.at > PENDING_OPS_TTL_MS) return;
+    await this.applyReadSync({
+      messages: [parked.ref],
+      ...(parked.readAt === undefined ? {} : { readAt: parked.readAt }),
+    });
   }
 
   /** A disappearing message from someone else that nobody has read yet. */
@@ -338,7 +396,12 @@ export class ReadStateService {
     const held = this.heldReceipts;
     this.heldReceipts = [];
     for (const { conversationId, messages, accepted, syncWithoutReceipt } of held) {
-      void this.sendReadReceipts(conversationId, messages, accepted, syncWithoutReceipt);
+      void this.sendReadReceipts(
+        conversationId,
+        messages,
+        this.stillAccepted(conversationId, accepted),
+        syncWithoutReceipt,
+      );
     }
   }
 
@@ -347,16 +410,25 @@ export class ReadStateService {
     const failed = this.failedReads;
     this.failedReads = new Map();
     for (const [conversationId, { messages, accepted, syncWithoutReceipt }] of failed) {
-      // As the chat is now: one blocked (or no longer accepted) meanwhile gets no receipt.
-      const { stores } = this.deps;
-      const conversation = stores.conversations.getState().byId[conversationId];
-      const contacts = stores.contacts.getState().byId;
-      const stillAccepted =
-        accepted &&
-        selectMessageRequestState(stores, conversationId) === 'accepted' &&
-        !(conversation && isConversationBlocked(conversation, (id) => contacts[id]));
-      void this.sendReceiptsInOrder(conversationId, messages, stillAccepted, syncWithoutReceipt);
+      void this.sendReceiptsInOrder(
+        conversationId,
+        messages,
+        this.stillAccepted(conversationId, accepted),
+        syncWithoutReceipt,
+      );
     }
+  }
+
+  /** A receipt that waited goes out as the chat is now: one blocked (or no longer accepted) meanwhile gets none. */
+  private stillAccepted(conversationId: ConversationId, accepted: boolean): boolean {
+    const { stores } = this.deps;
+    const conversation = stores.conversations.getState().byId[conversationId];
+    const contacts = stores.contacts.getState().byId;
+    return (
+      accepted &&
+      selectMessageRequestState(stores, conversationId) === 'accepted' &&
+      !(conversation && isConversationBlocked(conversation, (id) => contacts[id]))
+    );
   }
 
   /** Keeps a read that could not be sent, merged with what is already kept for its conversation. */

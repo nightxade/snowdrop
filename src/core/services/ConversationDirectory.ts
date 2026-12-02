@@ -49,6 +49,9 @@ export class ConversationDirectory {
   private readonly confirmedReal = new Set<ConversationId>();
   /** `dropStaleDirects` logs its one-time count the same way the backend's own listing does. */
   private staleDropLogged = false;
+  /** Counts conversation updates applied from events; `updatedAt` says which one last changed each chat. */
+  private updateTick = 0;
+  private readonly updatedAt = new Map<ConversationId, number>();
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
   /** Conversations whose archive was already asked about the user's own messages (answered, either way). */
@@ -152,6 +155,7 @@ export class ConversationDirectory {
     ) {
       return;
     }
+    this.updatedAt.set(conv.id, ++this.updateTick);
     stores.conversations.getState().upsert(conv);
   }
 
@@ -204,8 +208,15 @@ export class ConversationDirectory {
       this.refreshAgain = false;
       do {
         try {
+          const requestedAt = this.updateTick;
           const conversations = this.admit(await this.deps.backend.listConversations());
-          this.deps.stores.conversations.getState().upsertMany(conversations);
+          // A conversation updated by an event after this listing was asked for is newer than
+          // what the listing says about it: the listing must not put the old fields back.
+          this.deps.stores.conversations
+            .getState()
+            .upsertMany(
+              conversations.filter((c) => (this.updatedAt.get(c.id) ?? 0) <= requestedAt),
+            );
           // The backend can't tell a stale persisted peer from a real one
           // (see SignalCliBackend.listConversations's doc); re-apply the
           // same drop every refresh, or a stale entry excluded at initial

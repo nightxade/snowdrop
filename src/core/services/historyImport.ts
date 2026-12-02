@@ -168,6 +168,13 @@ export class HistoryImportService {
   private readonly onError: ErrorReporter;
   private readonly log: Logger;
   private running: Promise<void> | null = null;
+  /** Which `epoch` the running run began in. */
+  private runEpoch = 0;
+  /**
+   * Bumped by `reset()`. A run from an earlier epoch is over: it writes and saves nothing more
+   * (checked after every await), and the next start begins from scratch.
+   */
+  private epoch = 0;
   private stopped = false;
   private wake: (() => void)[] = [];
 
@@ -185,10 +192,25 @@ export class HistoryImportService {
    */
   start(): Promise<void> {
     this.stopped = false;
-    this.running ??= this.doRun().finally(() => {
-      this.running = null;
-    });
+    if (!this.running) return this.begin();
+    // A run that a reset made stale is still unwinding: the new one starts after it, from scratch.
+    if (this.runEpoch !== this.epoch) return this.begin(this.running);
     return this.running;
+  }
+
+  private begin(after?: Promise<void>): Promise<void> {
+    const epoch = this.epoch;
+    const started = after
+      ? after
+          .catch(ignored('the run before a reset reports its own outcome'))
+          .then(() => this.doRun(epoch))
+      : this.doRun(epoch);
+    const run: Promise<void> = started.finally(() => {
+      if (this.running === run) this.running = null;
+    });
+    this.running = run;
+    this.runEpoch = epoch;
+    return run;
   }
 
   /** Same as `start()`, named for Settings' "failed — Retry" action. */
@@ -212,6 +234,7 @@ export class HistoryImportService {
    * scratch) and resets the session indicator to idle.
    */
   reset(): void {
+    this.epoch++;
     this.stopped = true;
     this.wakeAll();
     this.deps.storage.removeItem(this.key());
@@ -262,8 +285,8 @@ export class HistoryImportService {
     });
   }
 
-  private async doRun(): Promise<void> {
-    if (!(await this.waitUntilRunnable())) return;
+  private async doRun(epoch: number): Promise<void> {
+    if (!(await this.waitUntilRunnable()) || epoch !== this.epoch) return;
 
     const { features } = this.deps.backend.capabilities;
     if (!features.has('historyArchive') || !features.has('history')) {
@@ -274,9 +297,11 @@ export class HistoryImportService {
     try {
       archiveId = (await this.deps.backend.getHistoryArchiveId()) ?? null;
     } catch (error) {
-      this.onError(error, 'checking for an importable history archive failed');
+      if (epoch === this.epoch)
+        this.onError(error, 'checking for an importable history archive failed');
       return;
     }
+    if (epoch !== this.epoch) return;
     if (!archiveId) {
       this.publish(null);
       return;
@@ -307,7 +332,7 @@ export class HistoryImportService {
 
     try {
       for (;;) {
-        if (!(await this.waitUntilRunnable())) return;
+        if (!(await this.waitUntilRunnable()) || epoch !== this.epoch) return;
         // Re-read conversation ids on every round: a chat that only shows up
         // in the archive (or one that arrives mid-import) still gets walked.
         const ids = Object.keys(this.deps.stores.conversations.getState().byId) as ConversationId[];
@@ -322,10 +347,11 @@ export class HistoryImportService {
         // One conversation fully, to completion, before moving to the next —
         // simpler to resume correctly than interleaving pages across chats.
         while (!state.conversations[next]?.done) {
-          if (!(await this.waitUntilRunnable())) return;
-          await this.importConversation(next, state, fetchHistory);
+          if (!(await this.waitUntilRunnable()) || epoch !== this.epoch) return;
+          if (!(await this.importConversation(next, state, fetchHistory, epoch))) return;
         }
       }
+      if (epoch !== this.epoch) return;
       state.status = 'done';
       state.finishedAt = this.deps.clock.now();
       this.saveState(state);
@@ -336,6 +362,7 @@ export class HistoryImportService {
         ms: state.finishedAt - state.startedAt,
       });
     } catch (error) {
+      if (epoch !== this.epoch) return;
       state.status = 'failed';
       state.error = error instanceof Error ? error.message : String(error);
       this.saveState(state);
@@ -348,7 +375,8 @@ export class HistoryImportService {
     id: ConversationId,
     state: HistoryImportState,
     fetchHistory: HistoryImportServiceDeps['backend']['fetchHistory'],
-  ): Promise<void> {
+    epoch: number,
+  ): Promise<boolean> {
     // A request deleted since this conversation was picked (or mid-page) must
     // stay deleted: nothing from the archive goes back into the repository,
     // and it counts as done so a later message from the sender doesn't make
@@ -356,18 +384,20 @@ export class HistoryImportService {
     if (isDeletedRequest(this.deps.stores, id)) {
       state.conversations[id] = { done: true };
       this.saveState(state);
-      return;
+      return true;
     }
     const cursor = state.conversations[id]?.cursor;
     const page = await fetchHistory(id, {
       limit: this.pageSize,
       ...(cursor !== undefined ? { beforeCursor: cursor } : {}),
     });
+    // A reset during the fetch: this page belongs to a history that was cleared.
+    if (epoch !== this.epoch) return false;
     // Checked again after the (slow) fetch: the user may have deleted it meanwhile.
     if (isDeletedRequest(this.deps.stores, id)) {
       state.conversations[id] = { done: true };
       this.saveState(state);
-      return;
+      return true;
     }
     // The cursor below still follows the whole page; only what is written leaves the deleted out.
     const archived = this.deps.deleted?.keep(page.messages) ?? page.messages;
@@ -382,6 +412,7 @@ export class HistoryImportService {
       held?.restore();
       throw error;
     }
+    if (epoch !== this.epoch) return false;
     state.imported += stored.length;
     const oldest = page.messages[0];
     if (oldest && page.hasMoreBefore && !oldest.historyCursor)
@@ -397,6 +428,7 @@ export class HistoryImportService {
     this.saveState(state);
     this.publish(state);
     await this.yield();
+    return true;
   }
 
   private publish(state: HistoryImportState | null): void {

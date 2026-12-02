@@ -143,6 +143,8 @@ export interface SendServiceDeps {
   readConversation?: (conversationId: ConversationId) => Promise<void>;
   /** A message just sent will disappear at this time (epoch ms): the sync engine purges it on schedule. */
   onExpiry?: (at: number) => void;
+  /** A message of ours was acknowledged and shown as sent (the sync engine counts reactions that beat the acknowledgement). */
+  onSent?: (message: Message) => void;
   /** A message deleted for the user alone is remembered as gone, so a replay of it does not bring it back (the sync engine's tombstones). */
   rememberPurged?: (id: MessageId) => void;
   /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
@@ -569,7 +571,34 @@ export class SendService {
     // Writing in an archived chat brings it back to the list.
     stores.local.getState().unarchive(input.conversationId);
     // Row and outbox entry together, or neither: a crash can't orphan one.
-    await repository.stageOutgoing(optimistic, { nonce, input, createdAt: now });
+    try {
+      await repository.stageOutgoing(optimistic, { nonce, input, createdAt: now });
+    } catch (error) {
+      // Never reached the outbox: nothing will send it, so no row stays behind
+      // (the composer gets the error and puts the draft back).
+      this.outgoing.delete(nonce);
+      stores.messages.getState().remove(input.conversationId, optimistic.id);
+      await refreshPreviewAfterRemoval(
+        stores.conversations,
+        repository,
+        input.conversationId,
+        optimistic,
+      ).catch(ignored('the preview stays as it is'));
+      this.onError(error, 'saving a message to send failed');
+      throw error;
+    }
+    // Discarded (or its chat deleted) while it was being staged: the stored
+    // row and outbox entry must not outlive that.
+    if (!this.outgoing.has(nonce)) {
+      await repository.discardOutgoing(nonce);
+      await refreshPreviewAfterRemoval(
+        stores.conversations,
+        repository,
+        input.conversationId,
+        optimistic,
+      ).catch(ignored('the preview stays as it is'));
+      return;
+    }
     await this.attempt(nonce);
   }
 
@@ -729,6 +758,12 @@ export class SendService {
     this.outgoing.delete(nonce);
     this.deps.stores.messages.getState().remove(conversationId, pendingMessageId(nonce));
     await this.deps.repository.discardOutgoing(nonce);
+    await refreshPreviewAfterRemoval(
+      this.deps.stores.conversations,
+      this.deps.repository,
+      conversationId,
+      { id: pendingMessageId(nonce) },
+    ).catch(ignored('the preview stays as it is'));
   }
 
   /** Attempts still talking to the backend or recording how they ended. */
@@ -774,6 +809,9 @@ export class SendService {
         this.outgoing.delete(nonce);
         stores.messages.getState().remove(out.conversationId, pendingId);
         await repository.discardOutgoing(nonce);
+        await refreshPreviewAfterRemoval(stores.conversations, repository, out.conversationId, {
+          id: pendingId,
+        }).catch(ignored('the preview stays as it is'));
         this.onError(error, 'send failed');
         return;
       }
@@ -866,6 +904,7 @@ export class SendService {
     const shown = out.queue.reduce((m, op) => op.apply(m), stored);
     stores.messages.getState().reconcile(out.conversationId, nonce, shown);
     stores.conversations.getState().noteLatest(shown);
+    this.deps.onSent?.(shown);
     await settlePreviewAfterSend(stores.conversations, repository, shown).catch(
       ignored('the preview stays as it is'),
     );
@@ -1282,13 +1321,22 @@ export class SendService {
       context: 'reaction failed',
       kind: 'react',
       apply: (m) => ({ ...m, reactions: applyReaction(m.reactions, reaction, remove) }),
-      revert: (m) => ({
-        ...m,
-        reactions: [
-          ...m.reactions.filter((r) => r.authorId !== selfId),
-          ...(previous ? [previous] : []),
-        ],
-      }),
+      // Undoes only this reaction: if our reaction has since become another one
+      // (a later click), that one stays.
+      revert: (m) => {
+        const current = m.reactions.find((r) => r.authorId === selfId);
+        const stillMine = remove
+          ? current === undefined
+          : current?.emoji === reaction.emoji && current.at === reaction.at;
+        if (!stillMine) return m;
+        return {
+          ...m,
+          reactions: [
+            ...m.reactions.filter((r) => r.authorId !== selfId),
+            ...(previous ? [previous] : []),
+          ],
+        };
+      },
       commit: (real) =>
         this.deps.backend.react({
           conversationId,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/core/backend/mock';
 import { messageId, type Message } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
@@ -134,5 +134,52 @@ describe('ExpiryService', () => {
     for (const id of ids) expiry.rememberPurged(id);
     expect(expiry.hasPurged(ids[0]!)).toBe(false);
     expect(expiry.hasPurged(ids[2_000]!)).toBe(true);
+  });
+
+  it('does not re-arm a timer when stopped during a purge', async () => {
+    const { scheduler, repository, expiry, message } = setup(true);
+    await repository.upsert(message(NOW, NOW + 1_000), (a) => a);
+    await repository.upsert(message(NOW + 1, NOW + 3_600_000), (a) => a);
+    scheduler.advance(2_000);
+    const nextExpiry = repository.nextExpiry.bind(repository);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(repository, 'nextExpiry').mockImplementation(async () => {
+      await gate;
+      return nextExpiry();
+    });
+    const purging = expiry.purgeExpired();
+    await new Promise<void>((r) => setTimeout(r, 0));
+    expiry.teardown();
+    release();
+    await purging;
+    expect(scheduler.pending).toBe(0);
+  });
+
+  it('purges nothing once stopped, whatever was in flight', async () => {
+    const { scheduler, repository, expiry, announced, message } = setup(true);
+    const m = message(NOW, NOW + 1_000);
+    await repository.upsert(m, (a) => a);
+    scheduler.advance(2_000);
+    const expired = repository.expired.bind(repository);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(repository, 'expired').mockImplementation(async (...args) => {
+      const found = await expired(...args);
+      await gate;
+      return found;
+    });
+    const purging = expiry.purgeExpired();
+    await new Promise<void>((r) => setTimeout(r, 0));
+    expiry.teardown();
+    release();
+    expect(await purging).toBe(0);
+    expect(await repository.get(m.id)).toBeDefined();
+    expect(announced).toEqual([]);
+    expect(scheduler.pending).toBe(0);
   });
 });

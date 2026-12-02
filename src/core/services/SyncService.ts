@@ -24,6 +24,7 @@ import {
   applyReaction,
   applyRecipientReceipt,
   mergeDuplicate,
+  mergeReceipts,
   isPendingMessageId,
   messageId,
   pinnedText,
@@ -1185,6 +1186,9 @@ export class SyncService {
       // A re-delivered (replayed) disappearing message must not come back
       // after it has been purged, nor flash in if it is already due.
       if (this.expiry.hasPurged(incoming.id)) return;
+      // The same after a restart: what the user deleted for themselves (or that expired, or was
+      // cleared with its chat) is remembered for good, and a replay must not bring it back.
+      if (this.deps.deleted?.isDeleted(incoming)) return;
       if (incoming.expiresAt !== undefined && incoming.expiresAt <= this.deps.clock.now()) {
         this.expiry.rememberPurged(incoming.id);
         return;
@@ -1200,14 +1204,35 @@ export class SyncService {
       // A burst of held-back messages from someone whose key changed brings one
       // "Safety Number … has changed" line, not one each: skip it while the last
       // line in the chat is already that one.
-      if (incoming.systemAction?.kind === 'safety-number') {
-        // The key behind a verified badge just changed.
-        stores.identities.getState().setTrust(incoming.systemAction.contactId, 'untrusted');
-        if (this.repeatsLastLine(incoming)) return;
+      const changedKey =
+        incoming.systemAction?.kind === 'safety-number'
+          ? incoming.systemAction.contactId
+          : undefined;
+      if (changedKey !== undefined && this.repeatsLastLine(incoming)) {
+        // The key behind a verified badge changed, unless this is a replay of a line already seen.
+        if (!(await repository.get(incoming.id)))
+          stores.identities.getState().setTrust(changedKey, 'untrusted');
+        return;
       }
       const queued = this.pendingOps.take(incoming.id, this.deps.clock.now());
-      const toStore = queued.reduce((m, op) => op(m), incoming);
+      let toStore = queued.reduce((m, op) => op(m), incoming);
+      // A delivery/read receipt that beat the phone's copy of its own message (a send made on the
+      // phone) is claimed the way a Snowdrop send claims it.
+      if (incoming.authorId === this.selfId()) {
+        const late = this.receipts.take(incoming.sentAt, this.deps.clock.now());
+        if (late) {
+          const receipts = mergeReceipts(toStore.receipts, late.recipients);
+          toStore = {
+            ...toStore,
+            status: advanceStatus(toStore.status, late.status),
+            ...(receipts ? { receipts } : {}),
+          };
+        }
+      }
       const { message, created } = await repository.upsert(toStore, mergeDuplicate);
+      // Only a line that is new flips trust: a replay after the user verified the key again must not.
+      if (created && changedKey !== undefined)
+        stores.identities.getState().setTrust(changedKey, 'untrusted');
       const id = message.conversationId;
       // Our own message, including one sent from the phone, accepts the chat.
       acceptForOutgoing(stores, [message]);
@@ -1235,6 +1260,9 @@ export class SyncService {
       // New activity brings an archived chat back to the list, like Signal Desktop
       // (it does so for a muted one too, unless "keep muted chats archived" is on).
       if (message.kind === 'normal') stores.local.getState().unarchive(id);
+      // Only awaited when a read is parked for it: an extra await here would let the UI see the
+      // message before its read state is settled.
+      if (this.readState.hasParkedRead(message)) await this.readState.claimParkedRead(message);
       await this.updateReadState(message);
       this.events.emit('message', message);
       const serverAt = serverReceivedAt(incoming);
@@ -1333,7 +1361,10 @@ export class SyncService {
     const before = await this.deps.repository.get(id);
     await this.updateMessage(e.conversationId, id, (m) =>
       // A late reaction to a message deleted for everyone has nothing to attach to.
-      m.deleted ? m : { ...m, reactions: applyReaction(m.reactions, e.reaction, e.remove) },
+      // A reaction can't reach into a chat it was not sent to, so it is ignored there too.
+      m.deleted || m.conversationId !== e.conversationId
+        ? m
+        : { ...m, reactions: applyReaction(m.reactions, e.reaction, e.remove) },
     );
     const selfId = this.selfId();
     const actorId = e.reaction.authorId;
@@ -1374,6 +1405,15 @@ export class SyncService {
     if (previous?.emoji === e.reaction.emoji) return;
     await this.noteActivity(before);
     this.events.emit('reactionActivity', { kind: 'react', ...base });
+  }
+
+  /**
+   * A message of ours sent from here was acknowledged: reactions that beat that (already applied
+   * to it) count as news, as they do for a message synced from the phone.
+   */
+  replaySentReactions(message: Message): void {
+    if (this.parkedReactions.length === 0) return;
+    this.enqueue('sentReactions', () => this.replayParkedReactions(message, true));
   }
 
   /** Reactions to the user's messages that beat the message (see `replayParkedReactions`). */

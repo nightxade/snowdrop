@@ -20,6 +20,7 @@
  */
 import { ignored, stripInvisible } from '@/core/lib';
 import {
+  isConversationBlocked,
   mentionsContact,
   messageSummary,
   parseConversationId,
@@ -165,6 +166,8 @@ export function notificationText(message: SummarySource, nameFor: (id: string) =
 interface Gate {
   conversationId: ConversationId;
   important: boolean;
+  /** Who it is from; a blocked person never notifies. */
+  authorId?: string;
 }
 
 /**
@@ -181,6 +184,16 @@ function passesGate(
   const id = gate.conversationId;
   const ui = stores.ui.getState();
   if (options.visible && uiSelectors.viewing(id)(ui)) return false;
+  // Blocked people and groups are silent, whatever else would let it through.
+  const contacts = stores.contacts.getState().byId;
+  const conversation = stores.conversations.getState().byId[id];
+  if (
+    gate.authorId !== undefined &&
+    Object.hasOwn(contacts, gate.authorId) &&
+    contacts[gate.authorId]?.blocked
+  )
+    return false;
+  if (conversation && isConversationBlocked(conversation, (cid) => contacts[cid])) return false;
 
   const local = stores.local.getState().conversations[id] ?? DEFAULT_LOCAL_CONVERSATION;
   const spaceId = spaceOf(stores, id);
@@ -249,7 +262,13 @@ export function decideNotification(
   const id = message.conversationId;
   const mentioned = selfId !== null && mentionsContact(message, selfId);
   const boosted = Boolean(options.boost);
-  if (!passesGate(stores, { conversationId: id, important: mentioned || boosted }, options))
+  if (
+    !passesGate(
+      stores,
+      { conversationId: id, important: mentioned || boosted, authorId: message.authorId },
+      options,
+    )
+  )
     return null;
 
   const { isGroup, request } = chatFacts(stores, id);
@@ -294,7 +313,10 @@ export function decidePollNotification(
   const { message } = event;
   if (!message.poll || message.deleted || event.actorId === selfId) return null;
   const id = message.conversationId;
-  if (!passesGate(stores, { conversationId: id, important: false }, options)) return null;
+  if (
+    !passesGate(stores, { conversationId: id, important: false, authorId: event.actorId }, options)
+  )
+    return null;
   const actor = nameResolver(stores)(event.actorId);
   const { request } = chatFacts(stores, id);
   const question = stripInvisible(message.poll.question);
@@ -340,7 +362,10 @@ export function decideReactionNotification(
   )
     return null;
   const id = message.conversationId;
-  if (!passesGate(stores, { conversationId: id, important: false }, options)) return null;
+  if (
+    !passesGate(stores, { conversationId: id, important: false, authorId: event.actorId }, options)
+  )
+    return null;
   const nameFor = nameResolver(stores);
   const actor = nameFor(event.actorId);
   const { request } = chatFacts(stores, id);

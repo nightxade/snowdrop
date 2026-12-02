@@ -74,8 +74,9 @@ function parse(data: unknown): DeletedData | null {
  * messages the user deleted by their id (author and sent time, the key the
  * archive and the sync use), the ids of messages that expired (a separate,
  * smaller list, so neither can evict the other), and a per-conversation "cleared up to sent time T" mark for a
- * chat delete. Only archive writes consult it (`keep`); a live or synced
- * message is never held back by it.
+ * chat delete. Archive writes consult it (`keep`) and so do live messages (`isDeleted`), so a
+ * replay after a restart cannot bring a deleted message back; a message sent after a chat delete is
+ * new and is never held back.
  *
  * Removed with the rest of the account's data (`app/dataScope.ts`).
  */

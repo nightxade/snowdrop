@@ -189,6 +189,22 @@ describe('NotificationService', () => {
     });
   });
 
+  it('never notifies for a message from a blocked sender, or in a blocked group', () => {
+    const { stores, shown, receive } = setup();
+    stores.contacts.getState().upsert({ id: 'ana', name: 'Ana Lima', color: 'x', blocked: true });
+    receive({ conversationId: dm, sentAt: NOW + 1 });
+    receive({ conversationId: group, sentAt: NOW + 2 });
+    expect(shown).toHaveLength(0);
+    stores.contacts.getState().upsert({ id: 'ana', name: 'Ana Lima', color: 'x', blocked: false });
+    const blockedGroup = stores.conversations.getState().byId[group]!;
+    stores.conversations.getState().upsert({ ...blockedGroup, blocked: true });
+    receive({ conversationId: group, authorId: 'bo', sentAt: NOW + 3 });
+    expect(shown).toHaveLength(0);
+    stores.conversations.getState().upsert({ ...blockedGroup, blocked: false });
+    receive({ conversationId: dm, sentAt: NOW + 4 });
+    expect(shown).toHaveLength(1);
+  });
+
   it('silences initial sync and old envelopes delivered after sync finishes', () => {
     const { shown, receive } = setup();
     receive({ sentAt: NOW }, false);

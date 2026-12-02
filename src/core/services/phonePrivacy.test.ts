@@ -334,6 +334,26 @@ describe('phone privacy: nothing goes out before the first read', () => {
   });
 });
 
+describe('phone privacy: receipts held while the settings were unknown', () => {
+  it('are not sent to a chat that was blocked while they waited', async () => {
+    const { stores, backend, sync, conv } = await setup();
+    stores.session.getState().setPhonePrivacy({ status: 'pending', values: UNKNOWN });
+    stores.settings.getState().update('behaviour', { sendReadReceipts: true });
+    const markRead = vi.spyOn(backend, 'markRead');
+    const id = conv('crux');
+    await sync.markConversationRead(id);
+    expect(markRead).not.toHaveBeenCalled();
+    const group = stores.conversations.getState().byId[id]!;
+    stores.conversations.getState().upsert({ ...group, blocked: true });
+    stores.session
+      .getState()
+      .setPhonePrivacy({ status: 'ready', values: { ...UNKNOWN, readReceipts: true } });
+    // The read still reaches the user's own devices, but no receipt goes to the senders.
+    expect(markRead).toHaveBeenCalledOnce();
+    expect(markRead.mock.calls[0]?.[2]).toEqual({ syncOnly: true });
+  });
+});
+
 describe('phone privacy: changing a setting from Snowdrop', () => {
   it('applies at once, asks the backend, and keeps the value', async () => {
     const { stores, sync, updates, state } = await setup({ start: false });

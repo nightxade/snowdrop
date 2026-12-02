@@ -66,4 +66,33 @@ describe('ConversationDirectory', () => {
     ]);
     expect(list).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps what a conversation update changed while a listing was on its way', async () => {
+    const { backend, stores, directory } = setup();
+    await directory.refreshConversations();
+    const id = backend.world.conversationIds.get('crux')!;
+    const listed = stores.conversations.getState().byId[id]!;
+    const list = backend.listConversations.bind(backend);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(backend, 'listConversations').mockImplementationOnce(async () => {
+      const answer = await list();
+      await gate;
+      return answer;
+    });
+    const refreshing = directory.refreshConversations();
+    await new Promise<void>((r) => setTimeout(r, 0));
+    directory.upsertConversation({ ...listed, title: 'Renamed', expireTimerSec: 3600 });
+    release();
+    await refreshing;
+    expect(stores.conversations.getState().byId[id]).toMatchObject({
+      title: 'Renamed',
+      expireTimerSec: 3600,
+    });
+    // The next listing is current again.
+    await directory.refreshConversations();
+    expect(stores.conversations.getState().byId[id]?.title).toBe(listed.title);
+  });
 });

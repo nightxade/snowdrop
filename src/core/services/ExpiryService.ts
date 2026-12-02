@@ -58,6 +58,8 @@ export class ExpiryService {
     runQueued: () => undefined,
     announceRemoved: () => undefined,
   };
+  /** Bumped by `teardown`: a purge that began before it is over and does nothing more. */
+  private stopped = 0;
   private purgeTimer: Cancel | null = null;
   private nextPurgeAt = Infinity;
   /** Fires at the earliest known `expiresAt` that is later than the beat (see `armDue`). */
@@ -83,6 +85,7 @@ export class ExpiryService {
 
   /** Cancels the purge timer (the engine's stop). */
   teardown(): void {
+    this.stopped++;
     this.purgeTimer?.();
     this.purgeTimer = null;
     this.dueTimer?.();
@@ -156,29 +159,35 @@ export class ExpiryService {
   async purgeExpired(): Promise<number> {
     const { repository, clock } = this.deps;
     const selfId = this.selfId();
+    const epoch = this.stopped;
     const expired = await repository.expired(clock.now(), BATCH);
+    const purged: Message[] = [];
     for (const m of expired) {
+      // Stopped meanwhile (a sign-out, a switched account): nothing more is purged here.
+      if (epoch !== this.stopped) break;
       await repository.delete(m.id);
       await this.removeLocal(m, selfId);
       this.host.announceRemoved(m);
+      purged.push(m);
     }
     try {
-      this.deps.deleted?.addExpired(expired.map((m) => m.id));
+      this.deps.deleted?.addExpired(purged.map((m) => m.id));
     } catch (error) {
       this.onError(error, 'remembering purged messages failed');
     }
-    await this.armForNextExpiry();
-    return expired.length;
+    if (epoch === this.stopped) await this.armForNextExpiry(epoch);
+    return purged.length;
   }
 
   /** After a purge: the next message to go gets its own purge, at its time. */
-  private async armForNextExpiry(): Promise<void> {
+  private async armForNextExpiry(epoch: number): Promise<void> {
     if (!this.host.isConnected()) return;
     const generation = this.host.generation();
     const next = await this.deps.repository.nextExpiry();
     // A past-due one that could not be purged is left to the beat (no busy loop).
     if (next === undefined || next <= this.deps.clock.now()) return;
     if (generation !== this.host.generation() || !this.host.isConnected()) return;
+    if (epoch !== this.stopped) return;
     this.armDue(next);
   }
 

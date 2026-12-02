@@ -629,6 +629,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     onExpiry: (at) => {
       expiry.noteExpiry(at);
     },
+    onSent: (message) => {
+      sync.replaySentReactions(message);
+    },
     rememberPurged: (id) => {
       expiry.rememberPurged(id);
     },
@@ -832,6 +835,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   });
   postConnect.add('after-ready', 'outbox restore', async () => {
     await send.restoreOutbox();
+  });
+  postConnect.add('after-ready', 'message request deletes', async () => {
+    await requests.finishDeletes();
   });
   postConnect.add('after-ready', 'backend registration', async () => {
     // sync.start() connected, so the adapter has loaded.

@@ -13,7 +13,8 @@ import { ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { createStores } from '@/core/stores';
 import { NotificationService, type NotificationApi } from './NotificationService';
-import { PENDING_OPS_TTL_MS } from './PendingOpsBuffer';
+import { PendingOpsBuffer, PENDING_OPS_TTL_MS } from './PendingOpsBuffer';
+import { ReceiptBuffer } from './ReceiptBuffer';
 import { SendService } from './SendService';
 import { SyncService, type SyncEvents } from './SyncService';
 
@@ -47,12 +48,16 @@ async function setup(options: { readSync?: boolean } = {}) {
   const repository = new MemoryMessageRepository();
   const stores = createStores();
   const onError = vi.fn();
+  const receipts = new ReceiptBuffer();
+  const pendingOps = new PendingOpsBuffer();
   const sync = new SyncService({
     backend,
     repository,
     stores,
     clock: scheduler,
     scheduler,
+    receipts,
+    pendingOps,
     onError,
   });
   await sync.start();
@@ -62,9 +67,14 @@ async function setup(options: { readSync?: boolean } = {}) {
     repository,
     stores,
     clock: scheduler,
+    receipts,
+    pendingOps,
     onError,
     onExpiry: (at) => {
       sync.noteExpiry(at);
+    },
+    onSent: (sent) => {
+      sync.replaySentReactions(sent);
     },
   });
   const conv = backend.world.conversationIds.get('crux')!;
@@ -857,5 +867,61 @@ describe('the timer of a message sent from here', () => {
     await send.send({ conversationId: conv, text: 'in flight', mentionIds: [], attachments: [] });
     const sent = (await repository.listAfter(conv, 0)).find((m) => m.body === 'in flight')!;
     expect(sent.expiresAt).toBe(sent.sentAt + 30_000);
+  });
+});
+
+describe('where a reaction applies', () => {
+  it('ignores a reaction that names another chat than the one the message is in', async () => {
+    const { backend, repository, stores, sync, conv, selfId, peerOf, ownMessage } = await setup();
+    const id = await ownMessage(NOW + 1);
+    const other = backend.world.conversationIds.get('books')!;
+    backend.emit('reaction', {
+      conversationId: other,
+      targetAuthorId: selfId,
+      targetSentAt: NOW + 1,
+      reaction: { emoji: '👍', authorId: peerOf(other), at: NOW + 50 },
+      remove: false,
+    });
+    await sync.idle();
+    expect((await repository.get(id))?.reactions).toEqual([]);
+    expect(stores.local.getState().unreadActivity[other]).toBeUndefined();
+    expect(stores.local.getState().unreadActivity[conv]).toBeUndefined();
+  });
+
+  it('counts a reaction that beat the acknowledgement of a send as news, like a synced send', async () => {
+    const { backend, scheduler, sync, send, conv, selfId, peerOf, away, events } = await setup();
+    away();
+    const seen = events('reactionActivity');
+    const original = backend.send.bind(backend);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    backend.send = async (input) => {
+      const result = await original(input);
+      await gate;
+      return result;
+    };
+    const sending = send.send({
+      conversationId: conv,
+      text: 'hi',
+      mentionIds: [],
+      attachments: [],
+    });
+    await new Promise<void>((r) => setTimeout(r, 0));
+    const sentAt = backend.world.histories.get(conv)!.findLast((m) => m.body === 'hi')!.sentAt;
+    backend.emit('reaction', {
+      conversationId: conv,
+      targetAuthorId: selfId,
+      targetSentAt: sentAt,
+      reaction: { emoji: '👍', authorId: peerOf(conv), at: scheduler.now() },
+      remove: false,
+    });
+    await sync.idle();
+    expect(seen).toEqual([]);
+    release();
+    await sending;
+    await sync.idle();
+    expect(seen.map((e) => [e.kind, e.emoji, e.message.body])).toEqual([['react', '👍', 'hi']]);
   });
 });

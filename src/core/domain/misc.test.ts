@@ -212,7 +212,20 @@ describe('messageOps', () => {
     list = applyReaction(list, r('❤️', 'a', 1), false);
     expect(list).toEqual([r('❤️', 'a', 1)]);
     expect(applyReaction(list, r('👍', 'a'), true)).toEqual(list);
-    expect(applyReaction(list, r('❤️', 'a'), true)).toEqual([]);
+    expect(applyReaction(list, r('❤️', 'a', 2), true)).toEqual([]);
+  });
+
+  it('ignores a reaction or removal older than the one already applied for that author', () => {
+    const list = [r('👍', 'a', 20), r('❤️', 'b', 5)];
+    // A replayed older reaction, and an older removal of the same emoji, change nothing.
+    expect(applyReaction(list, r('❤️', 'a', 10), false)).toEqual(list);
+    expect(applyReaction(list, r('👍', 'a', 10), true)).toEqual(list);
+    // The same instant or later still applies.
+    expect(applyReaction(list, r('❤️', 'a', 20), false)).toEqual([
+      r('❤️', 'b', 5),
+      r('❤️', 'a', 20),
+    ]);
+    expect(applyReaction(list, r('👍', 'a', 20), true)).toEqual([r('❤️', 'b', 5)]);
   });
 
   it('keeps at most MAX_REACTIONS_PER_MESSAGE reactions, but still lets a member change theirs', () => {
