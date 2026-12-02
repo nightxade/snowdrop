@@ -142,6 +142,13 @@ ctx.settings.subscribe((values) => {
 - Start and stop are serialised per plugin, so a fast on/off/on can't
   interleave. `start` may be async; the plugin counts as running when it
   resolves.
+- `start` and `stop` each get 3 seconds (`PLUGIN_HOOK_TIMEOUT_MS`). A hook that
+  hasn't settled by then marks the plugin **failed** ("didn't start in time" /
+  "didn't stop in time"), its registrations are undone, and shutdown carries
+  on without it; it can still be switched off. Don't leave a hook waiting on
+  something that may never happen.
+- After the app shuts the runtime down nothing starts again, and a plugin
+  that was switched off while a Retry was queued stays off.
 
 ## Capabilities
 
@@ -569,13 +576,15 @@ A plugin bug stays inside the plugin:
 | `visible` throws                         | The entry is hidden; reported once.                                                                           |
 | A `ctx.state` listener throws            | Reported; the other listeners still run.                                                                      |
 | `stop` throws                            | Reported; automatic disposal still runs.                                                                      |
+| `start` or `stop` never settles (3 s)    | The plugin is marked **failed**, its registrations are undone, and the app carries on.                        |
 
 Errors are logged to the console with the plugin id. A **failed** plugin's
 card shows the error and a **Retry** button (`PluginRuntime.retry(id)`).
 Errors from a _running_ plugin ("Reported" above) go through `Registries`'
 `onError`, which the app routes to `PluginRuntime.reportRuntimeError`: the
 card shows the latest one ("Failed in hover action "remind": …") and Retry
-restarts the plugin, which clears it. A render error's chip has its own
+restarts the plugin, which clears it; an error that arrives after the plugin
+stopped is ignored. A render error's chip has its own
 Retry, and the boundary also resets by itself when the plugin supplies a new
 component (e.g. after being re-enabled).
 Duplicate ids are errors too: two plugins with one id throw

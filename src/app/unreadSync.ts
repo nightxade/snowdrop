@@ -8,6 +8,7 @@
  * this code path is otherwise untested there — see docs/DESKTOP.md).
  */
 import type { Cancel, Scheduler } from '@/core/lib';
+import type { ConversationId, LocalConversationState } from '@/core/domain';
 
 export interface UnreadTotal {
   count: number;
@@ -90,4 +91,33 @@ export class UnreadSync {
     this.wake?.();
     this.wake = null;
   }
+}
+
+const sameMute = (
+  a: LocalConversationState['muted'],
+  b: LocalConversationState['muted'],
+): boolean => (typeof a === 'boolean' || typeof b === 'boolean' ? a === b : a.until === b.until);
+
+type LocalById = Partial<Record<ConversationId, LocalConversationState>>;
+
+/**
+ * Whether the local state changed in a way the unread total (or when a timed mute ends) depends
+ * on: archived, muted, marked unread. Drafts change on every keystroke and pins never matter,
+ * so neither re-counts.
+ */
+export function unreadInputsChanged(prev: LocalById, next: LocalById): boolean {
+  if (prev === next) return false;
+  const ids = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  for (const id of ids) {
+    const a = prev[id as ConversationId];
+    const b = next[id as ConversationId];
+    if (a === b) continue;
+    if (
+      (a?.archived ?? false) !== (b?.archived ?? false) ||
+      (a?.markedUnread ?? false) !== (b?.markedUnread ?? false) ||
+      !sameMute(a?.muted ?? false, b?.muted ?? false)
+    )
+      return true;
+  }
+  return false;
 }

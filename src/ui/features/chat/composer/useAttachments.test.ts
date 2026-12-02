@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { conversationIdFor } from '@/core/domain/testing';
-import { useAttachments, type StagedFiles } from './useAttachments';
+import { createStores } from '@/core/stores';
+import { makeConversation } from '@/core/domain/testing';
+import { stagedFilesOf, useAttachments, type StagedFiles } from './useAttachments';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -78,5 +80,34 @@ describe('useAttachments', () => {
     expect(errors.at(-1)).toBe(
       '\u201cf40.txt\u201d and \u201cf41.txt\u201d aren\u2019t added: a message has at most 32 files.',
     );
+  });
+
+  it('drops what is staged for a conversation when it is deleted, releasing the previews', () => {
+    let n = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:preview-${++n}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const stores = createStores();
+    const held = stagedFilesOf(stores);
+    stores.conversations
+      .getState()
+      .upsertMany([
+        makeConversation({ id: chat }),
+        makeConversation({ id: conversationIdFor('b') }),
+      ]);
+    const first = renderHook(() => useAttachments(chat, held, () => undefined));
+    act(() => {
+      first.result.current.addFiles([new File(['x'], 'cat.png', { type: 'image/png' })]);
+    });
+    const other = renderHook(() => useAttachments(conversationIdFor('b'), held, () => undefined));
+    act(() => {
+      other.result.current.addFiles([new File(['y'], 'dog.png', { type: 'image/png' })]);
+    });
+    const url = first.result.current.attachments[0]?.previewUrl;
+    first.unmount();
+    expect(held.get(chat)).toHaveLength(1);
+    stores.conversations.getState().removeMany([chat]);
+    expect(held.get(chat)).toBeUndefined();
+    expect(revoke).toHaveBeenCalledWith(url);
+    expect(held.get(conversationIdFor('b'))).toHaveLength(1);
   });
 });

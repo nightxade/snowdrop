@@ -14,6 +14,7 @@ const platform = vi.hoisted(() => ({
   loaded: 0,
   transports: [] as unknown[],
   flushHandlers: [] as (() => Promise<void>)[],
+  unlistened: [] as (() => Promise<void>)[],
   sentLogs: [] as { level: string; scope: string; message: string }[],
   logRecentResult: 'desktop log tail',
   logSetVerbose: vi.fn((_verbose: boolean) => Promise.resolve()),
@@ -33,7 +34,9 @@ vi.mock('@/platform/tauri', () => {
     TauriTransport,
     onFlushBeforeClose: (handler: () => Promise<void>) => {
       platform.flushHandlers.push(handler);
-      return Promise.resolve(() => {});
+      return Promise.resolve(() => {
+        platform.unlistened.push(handler);
+      });
     },
     sendFrontendLog: (level: string, scope: string, message: string) => {
       platform.sentLogs.push({ level, scope, message });
@@ -94,6 +97,23 @@ describe('installFlushBeforeClose', () => {
     await vi.waitFor(() => {
       expect(platform.flushHandlers).toContain(handler);
     });
+  });
+
+  it('returns a function that unregisters the handler, even if called before it registered', async () => {
+    (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const early = () => Promise.resolve();
+    installFlushBeforeClose(early)();
+    await vi.waitFor(() => {
+      expect(platform.unlistened).toContain(early);
+    });
+    const late = () => Promise.resolve();
+    const off = installFlushBeforeClose(late);
+    await vi.waitFor(() => {
+      expect(platform.flushHandlers).toContain(late);
+    });
+    expect(platform.unlistened).not.toContain(late);
+    off();
+    expect(platform.unlistened).toContain(late);
   });
 });
 

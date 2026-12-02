@@ -96,7 +96,7 @@ import { openChatFollowsSpace } from './openChatFollowsSpace';
 import { installStallDetector } from './perf';
 import { createPluginHost } from './pluginHost';
 import { registerCoreStatusItems } from './statusItems';
-import { UnreadSync } from './unreadSync';
+import { UnreadSync, unreadInputsChanged } from './unreadSync';
 import { trackUserInput } from './userInput';
 import {
   desktopAdmin,
@@ -460,7 +460,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
         if (s.unread !== prev.unread || s.byId !== prev.byId) unreadSync.notify();
       }),
       stores.local.subscribe((s, prev) => {
-        if (s.conversations !== prev.conversations) unreadSync.notify();
+        if (unreadInputsChanged(prev.conversations, s.conversations)) unreadSync.notify();
       }),
       () => {
         unreadSync.dispose();
@@ -824,6 +824,8 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     cleanups.push(installStallDetector(stores));
   }
 
+  // Set by `dispose()`: late post-connect steps undo what they attach instead of leaking it.
+  let disposed = false;
   postConnect.add('before-live', 'notifications', () => {
     notifications.start();
   });
@@ -849,7 +851,11 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   });
   postConnect.add('after-ready', 'backend attach', async () => {
     const loaded = await ready;
-    if (registration.attach) cleanups.push(registration.attach(loaded, { stores }));
+    if (!registration.attach) return;
+    const detach = registration.attach(loaded, { stores });
+    // dispose() may have run while this waited: its cleanups are gone, so undo it now.
+    if (disposed) detach();
+    else cleanups.push(detach);
   });
   let started = false;
   const admin: AppAdmin = {
@@ -1021,15 +1027,26 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     },
 
     async dispose() {
+      disposed = true;
       shutdown.abort();
-      for (const off of cleanups.splice(0)) off();
+      // Every step runs even if an earlier one throws, and the backend is always disconnected.
+      const step = async (what: string, run: () => void | Promise<void>): Promise<void> => {
+        try {
+          await run();
+        } catch (error) {
+          reportError(error, `dispose: ${what} failed`);
+        }
+      };
+      for (const off of cleanups.splice(0)) await step('a cleanup', off);
       persistenceStopped = true;
       persistenceEnded = true;
-      disposeBindings();
-      notifications.stop();
-      await runtime.stopAll();
-      await historyImport.stop();
-      await sync.stop();
+      await step('persistence bindings', disposeBindings);
+      await step('notifications', () => {
+        notifications.stop();
+      });
+      await step('plugins', () => runtime.stopAll());
+      await step('history import', () => historyImport.stop());
+      await step('sync', () => sync.stop());
     },
   };
 }

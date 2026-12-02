@@ -6,6 +6,7 @@ import {
   type AttachmentProblem,
   type ConversationId,
 } from '@/core/domain';
+import type { Stores } from '@/core/stores';
 import type { VoiceRecording } from '../voice/recorder';
 import type { PendingAttachment } from './AttachmentTray';
 
@@ -38,10 +39,25 @@ export type StagedFiles = Map<ConversationId, PendingAttachment[]>;
 
 const memory = new WeakMap<object, StagedFiles>();
 
-/** The staged files of the app that owns `owner`. */
-export function stagedFilesOf(owner: object): StagedFiles {
-  let held = memory.get(owner);
-  if (!held) memory.set(owner, (held = new Map<ConversationId, PendingAttachment[]>()));
+/**
+ * The staged files of the app that owns `stores`. A conversation that is deleted or left takes
+ * its staged files with it (previews released), so they do not live on until a reload.
+ */
+export function stagedFilesOf(stores: Pick<Stores, 'conversations'>): StagedFiles {
+  let held = memory.get(stores);
+  if (!held) {
+    const staged = new Map<ConversationId, PendingAttachment[]>();
+    held = staged;
+    memory.set(stores, staged);
+    stores.conversations.subscribe((state, prev) => {
+      if (state.byId === prev.byId) return;
+      for (const [id, files] of staged) {
+        if (state.byId[id] !== undefined || prev.byId[id] === undefined) continue;
+        for (const a of files) if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+        staged.delete(id);
+      }
+    });
+  }
   return held;
 }
 

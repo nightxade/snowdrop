@@ -169,13 +169,25 @@ export function desktopSetCloseToTray(enabled: boolean): void {
  * directly. A no-op in the browser build, where there's no close handshake
  * to answer.
  */
-export function installFlushBeforeClose(handler: () => Promise<void>): void {
-  if (!isTauri()) return;
+export function installFlushBeforeClose(handler: () => Promise<void>): () => void {
+  if (!isTauri()) return () => undefined;
+  let cancelled = false;
+  let unlisten: (() => void) | null = null;
   void platform()
     .then((m) => m.onFlushBeforeClose(handler))
+    .then((off) => {
+      // Unregistered before the registration finished: undo it as soon as it exists.
+      if (cancelled) off();
+      else unlisten = off;
+    })
     .catch((error: unknown) => {
       createLogger('app').error('failed to register the close handshake', error);
     });
+  return () => {
+    cancelled = true;
+    unlisten?.();
+    unlisten = null;
+  };
 }
 
 /**

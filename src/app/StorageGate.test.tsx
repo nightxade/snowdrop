@@ -13,6 +13,17 @@ import { toBase64 } from '@/core/persistence';
 import { IpcValidationError } from '@/platform/tauri/ipc';
 import { StorageGate } from './StorageGate';
 
+const closeHandshake = vi.hoisted(() => ({ registered: 0, unregistered: 0 }));
+vi.mock('./platform', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  installFlushBeforeClose: () => {
+    closeHandshake.registered++;
+    return () => {
+      closeHandshake.unregistered++;
+    };
+  },
+}));
+
 afterEach(cleanup);
 // A fresh IndexedDB per test: a repository left open by one test would
 // otherwise block the needsSetup cache discard (and later opens) in the next.
@@ -69,6 +80,16 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
 }
 
 describe('StorageGate: routes every state', () => {
+  it('unregisters the close handshake on unmount, so a remount never doubles it', () => {
+    const before = { ...closeHandshake };
+    const { unmount } = render(
+      <StorageGate admin={fakeAdmin()}>{() => <div>never</div>}</StorageGate>,
+    );
+    expect(closeHandshake.registered).toBe(before.registered + 1);
+    unmount();
+    expect(closeHandshake.unregistered).toBe(before.unregistered + 1);
+  });
+
   it('a malformed storage reply is reported as such, never as a signal-cli problem', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(

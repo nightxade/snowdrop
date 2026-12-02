@@ -87,7 +87,7 @@ export function useComposer(conversation: ConversationView): ComposerState {
     addVoiceNote,
     clearAttachments,
     restoreAttachments,
-  } = useAttachments(conversationId, stagedFilesOf(stores.ui), setError);
+  } = useAttachments(conversationId, stagedFilesOf(stores), setError);
   // The phone's link-preview setting wins when known (and nothing is fetched
   // until it has been read).
   const linkPreviewsEnabled = useEffectivePrivacy().linkPreviews && app.linkPreviewFetch !== null;

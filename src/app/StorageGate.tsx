@@ -144,7 +144,7 @@ export function StorageGate({ admin, document, children }: StorageGateProps) {
     // yet and the no-op resolves immediately — not just once a Snowdrop
     // instance exists (docs/ENCRYPTION.md, "Close handshake"). A no-op in the
     // browser build (`installFlushBeforeClose` checks `isTauri()` itself).
-    installFlushBeforeClose(() => flusherRef.current());
+    return installFlushBeforeClose(() => flusherRef.current());
   }, []);
 
   if (phase.kind === 'ready') return <>{children(phase.persistence, registerFlusher)}</>;

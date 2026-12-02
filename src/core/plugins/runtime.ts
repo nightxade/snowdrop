@@ -21,6 +21,9 @@ import type {
   PluginMessageActions,
 } from './types';
 
+/** How long a plugin's `start` or `stop` hook may take before it counts as hung. */
+export const PLUGIN_HOOK_TIMEOUT_MS = 3000;
+
 export type PluginStatus = 'stopped' | 'starting' | 'running' | 'failed';
 
 /** A failure while the plugin was running (a hover action, a command, a transform…). */
@@ -51,6 +54,10 @@ interface Slot {
   chain: Promise<void>;
 }
 
+export class PluginHookTimeoutError extends Error {
+  override name = 'PluginHookTimeoutError';
+}
+
 export class DuplicatePluginError extends Error {
   override name = 'DuplicatePluginError';
 }
@@ -60,6 +67,9 @@ export class PluginRuntime {
   private readonly listeners = new Set<() => void>();
   private snapshot: readonly PluginInfo[] = [];
   private settingsUnsub: Unsubscribe | null = null;
+  /** Set by stopAll (the instance is being disposed): startAll never subscribes or starts after it. */
+  private stopped = false;
+  private readonly hookTimeoutMs: number;
   /**
    * Safe mode: no plugin ever starts (the required and on-by-default ones
    * included), so one that breaks start-up can always be escaped. The stored
@@ -71,9 +81,10 @@ export class PluginRuntime {
     private readonly host: PluginHost,
     private readonly registries: Registries,
     plugins: readonly PluginDefinition[],
-    options: { safeMode?: boolean } = {},
+    options: { safeMode?: boolean; hookTimeoutMs?: number } = {},
   ) {
     this.safeMode = options.safeMode ?? false;
+    this.hookTimeoutMs = options.hookTimeoutMs ?? PLUGIN_HOOK_TIMEOUT_MS;
     for (const definition of plugins) {
       if (this.slots.has(definition.id))
         throw new DuplicatePluginError(`Duplicate plugin id "${definition.id}"`);
@@ -116,7 +127,10 @@ export class PluginRuntime {
    * effect without a reload.
    */
   async startAll(): Promise<void> {
+    if (this.stopped) return;
     await this.reconcile();
+    // stopAll ran while plugins were starting: follow nothing on a stopped runtime.
+    if (this.hasStopped()) return;
     this.settingsUnsub ??= this.host.stores.settings.subscribe((state, prev) => {
       // Only enablement changes matter here: changing a plugin's *settings*
       // must not restart it (or retry one that failed to start).
@@ -129,7 +143,13 @@ export class PluginRuntime {
     });
   }
 
+  /** A method, so the check after an await isn't narrowed away by the one before it. */
+  private hasStopped(): boolean {
+    return this.stopped;
+  }
+
   async stopAll(): Promise<void> {
+    this.stopped = true;
     this.settingsUnsub?.();
     this.settingsUnsub = null;
     await Promise.all([...this.slots.keys()].map((id) => this.stop(id)));
@@ -153,9 +173,13 @@ export class PluginRuntime {
    * restarts a running one that has reported a runtime error.
    */
   async retry(id: string): Promise<void> {
-    if (!this.isEnabled(id)) return;
-    if (this.slots.get(id)?.status === 'running') await this.stop(id);
-    await this.start(id);
+    await this.enqueue(id, async (slot) => {
+      if (!this.isEnabled(id)) return;
+      if (slot.status === 'running') await this.stopSlot(slot);
+      // A disable queued meanwhile has already flipped the flag: it wins.
+      if (!this.isEnabled(id)) return;
+      await this.startSlot(slot);
+    });
   }
 
   /**
@@ -165,7 +189,7 @@ export class PluginRuntime {
    */
   reportRuntimeError(id: string, error: unknown, where: string): void {
     const slot = this.slots.get(id);
-    if (!slot) return;
+    if (!slot || (slot.status !== 'running' && slot.status !== 'starting')) return;
     slot.runtimeError = { error, where };
     this.changed();
   }
@@ -191,57 +215,96 @@ export class PluginRuntime {
   }
 
   start(id: string): Promise<void> {
-    return this.enqueue(id, async (slot) => {
-      // Start/stop are serialised per plugin, so 'starting' is never observed here.
-      if (this.safeMode || slot.status === 'running') return;
-      const disposables = new DisposableStore((error) => {
-        this.report(error, id, 'dispose');
-      });
-      const ctx = this.createContext(slot.definition, disposables);
-      slot.disposables = disposables;
-      slot.ctx = ctx;
-      slot.status = 'starting';
-      delete slot.error;
-      delete slot.runtimeError;
-      this.changed();
-      try {
-        await slot.definition.start(ctx);
-        slot.status = 'running';
-      } catch (error) {
-        // Undo whatever it registered before failing.
-        disposables.dispose();
-        slot.status = 'failed';
-        slot.error = error;
-        delete slot.disposables;
-        delete slot.ctx;
-        this.report(error, id, 'start');
-      }
-      this.changed();
-    });
+    return this.enqueue(id, (slot) => this.startSlot(slot));
   }
 
   stop(id: string): Promise<void> {
-    return this.enqueue(id, async (slot) => {
-      if (slot.status !== 'running') {
-        if (slot.status === 'failed' && !this.isEnabled(id)) {
-          slot.status = 'stopped';
-          delete slot.error;
-          this.changed();
-        }
-        return;
-      }
-      try {
-        if (slot.ctx) await slot.definition.stop?.(slot.ctx);
-      } catch (error) {
-        this.report(error, id, 'stop');
-      }
-      slot.disposables?.dispose();
+    return this.enqueue(id, (slot) => this.stopSlot(slot));
+  }
+
+  private async startSlot(slot: Slot): Promise<void> {
+    const id = slot.definition.id;
+    // Start/stop are serialised per plugin, so 'starting' is never observed here.
+    if (this.safeMode || this.stopped || slot.status === 'running') return;
+    const disposables = new DisposableStore((error) => {
+      this.report(error, id, 'dispose');
+    });
+    const ctx = this.createContext(slot.definition, disposables);
+    slot.disposables = disposables;
+    slot.ctx = ctx;
+    slot.status = 'starting';
+    delete slot.error;
+    delete slot.runtimeError;
+    this.changed();
+    try {
+      await this.bounded(
+        () => slot.definition.start(ctx),
+        `${slot.definition.name} didn't start in time`,
+      );
+      slot.status = 'running';
+    } catch (error) {
+      // Undo whatever it registered before failing.
+      disposables.dispose();
+      slot.status = 'failed';
+      slot.error = error;
       delete slot.disposables;
       delete slot.ctx;
-      delete slot.runtimeError;
+      this.report(error, id, 'start');
+    }
+    this.changed();
+  }
+
+  private async stopSlot(slot: Slot): Promise<void> {
+    const id = slot.definition.id;
+    if (slot.status !== 'running') {
+      if (slot.status === 'failed' && !this.isEnabled(id)) {
+        slot.status = 'stopped';
+        delete slot.error;
+        this.changed();
+      }
+      return;
+    }
+    let hung: unknown;
+    try {
+      const { ctx } = slot;
+      if (ctx)
+        await this.bounded(
+          () => slot.definition.stop?.(ctx),
+          `${slot.definition.name} didn't stop in time`,
+        );
+    } catch (error) {
+      this.report(error, id, 'stop');
+      if (error instanceof PluginHookTimeoutError) hung = error;
+    }
+    slot.disposables?.dispose();
+    delete slot.disposables;
+    delete slot.ctx;
+    delete slot.runtimeError;
+    if (hung) {
+      slot.status = 'failed';
+      slot.error = hung;
+    } else {
       slot.status = 'stopped';
-      this.changed();
+    }
+    this.changed();
+  }
+
+  /** Runs a plugin hook, giving up (rejecting) when it hasn't settled within the bound. */
+  private async bounded(run: () => unknown, message: string): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new PluginHookTimeoutError(message));
+      }, this.hookTimeoutMs);
     });
+    try {
+      const hook = new Promise<unknown>((resolve) => {
+        resolve(run());
+      });
+      await Promise.race([hook, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private enqueue(id: string, fn: (slot: Slot) => Promise<void>): Promise<void> {

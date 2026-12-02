@@ -17,7 +17,10 @@ import { createSnowdrop } from './createSnowdrop';
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
 
 /** The demo backend behind a `FaultyBackend`, registered as the default ("mock") transport. */
-function boot(options: (scheduler: ManualScheduler) => FaultyOptions) {
+function boot(
+  options: (scheduler: ManualScheduler) => FaultyOptions,
+  hooks: { onStarted?: () => void; attach?: () => () => void } = {},
+) {
   const scheduler = new ManualScheduler(NOW);
   let inner!: MockBackend;
   let faulty!: FaultyBackend;
@@ -35,10 +38,11 @@ function boot(options: (scheduler: ManualScheduler) => FaultyOptions) {
         }),
       onStarted: (backend) => {
         started.push(backend);
+        hooks.onStarted?.();
       },
       attach: () => {
         attached++;
-        return () => undefined;
+        return hooks.attach?.() ?? (() => undefined);
       },
     },
   ]);
@@ -181,5 +185,37 @@ describe('createSnowdrop on a faulty backend', () => {
     expect(log.indexOf('message:second')).toBeGreaterThan(log.indexOf('message:first'));
     expect(stores.session.getState().catchingUp).toBe(false);
     await t.snowdrop.dispose();
+  });
+
+  it('undoes a backend attach that finishes after dispose already ran', async () => {
+    let dispose: () => Promise<void> = () => Promise.resolve();
+    let undone = 0;
+    const t = boot(() => ({}), {
+      // Runs in the step before "backend attach": dispose has spliced its cleanups by then.
+      onStarted: () => {
+        void dispose();
+      },
+      attach: () => () => {
+        undone++;
+      },
+    });
+    dispose = () => t.snowdrop.dispose();
+    await t.snowdrop.start();
+    await settle();
+    expect(t.attached()).toBe(1);
+    expect(undone).toBe(1);
+  });
+
+  it('dispose runs every cleanup and disconnects the backend even when one cleanup throws', async () => {
+    const t = boot(() => ({}), {
+      attach: () => () => {
+        throw new Error('cleanup broke');
+      },
+    });
+    await t.snowdrop.start();
+    await t.snowdrop.sync.settled();
+    const before = t.faulty.calls('disconnect');
+    await expect(t.snowdrop.dispose()).resolves.toBeUndefined();
+    expect(t.faulty.calls('disconnect')).toBe(before + 1);
   });
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ManualScheduler } from '@/core/lib';
-import { UnreadSync } from './unreadSync';
+import { createStores } from '@/core/stores';
+import { directConversationId } from '@/core/domain';
+import { UnreadSync, unreadInputsChanged } from './unreadSync';
 
 describe('UnreadSync', () => {
   it('debounces bursts of notify() into a single compute()+send()', () => {
@@ -136,5 +138,31 @@ describe('UnreadSync', () => {
       advance(120_000);
       expect(sent).toEqual([0]);
     });
+  });
+});
+
+describe('unreadInputsChanged', () => {
+  const id = directConversationId('c1');
+
+  it('ignores draft keystrokes but sees archive, mute and mark-unread changes', () => {
+    const { local } = createStores();
+    const before = local.getState().conversations;
+    local.getState().setDraft(id, 'typing');
+    const afterDraft = local.getState().conversations;
+    expect(unreadInputsChanged(before, afterDraft)).toBe(false);
+    local.getState().setDraft(id, 'typing more');
+    expect(unreadInputsChanged(afterDraft, local.getState().conversations)).toBe(false);
+    local.getState().setPinned(id, true);
+    expect(unreadInputsChanged(afterDraft, local.getState().conversations)).toBe(false);
+
+    const base = local.getState().conversations;
+    local.getState().setMuted(id, true);
+    expect(unreadInputsChanged(base, local.getState().conversations)).toBe(true);
+    const muted = local.getState().conversations;
+    local.getState().setArchived(id, true);
+    expect(unreadInputsChanged(muted, local.getState().conversations)).toBe(true);
+    const archived = local.getState().conversations;
+    local.getState().patchConversation(id, { markedUnread: true });
+    expect(unreadInputsChanged(archived, local.getState().conversations)).toBe(true);
   });
 });
