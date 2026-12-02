@@ -601,7 +601,16 @@ impl Service {
     ) -> Result<Value, Error> {
         match cancel_id {
             None => self.request(method, params, timeout).await,
-            Some(id) => self.cancels.register(id)?.run(self.request(method, params, timeout)).await,
+            Some(id) => {
+                let result = self.cancels.register(id)?.run(self.request(method, params, timeout)).await;
+                // A cancel drops the request mid-wait, so `request` never gets
+                // to see it end: a mutating call that was already written may
+                // still have been carried out.
+                if matches!(&result, Err(e) if e.kind == ErrorKind::Aborted) && vault_bridge::triggers_sync(method) {
+                    self.vault.trigger();
+                }
+                result
+            }
         }
     }
 
@@ -651,10 +660,15 @@ impl Service {
         // After a successful send*/updateGroup/updateContact/finishLink:
         // mark the vault dirty (docs/ENCRYPTION.md, "When to sync"). A no-op
         // when the vault is disabled or no session has been built yet.
-        if let Ok(reply) = &result {
-            if reply.get("error").is_none() && vault_bridge::triggers_sync(method) {
-                self.vault.trigger();
-            }
+        // A timeout or an abort after the request was written to signal-cli
+        // may still have been carried out (its outcome is unknown), so those
+        // mark the vault dirty too: a sync that finds nothing new is cheap.
+        let may_have_changed_state = match &result {
+            Ok(reply) => reply.get("error").is_none(),
+            Err(e) => matches!(e.kind, ErrorKind::Timeout | ErrorKind::Aborted),
+        };
+        if may_have_changed_state && vault_bridge::triggers_sync(method) {
+            self.vault.trigger();
         }
         result
     }

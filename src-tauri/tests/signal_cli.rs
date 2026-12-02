@@ -1380,6 +1380,7 @@ while IFS= read -r line; do
   case "$method" in
     version) echo '{{"jsonrpc":"2.0","result":{{"version":"0.0.0-test"}},"id":'"$id"'}}';;
     listAccounts) echo '{{"jsonrpc":"2.0","result":[],"id":'"$id"'}}';;
+    send) ;;
     *) echo '{{"jsonrpc":"2.0","result":null,"id":'"$id"'}}';;
   esac
 done
@@ -1459,4 +1460,52 @@ async fn connect_and_restart_refuse_once_the_backend_has_been_stopped() {
     let restart = svc.restart(config_for(&program)).await.unwrap_err();
     assert_eq!(restart.kind, ErrorKind::Aborted, "{}", restart.message);
     assert_eq!(spawn_count(&dir), 1, "signal-cli was started again after the backend was stopped");
+}
+
+/// A service whose vault bridge is switched off but whose dirty marks can be
+/// read from the returned receiver.
+fn service_with_dirty_marks(dir: &Path) -> (Arc<Service>, tokio::sync::mpsc::UnboundedReceiver<()>) {
+    let (vault, rx) = VaultBridge::new(true, Box::new(|| false), Box::new(|| Err(Error::new(ErrorKind::StorageLocked, "unused"))));
+    let svc = Service::with_timeouts(
+        Paths { app_data_dir: dir.to_path_buf(), data_dir: dir.to_path_buf(), bundled: None },
+        Arc::new(Recorder::default()),
+        Timeouts { backoff: fast_backoff(), grace: Duration::from_secs(2), ..Timeouts::default() },
+        vault,
+    );
+    (svc, rx)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mutating_request_that_timed_out_after_it_was_written_marks_the_vault_dirty() {
+    let dir = temp_dir("timeout-marks-dirty");
+    let program = bash_signal_cli(&dir, "");
+    let (svc, mut dirty) = service_with_dirty_marks(&dir);
+    svc.connect(config_for(&program)).await.unwrap();
+    assert!(dirty.try_recv().is_err());
+
+    // The stand-in never answers `send`, as a signal-cli that is still busy sending.
+    let error = svc.request("send", None, Duration::from_millis(300)).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Timeout);
+    assert!(dirty.try_recv().is_ok(), "the send may have been carried out, so the vault has to be synced");
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mutating_request_aborted_after_it_was_written_marks_the_vault_dirty() {
+    let dir = temp_dir("abort-marks-dirty");
+    let program = bash_signal_cli(&dir, "");
+    let (svc, mut dirty) = service_with_dirty_marks(&dir);
+    svc.connect(config_for(&program)).await.unwrap();
+    assert!(dirty.try_recv().is_err());
+
+    let pending = {
+        let svc = svc.clone();
+        tokio::spawn(async move { svc.request_cancellable(Some("r1-abort"), "send", None, Duration::from_secs(30)).await })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    svc.cancel_request("r1-abort");
+    let error = pending.await.unwrap().unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Aborted);
+    assert!(dirty.try_recv().is_ok(), "the send may have been carried out, so the vault has to be synced");
+    svc.shutdown().await;
 }

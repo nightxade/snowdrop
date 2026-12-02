@@ -19,7 +19,8 @@
 //! 5. The user's home directory prefix → `~` (it contains the username),
 //!    also when URL-encoded (`%2Fhome%2Fuser`); e-mail addresses → `<email>`;
 //!    safety numbers (12 groups of 5 digits, or 60 digits) → `<safety-number>`.
-//! 6. Phone numbers: `+` then 7–15 digits (spaces/dashes allowed) → `<phone>`;
+//! 6. Phone numbers: `+` (also `%2B`) then 7–15 digits (spaces of any kind,
+//!    dashes allowed) → `<phone>`;
 //!    and, without the `+`, a bare run of 10–15 digits or a `555-123-4567`
 //!    grouping → `<phone>`: see [`redact_bare_phones`] for what's deliberately
 //!    left alone (epoch timestamps, byte counts, versions, durations).
@@ -40,7 +41,7 @@ pub const MAX_LINE: usize = 2000;
 
 fn sgnl_re() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
-    RE.get_or_init(|| regex::Regex::new(r"sgnl://\S+").expect("static regex"))
+    RE.get_or_init(|| regex::Regex::new(r"(?i)sgnl://\S+").expect("static regex"))
 }
 
 fn uuid_re() -> &'static regex::Regex {
@@ -71,11 +72,11 @@ fn email_re() -> &'static regex::Regex {
     })
 }
 
-/// A safety number: 12 groups of 5 digits (separated by a space, or by the
-/// ` ⏎ ` a line break has become by then), or all 60 digits run together.
+/// A safety number: 12 groups of 5 digits (separated by a space of any kind,
+/// a dash, or the ` ⏎ ` a line break has become by then), or all 60 digits run together.
 fn safety_number_re() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
-    RE.get_or_init(|| regex::Regex::new(r"\b\d{5}(?:(?: ⏎ | )\d{5}){11}\b|\b\d{60}\b").expect("static regex"))
+    RE.get_or_init(|| regex::Regex::new(r"\b\d{5}(?:(?: ⏎ |\p{Zs}|-)\d{5}){11}\b|\b\d{60}\b").expect("static regex"))
 }
 
 /// A US-style number without a `+`: `(555) 000-1234`, or `555.000.1234`
@@ -125,15 +126,21 @@ fn redact_phones(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] != '+' {
+        // A plus: `+`, the full-width `＋`, or a URL-encoded `%2B`.
+        let plus_len = match chars[i] {
+            '+' | '\u{ff0b}' => 1,
+            '%' if chars.get(i + 1) == Some(&'2') && matches!(chars.get(i + 2), Some('B' | 'b')) => 3,
+            _ => 0,
+        };
+        if plus_len == 0 {
             out.push(chars[i]);
             i += 1;
             continue;
         }
-        let mut j = i + 1;
+        let mut j = i + plus_len;
         let mut digits = 0u32;
-        let mut last_digit_end = i + 1;
-        while j < chars.len() && (chars[j].is_ascii_digit() || matches!(chars[j], ' ' | '-' | '.' | '(' | ')')) {
+        let mut last_digit_end = i + plus_len;
+        while j < chars.len() && (chars[j].is_ascii_digit() || matches!(chars[j], '-' | '.' | '(' | ')') || is_space(chars[j])) {
             if chars[j].is_ascii_digit() {
                 digits += 1;
                 last_digit_end = j + 1;
@@ -147,11 +154,18 @@ fn redact_phones(input: &str) -> String {
             out.push_str("<phone>");
             i = last_digit_end;
         } else {
-            out.push('+');
+            out.push(chars[i]);
             i += 1;
         }
     }
     out
+}
+
+/// A space of any kind between the digits of a number: the ASCII space and the
+/// Unicode space separators (no-break space, narrow no-break space, thin space,
+/// ideographic space, ...), which keyboards and phone formatters do produce.
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}')
 }
 
 /// Body characters for a candidate base64/base64url run, including the
@@ -286,7 +300,7 @@ fn redact_bare_phones(input: &str) -> String {
             continue;
         }
         // `ddd-ddd-dddd` / `ddd ddd dddd`: this run is the first group.
-        if run.len() == 3 && matches!(after, Some('-' | ' ')) {
+        if run.len() == 3 && after.is_some_and(|c| c == '-' || is_space(c)) {
             let sep = after.unwrap_or('-');
             let rest = &chars[i + 1..];
             if rest.len() >= 8
@@ -331,7 +345,14 @@ fn replace_home_prefix(input: &str, home: &str) -> String {
     let mut rest = input;
     while let Some(at) = rest.find(home) {
         let after = &rest[at + home.len()..];
-        let continues_name = after.chars().next().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'));
+        // A `.` only continues the name when a name character follows it
+        // (`/home/alice.bak`); a sentence-ending `.` does not.
+        let mut following = after.chars();
+        let continues_name = match following.next() {
+            Some('.') => following.next().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.')),
+            Some(c) => c.is_alphanumeric() || matches!(c, '_' | '-'),
+            None => false,
+        };
         out.push_str(&rest[..at]);
         if continues_name {
             out.push_str(home);
@@ -728,6 +749,53 @@ mod tests {
         assert_eq!(r("path=%2fhome%2falice"), "path=~");
         assert_eq!(r("%2Fhome%2Fbob%2Fx"), "%2Fhome%2Fbob%2Fx");
         assert_eq!(r("%2Fhome%2Falice2%2Fx"), "%2Fhome%2Falice2%2Fx");
+    }
+
+    #[test]
+    fn replaces_the_home_directory_at_the_end_of_a_sentence_or_group() {
+        let r = |s: &str| redact_with_home(s, Some("/home/alice"));
+        assert_eq!(r("nothing at /home/alice."), "nothing at ~.");
+        assert_eq!(r("see /home/alice, then"), "see ~, then");
+        assert_eq!(r("(in /home/alice)"), "(in ~)");
+        assert_eq!(r("in /home/alice"), "in ~");
+        assert_eq!(r("in /home/alice. Next"), "in ~. Next");
+        assert_eq!(r("in /home/alice;"), "in ~;");
+        // A longer name, or a dotted one, is still not the home directory.
+        assert_eq!(r("/home/alicex and /home/alicex."), "/home/alicex and /home/alicex.");
+        assert_eq!(r("/home/alice.bak/x"), "/home/alice.bak/x");
+        assert_eq!(r("/home/alice-b."), "/home/alice-b.");
+    }
+
+    #[test]
+    fn scrubs_url_encoded_plus_numbers() {
+        assert_eq!(redact("to=%2B15550001234&x=1"), "to=<phone>&x=1");
+        assert_eq!(redact("to=%2b15550001234&x=1"), "to=<phone>&x=1");
+        assert_eq!(redact("to=%2B1%20555"), "to=%2B1%20555", "too few digits");
+    }
+
+    #[test]
+    fn scrubs_numbers_separated_by_unicode_spaces() {
+        for sp in ['\u{a0}', '\u{202f}', '\u{2009}', '\u{3000}'] {
+            let plus = format!("x +1{sp}555{sp}000{sp}1234 y");
+            assert_eq!(redact(&plus), "x <phone> y", "{sp:?}");
+            let bare = format!("x 555{sp}000{sp}1234 y");
+            assert_eq!(redact(&bare), "x <phone> y", "{sp:?}");
+        }
+        assert_eq!(redact("x \u{ff0b}15550001234 y"), "x <phone> y");
+    }
+
+    #[test]
+    fn scrubs_sgnl_uris_in_any_case() {
+        assert_eq!(redact("SGNL://linkdevice?uuid=abc&pub_key=Zm9vYmFy"), "<sgnl-uri>");
+        assert_eq!(redact("open Sgnl://signal.me/#p/x now"), "open <sgnl-uri> now");
+    }
+
+    #[test]
+    fn scrubs_safety_numbers_in_other_separators() {
+        let groups = ["12345", "67890", "11111", "22222", "33333", "44444", "55555", "66666", "77777", "88888", "99999", "00000"];
+        assert_eq!(redact(&format!("safety {}", groups.join("-"))), "safety <safety-number>");
+        assert_eq!(redact(&format!("safety {}", groups.join("\u{a0}"))), "safety <safety-number>");
+        assert_eq!(redact(&format!("safety {}", groups.join("\u{202f}"))), "safety <safety-number>");
     }
 
     #[test]

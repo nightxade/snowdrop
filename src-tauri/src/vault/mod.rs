@@ -126,8 +126,9 @@ impl Vault {
     }
 
     /// For a vault made before the empty generation 0 existed whose first
-    /// sync never committed: with no `manifest`, no `manifest.prev` and blobs
-    /// on disk, `session::VaultSession::start` calls this once it knows the
+    /// sync never committed: with no `manifest`, no `manifest.prev`, a left-
+    /// over `manifest.tmp` (the commit that died before its final rename) and
+    /// blobs on disk, `session::VaultSession::start` calls this once it knows the
     /// runtime dir was restored from an empty vault (marker generation 0), so
     /// the blobs can only be uncommitted leftovers. Commits an empty
     /// generation 0 and garbage-collects them. Returns whether it did.

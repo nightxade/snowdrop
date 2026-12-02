@@ -560,7 +560,9 @@ impl VaultSession {
         // with generation 0 says this runtime dir was restored from an empty
         // vault, so those blobs can only be that sync's leftovers: start from
         // an empty generation instead of failing as if the manifests were
-        // lost (a later marker with no manifests is still a loss).
+        // lost (a later marker with no manifests is still a loss). The vault
+        // itself only adopts when a `manifest.tmp` is left from that first
+        // commit, so a marker that merely stayed at 0 can't cause a deletion.
         if matches_vault && marker.as_ref().is_some_and(|m| m.generation == 0) {
             vault.adopt_if_never_committed()?;
         }
@@ -738,6 +740,8 @@ mod tests {
         let base = base.path();
         let key = Key32::random();
         let vault = wedged_old_vault(base, &key, [30u8; VAULT_ID_LEN]);
+        // The first commit died after writing its temp manifest.
+        fs::write(base.join("vault/manifest.tmp"), b"half written").unwrap();
         let runtime = base.join("runtime");
         write_file(&runtime, "data/account.json", b"{\"linked\":true}");
         plant_marker(&runtime, [30u8; VAULT_ID_LEN], 0);
@@ -765,6 +769,34 @@ mod tests {
         let err = VaultSession::start(vault, runtime, lock(base)).err().expect("a lost manifest is not an empty vault");
         assert_eq!(err.kind, ErrorKind::VaultCorrupt);
         assert_eq!(fs::read_dir(base.join("vault/blobs")).unwrap().count(), 1, "nothing may be deleted");
+    }
+
+    #[test]
+    fn a_vault_that_committed_data_never_adopts_even_with_a_generation_0_marker() {
+        let base = temp_dir("recover-lost-after-commits");
+        let base = base.path();
+        let key = Key32::random();
+        let id = [33u8; VAULT_ID_LEN];
+        let vdir = base.join("vault");
+        let vault = Vault::open(&vdir, Key32::from_slice(key.as_bytes()).unwrap(), id).unwrap();
+        // A session that started from the empty generation 0 keeps a marker
+        // saying 0 while its syncs move the vault on.
+        let scratch = base.join("scratch");
+        write_file(&scratch, "data/account.json", b"{\"linked\":true}");
+        write_file(&scratch, "attachments/a.bin", b"an attachment only the vault has");
+        vault.sync(&scratch).unwrap();
+        assert_eq!(fs::read_dir(vdir.join("blobs")).unwrap().count(), 2);
+        let runtime = base.join("runtime");
+        write_file(&runtime, "data/account.json", b"{\"linked\":true}");
+        plant_marker(&runtime, id, 0);
+        // Both manifests are lost afterwards.
+        fs::remove_file(vdir.join("manifest")).unwrap();
+        let _ = fs::remove_file(vdir.join("manifest.prev"));
+
+        let err = VaultSession::start(vault, runtime, lock(base)).err().expect("lost manifests are not an empty vault");
+        assert_eq!(err.kind, ErrorKind::VaultCorrupt);
+        assert!(err.message.contains("Nothing was touched"), "{}", err.message);
+        assert_eq!(fs::read_dir(vdir.join("blobs")).unwrap().count(), 2, "nothing may be deleted");
     }
 
     #[test]

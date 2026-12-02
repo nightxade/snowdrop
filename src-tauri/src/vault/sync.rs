@@ -469,7 +469,13 @@ fn sync_walked_inner(
 
 /// See [`Vault::adopt_if_never_committed`].
 pub(crate) fn adopt_if_never_committed(vault: &Vault) -> Result<bool, Error> {
-    if super::manifest_path(&vault.dir).exists() || super::manifest_prev_path(&vault.dir).exists() {
+    // Same condition as the loader's exception for a first commit that died
+    // before its final rename: a `manifest.tmp` with no manifest at all. Every
+    // other vault without manifests has lost them, and keeps its blobs.
+    if super::manifest_path(&vault.dir).exists()
+        || super::manifest_prev_path(&vault.dir).exists()
+        || !super::manifest_tmp_path(&vault.dir).exists()
+    {
         return Ok(false);
     }
     manifest::commit(&vault.dir, &vault.key, &vault.vault_id, &Manifest::default())?;

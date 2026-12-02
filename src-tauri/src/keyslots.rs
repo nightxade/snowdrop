@@ -514,6 +514,28 @@ impl Unlocked {
         }
         result
     }
+
+    /// [`enroll_keyring`](Self::enroll_keyring) and [`save`](Self::save) as one
+    /// step (see [`change_and_save`](Self::change_and_save)). If the step
+    /// fails, the keyring entry it created is deleted again, so a failed save
+    /// leaves no secret that `keys.json` doesn't point at. On success the
+    /// superseded entry id is returned for the caller to delete.
+    pub fn enroll_keyring_and_save<S: SecretStore>(&mut self, slot: &KeyringSlot<S>) -> Result<Option<String>, Error> {
+        let mut new_entry = None;
+        let result = self.change_and_save(|u| {
+            let old = u.enroll_keyring(slot)?;
+            new_entry = u.keyring_entry();
+            Ok(old)
+        });
+        if result.is_err() {
+            if let Some(entry) = new_entry {
+                if let Err(e) = slot.delete(&entry) {
+                    log::warn!("keyslots: couldn't remove the unused keyring entry after a failed save: {e}");
+                }
+            }
+        }
+        result
+    }
 }
 
 fn io_err(path: &Path, e: io::Error) -> Error {
@@ -524,6 +546,12 @@ fn io_err(path: &Path, e: io::Error) -> Error {
 /// directory, mode `0600`, fsynced, renamed into place, then the directory
 /// itself fsynced so the rename survives a crash.
 fn write_atomic(path: &Path, file: &KeyFile) -> Result<(), Error> {
+    write_atomic_with(path, file, |dir| fs::File::open(dir)?.sync_all())
+}
+
+/// [`write_atomic`] with the directory sync as a parameter, so a test can make
+/// it fail.
+fn write_atomic_with(path: &Path, file: &KeyFile, sync_dir: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), Error> {
     let json = serde_json::to_vec_pretty(file).map_err(|e| Error::new(ErrorKind::Internal, format!("Couldn't encode keys.json: {e}")))?;
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir).map_err(|e| io_err(dir, e))?;
@@ -550,8 +578,13 @@ fn write_atomic(path: &Path, file: &KeyFile) -> Result<(), Error> {
 
     fs::rename(&tmp_path, path).map_err(|e| io_err(path, e))?;
 
-    let dir_file = fs::File::open(dir).map_err(|e| io_err(dir, e))?;
-    dir_file.sync_all().map_err(|e| io_err(dir, e))?;
+    // The new file is in place from here on. A failing directory sync only
+    // means the rename might not survive a crash; reporting that as a failed
+    // save would make the caller roll memory back to slots that are no longer
+    // on disk, so it is logged and the save counts as done.
+    if let Err(e) = sync_dir(dir) {
+        log::warn!("keyslots: keys.json is saved, but syncing its directory failed: {}", io_err(dir, e).message);
+    }
     Ok(())
 }
 
@@ -1042,6 +1075,20 @@ mod tests {
         let locked = load(&path).unwrap().unwrap();
         assert_eq!(locked.file.slots.len(), 2);
         assert_eq!(locked.file.vault_id, unlocked.file.vault_id);
+    }
+
+    #[test]
+    fn a_directory_sync_error_after_the_rename_is_not_a_failed_save() {
+        let _dir = temp_dir("dir-sync-fails");
+        let path = _dir.path().join("keys.json");
+        let slot = keyring_slot();
+        let mut unlocked = init_with_keyring(&path, &slot).unwrap();
+        unlocked.set_passphrase(Some("extra-passphrase")).unwrap();
+        // The new file is already in place when the directory sync fails, so
+        // the save counts as done (the caller keeps the new state in memory).
+        let result = write_atomic_with(&path, &unlocked.file, |_| Err(io::Error::other("injected")));
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(load(&path).unwrap().unwrap().file.slots.len(), 2, "the new keys.json is on disk");
     }
 
     #[test]

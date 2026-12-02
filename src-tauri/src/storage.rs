@@ -488,7 +488,7 @@ impl<S: SecretStore> StorageService<S> {
             UnlockMethod::Passphrase => locked.unlock_passphrase(secret)?,
         };
         if remember {
-            match unlocked.change_and_save(|u| u.enroll_keyring(&self.keyring_slot)) {
+            match unlocked.enroll_keyring_and_save(&self.keyring_slot) {
                 Ok(Some(old_entry)) => {
                     if let Err(e) = self.keyring_slot.delete(&old_entry) {
                         log::warn!("storage: couldn't remove the superseded keyring entry: {e}");
@@ -536,7 +536,7 @@ impl<S: SecretStore> StorageService<S> {
         let StorageState::Unlocked { unlocked } = &mut self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked."));
         };
-        let old_entry = unlocked.change_and_save(|u| u.enroll_keyring(&self.keyring_slot))?;
+        let old_entry = unlocked.enroll_keyring_and_save(&self.keyring_slot)?;
         if let Some(old_entry) = old_entry {
             if let Err(e) = self.keyring_slot.delete(&old_entry) {
                 log::warn!("storage: couldn't remove the superseded keyring entry: {e}");
@@ -1755,6 +1755,47 @@ mod tests {
         ro.lift();
         second.create_recovery().unwrap();
         assert!(!keyslots::load(&paths.keys_path).unwrap().unwrap().has_keyring());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_keyring_enrolment_save_deletes_the_new_keyring_entry() {
+        let fx = Fixture::new("failed-enrol-orphan");
+        let store = Arc::new(FakeStore::new());
+        let paths = fx.paths();
+        let mut svc = fx.service_with(store.clone());
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Passphrase, Some("old-passphrase-1")).unwrap();
+        assert_eq!(store.account_count(), 0);
+
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        for _ in 0..3 {
+            assert!(svc.enroll_keyring().is_err());
+        }
+        ro.lift();
+        assert_eq!(store.account_count(), 0, "no keyring secret is left behind");
+        // And a later enrolment that saves keeps exactly its own entry.
+        svc.enroll_keyring().unwrap();
+        assert_eq!(store.account_count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_remember_save_deletes_the_new_keyring_entry() {
+        let fx = Fixture::new("failed-remember-orphan");
+        let store = Arc::new(FakeStore::new());
+        let paths = fx.paths();
+        let mut first = fx.service_with(store.clone());
+        first.setup().unwrap();
+        first.setup_new(SetupMode::Passphrase, Some("a passphrase")).unwrap();
+        drop(first);
+
+        let mut second = fx.service_with(store.clone());
+        second.setup().unwrap();
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        second.unlock(UnlockMethod::Passphrase, "a passphrase", true).unwrap();
+        ro.lift();
+        assert_eq!(store.account_count(), 0);
     }
 
     #[test]

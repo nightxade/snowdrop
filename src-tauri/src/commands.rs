@@ -725,16 +725,19 @@ pub fn is_external_url(url: &str) -> bool {
     if lower.starts_with("https://") || lower.starts_with("http://") {
         return true;
     }
-    lower.starts_with("mailto:") && !mailto_attaches(&lower)
+    lower.starts_with("mailto:") && !mailto_attaches(url)
 }
 
-/// Whether a (lower-cased) `mailto:` URL has an `attach`/`attachment` parameter.
-fn mailto_attaches(lower: &str) -> bool {
-    let Some((_, query)) = lower.split_once('?') else { return false };
+/// Whether a `mailto:` URL has an `attach`/`attachment` parameter. The name is
+/// percent-decoded first and compared case-insensitively afterwards, so
+/// `%41ttach` is caught like `Attach`.
+fn mailto_attaches(url: &str) -> bool {
+    let Some((_, query)) = url.split_once('?') else { return false };
     let query = query.split('#').next().unwrap_or("");
     query.split(['&', ';']).any(|pair| {
         let name = pair.split('=').next().unwrap_or("");
-        matches!(percent_decode_lossy(name).trim(), "attach" | "attachment")
+        let name = percent_decode_lossy(name).trim().to_ascii_lowercase();
+        matches!(name.as_str(), "attach" | "attachment")
     })
 }
 
@@ -794,6 +797,9 @@ mod tests {
             "mailto:a@b.c?subject=hi&Attach=/x&body=y",
             "mailto:a@b.c?%61ttach=/x",
             "mailto:a@b.c?subject=hi;attach=/x",
+            "mailto:a@b.c?%41ttach=/etc/passwd",
+            "mailto:a@b.c?%41TTACH=/etc/passwd",
+            "mailto:a@b.c?subject=x&%41ttachment=/home/u/.ssh/id_rsa",
         ] {
             assert!(!is_external_url(bad), "{bad}");
         }
