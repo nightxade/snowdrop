@@ -161,7 +161,7 @@ export async function hydrateKeyValue(
       },
     );
   };
-  const writeThrough = (key: string, value: string): void => {
+  const writeThrough = (key: string, value: string, afterWrite?: () => void): void => {
     enqueue(key, async () => {
       const stored = await blindedName(key);
       const ciphertext = await cipher.encrypt(
@@ -169,16 +169,16 @@ export async function hydrateKeyValue(
         stored,
       );
       underlying.setItem(stored, SEALED_V2 + toBase64(ciphertext));
+      afterWrite?.();
     });
   };
 
   // Each legacy value is written under its blinded name first and only then
   // removed from the old one, so an interruption between the two loses nothing.
   for (const key of toMigrate) {
-    writeThrough(key, memory.get(key) as string);
-    enqueue(key, () => {
+    // One task: a refused write skips the removal and stays recorded as failed.
+    writeThrough(key, memory.get(key) as string, () => {
       underlying.removeItem(key);
-      return Promise.resolve();
     });
   }
 

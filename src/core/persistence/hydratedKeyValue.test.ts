@@ -261,4 +261,28 @@ describe('hydrateKeyValue', () => {
       expect(listener).not.toHaveBeenCalled();
     });
   });
+
+  it('keeps a legacy plaintext value when its encrypted write is refused, and flush rejects', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const inner = createMemoryStorage({ 'snowdrop.settings': '{"v":1,"data":{"name":"old"}}' });
+    const underlying = {
+      ...inner,
+      setItem: (k: string, v: string) => {
+        if (k.startsWith('sk1.')) throw new DOMException('full', 'QuotaExceededError');
+        inner.setItem(k, v);
+      },
+    };
+    const storage = await hydrateKeyValue(plaintextCipher(), underlying);
+    await expect(storage.flush()).rejects.toThrow();
+    expect(inner.getItem('snowdrop.settings')).not.toBeNull();
+  });
+
+  it('removes a legacy plaintext value once its encrypted write succeeded', async () => {
+    const underlying = createMemoryStorage({
+      'snowdrop.settings': '{"v":1,"data":{"name":"old"}}',
+    });
+    const storage = await hydrateKeyValue(plaintextCipher(), underlying);
+    await storage.flush();
+    expect(underlying.getItem('snowdrop.settings')).toBeNull();
+  });
 });

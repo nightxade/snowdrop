@@ -12,7 +12,9 @@ import {
 import { ManualScheduler, systemScheduler, type Clock } from '@/core/lib';
 import {
   createMemoryStorage,
+  hydrateKeyValue,
   MemoryMessageRepository,
+  webCryptoCipher,
   type KeyValueStorage,
 } from '@/core/persistence';
 import { createStores, type Stores } from '@/core/stores';
@@ -21,6 +23,7 @@ import {
   DELETED_MESSAGES_KEY_PREFIX,
   DeletedMessages,
   MAX_DELETED_MESSAGES,
+  MAX_EXPIRED_MESSAGES,
 } from './deletedMessages';
 import { ExpiryService } from './ExpiryService';
 import { HistoryImportService } from './historyImport';
@@ -200,6 +203,67 @@ describe('DeletedMessages', () => {
     expect(probe(3)).toBe(false);
     expect(probe(4)).toBe(true);
     expect(probe(MAX_DELETED_MESSAGES + 3)).toBe(true);
+  });
+
+  it('stays small once sealed at its bound, so it cannot crowd out the other stored keys', async () => {
+    const underlying = createMemoryStorage();
+    const storage = await hydrateKeyValue(
+      await webCryptoCipher(crypto.getRandomValues(new Uint8Array(32))),
+      underlying,
+    );
+    const deleted = new DeletedMessages(storage, () => SCOPE);
+    // Ids as real ones look: an account uuid and a sent time in milliseconds.
+    const author = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    deleted.addMessages(
+      Array.from({ length: MAX_DELETED_MESSAGES + 10 }, (_, i) => messageId(author, NOW + i)),
+    );
+    deleted.addExpired(
+      Array.from({ length: MAX_EXPIRED_MESSAGES + 10 }, (_, i) => messageId(author, NOW * 2 + i)),
+    );
+    await storage.flush();
+    let sealed = 0;
+    for (const key of underlying.keys?.() ?? []) sealed += underlying.getItem(key)?.length ?? 0;
+    expect(sealed).toBeGreaterThan(0);
+    expect(sealed).toBeLessThan(750_000);
+  });
+
+  it('keeps expired ids apart: filling their list never drops a delete the user made', () => {
+    const { deleted } = storageAndDeleted();
+    deleted.addMessages([messageId('mine', 1)]);
+    deleted.addExpired(
+      Array.from({ length: MAX_EXPIRED_MESSAGES + 5 }, (_, i) => messageId('gone', i + 1)),
+    );
+    const probe = (author: string, sentAt: number) =>
+      deleted.isDeleted({ id: messageId(author, sentAt), conversationId: CONV, sentAt: 0 });
+    expect(probe('mine', 1)).toBe(true);
+    // Its own bound: the oldest expired ids go.
+    expect(probe('gone', 5)).toBe(false);
+    expect(probe('gone', 6)).toBe(true);
+    expect(probe('gone', MAX_EXPIRED_MESSAGES + 5)).toBe(true);
+  });
+
+  it('reads a version 1 record: its ids are the user’s deletes', () => {
+    const storage = createMemoryStorage({
+      [`${DELETED_MESSAGES_KEY_PREFIX}:${SCOPE}`]: JSON.stringify({
+        v: 1,
+        data: { ids: [messageId('old', 1)], cleared: { [CONV]: 50 } },
+      }),
+    });
+    const deleted = new DeletedMessages(storage, () => SCOPE);
+    expect(deleted.isDeleted({ id: messageId('old', 1), conversationId: CONV, sentAt: 99 })).toBe(
+      true,
+    );
+    expect(deleted.clearedUpTo(CONV)).toBe(50);
+    deleted.addExpired([messageId('gone', 1)]);
+    const raw = JSON.parse(
+      storage.getItem(`${DELETED_MESSAGES_KEY_PREFIX}:${SCOPE}`) as string,
+    ) as {
+      v: number;
+      data: { ids: string[]; expired: string[] };
+    };
+    expect(raw.v).toBe(2);
+    expect(raw.data.ids).toEqual([messageId('old', 1)]);
+    expect(raw.data.expired).toEqual([messageId('gone', 1)]);
   });
 
   it('survives a damaged record and a record under another account', () => {

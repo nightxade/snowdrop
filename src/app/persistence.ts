@@ -74,11 +74,18 @@ export async function createPersistence({
   storage = defaultStorage(),
   dbName = DEFAULT_DB_NAME,
 }: CreatePersistenceOptions): Promise<Persistence> {
-  const [hydrated, repository] = await Promise.all([
+  // Both run together; if either fails, what the other opened is closed so no connection leaks
+  // (a leaked one would block a later delete or erase of the database).
+  const [hydrated, opened] = await Promise.allSettled([
     hydrateKeyValue(cipher, storage),
     import('@/core/persistence/IdbMessageRepository').then(({ IdbMessageRepository }) =>
       IdbMessageRepository.open(dbName, cipher),
     ),
   ]);
-  return { storage: hydrated, repository };
+  if (hydrated.status === 'rejected') {
+    if (opened.status === 'fulfilled') opened.value.close();
+    throw hydrated.reason;
+  }
+  if (opened.status === 'rejected') throw opened.reason;
+  return { storage: hydrated.value, repository: opened.value };
 }

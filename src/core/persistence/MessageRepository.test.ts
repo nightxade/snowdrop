@@ -391,6 +391,70 @@ describe.each(implementations)('MessageRepository (%s)', (_name, create) => {
     expect((await repo.expired(6_000, 10)).map((m) => m.body)).toEqual(['a1']);
   });
 
+  it('lists expired messages soonest first, whatever order they were stored in', async () => {
+    const c = conversationIdFor('expiry-order');
+    for (const [sentAt, expiresAt] of [
+      [1, 300],
+      [2, 100],
+      [3, 200],
+    ] as const) {
+      await repo.upsert(
+        incoming({ conversationId: c, authorId: 'e', sentAt, expiresAt }),
+        mergeDuplicate,
+      );
+    }
+    expect((await repo.expired(1_000, 2)).map((m) => m.expiresAt)).toEqual([100, 200]);
+  });
+
+  it('lists imported timers oldest first, by seq', async () => {
+    const c = conversationIdFor('timer-order');
+    const timer = (sentAt: number, seq: number) =>
+      incoming({
+        conversationId: c,
+        authorId: 'timer',
+        sentAt,
+        seq,
+        historyCursor: 'snapshot:1',
+        expiresAfterReadMs: 5000,
+      });
+    await repo.upsert(timer(1, 5_000), mergeDuplicate);
+    await repo.upsert(timer(2, 4_000), mergeDuplicate);
+    expect((await repo.pendingHistoryTimers()).map((m) => m.seq)).toEqual([4_000, 5_000]);
+  });
+
+  it('moves a message to the conversation its update names', async () => {
+    const target = conversationIdFor('moved-to');
+    await repo.upsertMany(
+      [
+        incoming({ conversationId: target, authorId: 'm', sentAt: 1, body: 't1' }),
+        incoming({ conversationId: target, authorId: 'm', sentAt: 2, body: 't2' }),
+      ],
+      { backfill: false, merge: mergeDuplicate },
+    );
+    const before = await repo.count(a);
+    const moved = await repo.update(messageId('x', 1000), (m) => ({
+      ...m,
+      conversationId: target,
+    }));
+    expect(moved?.conversationId).toBe(target);
+    expect(await repo.count(a)).toBe(before - 1);
+    expect(await repo.count(target)).toBe(3);
+    const bodies = (await repo.page(target, { limit: 10 })).map((m) => m.body);
+    expect(bodies).toHaveLength(3);
+    expect(bodies).toEqual(expect.arrayContaining(['t1', 't2', 'a1']));
+    expect((await repo.page(a, { limit: 100 })).map((m) => m.body)).not.toContain('a1');
+  });
+
+  it('counts a duplicate id in one backfill batch once when numbering', async () => {
+    const c = conversationIdFor('dup-backfill');
+    const one = incoming({ conversationId: c, authorId: 'd', sentAt: 1, body: 'one' });
+    const two = incoming({ conversationId: c, authorId: 'd', sentAt: 2, body: 'two' });
+    const lowest = (await repo.get(messageId('x', 1000)))?.seq ?? 0;
+    const out = await repo.upsertMany([one, one, two], { backfill: true, merge: mergeDuplicate });
+    // Two distinct new messages: numbered just below the lowest seq, with no gap.
+    expect(out.map((m) => m.seq)).toEqual([lowest - 2, lowest - 2, lowest - 1]);
+  });
+
   it('reports the earliest expiry of any stored message', async () => {
     expect(await repo.nextExpiry()).toBeUndefined();
     await repo.update(messageId('y', 2000), (m) => ({ ...m, expiresAt: 9_000 }));

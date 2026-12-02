@@ -84,6 +84,31 @@ describe('IdbMessageRepository: unreadable rows', () => {
     expect((await repo.get(final.id))?.body).toBe('sent');
   });
 
+  it('get treats an unreadable row as absent instead of throwing', async () => {
+    const { repo, corrupt } = await setup();
+    const m = makeMessage({ conversationId: conv, authorId: 'x', sentAt: 5 });
+    await repo.upsert(m, mergeDuplicate);
+    await corrupt('messages', () => true);
+    await expect(repo.get(m.id)).resolves.toBeUndefined();
+  });
+
+  it('purges an unreadable row whose expiry is past due, and keeps one that is not due', async () => {
+    const { repo, corrupt, rows } = await setup();
+    const due = makeMessage({ conversationId: conv, authorId: 'x', sentAt: 6, expiresAt: 100 });
+    const later = makeMessage({ conversationId: conv, authorId: 'x', sentAt: 7, expiresAt: 900 });
+    const ok = makeMessage({ conversationId: conv, authorId: 'x', sentAt: 8, expiresAt: 150 });
+    await repo.upsertMany([due, later], { backfill: false, merge: mergeDuplicate });
+    await corrupt('messages', () => true);
+    await repo.upsert(ok, mergeDuplicate);
+
+    expect((await repo.expired(500, 10)).map((m) => m.id)).toEqual([ok.id]);
+    // The past-due unreadable row is gone for good; the not-yet-due one stays.
+    expect(await rows('messages', (all) => all.length)).toBe(2);
+    expect(await repo.nextExpiry()).toBe(150);
+    await repo.delete(ok.id);
+    expect(await repo.nextExpiry()).toBe(900);
+  });
+
   it('delete still removes an unreadable row', async () => {
     const { repo, corrupt, rows } = await setup();
     const m = makeMessage({ conversationId: conv, authorId: 'x', sentAt: 4 });

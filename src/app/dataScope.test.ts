@@ -222,6 +222,44 @@ describe('rebindScopedStore', () => {
     });
   });
 
+  it('never carries one real account’s in-memory data into another real account', () => {
+    const storage = createMemoryStorage();
+    saveVersioned(storage, scopedSchema(localSchema, 'signal-cli:acc2'), {
+      ...selectLocalData(createLocalStore().getState()),
+      contactNotes: { carol: 'second account' },
+    });
+    const store = createLocalStore();
+    store.getState().setNote('bob', 'first account');
+    rebindScopedStore({
+      store,
+      storage,
+      schema: localSchema,
+      select: selectLocalData,
+      scope: 'signal-cli:acc2',
+      previousScope: 'signal-cli:acc1',
+      merge: mergeLocalData,
+    });
+    expect(store.getState().contactNotes).toEqual({ carol: 'second account' });
+    const persisted = loadVersioned(storage, scopedSchema(localSchema, 'signal-cli:acc2'));
+    expect(persisted.contactNotes).toEqual({ carol: 'second account' });
+  });
+
+  it('starts a real account with no data from defaults, not from the previous account', () => {
+    const storage = createMemoryStorage();
+    const store = createLocalStore();
+    store.getState().setNote('bob', 'first account');
+    rebindScopedStore({
+      store,
+      storage,
+      schema: localSchema,
+      select: selectLocalData,
+      scope: 'signal-cli:acc2',
+      previousScope: 'signal-cli:acc1',
+      merge: mergeLocalData,
+    });
+    expect(store.getState().contactNotes).toEqual({});
+  });
+
   it('returns a binding that persists further changes under the new scope', () => {
     const storage = createMemoryStorage();
     const store = createSpacesStore();

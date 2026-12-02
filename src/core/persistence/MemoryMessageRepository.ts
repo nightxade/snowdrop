@@ -62,15 +62,23 @@ export class MemoryMessageRepository implements MessageRepository {
           (message) =>
             message.historyCursor && message.expiresAfterReadMs && message.expiresAt === undefined,
         )
+        .sort(bySeq)
         .map(clone),
     );
+  }
+
+  /** Takes a stored message out of its own conversation's timeline. */
+  private unlink(message: Message): void {
+    const timeline = this.timelines.get(message.conversationId);
+    const at = timeline?.indexOf(message) ?? -1;
+    if (at >= 0) timeline?.splice(at, 1);
   }
 
   private store(message: Message): void {
     const previous = this.messages.get(message.id);
     for (const id of droppedOriginals(previous, message)) this.sentMedia.delete(id);
+    if (previous) this.unlink(previous);
     const timeline = this.timelines.get(message.conversationId) ?? [];
-    if (previous) timeline.splice(timeline.indexOf(previous), 1);
     // Binary insertion keeps the timeline sorted by seq.
     let lo = 0;
     let hi = timeline.length;
@@ -104,7 +112,8 @@ export class MemoryMessageRepository implements MessageRepository {
     messages: readonly Message[],
     { backfill, merge }: { backfill: boolean; merge: MergeFn },
   ): Promise<Message[]> {
-    const fresh = messages.filter((m) => !this.messages.has(m.id));
+    // A repeated id in the batch is one new message, as in the IndexedDB repository.
+    const fresh = [...new Set(messages.filter((m) => !this.messages.has(m.id)).map((m) => m.id))];
     // Backfill seqs count down from below the current minimum, preserving input order.
     let next = backfill ? this.minSeq - fresh.length : this.maxSeq + 1;
     const out: Message[] = [];
@@ -133,8 +142,7 @@ export class MemoryMessageRepository implements MessageRepository {
     const m = this.messages.get(id);
     if (m) {
       for (const id of droppedOriginals(m, undefined)) this.sentMedia.delete(id);
-      const timeline = this.timelines.get(m.conversationId);
-      timeline?.splice(timeline.indexOf(m), 1);
+      this.unlink(m);
       this.messages.delete(id);
     }
     return Promise.resolve();
@@ -263,6 +271,7 @@ export class MemoryMessageRepository implements MessageRepository {
     return Promise.resolve(
       [...this.messages.values()]
         .filter((m) => m.expiresAt !== undefined && m.expiresAt <= now)
+        .sort((x, y) => (x.expiresAt ?? 0) - (y.expiresAt ?? 0))
         .slice(0, limit)
         .map(clone),
     );

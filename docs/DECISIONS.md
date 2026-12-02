@@ -1601,7 +1601,8 @@ accessibility.
   from your own other devices count. The phone's history archive never brings a deleted message
   back: what you delete for yourself (here, on another device, or by a purge of a disappearing
   message) is kept in an encrypted per-account record (single messages by author and sent time,
-  newest 50 000; a chat delete as one "cleared up to" sent time per conversation), and neither the
+  newest 7 500, and the ids of messages that expired in a separate list of the newest 2 500, so a busy
+  disappearing-messages chat cannot push the user's own deletes out; a chat delete as one "cleared up to" sent time per conversation), and neither the
   older-history paging, the background import nor the first-sight seed writes a message it names. A
   delete from the phone for a message or chat not imported yet is kept too, so the later import
   skips it. A message that arrives live after a chat delete still shows. Sign-out and erasing local
@@ -1626,7 +1627,9 @@ accessibility.
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
   a message after a chat delete still shows); app/dataScope.test.ts :: includes the record of
-  deleted messages; core/backend/
+  deleted messages; core/services/deletedMessages.test.ts :: stays small once sealed at its bound, so
+  it cannot crowd out the other stored keys (both lists full, under 750 KB); keeps expired ids apart:
+  filling their list never drops a delete the user made; reads a version 1 record; core/backend/
   signal-cli/SignalCliBackend.test.ts :: describe "SignalCliBackend: delete for me sync" (sends the
   chat and each message as author and sent time; reports a deleteForMe from the user’s own device as a
   backend event); core/backend/signal-cli/normalise/normalise.test.ts :: describe "normaliseReceive:
@@ -1639,9 +1642,13 @@ accessibility.
   identifiers a received attachment carries); capabilities.test.ts :: describe
   "supportsAttachmentDelete".
 - **Not pinned**: the Java side in signal-cli patches 0027 and 0028 and signal-service-java 0004 and
-  0005 (they run in `scripts/build-signal-cli.sh --test`, not in Vitest). Past 50 000 deleted
+  0005 (they run in `scripts/build-signal-cli.sh --test`, not in Vitest). Past 7 500 deleted
   messages the oldest entries are dropped, and a message that old comes back if something pages the
-  archive that far. With the encrypted vault on, an attachment whose file was already evicted from
+  archive that far (the same for the 2 500 expired ids). The record stays one localStorage value
+  (rewritten whole on each change), so the bounds keep it near 730 KB sealed with both lists full instead of crowding out the other keys in the origin's
+  roughly 5 MB quota; no existing encrypted IndexedDB store could hold it without a database version
+  bump and an async read path. A send never uses signal-cli's file of a received attachment (a forward
+  reads the bytes first and sends them), so the cleanup scan cannot take a file from a send in flight. With the encrypted vault on, an attachment whose file was already evicted from
   the runtime directory when it was deleted keeps its encrypted copy in the vault (docs/ENCRYPTION.md,
   "Attachment budget"); the pointer, and with it the key signal-cli holds, is gone either way.
 
@@ -1964,7 +1971,9 @@ accessibility.
   sent with: `Message.sentEmoji` holds only `{ name, image }` references, `image` being the SHA-256 of
   the emoji's data URI, and each image is kept once under that key in the message repository
   (`putEmojiImage` / `readEmojiImage`: the encrypted IndexedDB store `emojiImages`, DB version 8, beside
-  the history, never the local store), written at send time if not there yet. Removing or replacing an
+  the history, never the local store), written at send time if not there yet (on the same write queue as the history, so clearing it
+  also removes an image whose write was still pending; an image that can no longer be read is
+  replaced by the next put and reads as missing). Removing or replacing an
   emoji later changes neither the message nor the stored image (it is never deleted with an emoji or a
   message; the store is bounded by the distinct images ever sent, each at most 256 KB) and wiping the
   history (sign-out, Leave demo, clear) wipes it. A name a message was not sent with stays text. A
@@ -1977,7 +1986,7 @@ accessibility.
   backend supports delivering them; keeps the emoji a message was sent with (P14); stores one image
   for any number of messages that use the same emoji (P14); never attaches customEmoji when the
   backend has not advertised support for it; core/persistence/emojiImages.test.ts (all, both
-  repositories); ui/features/chat/message/useCustomEmojiResolver.test.tsx (all); journeys/test_composer.py ::
+  repositories, including a put issued before the clear); ui/features/chat/message/useCustomEmojiResolver.test.tsx (all); journeys/test_composer.py ::
   removing_an_emoji_keeps_it_in_the_messages_already_sent; ui/features/settings/pages/
   CustomEmojiPage.test.tsx.
 
@@ -3203,7 +3212,11 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 
 ### R1. Never delete data on a wrong key or unreadable row
 
-- **Rule**: Unreadable stored messages don't block writes; unreadable outbox entries are skipped and
+- **Rule**: Unreadable stored messages don't block writes; reading one message by id (`get`) treats an
+  unreadable row as absent, as mutations and pages do, so an operation on it cannot throw (the same
+  for a custom emoji image, and a new put replaces an unreadable one); an unreadable message whose
+  plaintext expiry is past due is deleted with the next purge instead of staying forever (it would
+  have been purged readable); unreadable outbox entries are skipped and
   kept; one outbox entry failing to restore doesn't stop the others. A send acknowledged but not
   stored retries the commit, then shows as sent under its real id and is never resent. A stored
   version of any saved data (settings, local state) that is not a whole number from 0 (-1e300, 1.5) is
@@ -3214,7 +3227,14 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   sent, never offered for resend, and is completed on the next start; is completed after a restart
   even when the repository could not take the sent state; core/persistence/keyValue.test.ts ::
   treats a stored version that is not a whole number from 0 as corrupt; treats a stored version far
-  below zero as corrupt; core/persistence/* tests.
+  below zero as corrupt; core/persistence/IdbMessageRepository.integrity.test.ts :: get treats an
+  unreadable row as absent instead of throwing; purges an unreadable row whose expiry is past due, and
+  keeps one that is not due; core/persistence/emojiImages.test.ts :: replaces a row it cannot read
+  instead of keeping it forever; core/persistence/* tests. The in-memory repository follows the same
+  contract (core/persistence/MessageRepository.test.ts :: lists expired messages soonest first,
+  whatever order they were stored in; lists imported timers oldest first, by seq; moves a message to
+  the conversation its update names; counts a duplicate id in one backfill batch once when
+  numbering).
 
 ### R2. Deleting a conversation
 
@@ -3237,10 +3257,13 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 ### R4. Per-account local state
 
 - **Rule**: Spaces, pins, notes and drafts persist per scope (`demo` or `signal-cli:<account>`);
-  rebinding on account discovery merges anything done meanwhile; legacy keys migrate once; switching
+  rebinding on account discovery merges anything done meanwhile under the pending placeholder (never
+  from one real account into another: the new account loads its own data or defaults); legacy keys
+  migrate once; switching
   account or daemon clears cached history first.
 - **Why**: Bug: demo data appeared in a real account.
-- **Pinned by**: app/dataScope.test.ts (all); app/createSnowdrop.signalCli.test.ts (rebind cases);
+- **Pinned by**: app/dataScope.test.ts (all, including never carries one real account’s in-memory
+  data into another real account); app/createSnowdrop.signalCli.test.ts (rebind cases);
   ui/features/settings/pages/ConnectionPage.test.tsx :: clears this computer’s cached history before
   reloading, with a note in the confirm dialog.
 
@@ -3301,11 +3324,17 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
   change that caused it; the user is told once per session by a toast ("Couldn’t save your changes:
   storage is full or blocked.") and the change stays pending for the next flush. A flow that fails after
   `clearAccountData` stopped local-state persistence turns it back on (`admin.resumePersistence`), so
-  a session the user stays in keeps saving; erase and quitting do not.
+  a session the user stays in keeps saving; erase and quitting do not. A value written by an earlier
+  version (plaintext) is removed from its old name only in the same step as its encrypted write, so a
+  refused write keeps it and keeps `flush()` rejecting. Opening the persistence seam closes whatever
+  it opened if the other half fails (no leaked database connection).
 - **Why**: Bug: with storage full, Leave demo reloaded straight back into the demo with no word; a
   refused write while changing the theme threw out of the settings update.
 - **Pinned by**: core/persistence/keyValue.test.ts :: when storage refuses a write (all four);
   core/persistence/hydratedKeyValue.test.ts :: when the underlying storage refuses a write (both);
+  keeps a legacy plaintext value when its encrypted write is refused, and flush rejects; removes a
+  legacy plaintext value once its encrypted write succeeded; app/persistence.test.ts :: closes the
+  database it opened when hydrating the storage fails;
   app/createSnowdrop.test.ts :: when storage refuses writes (all five); ui/features/settings/pages/
   signOutFlow.test.ts :: turns persistence back on when a step after clearAccountData fails; stays in
   the app with an error when storage refuses the cleared choice; journeys/test_onboarding.py ::
@@ -3456,6 +3485,10 @@ space` exercises the service's `onClick` hook, which the browser `Notification` 
   default (on) through `app_set_close_to_tray`; a close before that mirror quits instead of hiding.
 - **N2 test title**: `the sidebar catch-up flag alone does not hold notifications (its ceiling is
 shorter)` still passes but describes the old two-tracker design; the title should be updated.
+
+- **Persistence, left as is**: a browser-killed IndexedDB connection (`terminated`) is only logged and
+  not reopened (one window; a reload recovers), and `PendingOpsBuffer.restore()` does not re-apply the
+  age and per-author limits (it restores only what the buffer itself saved).
 
 ## Not pinned yet
 

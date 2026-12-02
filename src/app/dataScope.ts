@@ -168,7 +168,9 @@ export function migrateLegacyScope<T extends { seeded: boolean }>(
 /**
  * Rebinds a store's persistence to a new scope at runtime — a signal-cli
  * account becoming known after boot — without losing anything written
- * under the old scope in the meantime:
+ * under the pending placeholder scope in the meantime. When the previous
+ * scope was a real account's (not pending), nothing in memory is carried
+ * over: the store takes the new scope's own data, or the defaults.
  *
  * - if the new scope has no data of its own, whatever's in memory now
  *   (written under the old/pending scope) simply becomes its first data;
@@ -199,9 +201,13 @@ export function rebindScopedStore<FullState extends Data, Data extends { seeded:
   onError?: (error: unknown) => void;
 }): PersistenceBinding {
   const { store, storage, schema, select, scope, previousScope, merge, debounce, onError } = args;
-  const incoming = select(store.getState());
   const target = scopedSchema(schema, scope);
   const existingRaw = storage.getItem(target.key);
+  // Only what was written under the pending placeholder (an account not yet known) is folded in.
+  // A real account's state is never merged into another's (docs/DECISIONS.md, R4/V8): the new
+  // scope then simply loads its own data, or starts from defaults.
+  const foldsIn = isPendingScope(previousScope) || previousScope === scope;
+  const incoming = foldsIn ? select(store.getState()) : schema.defaults();
   const finalData =
     existingRaw === null ? incoming : merge(loadVersioned(storage, target), incoming);
   // `Data`'s fields are a subset of `FullState`'s (the `extends` constraint

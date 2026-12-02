@@ -38,6 +38,34 @@ describe('createPersistence', () => {
     await repository.upsert(makeMessage({ conversationId, body: 'hey' }), mergeDuplicate);
     expect((await repository.latest(conversationId))?.body).toBe('hey');
   });
+
+  it('closes the database it opened when hydrating the storage fails', async () => {
+    const dbName = `snowdrop-persistence-test-${++dbCounter}`;
+    const storage = {
+      ...createMemoryStorage(),
+      keys: (): string[] => {
+        throw new Error('storage unavailable');
+      },
+    };
+    await expect(createPersistence({ cipher: plaintextCipher(), storage, dbName })).rejects.toThrow(
+      'storage unavailable',
+    );
+    // Let the open that was already under way finish; a leaked connection would block the delete.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const outcome = await new Promise<string>((resolve) => {
+      const request = indexedDB.deleteDatabase(dbName);
+      request.onsuccess = () => {
+        resolve('deleted');
+      };
+      request.onerror = () => {
+        resolve('error');
+      };
+      request.onblocked = () => {
+        resolve('blocked');
+      };
+    });
+    expect(outcome).toBe('deleted');
+  });
 });
 
 describe('discardUnreadableWebCache', () => {

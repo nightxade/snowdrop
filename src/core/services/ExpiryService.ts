@@ -163,7 +163,7 @@ export class ExpiryService {
       this.host.announceRemoved(m);
     }
     try {
-      this.deps.deleted?.addMessages(expired.map((m) => m.id));
+      this.deps.deleted?.addExpired(expired.map((m) => m.id));
     } catch (error) {
       this.onError(error, 'remembering purged messages failed');
     }

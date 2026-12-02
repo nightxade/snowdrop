@@ -39,6 +39,14 @@ describe.each(['memory', 'idb'] as const)('emoji images, %s repository (P14)', (
     await repo.clear();
     expect(await repo.readEmojiImage('k1')).toBeUndefined();
   });
+
+  it('wipes an image whose put was issued before the clear', async () => {
+    const repo = await open(kind, `snowdrop-emoji-${kind}-4`);
+    const put = repo.putEmojiImage('k1', IMAGE);
+    const clear = repo.clear();
+    await Promise.all([put, clear]);
+    expect(await repo.readEmojiImage('k1')).toBeUndefined();
+  });
 });
 
 describe('emoji images, stored encrypted', () => {
@@ -60,5 +68,35 @@ describe('emoji images, stored encrypted', () => {
     });
     expect(raw).toHaveLength(1);
     expect(JSON.stringify(raw)).not.toContain('aGk=');
+  });
+
+  it('replaces a row it cannot read instead of keeping it forever', async () => {
+    const repo = await open('idb', 'snowdrop-emoji-idb-5');
+    await repo.putEmojiImage('k1', IMAGE);
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('snowdrop-emoji-idb-5');
+      request.onerror = () => {
+        reject(new Error('open failed'));
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        const store = db.transaction('emojiImages', 'readwrite').objectStore('emojiImages');
+        const cursor = store.openCursor();
+        cursor.onsuccess = () => {
+          const row = cursor.result;
+          if (row) {
+            const value = row.value as { id: string; payload: Uint8Array };
+            row.update({ id: value.id, payload: new Uint8Array(40) });
+          }
+        };
+        store.transaction.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+      };
+    });
+    await expect(repo.readEmojiImage('k1')).resolves.toBeUndefined();
+    await repo.putEmojiImage('k1', IMAGE);
+    expect(await repo.readEmojiImage('k1')).toBe(IMAGE);
   });
 });

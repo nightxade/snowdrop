@@ -878,8 +878,20 @@ export class IdbMessageRepository implements MessageRepository {
     return out;
   }
 
-  private async fromRows(rows: readonly MessageRow[]): Promise<Message[]> {
-    return this.decodeBatch(rows, (row) => this.fromRow(row), 'message');
+  /** `unreadable`, when given, receives the stored ids of the rows that could not be read. */
+  private async fromRows(rows: readonly MessageRow[], unreadable?: string[]): Promise<Message[]> {
+    return this.decodeBatch(
+      rows,
+      async (row) => {
+        try {
+          return await this.fromRow(row);
+        } catch (error) {
+          unreadable?.push(row.id);
+          throw error;
+        }
+      },
+      'message',
+    );
   }
 
   private async seqStateOnce(): Promise<SeqState> {
@@ -895,7 +907,14 @@ export class IdbMessageRepository implements MessageRepository {
   async get(id: MessageId): Promise<Message | undefined> {
     const key = await this.cipher.blindId(id);
     const row = await this.db.get('messages', key);
-    return row ? this.fromRow(row) : undefined;
+    if (!row) return undefined;
+    try {
+      return await this.fromRow(row);
+    } catch {
+      // Like mutations and pages: an unreadable row is absent, so an op on it can't throw.
+      log.warn('treating 1 unreadable message row as absent');
+      return undefined;
+    }
   }
 
   upsert(message: Message, merge: MergeFn): Promise<UpsertResult> {
@@ -1057,17 +1076,32 @@ export class IdbMessageRepository implements MessageRepository {
     return new Blob([bytes as Uint8Array<ArrayBuffer>], { type });
   }
 
-  async putEmojiImage(key: string, dataUrl: string): Promise<void> {
-    const id = await this.cipher.blindId(`emoji:${key}`);
-    if ((await this.db.getKey('emojiImages', id)) !== undefined) return;
-    const payload = await this.cipher.encrypt(utf8Encode(dataUrl), id);
-    await this.db.put('emojiImages', { id, payload });
+  putEmojiImage(key: string, dataUrl: string): Promise<void> {
+    // On the write queue, so a clear() issued after it also covers it.
+    return this.mutate(async () => {
+      const id = await this.cipher.blindId(`emoji:${key}`);
+      const existing = await this.db.get('emojiImages', id);
+      // A readable row is kept; an unreadable one is replaced.
+      if (existing && (await this.tryEmojiRow(existing)) !== undefined) return;
+      const payload = await this.cipher.encrypt(utf8Encode(dataUrl), id);
+      await this.db.put('emojiImages', { id, payload });
+    });
   }
 
   async readEmojiImage(key: string): Promise<string | undefined> {
     const id = await this.cipher.blindId(`emoji:${key}`);
     const row = await this.db.get('emojiImages', id);
-    return row ? utf8Decode(await this.cipher.decrypt(row.payload, id)) : undefined;
+    return row ? this.tryEmojiRow(row) : undefined;
+  }
+
+  /** The image of a row, or undefined when it can't be read (logged without content). */
+  private async tryEmojiRow(row: { id: string; payload: Uint8Array }): Promise<string | undefined> {
+    try {
+      return utf8Decode(await this.cipher.decrypt(row.payload, row.id));
+    } catch {
+      log.warn('treating 1 unreadable emoji image row as absent');
+      return undefined;
+    }
   }
 
   async sentOriginalsUsage(scope?: SentOriginalsScope): Promise<SentOriginalsUsage> {
@@ -1457,6 +1491,9 @@ export class IdbMessageRepository implements MessageRepository {
     // not hide the readable ones behind it. Pages of `limit` rows are read
     // through the index and decoded until enough readable ones are found.
     const out: Message[] = [];
+    // Past-due rows that could not be read: purged once the walk is over (deleting while paging
+    // would move the resume point of the index cursor).
+    const unreadable: string[] = [];
     type Position = { key: number; primary: string };
     let after: Position | null = null;
     while (out.length < limit) {
@@ -1482,11 +1519,37 @@ export class IdbMessageRepository implements MessageRepository {
         cursor = await cursor.continue();
       }
       if (page.length === 0) break;
-      out.push(...(await this.fromRows(page)).slice(0, limit - out.length));
+      const readable = await this.fromRows(page, unreadable);
+      out.push(...readable.slice(0, limit - out.length));
       if (page.length < limit) break;
       after = last;
     }
+    if (unreadable.length > 0) await this.purgeUnreadableExpired(unreadable, now);
     return out;
+  }
+
+  /**
+   * Deletes rows that could not be read but whose plaintext `expiresAt` is
+   * past due: they would have been purged had they been readable, and leaving
+   * them keeps undecryptable expiring data forever. Re-checked under the write
+   * queue. Their side-index entries (if any) are repaired by the next query.
+   */
+  private purgeUnreadableExpired(keys: readonly string[], now: number): Promise<void> {
+    return this.mutate(async () => {
+      let purged = 0;
+      for (const key of keys) {
+        const row = await this.db.get('messages', key);
+        if (!row || row.expiresAt === undefined || row.expiresAt > now) continue;
+        try {
+          await this.fromRow(row);
+          continue; // Readable now (replaced meanwhile): the next beat handles it.
+        } catch {
+          await this.db.delete('messages', key);
+          purged++;
+        }
+      }
+      if (purged > 0) log.warn(`purged ${purged} unreadable expired message row(s)`);
+    });
   }
 
   async nextExpiry(): Promise<number | undefined> {
