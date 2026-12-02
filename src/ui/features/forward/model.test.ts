@@ -302,8 +302,8 @@ describe('draftOf: what is carried', () => {
     );
     expect(kept.preview).toEqual(preview);
     expect(previewStillApplies(kept)).toBe(true);
-    // The markdown escapes the underscore, but it is the same link.
-    expect(kept.text).toContain('\\_');
+    // The address is written as it is: no escape inside it.
+    expect(kept.text).toContain('https://example.org/a_b');
     expect(previewStillApplies({ ...kept, text: 'edited, no link' })).toBe(false);
     const dropped = draftOf(message({ body: 'no link', previews: [preview] }), names);
     expect(dropped.preview).toBeUndefined();

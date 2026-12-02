@@ -47,3 +47,16 @@ describe('displayedText', () => {
     expect(displayedText(makeMessage({ body: '', poll }), () => '')).toBe('Pizza?');
   });
 });
+
+describe('displayedText with two mention ranges on one placeholder', () => {
+  it('names the person once', () => {
+    const message = makeMessage({
+      body: 'x￼y',
+      ranges: [
+        { start: 1, length: 1, mentionId: 'a' },
+        { start: 1, length: 1, mentionId: 'b' },
+      ],
+    });
+    expect(displayedText(message, (id) => (id === 'a' ? 'Alex' : 'Alexa'))).toBe('x@Alexy');
+  });
+});

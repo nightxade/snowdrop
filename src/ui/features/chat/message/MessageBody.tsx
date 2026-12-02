@@ -215,11 +215,44 @@ function edgeIsText(s: Segment, end: 'start' | 'end'): boolean {
   return ch !== undefined && !/\s/u.test(ch);
 }
 
+/** Drops newlines from the start (or end) of the first (last) text in `segments`. */
+function trimNewlines(segments: readonly Segment[], edge: 'start' | 'end'): Segment[] {
+  const out = [...segments];
+  while (out.length > 0) {
+    const at = edge === 'start' ? 0 : out.length - 1;
+    const s = out[at] as Segment;
+    if (s.type === 'mention') break;
+    if (s.type === 'text') {
+      const text = edge === 'start' ? s.text.replace(/^\n+/u, '') : s.text.replace(/\n+$/u, '');
+      if (text === s.text) break;
+      if (text === '') {
+        out.splice(at, 1);
+        continue;
+      }
+      out[at] = { type: 'text', text };
+      break;
+    }
+    const children = trimNewlines(s.children, edge);
+    if (children.length === 0) {
+      out.splice(at, 1);
+      continue;
+    }
+    out[at] = { ...s, children };
+    break;
+  }
+  return out;
+}
+
+/**
+ * `code` renders inside a monospace run: text is literal (no links or emoji), a mention reads as
+ * its name, and nested styles (a spoiler above all) still apply.
+ */
 function render(
   segments: readonly Segment[],
   props: MessageBodyProps,
   path: string,
   outer: Glued = NOT_GLUED,
+  code = false,
 ): ReactNode[] {
   return segments.map((s, i) => {
     const key = `${path}.${i}`;
@@ -232,7 +265,7 @@ function render(
     if (s.type === 'text') {
       // Stray placeholders (a mention without its range) carry no meaning.
       const text = s.text.replaceAll(MENTION_PLACEHOLDER, '');
-      if (props.preview) return text;
+      if (props.preview || code) return text;
       return props.resolveCustomEmoji ? (
         <EmojiAndLinks
           key={key}
@@ -247,6 +280,7 @@ function render(
       );
     }
     if (s.type === 'mention') {
+      if (code) return `@${props.nameFor(s.mentionId)}`;
       if (props.preview)
         return (
           <span
@@ -272,34 +306,36 @@ function render(
     }
     switch (s.style) {
       case 'bold':
-        return <strong key={key}>{render(s.children, props, key, glued)}</strong>;
+        return <strong key={key}>{render(s.children, props, key, glued, code)}</strong>;
       case 'italic':
-        return <em key={key}>{render(s.children, props, key, glued)}</em>;
+        return <em key={key}>{render(s.children, props, key, glued, code)}</em>;
       case 'strikethrough':
-        return <s key={key}>{render(s.children, props, key, glued)}</s>;
+        return <s key={key}>{render(s.children, props, key, glued, code)}</s>;
       case 'spoiler':
         if (props.preview)
           return (
             <span key={key} className={styles.spoiler}>
               {/* inert: hidden content can't be focused or clicked (a link under the bar would follow). */}
               <span aria-hidden inert className={styles.spoilerText}>
-                {render(s.children, props, key, glued)}
+                {render(s.children, props, key, glued, code)}
               </span>
             </span>
           );
-        return <Spoiler key={key}>{render(s.children, props, key, glued)}</Spoiler>;
+        return <Spoiler key={key}>{render(s.children, props, key, glued, code)}</Spoiler>;
       case 'monospace': {
-        const code = plainText(s.children);
-        if (code.includes('\n')) {
+        if (code)
+          return <Fragment key={key}>{render(s.children, props, key, glued, true)}</Fragment>;
+        if (plainText(s.children).includes('\n')) {
+          const lines = trimNewlines(trimNewlines(s.children, 'start'), 'end');
           return (
             <pre key={key} className={styles.block}>
-              <code>{code.replace(/^\n+|\n+$/gu, '')}</code>
+              <code>{render(lines, props, key, glued, true)}</code>
             </pre>
           );
         }
         return (
           <code key={key} className={styles.code}>
-            {code}
+            {render(s.children, props, key, glued, true)}
           </code>
         );
       }

@@ -164,8 +164,11 @@ describe('parseMarkdownToRanges', () => {
     });
   });
 
-  it('keeps || and ~~ literal inside words', () => {
-    expect(p('if (a||b) and (c||d)')).toEqual({ body: 'if (a||b) and (c||d)', ranges: [] });
+  it('keeps a lone || or ~~ inside a word literal, and lets a pair mark part of a word', () => {
+    expect(p('if (a||b) {}')).toEqual({ body: 'if (a||b) {}', ranges: [] });
+    expect(p('ab||cd||ef')).toEqual({ body: 'abcdef', ranges: [r(2, 2, 'spoiler')] });
+    expect(p('ab~~cd~~ef')).toEqual({ body: 'abcdef', ranges: [r(2, 2, 'strikethrough')] });
+    expect(p('a(**b**)c')).toEqual({ body: 'a(b)c', ranges: [r(2, 1, 'bold')] });
     expect(p('|||a|||')).toEqual({ body: '|||a|||', ranges: [] });
   });
 

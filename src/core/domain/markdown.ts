@@ -19,8 +19,9 @@
  * Deliberate differences from CommonMark, tuned for chat:
  * - `__x__` is *not* bold (runs of 2+ underscores are literal), so
  *   `__init__.py` and `snake__case` survive intact.
- * - `~~` and `||` must be exactly two characters and follow the stricter
- *   underscore flanking rules, so `if (a||b)` stays literal.
+ * - `~~` and `||` must be exactly two characters. `*`, `~~` and `||` may open and
+ *   close inside a word (`ab||cd||ef`), so a range anywhere in a word survives an
+ *   edit; only `_` stays word-bound.
  * - URLs (http/https) are atomic like code spans: `web.archive.org/web/*`
  *   never opens emphasis.
  * - All indices are UTF-16 code units — Signal's wire unit and JavaScript's
@@ -150,7 +151,8 @@ function inlineContent(raw: string): string {
 // ─── Tokenizer ─────────────────────────────────────────────────────────────
 
 const URL_START = /^https?:\/\//iu;
-const URL_BODY = /^https?:\/\/[^\s<>"`]+/iu;
+// A backslash ends the address, so an escape right after it (`\_`) still works.
+const URL_BODY = /^https?:\/\/[^\s<>"`\\]+/iu;
 const URL_TRAILING = /[.,!?;:'")\]}*_~|]+$/u;
 
 function classify(
@@ -161,14 +163,16 @@ function classify(
 ): Pick<DelimToken, 'canOpen' | 'canClose'> {
   const before = src[start - 1];
   const after = src[start + length];
+  const afterBlank = isWhitespace(after);
+  const beforeBlank = isWhitespace(before);
+  // `*`, `~~` and `||` open before and close after any non-space, inside a word too: a range
+  // can start or end anywhere, and the editor writes it back the same way.
+  if (char !== '_') return { canOpen: !afterBlank, canClose: !beforeBlank };
   const leftFlanking =
-    !isWhitespace(after) &&
-    (!isPunctuation(after) || isWhitespace(before) || isPunctuation(before));
+    !afterBlank && (!isPunctuation(after) || beforeBlank || isPunctuation(before));
   const rightFlanking =
-    !isWhitespace(before) &&
-    (!isPunctuation(before) || isWhitespace(after) || isPunctuation(after));
-  if (char === '*') return { canOpen: leftFlanking, canClose: rightFlanking };
-  // `_`, `~~` and `||` never open or close inside a word.
+    !beforeBlank && (!isPunctuation(before) || afterBlank || isPunctuation(after));
+  // `_` never opens or closes inside a word.
   return {
     canOpen: leftFlanking && (!rightFlanking || isPunctuation(before)),
     canClose: rightFlanking && (!leftFlanking || isPunctuation(after)),

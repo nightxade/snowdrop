@@ -152,13 +152,15 @@ accessibility.
   in it is already unread; muted, it adds no count but still lights the dot); archived chats add
   nothing. The same total feeds the badge, the rail and the tray. A timed mute that ends changes the
   total with no store change: the tray, taskbar and title count is re-taken at the earliest end
-  (`UnreadSync`'s expiry timer, re-armed on every change and cancelled on teardown).
+  (`UnreadSync`'s expiry timer, re-armed on every change and cancelled on teardown). A draft
+  keystroke, or a pin, never re-counts: only archived, muted and marked-unread changes do.
 - **Why**: Signal parity and user request.
 - **Pinned by**: core/stores/views.test.ts :: adds up what the rows show: muted adds mentions only,
   marked adds one, archived nothing; core/stores/conversations.test.ts :: counts nothing for an
   archived chat; counts a chat marked unread as one only when nothing in it is unread; app/
   unreadSync.test.ts :: re-counts when the earliest mute ends, with no store change; re-arms to the new
   earliest end when the mutes change, and stops with none left; is cancelled on dispose;
+  unreadInputsChanged :: ignores draft keystrokes but sees archive, mute and mark-unread changes;
   core/stores/views.test.ts :: nextMuteEnd.
 - **Also**: A message is counted into the badge once, however often it is applied (a replayed
   event), until it is removed (core/stores/conversations.test.ts :: counts the same message once,
@@ -246,14 +248,17 @@ accessibility.
 - **Rule**: A preview is one line: author prefix in groups, "You" for your own messages, a poll's
   question with the chart marker, labels for stickers, attachments, deleted messages and system
   lines. Spoilers are never revealed in a preview, a screen-reader announcement, a reply quote or a
-  notification.
+  notification, and bidi controls in the body text are dropped there. Search and keyword alerts
+  match the text inside a spoiler (a hit can tell a word is there); every snippet and preview
+  masks it.
 - **Why**: Bug report: spoilers leaked into the preview, the announcer and quotes.
 - **Pinned by**: ui/features/conversation/preview.test.ts (all five); ui/features/chat/list/
   LiveAnnouncer.test.tsx :: never reads a spoiler aloud; ui/features/chat/message/QuoteHeader.test.tsx
   :: never reveals a spoiler in the quoted text; core/services/NotificationService.test.ts :: hides
   text when previews are off and never reveals spoilers; ui/features/chat/message/
   messageWording.test.tsx (one table of bodies, plain, whitespace, spoiler, mention and bold, said
-  the same by the preview, a notification, the announcer and a reply quote).
+  the same by the preview, a notification, the announcer and a reply quote); core/domain/
+  segments.test.ts :: strips bidi controls from the body text.
 
 ### S14. Preview fallback after removal
 
@@ -801,10 +806,14 @@ accessibility.
 
 ### C18. Spoilers
 
-- **Rule**: A spoiler is hidden until clicked or revealed from the keyboard.
-- **Why**: Signal parity. (Previews, announcements, quotes and notifications never reveal one: S13.)
+- **Rule**: A spoiler is hidden until clicked or revealed from the keyboard, also inside or across
+  monospace (code shows nested styles; a mention in it reads "@name"). Hidden text cannot be
+  selected, so a drag-copy does not carry it; revealed text copies normally. The "Copy message
+  text" and "Copy as Markdown" actions are the user's explicit choice and keep the spoiler's text.
+- **Why**: Signal parity; a spoiler under monospace leaked. (Previews, announcements, quotes and
+  notifications never reveal one: S13.)
 - **Pinned by**: ui/features/chat/message/MessageBody.test.tsx :: hides spoilers until activated by
-  click; reveals spoilers from the keyboard.
+  click; reveals spoilers from the keyboard; MessageBody under monospace (all).
 
 ### C19. Stickers
 
@@ -1879,6 +1888,7 @@ accessibility.
   returns when the URL leaves the text and is pasted again. The draft of a chat the user deletes (a
   message request) or leaves (Leave group, or Block, which leaves a group) is dropped at that moment,
   and only once the action went through; absence from a list that is still loading never prunes one.
+  The staged files of a chat that is deleted or left go with it, their previews released.
 - **Why**: Plan; bug report.
 - **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: persists the draft per conversation;
   ui/features/chat/composer/chatSmallFixes.test.tsx :: forgets a dismissed link once it is out of the
@@ -1890,6 +1900,7 @@ accessibility.
   successful leave does; ui/features/chat/composer/Composer.test.tsx :: keeps staged files when the user leaves the chat
   and comes back; puts focus in the composer when a staged file is removed; ui/features/chat/composer/
   useAttachments.test.ts :: keeps what is staged for the chat while it is away, previews still valid;
+  drops what is staged for a conversation when it is deleted, releasing the previews;
   journeys/test_composer.py :: staged_file_survives_a_chat_switch,
   staged_image_keeps_its_preview_across_a_chat_switch, a_staged_file_is_sent_once_and_not_staged_again,
   removing_a_staged_file_puts_focus_in_the_composer.
@@ -2025,17 +2036,34 @@ accessibility.
 
 ### P15. Markdown and mentions
 
-- **Rule**: CommonMark-style inline styles (bold, italic, strike, mono, spoiler `||`); `~~` and `||`
-  never intraword; fenced code; URLs atomic. Offsets are UTF-16 code units (Signal's wire units); body
+- **Rule**: CommonMark-style inline styles (bold, italic, strike, mono, spoiler `||`); `_` never
+  intraword, but `*`, `~~` and `||` open and close inside a word (a range can start anywhere, and the
+  editor writes it back that way; a lone `a||b` stays literal); fenced code; URLs atomic (a
+  backslash ends one, so an escape right after it still works). Offsets are UTF-16 code units (Signal's wire units); body
   ranges are capped at 500; mentions attach after markdown parsing; the draft format is honoured
   regardless of the markdown setting. Slash commands follow the setting for what the user typed
   after them (with "Convert markdown" off it stays literal) and keep their own formatting (the
   faces, `/me`'s italics, `/spoiler`'s range). Only a member picked from the "@" list is a mention: a typed
   "@Name" is plain text. The picked mentions are saved with the draft (not worked out again from its
   text), so a restored draft has exactly the mentions it had; emptying the field forgets them.
-- **Why**: Plan; security audit.
+  **Round trip** (edit seed, forward, Copy as Markdown): ranges → markdown → ranges keeps the text,
+  every mention and every style on non-space characters (code exactly, spaces and backticks
+  inside it too). Two people with one name keep their own ids (the n-th "@Name" takes the n-th
+  token; past the last, the last id is reused). What markdown cannot say is widened, never
+  dropped: a style over part of a code span or web address covers all of it (a spoiler stays
+  hidden), crossing bold and italic become nested, a style on the spaces at the edge of a range
+  is not kept, and a mention range over other text reads as "@Name" (Signal's model). Bold and
+  italic that overlap without being the same run can be ambiguous inside a word; then one of them
+  may be dropped (the result is checked against the parser and falls back to spoilers and code
+  only). Web addresses are written literally; one longer than the tokenizer's 2048 characters is
+  cut there and the rest read as markdown. A range that splits an emoji or other grapheme (only
+  surrogate pairs are kept whole) renders split across elements, which is harmless.
+- **Why**: Plan; security audit; bug report (an edit published a hidden spoiler, broke links and
+  pinged the wrong person).
 - **Pinned by**: core/domain/markdown.test.ts (all); core/domain/segments.test.ts (all);
-  core/services/services.test.ts :: attaches mentions after markdown parsing; honours the draft
+  ui/features/chat/lib/toMarkdown.roundtrip.test.ts (all); ui/features/chat/lib/lib.test.ts ::
+  keeps each person their own id when two share a label; core/domain/searchText.test.ts ::
+  names the person once; core/services/services.test.ts :: attaches mentions after markdown parsing; honours the draft
   format regardless of the markdown setting; ui/features/chat/composer/Composer.test.tsx :: sends a typed @Name as plain text, and a
   restored draft as it was; keeps the mentions picked from the list with the draft; forgets the picked
   mentions when the draft is emptied; core/stores/local.test.ts :: keeps the mentions picked for a
@@ -2535,9 +2563,14 @@ accessibility.
   `key=value` pairs (and a `?` left empty) and leaves URLs inside code spans and fenced blocks as
   typed. The plugins' decorations in the message list (note badge, keyword chip) are not tab stops;
   their text is in the message row for screen readers. No permission model for plugins (only
-  built-ins exist); `si` stays in the Clear URLs list.
+  built-ins exist); `si` stays in the Clear URLs list. A plugin's `start` or `stop` that has not
+  settled after 3 s marks the plugin failed ("didn't start/stop in time") and tears its
+  registrations down, so it can never block quitting; it can still be switched off. Once the
+  runtime is stopped (the app is being disposed) nothing starts again and settings changes are no
+  longer followed; a retry never starts a plugin that was switched off meanwhile; an error reported
+  after a plugin stopped is ignored.
 - **Why**: Plan (plugin platform); bug reports.
-- **Pinned by**: core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
+- **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all); core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
   booster or transform that keeps throwing once, until Retry; ui/features/settings/
   plugins/*.test.tsx (Reset to defaults); core/stores/settings.test.ts :: resets a plugin to its
   defaults but keeps the keys it is told to; core/stores/settings.p4.test.ts; core/services/
@@ -3075,9 +3108,15 @@ accessibility.
 
 - **Rule**: A new instance waits at most 10 s for the previous instance's teardown. Quitting does not
   wait on unanswered requests. The close handshake flushes the last encrypted write (3 s fallback).
+  Teardown runs every step even if one throws (the failure is logged) and always disconnects the
+  backend; a backend attach that finishes after teardown began is undone at once. The window's close
+  handler is unregistered when the storage gate unmounts.
 - **Why**: Data safety.
 - **Pinned by**: platform/tauri/closeHandshake.test.ts (all four); app/DesktopBootedApp.dispose.test.tsx
-  (all four); app/DesktopBootedApp.test.tsx.
+  (all four); app/DesktopBootedApp.test.tsx; app/createSnowdrop.faulty.test.ts :: undoes a backend
+  attach that finishes after dispose already ran; dispose runs every cleanup and disconnects the
+  backend even when one cleanup throws; app/platform.test.ts :: returns a function that unregisters
+  the handler; app/StorageGate.test.tsx :: unregisters the close handshake on unmount.
 - **Not pinned**: the 10 s single-instance wait; a Rust test of the wait loop would pin it.
 
 ### H8. Microphone and paste are gated by gestures

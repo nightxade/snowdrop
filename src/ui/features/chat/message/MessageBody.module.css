@@ -89,8 +89,10 @@
   background: color-mix(in srgb, var(--snowdrop-spoiler-bg) 85%, var(--snowdrop-text));
 }
 
+/* Hidden text is not selectable, so a drag-copy cannot carry it out. */
 .spoilerText {
   opacity: 0;
+  user-select: none;
 }
 
 .spoiler[data-revealed] {

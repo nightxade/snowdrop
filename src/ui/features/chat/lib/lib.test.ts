@@ -74,6 +74,16 @@ describe('mention tokens', () => {
     expect(out.mentionIds).toEqual(['saml', 'sam']);
   });
 
+  it('keeps each person their own id when two share a label', () => {
+    const tokens = [
+      { id: 'u1', label: '@Alex' },
+      { id: 'u2', label: '@Alex' },
+    ];
+    expect(encodeMentions('@Alex and @Alex', tokens).mentionIds).toEqual(['u1', 'u2']);
+    // A third occurrence (one person mentioned twice) reuses the last id.
+    expect(encodeMentions('@Alex @Alex @Alex', tokens).mentionIds).toEqual(['u1', 'u2', 'u2']);
+  });
+
   it('sends an edited label as plain text', () => {
     const out = encodeMentions('@Sa Lee', [{ id: 'saml', label: '@Sam Lee' }]);
     expect(out).toEqual({ text: '@Sa Lee', mentionIds: [] });

@@ -79,8 +79,15 @@ export function displayedText(
   if (message.body === '' && message.poll) return message.poll.question;
   let text = message.body;
   if (!nameFor || !text.includes(MENTION_PLACEHOLDER)) return text;
+  // One mention per placeholder: the first range wins, as when the message is drawn.
+  const seen = new Set<number>();
   const mentions = message.ranges
-    .filter((r) => r.mentionId !== undefined && text.charAt(r.start) === MENTION_PLACEHOLDER)
+    .filter((r) => {
+      if (r.mentionId === undefined || text.charAt(r.start) !== MENTION_PLACEHOLDER) return false;
+      if (seen.has(r.start)) return false;
+      seen.add(r.start);
+      return true;
+    })
     .sort((a, b) => b.start - a.start);
   for (const r of mentions) {
     text = `${text.slice(0, r.start)}@${nameFor(r.mentionId ?? '')}${text.slice(r.start + 1)}`;

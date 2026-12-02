@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MENTION_PLACEHOLDER, parseMarkdownToRanges, type BodyRange } from '@/core/domain';
@@ -249,5 +250,67 @@ describe('MessageBody', () => {
     expect(isJumbo(':wave::wave:', [], wave)).toBe(true);
     // Unresolved: just text, never jumbo.
     expect(isJumbo(':mystery:', [], wave)).toBe(false);
+  });
+});
+
+describe('MessageBody under monospace', () => {
+  const mono = (length: number): BodyRange => ({ start: 0, length, style: 'monospace' });
+
+  it('keeps a spoiler inside monospace hidden', () => {
+    const { container } = renderBody('secret1234', [
+      mono(10),
+      { start: 0, length: 6, style: 'spoiler' },
+    ]);
+    expect(container.querySelector('[class*=spoiler]')).not.toBeNull();
+    expect(container.querySelector('code > [class*=spoiler]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Spoiler/u }));
+    expect(container.querySelector('code')?.textContent).toBe('secret1234');
+  });
+
+  it('keeps a spoiler that only overlaps monospace hidden', () => {
+    const { container } = renderBody('secret1234', [
+      mono(6),
+      { start: 3, length: 7, style: 'spoiler' },
+    ]);
+    expect(container.querySelector('[class*=spoilerText]')?.textContent).toContain('ret');
+    expect(container.querySelector('code')?.textContent).toContain('sec');
+  });
+
+  it('keeps a spoiler hidden in a multi-line code block and in a preview', () => {
+    const ranges: BodyRange[] = [mono(9), { start: 0, length: 4, style: 'spoiler' }];
+    const block = renderBody('pass\nword', ranges);
+    expect(block.container.querySelector('pre [class*=spoilerText]')?.textContent).toBe('pass');
+    cleanup();
+    const { container } = render(
+      <MessageBody
+        body="secret1234"
+        ranges={[mono(10), { start: 0, length: 6, style: 'spoiler' }]}
+        selfId="me"
+        nameFor={nameFor}
+        preview
+      />,
+    );
+    expect(container.querySelector('[class*=spoilerText]')?.textContent).toBe('secret');
+  });
+
+  it('shows a mention inside monospace as @name, never the placeholder', () => {
+    const body = `hi ${MENTION_PLACEHOLDER} x`;
+    const { container } = renderBody(body, [
+      { start: 3, length: 1, mentionId: 'sam' },
+      { start: 0, length: 6, style: 'monospace' },
+    ]);
+    expect(container.textContent).not.toContain(MENTION_PLACEHOLDER);
+    expect(container.querySelector('code')?.textContent).toBe('hi @Sam Lee x');
+  });
+
+  it('renders other styles nested in monospace', () => {
+    const { container } = renderBody('abcdef', [mono(6), { start: 0, length: 3, style: 'bold' }]);
+    expect(container.querySelector('code strong')?.textContent).toBe('abc');
+  });
+
+  it('keeps a hidden spoiler out of a text selection', () => {
+    const css = readFileSync('src/ui/features/chat/message/MessageBody.module.css', 'utf8');
+    const rule = /\.spoilerText\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/user-select:\s*none/u);
   });
 });

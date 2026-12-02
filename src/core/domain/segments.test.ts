@@ -9,6 +9,7 @@ import {
   type Segment,
 } from './segments';
 import { MAX_BODY_RANGES, type BodyRange, type TextStyle } from './types';
+import { makeMessage } from './testing';
 
 const text = (t: string): Segment => ({ type: 'text', text: t });
 
@@ -317,5 +318,13 @@ describe('range limits and complexity', () => {
     t = performance.now();
     rangesToSegments(body, ranges, Infinity);
     expect(performance.now() - t).toBeLessThan(2500);
+  });
+});
+
+describe('messageSummary and bidi controls', () => {
+  it('strips bidi controls from the body text', async () => {
+    const { messageSummary } = await import('./messageSummary');
+    const message = makeMessage({ body: 'pay ‮exe.txt⁩ now‏' });
+    expect(messageSummary(message, () => '')).toBe('pay exe.txt now');
   });
 });

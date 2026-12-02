@@ -9,6 +9,9 @@ export interface SummaryOptions {
   icon?: boolean;
 }
 
+/** Bidi controls (same set as core/lib stripBidiControls; domain is a leaf layer). */
+const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
 /** "Photo", "3 photos", "Video", "Voice message" or the file's name, for an attachment-only message. */
 function attachmentLabel(message: SummarySource): string | null {
   const [first] = message.attachments;
@@ -33,6 +36,7 @@ export function messageSummary(
   options: SummaryOptions = {},
 ): string {
   const text = bodyToPlainText(message.body, message.ranges, nameFor, { hideSpoilers: true })
+    .replace(BIDI_CONTROLS, '')
     .replace(/\s+/gu, ' ')
     .trim();
   if (text) return text;
