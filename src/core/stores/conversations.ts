@@ -39,7 +39,7 @@ export interface ConversationsState {
   bumpActivity(id: ConversationId, at: number): void;
   setReadCursors(cursors: Record<ConversationId, number>): void;
   setUnread(id: ConversationId, unread: UnreadState): void;
-  /** Counts a newly stored message if it's unread; see countsAsUnread. */
+  /** Counts a newly stored message if it's unread (once per message, however often applied); see countsAsUnread. */
   applyIncoming(message: Message, selfId: string): void;
   /** Un-counts a message that stopped counting (deleted) if it was unread. */
   applyRemoval(message: Message, selfId: string): void;
@@ -106,9 +106,21 @@ export function isMuted(muted: MuteState, now: number): boolean {
 
 export function createConversationsStore(): ConversationsStore {
   return createStore<ConversationsState>()((set, get) => {
+    // The messages counted into each badge (id -> seq), so the same message applied twice (a
+    // replayed event) counts once. A message at or below the read cursor is dropped from it: the
+    // cursor already keeps that one from counting.
+    const counted = new Map<ConversationId, Map<Message['id'], number>>();
     const adjustUnread = (message: Message, selfId: string, delta: 1 | -1): void => {
       const id = message.conversationId;
       if (!countsAsUnread(message, selfId, get().readCursors[id])) return;
+      const ids = counted.get(id) ?? new Map<Message['id'], number>();
+      if (delta === 1) {
+        if (ids.has(message.id)) return;
+        ids.set(message.id, message.seq ?? 0);
+        counted.set(id, ids);
+      } else {
+        ids.delete(message.id);
+      }
       const current = get().unread[id] ?? NO_UNREAD;
       get().setUnread(id, {
         count: Math.max(0, current.count + delta),
@@ -141,12 +153,19 @@ export function createConversationsStore(): ConversationsStore {
       removeMany: (ids) => {
         if (ids.length === 0) return;
         const drop = new Set<ConversationId>(ids);
+        for (const id of drop) counted.delete(id);
         set((s) => ({
           byId: Object.fromEntries(
             Object.entries(s.byId).filter(([id]) => !drop.has(id as ConversationId)),
           ),
           lastMessage: Object.fromEntries(
             Object.entries(s.lastMessage).filter(([id]) => !drop.has(id as ConversationId)),
+          ),
+          unread: Object.fromEntries(
+            Object.entries(s.unread).filter(([id]) => !drop.has(id as ConversationId)),
+          ),
+          readCursors: Object.fromEntries(
+            Object.entries(s.readCursors).filter(([id]) => !drop.has(id as ConversationId)),
           ),
         }));
       },
@@ -175,6 +194,11 @@ export function createConversationsStore(): ConversationsStore {
         const current = s.unread[id] ?? NO_UNREAD;
         const hadUnread = current.count > 0;
         if (cursor !== undefined && cursor >= upToSeq && !hadUnread) return false;
+        const ids = counted.get(id);
+        if (ids) {
+          const upTo = Math.max(cursor ?? upToSeq, upToSeq);
+          for (const [messageId, seq] of ids) if (seq <= upTo) ids.delete(messageId);
+        }
         const remaining: UnreadState = read
           ? {
               count: Math.max(0, current.count - read.count),

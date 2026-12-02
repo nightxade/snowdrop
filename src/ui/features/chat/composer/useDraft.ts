@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ConversationView } from '@/core/domain';
 import { localSelectors } from '@/core/stores';
 import { useSnowdrop } from '@/ui/hooks';
@@ -26,13 +26,8 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
     },
     [stores, conversationId],
   );
-  // What the field holds right now, readable after an await (a failed send puts the draft
-  // back only if nothing has been typed meanwhile).
-  const currentText = useRef(text);
-
   const setText = useCallback(
     (next: string) => {
-      currentText.current = next;
       setTextState(next);
       setError(null);
       stores.local.getState().setDraft(conversationId, next);
@@ -50,11 +45,14 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
     [send, conversationId],
   );
 
-  /** Puts back the words a send that did not go out took (never over newer input). */
+  /**
+   * Puts back the words a send that did not go out took, never over newer input: the stored draft
+   * is what counts (this composer may be a new one by now, with the chat reopened and typed in).
+   */
   const restoreDraft = (draft: { text: string; tokens: MentionToken[] }) => {
-    if (currentText.current !== '' || draft.text === '') return;
+    if (draft.text === '' || localSelectors.draft(conversationId)(stores.local.getState()) !== '')
+      return;
     // Not `setText`: that would also clear the error that says why it came back.
-    currentText.current = draft.text;
     setTextState(draft.text);
     stores.local.getState().setDraft(conversationId, draft.text);
     setTokens(draft.tokens);

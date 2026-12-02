@@ -12,6 +12,7 @@ import {
   type SpaceSelection,
   type SpacesData,
   type Stores,
+  localOrganisation,
 } from '@/core/stores';
 import { useCatchUpShelf, useFrozenWhile, useNow, useStores } from '@/ui/hooks';
 import {
@@ -135,7 +136,7 @@ function parseFlags(text: string): Map<string, { count: number; mentions: number
 function useAttention(catchingUp: boolean, ready: boolean): (id: ConversationId) => boolean {
   const stores = useStores();
   const now = useNow(60_000);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const live = useStore(stores.conversations, (s) => unreadFlags(s.unread));
   const shelf = useCatchUpShelf();
   const flags = useFrozenWhile(live, catchingUp, ready, { shelf, key: 'flags' });
@@ -167,7 +168,7 @@ export function useSidebarModel(): SidebarModel {
   const space = useStore(stores.ui, uiSelectors.selectedSpace);
   const selected = useStore(stores.ui, uiSelectors.selectedConversation);
   const byId = useStore(stores.conversations, (s) => s.byId);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const homeCollapsed = useStore(stores.spaces, (s) => s.homeCollapsed);
   const splitByType = useStore(stores.settings, (s) => s.appearance.splitHomeByType);

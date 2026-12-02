@@ -9,6 +9,7 @@ import {
   selectConversationViews,
   spacesSelectors,
   uiSelectors,
+  localOrganisation,
 } from '@/core/stores';
 import { conversationFocusTarget, useNow, useSnowdrop } from '@/ui/hooks';
 import { ConversationAvatarById } from '@/ui/features/conversation';
@@ -51,7 +52,7 @@ export function QuickSwitcher({
   const app = useSnowdrop();
   const { stores, commands } = app;
   const byId = useStore(stores.conversations, (s) => s.byId);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const unread = useStore(stores.conversations, (s) => s.unread);
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const spaceOrder = useStore(stores.spaces, spacesSelectors.orderedIds);

@@ -200,6 +200,31 @@ describe('messagesStore windows', () => {
   });
 });
 
+describe('messagesStore after a window closed', () => {
+  it('leaves no stub window behind once the load that was in flight ends', () => {
+    const store = createMessagesStore();
+    store
+      .getState()
+      .replaceWindow(conv, [m('a', 10)], { hasMoreBefore: false, hasMoreAfter: false });
+    store.getState().closeWindow(conv);
+    store.getState().setLoading(conv, true);
+    // A first load shows its spinner from the window it starts.
+    expect(messagesSelectors.window(conv)(store.getState()).loading).toBe(true);
+    store.getState().setLoading(conv, false);
+    expect(store.getState().windows[conv]).toBeUndefined();
+  });
+
+  it('keeps a loaded window when loading ends', () => {
+    const store = createMessagesStore();
+    store.getState().setLoading(conv, true);
+    store
+      .getState()
+      .replaceWindow(conv, [m('a', 10)], { hasMoreBefore: false, hasMoreAfter: false });
+    store.getState().setLoading(conv, false);
+    expect(seqs(store)).toEqual([10]);
+  });
+});
+
 describe('createRenderItemsSelector', () => {
   it('recomputes only when layout inputs change', () => {
     const store = createMessagesStore();

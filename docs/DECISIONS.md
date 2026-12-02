@@ -100,10 +100,12 @@ accessibility.
 ### S3. History import stays out of the sidebar
 
 - **Rule**: The background history import pauses while catching up and never touches notifications or
-  the sidebar.
+  the sidebar. "Clear history" during an import ends that run (it writes and saves nothing more) and
+  the next start begins from scratch.
 - **Why**: The import must not cause sidebar churn or notifications for old messages.
 - **Pinned by**: core/services/historyImport.test.ts :: pauses while catching up and resumes once it
-  clears; does not touch stores other than session (no notifications, no sidebar churn).
+  clears; does not touch stores other than session (no notifications, no sidebar churn); describe
+  "reset() while a page is being fetched" (both).
 
 ### S4. Combined Home list by default
 
@@ -158,6 +160,12 @@ accessibility.
   unreadSync.test.ts :: re-counts when the earliest mute ends, with no store change; re-arms to the new
   earliest end when the mutes change, and stops with none left; is cancelled on dispose;
   core/stores/views.test.ts :: nextMuteEnd.
+- **Also**: A message is counted into the badge once, however often it is applied (a replayed
+  event), until it is removed (core/stores/conversations.test.ts :: counts the same message once,
+  however often it is applied; counts a message again once it was removed and comes back). Typing a
+  draft changes no view: views carry no draft (read it with `localSelectors.draft`), a chat whose own
+  state did not change keeps its view, and the sidebar model is not recomputed per keystroke
+  (ui/features/sidebar/useSidebarModel.drafts.test.tsx; was one recompute per keystroke).
 
 ### S8. Mark as unread
 
@@ -851,13 +859,15 @@ accessibility.
   stored message, re-armed after each purge and whenever an earlier one appears; the beat stays as a
   backstop. History never shows a message that is already past its expiry (after a restart, before
   the first purge ran): a page read leaves it out and has it purged. The countdown on a row follows
-  the minute clock (a read-timer one does not).
+  the minute clock (a read-timer one does not). Stopping the sync (sign-out, account switch) ends a
+  purge in flight too: it re-arms no timer and purges nothing more.
 - **Why**: Signal parity; a user bug.
 - **Pinned by**: core/services/activity.test.ts :: starts it when the phone reads the message; counts
   the timer from the phone’s read time, so a long-due message goes at once; is the conversation’s
   timer when the send goes out, not when it is acknowledged; purges on schedule long after the
   connection finished starting; core/services/ExpiryService.test.ts :: purges a message with a timer
-  longer than the beat at its time, not at a later beat; arms the next expiry found in the repository
+  longer than the beat at its time, not at a later beat; does not re-arm a timer when stopped during
+  a purge; purges nothing once stopped, whatever was in flight; arms the next expiry found in the repository
   after a purge; core/persistence/MessageRepository.test.ts :: reports the earliest expiry of any
   stored message; core/services/services.test.ts :: never shows a message already past its expiry,
   and has it purged; journeys/test_expiry.py :: a_message_with_a_long_timer_goes_when_its_time_is_up
@@ -867,13 +877,16 @@ accessibility.
 ### C24. Unread reactions and votes
 
 - **Rule**: Reactions and poll votes from others on your messages are tracked as unread news, never
-  as a message; reading the chat sends a sync-only read for each target.
+  as a message; reading the chat sends a sync-only read for each target. A reaction that beat its
+  message (an own message synced from the phone, or one of your sends not yet acknowledged) counts
+  as news when the message turns up, the same either way.
 - **Why**: Signal parity.
 - **Pinned by**: core/services/activity.test.ts :: reads a reaction at once while the chat is on
   screen, and syncs it as a read of the target; sends the reaction sync next to the receipts for
   unread messages, never as a receipt; only counts someone else’s reaction to the user’s own message,
   once per emoji; reads a vote at once on screen, and syncs it as a read of the poll; keeps a vote
-  unread while away, and never counts it as a message.
+  unread while away, and never counts it as a message; counts a reaction that beat the
+  acknowledgement of a send as news, like a synced send.
 
 ### C25. A reader's place holds while rows above change size
 
@@ -1004,8 +1017,9 @@ accessibility.
 ### M4. Failed and unconfirmed sends
 
 - **Rule**: A failed send says "Failed to send" with Retry and Discard. A send that timed out or
-  whose answer couldn't be read is "May have sent" with "Send again" and a warning on every retry
-  surface. A send cut off by quit comes back as "May have sent" with its outbox entry kept. Retry is
+  whose answer couldn't be read (not JSON, not a JSON-RPC reply, a result that doesn't decode: the
+  adapter says `maybe-sent` for any failure after a mutating request went out, except an explicit
+  error reply) is "May have sent" with "Send again" and a warning on every retry surface. A send cut off by quit comes back as "May have sent" with its outbox entry kept. Retry is
   single-flight.
 - **A change made to a message that is still sending**: if its send then fails, nothing went out.
   A delete discards the message (no row, no outbox entry, no failure dialog, no safety-number
@@ -1013,12 +1027,23 @@ accessibility.
   is dropped, as there is nothing to react to. Pinned by core/services/services.test.ts :: changes
   queued on a message whose send then fails (all three); journeys/test_delete.py ::
   deleting_a_message_that_is_sending_discards_it_when_the_send_fails.
+- **A send that never reached the outbox** (the repository refused the write): the optimistic row
+  goes, the error is reported and thrown (the composer puts the draft back, P5), and the preview
+  moves off it. Discarding an unsent message, or its chat being deleted, while it is being written
+  leaves nothing stored (no outbox entry to come back after a restart); a discard or a removed row
+  also moves the sidebar preview off it.
+- **Not done**: a user action (react, edit, delete) on a pending row in the instant between the
+  backend's answer and the row becoming the real message returns false and does nothing.
 - **Why**: Data safety: never double-send silently.
-- **Pinned by**: ui/features/chat/message/MessageNotes.test.tsx (all); core/services/services.test.ts
+- **Pinned by**: core/services/races.test.ts :: describe "staging a send" (both), describe "the
+  sidebar preview after an unsent message goes" (both); ui/features/chat/message/MessageNotes.test.tsx (all); core/services/services.test.ts
   :: a send that timed out is marked unconfirmed, and a retry clears that; marks a send aborted by
   shutdown as unconfirmed, not as a plain failure; core/services/races.test.ts :: two overlapping
   retry() calls send exactly once; app/DesktopBootedApp.quit.test.tsx :: records "may have sent"
-  before the exit flush writes the repository.
+  before the exit flush writes the repository; core/backend/signal-cli/rpc.test.ts :: says a mutating
+  call whose reply cannot be decoded or validated may have been carried out; keeps an explicit
+  JSON-RPC error reply to a mutating call not-sent; core/backend/signal-cli/SignalCliBackend.test.ts ::
+  a send whose reply cannot be read.
 
 ### M5. Forward
 
@@ -1605,7 +1630,9 @@ accessibility.
   disappearing-messages chat cannot push the user's own deletes out; a chat delete as one "cleared up to" sent time per conversation), and neither the
   older-history paging, the background import nor the first-sight seed writes a message it names. A
   delete from the phone for a message or chat not imported yet is kept too, so the later import
-  skips it. A message that arrives live after a chat delete still shows. Sign-out and erasing local
+  skips it. A live message is checked against the same record (a replay after a restart of a message deleted for
+  me, expired, or sent at or before its chat's cleared time does not come back, and an edit or a
+  reaction naming one stays dropped); a message sent after a chat delete is new and shows. Sign-out and erasing local
   data remove the record with the rest.
   Deleting a single attachment on the phone is applied too: the attachment goes from the message here
   (matched by its client uuid, else the digest of its encrypted blob; no match changes nothing) and
@@ -1626,7 +1653,9 @@ accessibility.
   core/services/deletedMessages.test.ts (the record, its bound and erase; a deleted oldest message
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
-  a message after a chat delete still shows); app/dataScope.test.ts :: includes the record of
+  a message after a chat delete still shows); core/services/syncReplay.test.ts :: describe "a replay
+  after a restart" (deleted for me, expired, cleared chat, edit of a deleted message);
+  app/dataScope.test.ts :: includes the record of
   deleted messages; core/services/deletedMessages.test.ts :: stays small once sealed at its bound, so
   it cannot crowd out the other stored keys (both lists full, under 750 KB); keeps expired ids apart:
   filling their list never drops a delete the user made; reads a version 1 record; core/backend/
@@ -1658,9 +1687,11 @@ accessibility.
   message and says so in an error toast, as a failed delete, vote or edit does: "Couldn't send your
   reaction", "Couldn't remove your reaction", "Couldn't pin that message", "Couldn't unpin that
   message".
+- **A failed reaction undoes only itself**: if your reaction has since become another one (a later
+  click that went through), that stays; the failed one restores what it replaced.
 - **Why**: Decided with the connection fixes: it used to vanish without a word.
 - **Pinned by**: ui/features/chat/message/actions.test.tsx :: describe "a reaction or pin that could
-  not be sent" (all four).
+  not be sent" (all four); core/services/races.test.ts :: describe "overlapping reactions" (both).
 
 ### M20. Quick reply and quick edit keys
 
@@ -1791,12 +1822,14 @@ accessibility.
 ### P5. A failed send restores the draft
 
 - **Rule**: Words, files and reply come back when a send throws before staging (and for a sticker
-  send); text typed meanwhile is not overwritten. If the send fails after staging, the failed message
+  send); text typed meanwhile is not overwritten, even when the chat was left and reopened (a new
+  composer) before the send failed: the stored draft decides. If the send fails after staging, the failed message
   stays instead of a restored draft.
 - **Why**: Data safety; bug reports.
 - **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: puts the words, the files and the reply
   back when a send throws; does not overwrite what was typed while a failing send was out; leaves the
-  failed message, not a restored draft, when the send fails after staging it; ui/features/chat/
+  failed message, not a restored draft, when the send fails after staging it; does not overwrite a
+  newer draft when the composer was reopened before the send failed; ui/features/chat/
   composer/StickerPicker.test.tsx :: puts the reply back when the sticker send throws before anything
   is staged.
 
@@ -2131,13 +2164,15 @@ accessibility.
   or the file name; previews off hides the text; a message request shows the sender and "Message
   Request", never the text; spoilers are masked. A keyword alert adds its keyword to the body only
   where the text itself would show: with previews off, or for a message request, the body stays
-  "New message" / "Message Request" (the alert still fires).
+  "New message" / "Message Request" (the alert still fires). A message, reaction or vote from a blocked
+  person, or in a blocked group, never notifies (a backstop: signal-cli normally drops them, V4).
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/services/NotificationService.test.ts :: notifies for a new message with group
   title and author prefix; summarises attachment-only messages; shows the sender and "Message
   Request", never the text, for an unaccepted direct chat; hides text when previews are off and never
   reveals spoilers; names the sender and the group in the title for an unaccepted group; a keyword
-  alert never names the keyword when previews are off or for a message request.
+  alert never names the keyword when previews are off or for a message request; never notifies for a
+  message from a blocked sender, or in a blocked group.
 
 ### N6. Reaction and poll notifications
 
@@ -2295,15 +2330,19 @@ accessibility.
 ### D8. Attachment cache
 
 - **Rule**: Object URLs are evicted past 64 MB or 200 entries but never while a mounted component
-  retains one; an unmounted tile aborts its download.
-- **Why**: Memory.
+  retains one; an unmounted tile aborts its download. A reconnect does not revoke a URL a mounted
+  component still holds: it leaves the cache and is revoked when its holders release it. A second
+  download of the same file (a forced refresh) revokes the URL it replaces. Data from signal-cli that
+  is not valid base64 is an `invalid-response` error, never a raw exception.
+- **Why**: Memory; a leaked blob URL, and a picture that vanished under a reader on reconnect.
 - **Pinned by**: core/backend/signal-cli/params.test.ts :: evicts least-recently-used entries over the
   byte budget, skipping ones still in use; still evicts by entry count under the byte budget; a single
   file larger than the whole budget is kept while retained, and evicted on release; ui/features/chat/
   message/useAttachmentUrl.test.tsx :: retains on mount and releases on unmount, once each,
   regardless of retries; aborts the download when the tile unmounts; params.test.ts :: ships with a
   200-entry and a 64 MB budget (D8) (a resolver with no budget options: the 201st entry evicts the
-  oldest, exactly 64 MB stays and one byte more evicts).
+  oldest, exactly 64 MB stays and one byte more evicts); params.test.ts :: AttachmentResolver:
+  overlapping downloads, clear() and bad data (all three).
 
 ### D9. Link preview fetching (Rust)
 
@@ -2622,9 +2661,11 @@ accessibility.
 - **Rule**: Read receipts, typing indicators and link previews (and "show read receipts") follow the
   phone's synced values, and changes made in Snowdrop go back through `updateConfiguration`. Nothing is
   sent before the first read on connect (receipts held, typing and previews wait). With read receipts
-  off, others' read marks are hidden.
+  off, others' read marks are hidden. A receipt that waited for the settings is decided as the chat
+  is when they arrive: one blocked or no longer accepted meanwhile gets no receipt (only the sync to
+  your own devices).
 - **Why**: Signal Desktop parity.
-- **Pinned by**: core/services/phonePrivacy.test.ts (all); core/stores/privacy.test.ts (all five);
+- **Pinned by**: core/services/phonePrivacy.test.ts (all, incl. the blocked-while-held case); core/stores/privacy.test.ts (all five);
   ui/features/settings/pages/PrivacyPage.test.tsx.
 
 ### V2. Reading in Snowdrop marks messages read on the phone
@@ -2636,11 +2677,16 @@ accessibility.
   down) the read position has already moved, so what failed is kept, one entry per chat, the messages
   coalesced and bounded (200 per chat, 100 chats), and sent again when the connection comes back and
   with the next read that goes out. Once sent it is forgotten, so nothing goes twice; a stopped
-  session forgets it.
+  session forgets it. It is kept in memory only: a read whose receipt or sync failed is not sent again
+  after a restart (the read position itself is saved).
+- **A read made on the phone for a message not stored yet** (out of order) is kept, with the bounds
+  and time limit of the other operations that beat their message, and applied when the message
+  arrives, so it does not arrive unread.
 - **Why**: Bug report: the phone still showed the messages as unread.
 - **Pinned by**: core/services/readSync.test.ts (all ten); core/services/ReadStateService.test.ts
   (describe "a read that could not be sent while the connection was down", all six);
-  journeys/test_connection.py :: a_chat_read_during_an_outage_is_reported_once_the_connection_is_back.
+  journeys/test_connection.py :: a_chat_read_during_an_outage_is_reported_once_the_connection_is_back;
+  core/services/readSync.test.ts :: describe "a read sync that beats its message" (both).
 
 ### V3. Message requests
 
@@ -2650,10 +2696,11 @@ accessibility.
   typing indicators, media waits behind Download, links are inert, and a request bar (Accept, Delete,
   Block; Unblock when blocked) replaces the composer. Accepting shares the profile and sends receipts
   for what was already read; it never un-accepts; delete keeps the chat from coming back unless a new
-  message arrives.
+  message arrives. If the stored messages of a deleted request could not be removed at the time, they
+  are removed on the next connect (the chat stays marked deleted until then).
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/domain/messageRequests.test.ts (all); core/services/messageRequests.test.ts
-  (all); ui/features/chat/message/messageRequestMedia.test.tsx.
+  (all, incl. a delete whose stored messages could not be removed is finished later); ui/features/chat/message/messageRequestMedia.test.tsx.
 
 ### V4. Block and unblock
 
@@ -2718,7 +2765,9 @@ accessibility.
   to send" line, with Review safety number and Retry, is the way in (not once the chat was blocked
   meanwhile: nothing is sent into it, so both go and an open dialog closes, M1). The viewer's "Not approved yet"
   and its hint follow the live trust state, so they go once the number is marked verified, and the
-  Mark as verified button keeps focus while it works.
+  Mark as verified button keeps focus while it works. Only a changed-number line that is new makes
+  the key untrusted: the same line delivered again (a replay) does not undo a verification made
+  since.
 - **Why**: Signal Desktop parity; bug: the dialog opened asynchronously and took focus mid-typing.
 - **Pinned by**: ui/features/safety/safety.test.tsx (all); ui/features/chat/message/
   MessageNotes.safety.test.tsx; app/userInput.test.ts; app/createSnowdrop.test.ts :: a send refused
@@ -2726,7 +2775,8 @@ accessibility.
   a_failed_send_opens_the_safety_number_dialog_when_the_user_is_idle,
   a_failed_send_does_not_take_focus_from_typing; ui/features/safety/safety.test.tsx ::
   stops saying the key is not approved once it is marked verified; ui/features/chat/list/SystemRow.test.tsx :: shows View Safety Number;
-  src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
+  core/services/syncReplay.test.ts :: does not flip a verified key to untrusted for a safety-number
+  line already seen; src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
   trust_takes_one_person_and_one_selector.
 
 ### V8. Recycled numbers
@@ -2779,10 +2829,15 @@ accessibility.
   and group permissions; "You added…" lines. A group name is at most 32 characters and 1024 bytes
   (a description 480 and 8192): the byte cap keeps one character, a ZWJ sequence that can be
   extended without end, from growing without limit when typed a code unit at a time. A group
-  dialog open when its action stops being possible closes (M15).
-- **Why**: Signal Desktop parity.
+  dialog open when its action stops being possible closes (M15). When a group's update is re-listed
+  and says we are no longer a member (removed on the phone, or left there), the group is marked left
+  as if we had left it (remembered, announced to the chat list, read-only with history) and the
+  line "You are no longer a member of this group." is added; an update for a group we never joined (an
+  invite) is not listed and says nothing.
+- **Why**: Signal Desktop parity; bug: a removed-from group stayed writable until the next listing.
 - **Pinned by**: ui/features/groups/groups.test.tsx (all); test/groupService.test.ts (all);
-  core/domain/groups.test.ts (all six).
+  core/domain/groups.test.ts (all six); core/backend/signal-cli/SignalCliBackend.test.ts :: a group
+  update that says we are no longer a member (both).
 
 ### V13. Sign-out and erase
 
@@ -2870,12 +2925,17 @@ accessibility.
 - **Rule**: Groups are re-listed after the phone's sync lands and at 5, 20 and 60 s and 3 minutes
   after connecting. Settings > Connection has "Sync contacts and groups"; conversations note that
   history from before linking isn't available; history attachments offer "Get from phone"; imported
-  history never resurrects deleted requests or ended polls.
-- **Why**: User bug: the chat list was empty after linking.
+  history never resurrects deleted requests or ended polls. A sync that lands while a listing is in
+  flight is never lost to it: forcing a listing during one queues exactly one more, started when the
+  current ends, and the ten-minute freshness window counts from the start of that last request.
+- **Why**: User bug: the chat list was empty after linking; bug: a groups sync that landed during the
+  connect-time listing was missing for ten minutes.
 - **Pinned by**: core/backend/signal-cli/SignalCliBackend.test.ts :: re-lists groups too; keeps
   checking while there are no groups yet, so a late sync still lands; ui/features/settings/pages/
   ConnectionPage.test.tsx :: calls sendSyncRequest, then re-lists; ui/features/chat/list/
-  ConversationIntro.test.tsx (both).
+  ConversationIntro.test.tsx (both); core/backend/signal-cli/SignalCliBackend.test.ts :: a forced
+  reload while a listing is in flight (both); core/backend/signal-cli/directory.test.ts :: queues one
+  follow-up for any number of forced loads during a request, started after it ends.
 
 ### V19. A reaction is one emoji
 
@@ -2884,11 +2944,18 @@ accessibility.
   digits and letters, and an empty string are dropped quietly, whether the reaction arrives live, as a
   sync from the phone or in imported phone history. A reaction pill is also at most 120 px wide and
   clips what is past that, so nothing can paint over the conversation.
+- **Where and when it applies**: a reaction applies only to a message in the conversation it names
+  (a person cannot attach one to a message of a chat they are not in), and one older, by its own
+  time, than the one already applied from that person (a replay, or a late removal of it) is
+  ignored. A removal is not remembered once applied, so a replayed older reaction after it still
+  lands.
 - **Why**: Security audit: a 960-character "reaction" painted a fake message over the real ones.
 - **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: reactions (all); core/lib/
   lib.test.ts :: isReactionEmoji (both); core/services/services.test.ts :: keeps a reaction only when it
   is a single emoji, whichever backend delivered it; core/backend/signal-cli/history/messages.test.ts ::
-  keeps only single-emoji reactions.
+  keeps only single-emoji reactions; core/services/activity.test.ts :: ignores a reaction that names
+  another chat than the one the message is in; core/domain/misc.test.ts :: ignores a reaction or
+  removal older than the one already applied for that author.
 - **Not pinned**: the pill's width limit (a style); a journey cannot send a long reaction any more.
 
 ### V20. What one received message may carry
@@ -2905,15 +2972,34 @@ accessibility.
 
 ### V21. A time that is not a real time is replaced
 
-- **Rule**: A message, edit, system line or reaction time outside the range a date can hold (beyond
-  8.64e15 ms) is replaced by the time the server received it, or by the time Snowdrop received it when
+- **Rule**: A message, edit, system line or reaction time that is not a positive whole number of
+  milliseconds, or is outside the range a date can hold (beyond 8.64e15 ms), is replaced by the time the server received it, or by the time Snowdrop received it when
   the server's is missing or also out of range, on the live path and in phone history. Every time
-  formatter gives an empty string for such a value instead of failing.
-- **Why**: Security audit: one message with a time of 9e15 crashed the whole conversation view.
+  formatter gives an empty string for such a value instead of failing. A time that only names another
+  message (a reaction's, a quote's, a read mark's or a delete's target) must be a positive whole
+  number, or the reaction, quote or item that carries it is dropped like any other invalid part.
+- **Why**: Security audit: one message with a time of 9e15 crashed the whole conversation view; a
+  fractional or negative time became a message id.
 - **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: a sender time outside the Date
   range (all); core/backend/signal-cli/history/messages.test.ts :: replaces a sent time beyond the Date
-  range by the receive time, else now; core/domain/misc.test.ts :: time formatters with a value
-  outside the Date range.
+  range by the receive time, else now; replaces a zero sent time; core/domain/misc.test.ts :: time
+  formatters with a value outside the Date range; core/backend/signal-cli/normalise/received.test.ts
+  :: numbers a sender controls (the times and the target times).
+
+### V22. What a sender's numbers and a sync message may do
+
+- **Rule**: A disappearing-message timer from the wire (or from the phone's history) is at most what
+  the protocol can carry, 4294967295 seconds, and never negative, so its expiry is always a real time.
+  A message, typing indicator or request answer whose group id is empty or not text is dropped; it is
+  never read as a direct message from the sender. A sync message (a message sent from another
+  device, read marks, a message-request answer, a verification, a delete) is acted on only when it
+  comes from one of our own devices; from anyone else none of it is.
+- **Why**: Security audit: an empty group id turned a group message into a direct one; a timer of 1e300
+  made an invalid date.
+- **Pinned by**: core/backend/signal-cli/normalise/received.test.ts :: numbers a sender controls
+  (clamp, group id), a sync message from someone else (both); core/backend/signal-cli/history/
+  messages.test.ts :: clamps a timer to what the protocol can carry; core/backend/signal-cli/
+  normalise/normalise.test.ts :: is not acted on when it does not come from the user’s own device.
 
 ---
 
@@ -3239,9 +3325,18 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 ### R2. Deleting a conversation
 
 - **Rule**: Deleting a conversation removes queued sends and abandons in-flight ones; remotely deleted
-  messages drop previews, custom emoji and failed recipients.
-- **Why**: Data safety.
-- **Pinned by**: core/services/services.test.ts :: does not recreate a message in a conversation
+  messages drop previews, custom emoji and failed recipients. A conversation gone for good also loses
+  what the interface held for it: the open editor and parked edits, the reply and its kept quote,
+  scroll position, unread marker and "scrolled up" flag (one list, `PER_CONVERSATION_STATE`, so a new
+  per-chat map cannot be missed), and its unread count and read cursor. If the chat comes back, it
+  opens clean.
+- **Why**: Data safety; a deleted request reopened on an editor for a message that no longer existed.
+- **Not pinned**: `gone` message ids are not cleared when the same id is stored again (no path stores
+  a removed id again).
+- **Pinned by**: core/stores/ui.test.ts :: loses all its per-conversation state, and the editor does
+  not come back; closes an edit that is open in it; covers every per-conversation map the store has;
+  core/stores/conversations.test.ts :: drops their unread and read cursors too;
+  core/services/services.test.ts :: does not recreate a message in a conversation
   deleted while its send was in flight; core/domain/misc.test.ts :: a remote delete leaves no link
   preview, custom emoji or failed-recipient residue.
 
@@ -3296,10 +3391,12 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 ### R8. Resource budgets
 
 - **Rule**: History keeps at most 8 conversations' windows in memory; avatars and attachments stay
-  within their budgets; typing no longer triggers a vault sync.
+  within their budgets; typing no longer triggers a vault sync. A load that ends on a window nothing
+  was ever loaded into (its chat was closed meanwhile) leaves no window behind.
 - **Why**: Performance.
 - **Pinned by**: core/services/services.test.ts :: closes the least-recently-opened conversation past
-  the cap.
+  the cap; core/stores/messages.test.ts :: leaves no stub window behind once the load that was in
+  flight ends.
   The attachment budget as shipped is pinned (D8).
 - **Not pinned**: the avatar budget as shipped (D6) and "typing never triggers a vault sync"; a Rust
   test counting syncs per typing event would pin the second.
@@ -3368,6 +3465,42 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 - **Pinned by**: core/stores/settings.test.ts :: reset; ui/features/settings/pages/DataPage.test.tsx ::
   says what is kept, and keeps the privacy and notification switches when it resets;
   journeys/test_dialogs.py :: reset_all_settings_keeps_the_privacy_switches_the_user_turned_off.
+
+### R13. A listing never overwrites a newer local change
+
+- **Rule**: A contact or group listing that was in flight when an event changed a conversation (a
+  disappearing timer, a group's name or photo, a group left) does not put the older value back, and
+  announces no conversation update carrying it. A listing or single-group reply from before a
+  disconnect and reconnect is dropped. When a group re-list that an update needs fails, it is tried
+  once more; if that fails too the groups are re-listed on next use and the update still leaves its
+  line ("The group was updated."), and the event is acknowledged either way. A refresh of the contacts
+  asked for by the same unknown sender, or the same unhandled sync type, happens at most once per ten
+  minutes.
+- **Why**: Bug: a timer set while the contact list loaded went back to off; a failed re-list lost a
+  group update for good.
+- **Pinned by**: core/backend/signal-cli/SignalCliBackend.test.ts :: listings that were in flight when
+  an event landed (both), a group re-list that fails (all three), refreshes an unknown author or sync
+  type triggers (all three); core/backend/signal-cli/directory.test.ts :: drops a single-group reply
+  that was in flight across a reset.
+
+### R14. An unreadable event, and a failed connect
+
+- **Rule**: An event the adapter cannot read because of a bug of its own (not because the data is bad)
+  is logged by the kind of failure only, never its message, and the resume position still moves on. A
+  connect that fails leaves nothing of the attempt: no version-dependent features, no selected
+  account, no queued work from it. A desktop stream that Rust reports as failed is stopped before
+  Retry, so no event is delivered twice. A backend chunk that failed to load shows `error` and is
+  imported again on the next connect. A send that fails for a recipient with neither a number nor an
+  ACI is still reported, under an id no contact has (shown as an unknown contact); a failure or error
+  kind named like an `Object.prototype` member (`constructor`) is "unknown" or `internal`.
+- **Why**: Bug: every Retry after a refused event stream doubled every event; a failed chunk load
+  left "connecting" forever.
+- **Pinned by**: core/backend/signal-cli/SignalCliBackend.test.ts :: an event that cannot be read; a
+  connect that fails; platform/tauri/TauriTransport.test.ts :: SignalCliBackend over the desktop transport; app/deferredBackend.test.ts
+  :: an adapter that fails to load (all three); app/backends.test.ts :: connectBackend after a failed
+  load; core/backend/signal-cli/params.test.ts :: recipientFailures (the last two); summariseReadReplies
+  :: a receipt type named like an Object.prototype member; platform/tauri/TauriTransport.test.ts ::
+  maps the error kind to internal, not to an Object.prototype member.
 
 ---
 

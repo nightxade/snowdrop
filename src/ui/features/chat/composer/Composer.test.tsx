@@ -557,6 +557,35 @@ describe('<Composer />', () => {
     expect(input.value).toBe('second thought');
   });
 
+  it('does not overwrite a newer draft when the composer was reopened before the send failed', async () => {
+    const { snowdrop, conv, input, typeText, view } = await setup();
+    typeText('old text');
+    let fail!: (e: Error) => void;
+    vi.spyOn(snowdrop.send, 'send').mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    fireEvent.keyDown(input, { key: 'Enter' });
+    view.unmount();
+    const chat = new ChatController();
+    renderWithSnowdrop(
+      snowdrop,
+      <ChatControllerProvider value={chat}>
+        <Composer conversationId={conv.id} />
+      </ChatControllerProvider>,
+    );
+    const second = screen.getByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(second, { target: { value: 'new text' } });
+    await act(async () => {
+      fail(new Error('nope'));
+      await Promise.resolve();
+    });
+    await settle();
+    expect(second.value).toBe('new text');
+    expect(snowdrop.stores.local.getState().conversations[conv.id]?.draft).toBe('new text');
+  });
+
   it('leaves the failed message, not a restored draft, when the send fails after staging it', async () => {
     const { snowdrop, conv, input, typeText } = await setup();
     typeText('staged then thrown');

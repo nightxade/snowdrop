@@ -3,7 +3,7 @@ import { memo, useState } from 'react';
 import { useStore } from 'zustand';
 import { CoreCommand, NavCommand } from '@/core/commands';
 import { formatDuration, type ConversationId } from '@/core/domain';
-import { isMuted, uiSelectors } from '@/core/stores';
+import { isMuted, uiSelectors, localOrganisation } from '@/core/stores';
 import { useSnowdrop, useKeybindLabel, useShellLayout } from '@/ui/hooks';
 import { ConversationAvatar, useConversationView, usePeer } from '@/ui/features/conversation';
 import { VerifiedBadge } from '@/ui/features/safety';
@@ -156,7 +156,7 @@ export const ChatHeader = memo(function ChatHeader({
  */
 function NavButton({ current, onOpen }: { current: ConversationId | null; onOpen: () => void }) {
   const { stores } = useSnowdrop();
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const waiting = useStore(stores.conversations, (s) => {
     const now = Date.now();
     const quiet = (id: string) => isMuted(local[id as ConversationId]?.muted ?? false, now);

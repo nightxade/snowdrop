@@ -7,6 +7,7 @@ import {
   totalUnread,
   type ConversationsState,
   type SpaceId,
+  localOrganisation,
 } from '@/core/stores';
 import { useCatchUpShelf, useFrozenWhile, useNow, useStores } from '@/ui/hooks';
 
@@ -50,7 +51,7 @@ function useHeldUnread(): (live: UnreadById) => UnreadById {
 export function useSpacesUnread(spaceIds: readonly SpaceId[]): RailUnread {
   const stores = useStores();
   const now = useNow(60_000);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const unreadOf = useHeldUnread();
   return useStore(
@@ -76,7 +77,7 @@ export function useSpacesUnread(spaceIds: readonly SpaceId[]): RailUnread {
 export function useHomeUnread(): RailUnread {
   const stores = useStores();
   const now = useNow(60_000);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const unreadOf = useHeldUnread();
   return useStore(

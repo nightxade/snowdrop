@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { conversationIdFor, makeConversation, makeMessage } from '@/core/domain/testing';
 import { computeUnread, conversationsSelectors, createConversationsStore } from './conversations';
-import { createLocalStore } from './local';
+import { createLocalStore, localSelectors } from './local';
 import { selectConversationViews, totalUnread } from './views';
 
 const conv = conversationIdFor('c');
@@ -84,10 +84,12 @@ describe('protocol vs local state', () => {
       conversations.getState().byId,
       local.getState().conversations,
     );
+    // Drafts are not in the views (typing would change them all): read through the selector.
     expect(views.map((v) => [v.title, v.pinned, v.draft])).toEqual([
       ['B', false, undefined],
-      ['A', true, 'wip'],
+      ['A', true, undefined],
     ]);
+    expect(localSelectors.draft(a)(local.getState())).toBe('wip');
     expect(
       selectConversationViews(conversations.getState().byId, local.getState().conversations),
     ).toBe(views);
@@ -100,7 +102,6 @@ describe('protocol vs local state', () => {
     expect(after.find((v) => v.id === a)).toMatchObject({
       title: 'A2',
       pinned: true,
-      draft: 'wip',
     });
   });
 
@@ -178,5 +179,48 @@ describe('lastMessage previews', () => {
     const acked = { ...pending, id: makeMessage({ sentAt: 99 }).id, seq: 9 };
     store.getState().noteLatest(acked);
     expect(store.getState().lastMessage[conv]).toBe(acked);
+  });
+});
+
+describe('removing conversations', () => {
+  it('drops their unread and read cursors too', () => {
+    const store = createConversationsStore();
+    const other = conversationIdFor('other');
+    store.getState().setUnread(conv, { count: 3, mentions: 1 });
+    store.getState().setUnread(other, { count: 2, mentions: 0 });
+    store.getState().setReadCursors({ [conv]: 5, [other]: 7 });
+    store.getState().removeMany([conv]);
+    expect(store.getState().unread[conv]).toBeUndefined();
+    expect(store.getState().readCursors[conv]).toBeUndefined();
+    expect(store.getState().unread[other]?.count).toBe(2);
+    expect(store.getState().readCursors[other]).toBe(7);
+  });
+});
+
+describe('applyIncoming', () => {
+  it('counts the same message once, however often it is applied', () => {
+    const store = createConversationsStore();
+    const one = makeMessage({
+      conversationId: conv,
+      authorId: 'a',
+      sentAt: 1,
+      seq: 1,
+      ranges: mention(SELF),
+    });
+    store.getState().applyIncoming(one, SELF);
+    store.getState().applyIncoming(one, SELF);
+    expect(store.getState().unread[conv]).toEqual({ count: 1, mentions: 1 });
+    store.getState().applyIncoming({ ...one, body: 'edited' }, SELF);
+    expect(store.getState().unread[conv]).toEqual({ count: 1, mentions: 1 });
+  });
+
+  it('counts a message again once it was removed and comes back', () => {
+    const store = createConversationsStore();
+    const one = makeMessage({ conversationId: conv, authorId: 'a', sentAt: 1, seq: 1 });
+    store.getState().applyIncoming(one, SELF);
+    store.getState().applyRemoval(one, SELF);
+    expect(store.getState().unread[conv]?.count ?? 0).toBe(0);
+    store.getState().applyIncoming(one, SELF);
+    expect(store.getState().unread[conv]?.count).toBe(1);
   });
 });

@@ -9,7 +9,13 @@
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import type { ConversationId } from '@/core/domain';
-import { sessionSelectors, totalUnread, uiSelectors, type Stores } from '@/core/stores';
+import {
+  sessionSelectors,
+  totalUnread,
+  uiSelectors,
+  type Stores,
+  localOrganisation,
+} from '@/core/stores';
 import { useNow } from '@/ui/hooks';
 import styles from './CoreStatusItems.module.css';
 
@@ -33,7 +39,7 @@ export function makeConversationStatusItem(stores: Stores) {
 export function makeUnreadStatusItem(stores: Stores) {
   return function UnreadStatusItem() {
     const now = useNow(60_000);
-    const local = useStore(stores.local, (s) => s.conversations);
+    const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
     const count = useStore(
       stores.conversations,
       useShallow(

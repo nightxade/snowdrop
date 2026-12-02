@@ -6,6 +6,7 @@ import {
   DEFAULT_LOCAL_CONVERSATION,
   selectConversationViews,
   sessionSelectors,
+  localOrganisation,
 } from '@/core/stores';
 import { ConversationAvatar } from '@/ui/features/conversation';
 import { useStores } from '@/ui/hooks';
@@ -27,7 +28,7 @@ export interface ConversationChecklistProps {
 export function ConversationChecklist({ selected, onChange, spaceId }: ConversationChecklistProps) {
   const stores = useStores();
   const byId = useStore(stores.conversations, (s) => s.byId);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const selfId = useStore(stores.session, sessionSelectors.selfId);
   const [query, setQuery] = useState('');

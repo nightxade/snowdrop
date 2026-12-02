@@ -12,7 +12,12 @@ import {
   type Message,
   type MessageId,
 } from '@/core/domain';
-import { selectConversationViews, sessionSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
+import {
+  selectConversationViews,
+  sessionSelectors,
+  UNKNOWN_CONTACT_NAME,
+  localOrganisation,
+} from '@/core/stores';
 import { conversationFocusTarget, useSnowdrop } from '@/ui/hooks';
 import { ConversationAvatar, formatPhone, PersonAvatar } from '@/ui/features/conversation';
 import { Button, Kbd, Modal, VisuallyHidden } from '@/ui/primitives';
@@ -79,7 +84,7 @@ export function ForwardDialog({ conversationId, messageIds, onClose }: ForwardDi
   const { stores } = app;
   const contactsById = useStore(stores.contacts, (s) => s.byId);
   const byId = useStore(stores.conversations, (s) => s.byId);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const acceptedChats = useStore(stores.local, (s) => s.acceptedChats);
   const self = useStore(stores.session, sessionSelectors.self);
   const selfId = self?.id ?? null;

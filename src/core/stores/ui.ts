@@ -128,7 +128,10 @@ export interface UiState {
   selectConversation(conversationId: ConversationId, space?: SpaceSelection): void;
   /** Makes `space` show the conversation as its open one, without going there. */
   rememberConversation(conversationId: ConversationId, space: SpaceSelection): void;
-  /** The conversation is gone (deleted on the phone): no space has it open any more. */
+  /**
+   * The conversation is gone for good (deleted here or on the phone): no space has it open any
+   * more, and everything held for it goes (see `PER_CONVERSATION_STATE`), the open editor included.
+   */
   deselectConversation(conversationId: ConversationId): void;
   toggleMemberList(open?: boolean): void;
   openModal(modal: ModalState): void;
@@ -161,6 +164,23 @@ export interface UiState {
   pushToast(toast: Omit<Toast, 'id'>): string;
   dismissToast(id: string): void;
 }
+
+/**
+ * Every state map keyed by conversation id. `deselectConversation` drops a gone chat from each, so
+ * a key added here is cleaned up (and a map missing here fails the store's test).
+ * `editing` and `parkedDrafts` (keyed by chat and message) are handled beside them.
+ */
+export const PER_CONVERSATION_STATE = [
+  'replyTo',
+  'replySource',
+  'parkedEdits',
+  'scrollAnchors',
+  'unreadMarkers',
+  'scrolledUp',
+] as const satisfies readonly (keyof UiState)[];
+
+const without = (map: object, id: string): object =>
+  Object.fromEntries(Object.entries(map).filter(([key]) => key !== id));
 
 const draftKey = (t: EditingTarget): string => `${t.conversationId}|${t.messageId}`;
 
@@ -232,13 +252,28 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     },
     deselectConversation: (conversationId) => {
       set((s) => {
+        const forgotten: Partial<UiState> = {};
+        for (const key of PER_CONVERSATION_STATE) {
+          if (conversationId in s[key])
+            Object.assign(forgotten, { [key]: without(s[key], conversationId) });
+        }
+        const draftsOfIt = Object.keys(s.parkedDrafts).filter((k) =>
+          k.startsWith(`${conversationId}|`),
+        );
+        if (draftsOfIt.length > 0) {
+          forgotten.parkedDrafts = Object.fromEntries(
+            Object.entries(s.parkedDrafts).filter(([k]) => !draftsOfIt.includes(k)),
+          );
+        }
+        if (s.editing?.conversationId === conversationId) forgotten.editing = null;
+        if (s.revealRequest?.conversationId === conversationId) forgotten.revealRequest = null;
         const open = Object.entries(s.selectedConversationBySpace);
-        if (!open.some(([, id]) => id === conversationId)) return s;
-        return {
-          selectedConversationBySpace: Object.fromEntries(
+        if (open.some(([, id]) => id === conversationId)) {
+          forgotten.selectedConversationBySpace = Object.fromEntries(
             open.filter(([, id]) => id !== conversationId),
-          ),
-        };
+          );
+        }
+        return Object.keys(forgotten).length === 0 ? s : forgotten;
       });
     },
     toggleMemberList: (open) => {

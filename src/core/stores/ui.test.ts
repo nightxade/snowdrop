@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageId } from '@/core/domain';
-import { conversationIdFor } from '@/core/domain/testing';
-import { createUiStore, HOME, MAX_TOASTS, uiSelectors } from './ui';
+import { conversationIdFor, makeMessage } from '@/core/domain/testing';
+import {
+  createUiStore,
+  HOME,
+  MAX_TOASTS,
+  PER_CONVERSATION_STATE,
+  uiSelectors,
+  type UiState,
+} from './ui';
 
 describe('uiStore', () => {
   it('remembers the selected conversation per space', () => {
@@ -159,6 +166,76 @@ describe('uiStore', () => {
       ui.getState().selectConversation(b);
       ui.getState().selectConversation(a);
       expect(ui.getState().editing).toBeNull();
+    });
+  });
+
+  describe('a conversation that is gone for good', () => {
+    const a = conversationIdFor('gone-a');
+    const b = conversationIdFor('gone-b');
+    const fill = (ui: ReturnType<typeof createUiStore>) => {
+      const m = makeMessage({ conversationId: a, authorId: 'x', sentAt: 1000, seq: 1 });
+      ui.getState().selectConversation(a);
+      ui.getState().setEditing({ conversationId: a, messageId: m.id });
+      ui.getState().setEditDraft('half typed');
+      ui.getState().setReplyTo(a, m.id, m);
+      ui.getState().setScrollAnchor(a, { messageId: m.id, offset: 3, atBottom: false });
+      ui.getState().setUnreadMarker(a, 4);
+      ui.getState().setScrolledUp(a, true);
+      ui.getState().selectConversation(b); // parks the edit
+      ui.getState().setEditing({ conversationId: b, messageId: 'other' as MessageId });
+      ui.getState().selectConversation(a);
+      ui.getState().setEditing({ conversationId: a, messageId: 'second' as MessageId });
+      ui.getState().setEditDraft('second typed');
+      ui.getState().setEditing({ conversationId: a, messageId: m.id }); // parks 'second'
+      ui.getState().setEditDraft('first again');
+      ui.getState().selectConversation(b);
+    };
+
+    it('loses all its per-conversation state, and the editor does not come back', () => {
+      const ui = createUiStore();
+      fill(ui);
+      const keep = conversationIdFor('keep');
+      ui.getState().setUnreadMarker(keep, 9);
+      ui.getState().deselectConversation(a);
+      ui.getState().selectConversation(a);
+      const s = ui.getState();
+      expect(s.editing).toBeNull();
+      expect(s.replyTo[a]).toBeUndefined();
+      expect(s.replySource[a]).toBeUndefined();
+      expect(s.scrollAnchors[a]).toBeUndefined();
+      expect(s.unreadMarkers[a]).toBeUndefined();
+      expect(s.scrolledUp[a]).toBeUndefined();
+      expect(s.parkedEdits[a]).toBeUndefined();
+      expect(Object.keys(s.parkedDrafts).filter((k) => k.startsWith(`${a}|`))).toEqual([]);
+      expect(s.unreadMarkers[keep]).toBe(9);
+    });
+
+    it('closes an edit that is open in it', () => {
+      const ui = createUiStore();
+      ui.getState().selectConversation(a);
+      ui.getState().setEditing({ conversationId: a, messageId: 'm' as MessageId });
+      ui.getState().deselectConversation(a);
+      expect(ui.getState().editing).toBeNull();
+    });
+
+    it('covers every per-conversation map the store has', () => {
+      const ui = createUiStore();
+      const state = ui.getState() as unknown as Record<string, unknown>;
+      // Anything that is a plain map in the state must be cleared per conversation or be known
+      // not to be keyed by one; a new map falls in neither and fails here.
+      const notKeyedByConversation = [
+        'selectedConversationBySpace',
+        'modal',
+        'revealRequest',
+        'editing',
+        'parkedDrafts',
+      ];
+      const maps = Object.entries(state)
+        .filter(([, v]) => typeof v === 'object' && v !== null && !Array.isArray(v))
+        .map(([k]) => k);
+      const known: readonly string[] = [...PER_CONVERSATION_STATE, ...notKeyedByConversation];
+      expect(maps.filter((k) => !known.includes(k))).toEqual([]);
+      expect(PER_CONVERSATION_STATE.every((k) => k in (state as unknown as UiState))).toBe(true);
     });
   });
 });

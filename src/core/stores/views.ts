@@ -10,20 +10,69 @@ type ById = ConversationsState['byId'];
 type LocalById = LocalState['conversations'];
 
 const viewsCache = new WeakMap<ById, WeakMap<LocalById, ConversationView[]>>();
+const organisationCache = new WeakMap<LocalById, LocalById>();
+let lastOrganisation: LocalById = {};
+let lastViews: ConversationView[] = [];
 
-/** Every conversation with its local state, most recent activity first (archived included). */
+const sameFields = (a: object, b: object): boolean => {
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.is(a[k], b[k]));
+};
+
+/**
+ * The local state of every conversation without the drafts, which change on every keystroke and
+ * show in no view (read a draft through `localSelectors.draft`). An entry that did not change keeps
+ * its identity, and so does the whole map when nothing but drafts changed: a hook that selects this
+ * re-renders (and recomputes) only for what the views show.
+ */
+export function localOrganisation(local: LocalById): LocalById {
+  const cached = organisationCache.get(local);
+  if (cached) return cached;
+  const next: LocalById = {};
+  let reused = true;
+  let size = 0;
+  for (const [id, state] of Object.entries(local)) {
+    const { draft: _draft, draftMentions: _mentions, ...rest } = state;
+    // A chat with only a draft is, to the views, a chat with nothing local.
+    if (sameFields(rest, DEFAULT_LOCAL_CONVERSATION)) continue;
+    size++;
+    const previous = lastOrganisation[id as ConversationId];
+    const entry = previous && sameFields(previous, rest) ? previous : rest;
+    if (entry !== previous) reused = false;
+    next[id as ConversationId] = entry;
+  }
+  const result = reused && size === Object.keys(lastOrganisation).length ? lastOrganisation : next;
+  lastOrganisation = result;
+  organisationCache.set(local, result);
+  return result;
+}
+
+/**
+ * Every conversation with its local state (drafts apart, see `localOrganisation`), most recent
+ * activity first (archived included). A conversation whose own state did not change keeps its view
+ * object, and the list keeps its identity when no view changed.
+ */
 export function selectConversationViews(byId: ById, local: LocalById): ConversationView[] {
+  const organisation = localOrganisation(local);
   let inner = viewsCache.get(byId);
   if (!inner) {
     inner = new WeakMap();
     viewsCache.set(byId, inner);
   }
-  let views = inner.get(local);
+  let views = inner.get(organisation);
   if (!views) {
+    const previous = new Map(lastViews.map((v) => [v.id, v]));
     views = Object.values(byId)
-      .map((c) => ({ ...c, ...(local[c.id] ?? DEFAULT_LOCAL_CONVERSATION) }))
+      .map((c) => {
+        const view = { ...c, ...(organisation[c.id] ?? DEFAULT_LOCAL_CONVERSATION) };
+        const old = previous.get(c.id);
+        return old && sameFields(old, view) ? old : view;
+      })
       .sort((a, b) => b.lastActivityAt - a.lastActivityAt || a.title.localeCompare(b.title));
-    inner.set(local, views);
+    if (views.length === lastViews.length && views.every((v, i) => v === lastViews[i]))
+      views = lastViews;
+    inner.set(organisation, views);
+    lastViews = views;
   }
   return views;
 }

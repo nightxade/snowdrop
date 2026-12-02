@@ -14,6 +14,7 @@ import {
   sessionSelectors,
   spacesSelectors,
   UNKNOWN_CONTACT_NAME,
+  localOrganisation,
 } from '@/core/stores';
 import { conversationFocusTarget, neighbourOf, useNow, useSnowdrop } from '@/ui/hooks';
 import { ConversationAvatarById, openConversation, PersonAvatar } from '@/ui/features/conversation';
@@ -48,7 +49,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
   const app = useSnowdrop();
   const { repository, stores } = app;
   const byId = useStore(stores.conversations, (s) => s.byId);
-  const local = useStore(stores.local, (s) => s.conversations);
+  const local = useStore(stores.local, (s) => localOrganisation(s.conversations));
   const unread = useStore(stores.conversations, (s) => s.unread);
   const spaces = useStore(stores.spaces, (s) => s.spaces);
   const spaceOrder = useStore(stores.spaces, spacesSelectors.orderedIds);

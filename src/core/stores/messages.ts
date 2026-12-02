@@ -179,6 +179,13 @@ export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
       set((s) => ({ windows: { ...s.windows, [id]: window } }));
     };
 
+    const closeStub = (id: ConversationId): void => {
+      set((s) => {
+        const { [id]: _stub, ...windows } = s.windows;
+        return { windows };
+      });
+    };
+
     /** The state change for ids that were just removed from a window (one store update). */
     const goneWith = (
       ids: readonly MessageId[],
@@ -220,7 +227,14 @@ export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
       },
       setLoading: (conversationId, loading) => {
         const w = windowOf(conversationId);
-        if (w.loading !== loading) put(conversationId, { ...w, loading });
+        if (w.loading === loading) return;
+        // A load that ends on a window that never got messages (its chat was closed meanwhile)
+        // leaves nothing behind: a missing window already reads as a never-opened one.
+        if (!loading && !w.loaded && w.ids.length === 0 && conversationId in get().windows) {
+          closeStub(conversationId);
+          return;
+        }
+        put(conversationId, { ...w, loading });
       },
       appendLive: (message) => {
         const w = get().windows[message.conversationId];
