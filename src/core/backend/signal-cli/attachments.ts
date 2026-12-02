@@ -224,7 +224,9 @@ export async function encodeOutgoing(
       ignored('a thumbnail is optional; the attachment goes out without one'),
     );
     if (thumb) {
-      attachment.url = thumb.url;
+      // A GIF's preview would be one still frame: it has none, so it is shown from the kept
+      // original (animated), as a received one is.
+      if (safeMediaType(file.contentType) !== 'image/gif') attachment.url = thumb.url;
       attachment.width = thumb.width;
       attachment.height = thumb.height;
     }

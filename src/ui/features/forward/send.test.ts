@@ -219,6 +219,38 @@ describe('forwardToTarget', () => {
     expect(hellos.map((m) => m.status)).toEqual([expect.not.stringMatching(/^(failed|pending)$/u)]);
   });
 
+  it('releases the local pictures of a forwarded file when its failed message is replaced', async () => {
+    const id = kit.chat('dm-ines');
+    await openChat(kit.snowdrop, id);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let n = 0;
+    const create = vi.fn(() => `blob:fwd-${++n}`);
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    const items: ForwardItem[] = [
+      {
+        kind: 'message',
+        text: '',
+        files: [{ fileName: 'a.png', contentType: 'image/png', data: new Blob(['p']) }],
+      },
+    ];
+    kit.mock.failNext();
+    const first = await forwardToTarget(kit.snowdrop, target('dm-ines'), items);
+    const failed = first.ok ? undefined : first.refused;
+    expect(revoke).not.toHaveBeenCalled();
+    await forwardToTarget(
+      kit.snowdrop,
+      target('dm-ines'),
+      items,
+      new Set(first.delivered),
+      new Map([[failed!.key, failed!.nonce]]),
+    );
+    expect(revoke).toHaveBeenCalledWith('blob:fwd-1');
+    expect(revoke).not.toHaveBeenCalledWith('blob:fwd-2');
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
   it('counts a sticker the network refuses as not sent too', async () => {
     const id = kit.chat('dm-ines');
     await openChat(kit.snowdrop, id);

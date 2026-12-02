@@ -39,7 +39,9 @@ export function VoiceNoteCard({
   const played = useStore(stores.local, localSelectors.voiceNotePlayed(playedKey));
   const incoming = authorId !== selfId;
   const hasBlobs = useBackendFeature('attachmentBlob');
-  const canRead = hasBlobs && (attachment.size ?? 0) <= MAX_WAVEFORM_BYTES;
+  // Your own sent note is read from the copy kept on this device, when there is one.
+  const kept = attachment.original === true;
+  const canRead = (hasBlobs || kept) && (attachment.size ?? 0) <= MAX_WAVEFORM_BYTES;
 
   const track = voiceTrackOf(
     { stores, backend, selfId, repository },
@@ -57,10 +59,15 @@ export function VoiceNoteCard({
       waveform={{
         keys: [`url:${url}`, `att:${attachment.id}`],
         read: canRead
-          ? () =>
-              backend.readAttachmentBlob(conversationId, attachment, {
+          ? async () => {
+              const copy = kept
+                ? await repository.readSentMedia(attachment.id, attachment.contentType)
+                : undefined;
+              if (copy) return copy;
+              return backend.readAttachmentBlob(conversationId, attachment, {
                 maxBytes: MAX_WAVEFORM_BYTES,
-              })
+              });
+            }
           : undefined,
       }}
       sizeText={formatBytes(attachment.size)}

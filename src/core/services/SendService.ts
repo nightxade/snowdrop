@@ -93,6 +93,8 @@ import {
   localAttachment,
   localPreview,
   withLocalUrls,
+  releasePreviewUrls,
+  withSessionUrls,
 } from './localAttachments';
 import { appendLocalSystemLine } from './localSystemLine';
 import { PendingOpsBuffer } from './PendingOpsBuffer';
@@ -369,8 +371,27 @@ export class SendService {
    * the present; the UI jumps there before sending.
    */
   async send(draft: OutgoingDraft): Promise<string | null> {
+    // The draft's local preview URLs are this service's from here: released here when nothing
+    // is staged for them, or later by the message that shows them (discard, abandon).
+    const seen: OutgoingDraft[] = [draft];
+    const handedOver = { staged: false };
+    try {
+      return await this.sendDraft(draft, seen, () => {
+        handedOver.staged = true;
+      });
+    } finally {
+      if (!handedOver.staged) releasePreviewUrls(...seen);
+    }
+  }
+
+  private async sendDraft(
+    draft: OutgoingDraft,
+    seen: OutgoingDraft[],
+    staging: () => void,
+  ): Promise<string | null> {
     const selfId = this.selfId();
     const transformed = await this.pipeline.transform(draft);
+    seen.push(transformed);
     // Where the message really goes (a plugin may have moved it), as the chat is now.
     this.requireSendable(transformed.conversationId);
     const { body, ranges } = this.compose(
@@ -432,6 +453,7 @@ export class SendService {
     optimistic.sentEmoji = used.refs;
     if (input.quote) optimistic.quote = input.quote;
     if (transformed.preview) optimistic.previews = [localPreview(transformed.preview, nonce)];
+    staging();
     await this.stage(nonce, input, optimistic, now);
     return nonce;
   }
@@ -577,6 +599,7 @@ export class SendService {
       // Never reached the outbox: nothing will send it, so no row stays behind
       // (the composer gets the error and puts the draft back).
       this.outgoing.delete(nonce);
+      releasePreviewUrls(input);
       stores.messages.getState().remove(input.conversationId, optimistic.id);
       await refreshPreviewAfterRemoval(
         stores.conversations,
@@ -590,6 +613,7 @@ export class SendService {
     // Discarded (or its chat deleted) while it was being staged: the stored
     // row and outbox entry must not outlive that.
     if (!this.outgoing.has(nonce)) {
+      releasePreviewUrls(input);
       await repository.discardOutgoing(nonce);
       await refreshPreviewAfterRemoval(
         stores.conversations,
@@ -704,7 +728,10 @@ export class SendService {
     for (const [nonce, out] of this.outgoing) {
       if (out.conversationId !== conversationId) continue;
       if (out.inFlight) out.abandoned = true;
-      else this.outgoing.delete(nonce);
+      else {
+        this.outgoing.delete(nonce);
+        releasePreviewUrls(out.input);
+      }
     }
   }
 
@@ -756,6 +783,7 @@ export class SendService {
     const out = this.outgoing.get(nonce);
     if (out?.inFlight) return;
     this.outgoing.delete(nonce);
+    releasePreviewUrls(out?.input);
     this.deps.stores.messages.getState().remove(conversationId, pendingMessageId(nonce));
     await this.deps.repository.discardOutgoing(nonce);
     await refreshPreviewAfterRemoval(
@@ -807,6 +835,7 @@ export class SendService {
       if (!unconfirmed && out.queue.some((op) => op.kind === 'delete')) {
         // Deleted while it was sending, and it never went out: nothing is left to send or to ask about.
         this.outgoing.delete(nonce);
+        releasePreviewUrls(out.input);
         stores.messages.getState().remove(out.conversationId, pendingId);
         await repository.discardOutgoing(nonce);
         await refreshPreviewAfterRemoval(stores.conversations, repository, out.conversationId, {
@@ -857,6 +886,7 @@ export class SendService {
 
     if (out.abandoned) {
       this.outgoing.delete(nonce);
+      releasePreviewUrls(out.input);
       return;
     }
     let stored: Message;
@@ -901,7 +931,8 @@ export class SendService {
     }
 
     // Show the queued operations' effects straight away; commit them next.
-    const shown = out.queue.reduce((m, op) => op.apply(m), stored);
+    // The stored copy holds no local URL; this session still shows the ones it made.
+    const shown = out.queue.reduce((m, op) => op.apply(m), withSessionUrls(stored, built.final));
     stores.messages.getState().reconcile(out.conversationId, nonce, shown);
     stores.conversations.getState().noteLatest(shown);
     this.deps.onSent?.(shown);

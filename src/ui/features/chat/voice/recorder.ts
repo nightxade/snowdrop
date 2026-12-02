@@ -105,6 +105,8 @@ export interface StartOptions {
   onLevel?: (level: number) => void;
   /** The recording reached the one-hour cap; it keeps what it has until `stop()`. */
   onLimit?: () => void;
+  /** The recording broke after it began (the encoder failed): it is already stopped and released. */
+  onFailure?: (error: VoiceRecorderError) => void;
 }
 
 export type RecorderState = 'idle' | 'starting' | 'recording' | 'stopping';
@@ -238,7 +240,18 @@ export class VoiceRecorder {
 
   private take(block: Float32Array): void {
     if (this.current !== 'recording' && this.current !== 'stopping') return;
-    const bytes = this.encoder?.encode(block);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = this.encoder?.encode(block);
+    } catch (error) {
+      // `stop()` reports a failure of its own flush; a block mid-recording ends the recording.
+      if (this.current === 'stopping') throw error;
+      const { onFailure } = this.options;
+      this.generation++;
+      this.release();
+      onFailure?.(new VoiceRecorderError('failed'));
+      return;
+    }
     if (bytes && bytes.length > 0) this.parts.push(bytes);
     this.waveform.push(block);
     this.samples += block.length;

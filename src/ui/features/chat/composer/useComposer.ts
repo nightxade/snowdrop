@@ -212,19 +212,25 @@ export function useComposer(conversation: ConversationView): ComposerState {
     };
     const draft = { text, tokens, attachments: outgoing };
     clear();
-    const { notSent } = await sendInPresent(
-      () =>
-        send.send({
-          conversationId,
-          text: encoded.text,
-          mentionIds: encoded.mentionIds,
-          attachments: files,
-          ...(replyTarget ? { quote: quoteOf(replyTarget) } : {}),
-          ...(format ? { format } : {}),
-          ...(preview ? { preview } : {}),
-        }),
-      'Could not send the message',
-    );
+    // The send service owns these URLs once it is called; if it never is (the list could not
+    // jump to the present), they are released here.
+    const handedOver = { value: false };
+    const { notSent } = await sendInPresent(() => {
+      handedOver.value = true;
+      return send.send({
+        conversationId,
+        text: encoded.text,
+        mentionIds: encoded.mentionIds,
+        attachments: files,
+        ...(replyTarget ? { quote: quoteOf(replyTarget) } : {}),
+        ...(format ? { format } : {}),
+        ...(preview ? { preview } : {}),
+      });
+    }, 'Could not send the message');
+    if (!handedOver.value) {
+      for (const f of files) URL.revokeObjectURL(f.previewUrl);
+      if (preview?.image) URL.revokeObjectURL(preview.image.previewUrl);
+    }
     // Not sent (it threw, or a plugin emptied it): the user's words, files and reply come back.
     if (notSent) {
       restoreDraft(draft);

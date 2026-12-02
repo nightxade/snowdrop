@@ -122,7 +122,7 @@ describe('<Composer /> voice notes', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Voice message recorder');
     act(() => {
-      fake.current!.capture.deliver(new Float32Array(4096).fill(0.3));
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send voice message' }));
@@ -162,7 +162,7 @@ describe('<Composer /> voice notes', () => {
     const { snowdrop, conv } = await setup();
     await startRecording();
     act(() => {
-      fake.current!.capture.deliver(new Float32Array(4096).fill(0.3));
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
       window.dispatchEvent(new Event('blur'));
     });
     await screen.findByRole('button', { name: 'Play voice message' });
@@ -178,6 +178,7 @@ describe('<Composer /> voice notes', () => {
     fake.current = rig();
     await startRecording();
     act(() => {
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
       window.dispatchEvent(new Event('blur'));
     });
     await screen.findByRole('button', { name: 'Play voice message' });
@@ -271,6 +272,7 @@ describe('<Composer /> voice notes', () => {
     const rules = { region: { enabled: false } };
     expect((await axe(view.container, { rules })).violations.map((v) => v.id)).toEqual([]);
     act(() => {
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
       window.dispatchEvent(new Event('blur'));
     });
     await screen.findByRole('button', { name: 'Play voice message' });

@@ -44,6 +44,8 @@ import {
   newestSentFirst,
   originalIds,
   searchTerms,
+  inputWithoutLocalUrls,
+  withoutLocalUrls,
   type MergeFn,
   type MediaQuery,
   type MessageRepository,
@@ -814,7 +816,9 @@ export class IdbMessageRepository implements MessageRepository {
     });
   }
 
-  private async toRow(message: Message): Promise<MessageRow> {
+  private async toRow(stored: Message): Promise<MessageRow> {
+    // No local object URL goes to disk: it is dead on the next start.
+    const message = withoutLocalUrls(stored);
     const [id, conversationKey, mentionIds] = await Promise.all([
       this.cipher.blindId(message.id),
       this.cipher.blindId(message.conversationId),
@@ -1142,7 +1146,7 @@ export class IdbMessageRepository implements MessageRepository {
         if (ids.length === 0) return;
         const size = await this.originalsSize(ids);
         // The copies and the flags go in one transaction: no flag outlives its copy.
-        const next = withoutOriginals(message, () => true);
+        const next = withoutOriginals(message, (id) => ids.includes(id));
         await this.writeDropping([await this.toRow(next)], ids, [{ before: message, after: next }]);
         dropped.photos += size.photos;
         dropped.bytes += size.bytes;
@@ -1733,7 +1737,7 @@ export class IdbMessageRepository implements MessageRepository {
       }),
     );
     const stored: StoredSendInput = {
-      ...entry.input,
+      ...inputWithoutLocalUrls(entry.input),
       ...(attachments.length > 0
         ? {
             attachments: attachments.map((a) => ({

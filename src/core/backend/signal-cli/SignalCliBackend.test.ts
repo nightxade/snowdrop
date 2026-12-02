@@ -12,6 +12,7 @@ import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence
 import { SyncService } from '@/core/services';
 import { createStores, selectMessageRequestState } from '@/core/stores';
 import type { BackendEvents } from '../types';
+import type { Thumbnailer } from './attachments';
 import { SignalCliError } from './errors';
 import {
   ALICE,
@@ -134,7 +135,7 @@ function daemonWithAccount() {
   return { daemon, groups, contacts };
 }
 
-function setup(options: { account?: string; daemon?: FakeDaemon } = {}) {
+function setup(options: { account?: string; daemon?: FakeDaemon; thumbnailer?: Thumbnailer } = {}) {
   const made = options.daemon
     ? { daemon: options.daemon, groups: [], contacts: [] }
     : daemonWithAccount();
@@ -152,6 +153,7 @@ function setup(options: { account?: string; daemon?: FakeDaemon } = {}) {
     storage,
     onAccountSelected,
     debug,
+    ...(options.thumbnailer ? { thumbnailer: options.thumbnailer } : {}),
   });
   const statuses: ConnectionStatus[] = [];
   backend.on('status', (s) => statuses.push(s));
@@ -1003,6 +1005,37 @@ describe('SignalCliBackend: commands', () => {
       attachments: [{ fileName: 'a.mp3', contentType: 'audio/mpeg', data: new Blob(['hi']) }],
     });
     expect(daemon.callsTo('send').at(-1)).not.toHaveProperty('voiceNote');
+    await backend.disconnect();
+  });
+
+  it('prepares the files of one send two at a time, not all at once', async () => {
+    let running = 0;
+    let most = 0;
+    const thumbnailer: Thumbnailer = async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return { url: 'data:image/webp;base64,AAAA', width: 2, height: 2 };
+    };
+    const { backend, daemon } = await connected({ thumbnailer });
+    daemon.reply('send', { timestamp: T0 + 7000, results: [] });
+    const files = Array.from({ length: 6 }, (_, i) => ({
+      fileName: `${i}.png`,
+      contentType: 'image/png',
+      data: new Blob(['x']),
+    }));
+    const result = await backend.send({
+      conversationId: directConversationId(ALICE),
+      body: '',
+      ranges: [],
+      attachments: files,
+    });
+    expect(most).toBe(2);
+    // Every file still goes out, in order.
+    expect(result.attachments).toHaveLength(6);
+    expect(result.attachments?.map((a) => a.fileName)).toEqual(files.map((f) => f.fileName));
+    expect((daemon.callsTo('send').at(-1)?.attachment as string[]).length).toBe(6);
     await backend.disconnect();
   });
 

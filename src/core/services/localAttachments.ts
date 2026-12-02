@@ -4,7 +4,57 @@
  * once nothing shows it any more.
  */
 import type { OutgoingAttachment, OutgoingLinkPreview } from '@/core/backend';
-import type { Attachment, LinkPreview } from '@/core/domain';
+import type { Attachment, LinkPreview, Message } from '@/core/domain';
+
+/** What a send was handed that may carry local preview URLs. */
+interface PreviewOwner {
+  attachments?: readonly Pick<OutgoingAttachment, 'previewUrl'>[] | undefined;
+  preview?: { image?: { previewUrl?: string | undefined } | undefined } | undefined;
+}
+
+/**
+ * Releases the object URLs a send was handed (its attachments' and its link preview picture's)
+ * once the send will never show them: refused, failed to stage, abandoned or discarded. The send
+ * service owns them from the moment `send` is called; each is released once.
+ */
+export function releasePreviewUrls(...owners: readonly (PreviewOwner | undefined)[]): void {
+  if (typeof URL.revokeObjectURL !== 'function') return;
+  const urls = new Set<string>();
+  for (const owner of owners) {
+    for (const a of owner?.attachments ?? []) if (a.previewUrl) urls.add(a.previewUrl);
+    const image = owner?.preview?.image?.previewUrl;
+    if (image) urls.add(image);
+  }
+  for (const url of urls) if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+}
+
+/**
+ * The message as shown this session: the stored copy never holds a local `blob:` URL, so the
+ * ones this device made for the send go back onto what is shown (same attachment, same place).
+ */
+export function withSessionUrls(stored: Message, sent: Message | undefined): Message {
+  if (!sent) return stored;
+  const give = (a: Attachment, from: Attachment | undefined): Attachment =>
+    a.url === undefined && from?.url?.startsWith('blob:') && from.id === a.id
+      ? { ...a, url: from.url }
+      : a;
+  const attachments = stored.attachments.map((a, i) => give(a, sent.attachments[i]));
+  const image = stored.previews?.[0]?.image;
+  const sentImage = sent.previews?.[0]?.image;
+  const preview = stored.previews?.[0];
+  return {
+    ...stored,
+    attachments,
+    ...(preview && image
+      ? {
+          previews: [
+            { ...preview, image: give(image, sentImage) },
+            ...(stored.previews ?? []).slice(1),
+          ],
+        }
+      : {}),
+  };
+}
 
 /** The optimistic copy of an outgoing attachment: shows the local preview until the transport has a URL. */
 export function localAttachment(a: OutgoingAttachment, id: string): Attachment {
@@ -31,6 +81,10 @@ export function withLocalUrls(
   pending: readonly Attachment[] | undefined,
 ): Attachment[] {
   if (!acknowledged) return [...(pending ?? [])];
+  // A pending file the transport has no answer for is shown nowhere any more.
+  for (const extra of pending?.slice(acknowledged.length) ?? []) {
+    if (extra.url?.startsWith('blob:')) revokeLater(extra.url);
+  }
   return acknowledged.map((a, i) => {
     const local = pending?.[i];
     if (!local) return a;
@@ -55,7 +109,9 @@ const KEPT_IMAGE_TYPES = new Set([
  * Marks the sent images whose full-quality original is kept (and returns the
  * bytes to keep), so the viewer can show them as sent instead of the preview.
  * Only for what the transport acknowledged (its attachments carry the ids the
- * copies are stored under), and only types a webview can display.
+ * copies are stored under): images a webview can display, and any file that
+ * came back with no URL of its own (voice notes, videos, other files, images
+ * a webview can't decode), whose only copy is this one.
  */
 export function keepOriginals(
   attachments: readonly Attachment[],
@@ -66,7 +122,11 @@ export function keepOriginals(
   const out = attachments.map((a, i) => {
     const file = sent[i];
     const type = file?.contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
-    if (!acknowledged || !file || file.data.size === 0 || !KEPT_IMAGE_TYPES.has(type)) return a;
+    // The transport can't give our own file back (signal-cli has no id for it), so with no URL of
+    // its own the bytes are kept: the file opens again after a restart.
+    const hasOwnUrl = a.url !== undefined && !a.url.startsWith('blob:');
+    if (!acknowledged || !file || file.data.size === 0) return a;
+    if (!KEPT_IMAGE_TYPES.has(type) && hasOwnUrl) return a;
     media.push({ id: a.id, data: file.data });
     return { ...a, original: true };
   });

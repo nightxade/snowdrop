@@ -1,4 +1,5 @@
 import { FileText, X } from 'lucide-react';
+import { useState } from 'react';
 import { IconButton } from '@/ui/primitives';
 import { formatBytes } from '../lib/attachments';
 import styles from './ComposerParts.module.css';
@@ -24,14 +25,24 @@ export function AttachmentTray({
   attachments: readonly PendingAttachment[];
   onRemove: (id: string) => void;
 }) {
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   if (attachments.length === 0) return null;
   return (
     <ul className={styles.tray} aria-label="Attachments to send" data-snowdrop="attachment-tray">
       {attachments.map((a) => (
         <li key={a.id} className={styles.tile}>
           <div className={styles.preview}>
-            {a.previewUrl ? (
-              <img src={a.previewUrl} alt="" className={styles.thumb} draggable={false} />
+            {a.previewUrl && !broken.has(a.id) ? (
+              <img
+                src={a.previewUrl}
+                alt=""
+                className={styles.thumb}
+                draggable={false}
+                // An image the webview can't decode (HEIC): the file tile, not a broken picture.
+                onError={() => {
+                  setBroken((current) => new Set(current).add(a.id));
+                }}
+              />
             ) : (
               <FileText size={32} strokeWidth={1.5} aria-hidden className={styles.fileIcon} />
             )}

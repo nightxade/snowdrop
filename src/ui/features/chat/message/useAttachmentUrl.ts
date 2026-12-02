@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { MessageRef } from '@/core/backend';
 import type { Attachment, ConversationId } from '@/core/domain';
-import { createLogger } from '@/core/lib';
+import { createLogger, ignored } from '@/core/lib';
 import { sessionSelectors } from '@/core/stores';
 import { useBackendFeature, useSnowdrop } from '@/ui/hooks';
 import { classifyAttachmentFailure, type AttachmentFailureKind } from '../lib/attachments';
@@ -88,7 +88,7 @@ export function useAttachmentUrl(
   /** Defined only when the file is gone locally and the phone could re-send it. */
   fromPhone: (() => void) | undefined;
 } {
-  const { backend, stores } = useSnowdrop();
+  const { backend, stores, repository } = useSnowdrop();
   const canBackfill = useBackendFeature('attachmentBackfill');
   const { held, release: download } = useMediaHold(conversationId, message.authorId, attachment.id);
   const key = `${conversationId}\u0000${attachment.id}`;
@@ -112,8 +112,15 @@ export function useAttachmentUrl(
     timedOut: boolean;
     sendFailed?: boolean;
   } | null>(null);
-  const direct = attachment.url;
-  const canResolve = useBackendFeature('attachmentUrls');
+  // A `blob:` URL that failed to load is from a page that no longer exists (an own message that
+  // kept the one made for its send): it is set aside and the file is asked for the normal way.
+  const [staleBlob, setStaleBlob] = useState<string | null>(null);
+  const direct = attachment.url === staleBlob ? undefined : attachment.url;
+  const canResolveRemotely = useBackendFeature('attachmentUrls');
+  // Your own sent file with no URL of its own: its bytes are kept on this device, and the
+  // transport has no id to give them back by.
+  const kept = attachment.original === true;
+  const canResolve = canResolveRemotely || kept;
   const backfill = useStore(
     stores.session,
     sessionSelectors.attachmentBackfill(message.authorId, message.sentAt),
@@ -174,13 +181,13 @@ export function useAttachmentUrl(
   // attachments always carry a `url`, so there's nothing to protect) simply
   // skip this.
   useEffect(() => {
-    if (held || direct !== undefined || !canResolve) return;
+    if (held || direct !== undefined || !canResolveRemotely) return;
     backend.retainAttachmentUrl(attachment);
     return () => {
       backend.releaseAttachmentUrl(attachment);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, direct, backend, held, canResolve]);
+  }, [key, direct, backend, held, canResolveRemotely]);
 
   useEffect(() => {
     if (held || direct !== undefined || !canResolve) return;
@@ -188,14 +195,27 @@ export function useAttachmentUrl(
     // Leaving the tile stops waiting for the download (a shared download
     // keeps going and lands in the cache); the abort is not a failure.
     const controller = new AbortController();
+    let own: string | undefined;
     // Every retry (attempt > 0, whether clicked or the one automatic retry
     // after a media error) bypasses the resolver's cache: handing back a URL
     // already known not to work would make the retry a no-op.
-    backend
-      .resolveAttachmentUrl(conversationId, attachment, {
+    const remote = () => {
+      if (!canResolveRemotely) return Promise.reject(new Error('no copy'));
+      return backend.resolveAttachmentUrl(conversationId, attachment, {
         forceRefresh: attempt > 0,
         signal: controller.signal,
-      })
+      });
+    };
+    const resolving: Promise<string> = kept
+      ? repository
+          .readSentMedia(attachment.id, attachment.contentType)
+          .then(
+            (blob) => (blob && !cancelled ? (own = URL.createObjectURL(blob)) : undefined),
+            ignored('the kept copy is unreadable; the transport is asked instead'),
+          )
+          .then((url) => url ?? (cancelled ? '' : remote()))
+      : remote();
+    resolving
       .then((url) => {
         if (!cancelled) setResult({ key, attempt, state: { status: 'ready', url } });
       })
@@ -209,6 +229,7 @@ export function useAttachmentUrl(
     return () => {
       cancelled = true;
       controller.abort();
+      if (own !== undefined) URL.revokeObjectURL(own);
     };
     // The attachment/message objects may be re-created by unrelated updates; their ids are the identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -259,7 +280,9 @@ export function useAttachmentUrl(
   }, [backfillKey, stores.session, retry, freeSlot]);
 
   const onMediaError = useCallback(() => {
-    if (direct === undefined && canResolve && autoRetried !== key) {
+    if (direct?.startsWith('blob:') === true && canResolve) {
+      setStaleBlob(direct);
+    } else if (direct === undefined && canResolve && autoRetried !== key) {
       setAutoRetried(key);
       retry();
     } else {

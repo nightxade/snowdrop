@@ -16,6 +16,8 @@ import {
   matchesSearch,
   newestSentFirst,
   originalIds,
+  inputWithoutLocalUrls,
+  withoutLocalUrls,
   searchTerms,
   type MergeFn,
   type MediaQuery,
@@ -74,7 +76,8 @@ export class MemoryMessageRepository implements MessageRepository {
     if (at >= 0) timeline?.splice(at, 1);
   }
 
-  private store(message: Message): void {
+  private store(stored: Message): void {
+    const message = withoutLocalUrls(stored);
     const previous = this.messages.get(message.id);
     for (const id of droppedOriginals(previous, message)) this.sentMedia.delete(id);
     if (previous) this.unlink(previous);
@@ -372,7 +375,11 @@ export class MemoryMessageRepository implements MessageRepository {
       this.store(
         clone({
           ...message,
-          attachments: message.attachments.map(({ original: _o, ...rest }) => rest),
+          attachments: message.attachments.map((a) => {
+            if (!ids.includes(a.id)) return a;
+            const { original: _o, ...rest } = a;
+            return rest;
+          }),
         }),
       );
     }
@@ -392,7 +399,7 @@ export class MemoryMessageRepository implements MessageRepository {
 
   putOutbox(entry: OutboxEntry): Promise<void> {
     // Not cloned: SendInput carries Blobs, which are immutable anyway.
-    this.outbox.set(entry.nonce, entry);
+    this.outbox.set(entry.nonce, { ...entry, input: inputWithoutLocalUrls(entry.input) });
     return Promise.resolve();
   }
 

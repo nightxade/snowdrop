@@ -135,7 +135,16 @@ export function loadWaveform(
   const id = keys[0] ?? '';
   const running = pending.get(id);
   if (running) return running;
-  const job = slot(async () => decodeWaveform(await read()))
+  // A file that is read but can't be decoded is remembered as having no waveform (a broken file
+  // would otherwise be read and decoded again on every render); a failed read is not.
+  const job = slot(async () => {
+    const blob = await read();
+    try {
+      return await decodeWaveform(blob);
+    } catch {
+      return { levels: [] } satisfies WaveformInfo;
+    }
+  })
     .then((info) => {
       rememberWaveform(keys, info);
       return info;

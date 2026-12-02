@@ -38,6 +38,7 @@ import {
 import {
   createLogger,
   Emitter,
+  mapLimit,
   raceAbort,
   systemClock,
   throwIfAborted,
@@ -1261,10 +1262,9 @@ export class SignalCliBackend implements ChatBackend {
         throw new SignalCliError('user', "This sticker can't be sent.");
       }
     }
-    const encoded = await Promise.all(
-      (input.attachments ?? []).map((file, i) =>
-        encodeOutgoing(file, `local:${stamp}:${i}`, this.options.thumbnailer),
-      ),
+    // Each file is read whole and encoded: two at a time, so 32 large files are not all in memory.
+    const encoded = await mapLimit(input.attachments ?? [], 2, (file, i) =>
+      encodeOutgoing(file, `local:${stamp}:${i}`, this.options.thumbnailer),
     );
     const encodedPreview = input.preview
       ? await encodeOutgoingPreview(input.preview, `local:${stamp}:preview`)

@@ -42,6 +42,9 @@ describe('useVoiceRecorder', () => {
     const { r, hook, onRecorded, recording } = setup();
     await recording();
     act(() => {
+      r.capture.deliver(new Float32Array(48_000).fill(0.5));
+    });
+    act(() => {
       hook.result.current.finish('send');
     });
     await vi.waitFor(() => {
@@ -53,9 +56,58 @@ describe('useVoiceRecorder', () => {
     expect(stopped(r)).toBe(true);
   });
 
+  it.each(['send', 'draft'] as const)(
+    'throws away a recording under one second, as Cancel does (%s)',
+    async (outcome) => {
+      const { r, hook, onRecorded, onError, recording } = setup();
+      await recording();
+      act(() => {
+        r.capture.deliver(new Float32Array(24_000).fill(0.5));
+        hook.result.current.finish(outcome);
+      });
+      await vi.waitFor(() => {
+        expect(hook.result.current.phase).toBe('idle');
+      });
+      expect(onRecorded).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(stopped(r)).toBe(true);
+      expect(hook.result.current.levels).toEqual([]);
+    },
+  );
+
+  it('throws away a recording that has no audio at all', async () => {
+    const { hook, onRecorded, recording } = setup();
+    await recording();
+    act(() => {
+      hook.result.current.finish('send');
+    });
+    await vi.waitFor(() => {
+      expect(hook.result.current.phase).toBe('idle');
+    });
+    expect(onRecorded).not.toHaveBeenCalled();
+  });
+
+  it('reports an encoder failure mid-recording and goes idle with the microphone off', async () => {
+    const { r, hook, onRecorded, onError, recording } = setup();
+    await recording();
+    vi.spyOn(r.encoder, 'encode').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    act(() => {
+      r.capture.deliver(new Float32Array(480));
+    });
+    expect(hook.result.current.phase).toBe('idle');
+    expect(onError).toHaveBeenCalledWith('The voice recorder stopped working. Try again.');
+    expect(onRecorded).not.toHaveBeenCalled();
+    expect(stopped(r)).toBe(true);
+  });
+
   it('the window losing focus keeps the recording as a draft', async () => {
     const { r, hook, onRecorded, recording } = setup();
     await recording();
+    act(() => {
+      r.capture.deliver(new Float32Array(48_000).fill(0.5));
+    });
     act(() => {
       window.dispatchEvent(new Event('blur'));
     });

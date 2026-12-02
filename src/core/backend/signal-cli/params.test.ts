@@ -190,6 +190,19 @@ describe('attachments', () => {
     expect(thumbnailer).toHaveBeenCalledTimes(1);
   });
 
+  it('gives an animated GIF no still preview: its size is kept and the kept original is what shows', async () => {
+    const thumbnailer = vi.fn(() =>
+      Promise.resolve({ url: 'data:image/webp;base64,AAAA', width: 300, height: 200 }),
+    );
+    const gif = await encodeOutgoing(
+      { fileName: 'a.gif', contentType: 'image/gif', data: new Blob([new Uint8Array(10)]) },
+      'local:g',
+      thumbnailer,
+    );
+    expect(gif.attachment.url).toBeUndefined();
+    expect(gif.attachment).toMatchObject({ width: 300, height: 200 });
+  });
+
   it('rejects empty and oversized files before encoding', async () => {
     await expect(
       encodeOutgoing({ fileName: 'e', contentType: 'text/plain', data: new Blob([]) }, 'x'),

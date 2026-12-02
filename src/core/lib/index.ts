@@ -12,3 +12,4 @@ export * from './yield';
 export * from './errors';
 export * from './abort';
 export type * from './keyValueStorage';
+export * from './mapLimit';

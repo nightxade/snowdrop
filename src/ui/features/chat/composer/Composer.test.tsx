@@ -149,6 +149,33 @@ describe('<Composer />', () => {
     expect(send.mock.calls[0]?.[0].attachments[0]?.previewUrl).toBe('blob:local-file');
   });
 
+  it('releases the local URLs it made for a send that never started', async () => {
+    const { input, snowdrop, conv } = await setup();
+    let n = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:made-${++n}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    fireEvent.paste(input, {
+      clipboardData: {
+        files: [new File(['hello'], 'notes.txt', { type: 'text/plain' })],
+        items: [],
+      },
+    });
+    // The list cannot jump to the present, so the send service is never called.
+    snowdrop.stores.messages.setState((s) => ({
+      windows: {
+        ...s.windows,
+        [conv.id]: { ...s.windows[conv.id]!, anchoredToPresent: false },
+      },
+    }));
+    vi.spyOn(snowdrop.history, 'jumpToPresent').mockRejectedValue(new Error('offline'));
+    const send = vi.spyOn(snowdrop.send, 'send');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await settle(snowdrop);
+    expect(send).not.toHaveBeenCalled();
+    // A text file has no tray picture, so the only URL made is the send's own.
+    expect(revoke.mock.calls.map(([url]) => url)).toEqual(['blob:made-1']);
+  });
+
   it('does not attach a file twice when both clipboard lists expose it', async () => {
     const { input } = await setup();
     const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });

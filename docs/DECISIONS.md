@@ -1933,8 +1933,25 @@ accessibility.
 - **Your own file stays a file**: every file sent gets a local URL for its row, not only images, so
   while it is pending or after a failed send the row shows the file normally (name, size, Download)
   instead of "Not available on this device"; Retry sends the original bytes again.
-- **Why**: Bug: rows and blobs were stored for files that could never go out.
-- **Pinned by**: ui/features/chat/composer/useAttachments.test.ts :: keeps the files that fit under the
+- **Local URLs have one owner**: the object URLs the composer or forwarding makes for a send belong to
+  the send service from the moment `send` is called. They are released once when the send is refused,
+  cannot be staged, is abandoned (its chat deleted, deleted while sending) or its failed message is
+  discarded or replaced; the composer releases them itself if `send` is never reached. A message that
+  shows one (no URL of its own from the transport) keeps it for the session only: no `blob:` URL is ever
+  written to storage (messages, link-preview pictures, outbox entries), because it is dead after a
+  restart.
+- **Memory**: the files of one send are read and encoded two at a time, not all at once. There is no
+  total size cap beyond the per-file one.
+- **The tray**: an image the webview cannot decode (HEIC) shows the file tile, not a broken picture.
+- **Why**: Bug: rows and blobs were stored for files that could never go out; preview URLs leaked;
+  dead `blob:` URLs were stored and shown after a restart; many large files were held in memory at once.
+- **Pinned by**: core/services/sendLocalMedia.test.ts (all); core/persistence/
+  MessageRepository.localUrls.test.ts :: never stores a blob: URL (both repositories); ui/features/chat/
+  composer/Composer.test.tsx :: releases the local URLs it made for a send that never started;
+  ui/features/forward/send.test.ts :: releases the local pictures of a forwarded file when its failed
+  message is replaced; ui/features/chat/composer/AttachmentTray.test.tsx (both); core/backend/
+  signal-cli/SignalCliBackend.test.ts :: prepares the files of one send two at a time; core/lib/
+  mapLimit.test.ts; ui/features/chat/composer/useAttachments.test.ts :: keeps the files that fit under the
   per-message limit; Composer.test.tsx :: gives every sent file, not only images, a local URL;
   services.test.ts :: a retry sends the failed message again with its file; journeys/test_composer.py ::
   a_failed_send_of_a_file_still_shows_the_file_and_retry_sends_it_again;
@@ -1996,9 +2013,18 @@ accessibility.
   with a timer, live levels and Cancel/Send, up to one hour; Esc cancels; the microphone is released
   on stop, cancel or leaving. Losing window focus keeps the recording as a draft; it sends as a Signal
   voice message; a file next to a voice draft is refused.
-- **Why**: Signal parity.
+- **Too short**: a recording under one second, or with no audio at all, is thrown away as Cancel does
+  (nothing is sent or kept, the microphone is off), with no message. This is our rule (not read from
+  Signal Desktop): a tap and release is not a note.
+- **A broken encoder**: an encoder error while recording stops the recording, turns the microphone off
+  and shows the recorder's "stopped working" error; it never stays in "recording".
+- **Waveforms**: a note that is read but cannot be decoded is remembered as having no waveform (same
+  bound as the others), so it is not decoded again on every render; a failed read is tried again.
+- **Why**: Signal parity; a tap-and-release sent an empty note; an encoder error left a stuck state.
 - **Pinned by**: ui/features/chat/composer/Composer.voice.test.tsx (all); ui/features/chat/voice/
-  recorder.test.ts, useVoiceRecorder.test.tsx and mp3Encoder.test.ts.
+  recorder.test.ts :: stops cleanly and reports it when the encoder throws; useVoiceRecorder.test.tsx
+  :: throws away a recording under one second, throws away a recording that has no audio, reports an
+  encoder failure mid-recording; waveformCache.test.ts :: loadWaveform (all three); mp3Encoder.test.ts.
   journeys/test_composer.py :: voice_message_waits_for_the_permission_and_cancels (the recorder's
   starting state, Send off, Esc cancels), voice_message_refused_microphone_says_so (a denied
   permission, from the shortcut and the menu).
@@ -2286,8 +2312,12 @@ accessibility.
 
 - **Rule**: Retry bypasses the cached result and is shown only where it can help. A media load error
   re-resolves once, then shows Retry; audio Retry brings the voice player back.
+- **A dead local URL**: an attachment whose own `blob:` URL fails to load (one stored by an older
+  version) is set aside and asked for the normal way, once; with nothing to give, it ends in the usual
+  error with Retry.
 - **Why**: Bug: dead blob URLs were shown as ready.
-- **Pinned by**: ui/features/chat/message/Attachments.test.tsx :: an <img> onError re-asks the backend,
+- **Pinned by**: ui/features/chat/message/useAttachmentUrl.local.test.tsx :: a stale blob: URL on an
+  attachment (all three); ui/features/chat/message/Attachments.test.tsx :: an <img> onError re-asks the backend,
   and shows Retry once that re-ask also fails; brings the voice player back when Retry succeeds after
   a failed download; ui/features/chat/message/useAttachmentUrl.test.tsx :: retry() re-resolves through
   the backend rather than any cached value; ui/features/chat/lib/lib.test.ts :: shows no Retry for
@@ -2299,8 +2329,20 @@ accessibility.
   forwarding sends it. In-chat previews are sized for screen pixel density. "Free up space" in
   Settings > Data & storage removes originals older than 30 or 90 days, a year, or all, after a
   confirm that says how much; nothing happens automatically.
+- **Files with no copy elsewhere**: signal-cli has no id to give your own sent file back by, so any sent
+  file the transport returns with no URL of its own (a voice note, a video, a file, an image the webview
+  cannot decode) is kept in the same store, and shows and plays from it after a restart (the waveform
+  too). An animated GIF has no still preview: it shows from its kept original, animated, as a received
+  one does. "Free up space" counts and removes photos only; the only copy of a voice note, video or file
+  is never offered for removal. These copies cost their file size on disk, with no cap beyond the
+  per-file limit.
 - **Why**: User request.
-- **Pinned by**: ui/features/chat/message/useViewerAttachment.test.tsx (all); core/backend/
+- **Pinned by**: core/services/localAttachments.test.ts (keepOriginals); core/services/
+  sendLocalMedia.test.ts :: keeps the bytes of a sent voice note and file; core/persistence/
+  MessageRepository.localUrls.test.ts :: keeps the only copy of a sent voice note; ui/features/chat/
+  message/useAttachmentUrl.local.test.tsx :: a sent file that the transport cannot give back;
+  core/backend/signal-cli/params.test.ts :: gives an animated GIF no still preview;
+  ui/features/chat/message/useViewerAttachment.test.tsx (all); core/backend/
   thumbnail.test.ts; ui/features/settings/pages/SentPhotosRows.test.tsx (all); ui/features/forward/
   media.test.ts :: sends the original when it is kept.
 
@@ -2361,11 +2403,13 @@ accessibility.
   retains one; an unmounted tile aborts its download. A reconnect does not revoke a URL a mounted
   component still holds: it leaves the cache and is revoked when its holders release it. A second
   download of the same file (a forced refresh) revokes the URL it replaces. Data from signal-cli that
-  is not valid base64 is an `invalid-response` error, never a raw exception.
+  is not valid base64 is an `invalid-response` error, never a raw exception. The object URL a tile makes
+  from a kept sent copy is revoked when the tile goes away.
 - **Why**: Memory; a leaked blob URL, and a picture that vanished under a reader on reconnect.
 - **Pinned by**: core/backend/signal-cli/params.test.ts :: evicts least-recently-used entries over the
   byte budget, skipping ones still in use; still evicts by entry count under the byte budget; a single
   file larger than the whole budget is kept while retained, and evicted on release; ui/features/chat/
+  message/useAttachmentUrl.local.test.tsx :: opens from the copy kept on this device; ui/features/chat/
   message/useAttachmentUrl.test.tsx :: retains on mount and releases on unmount, once each,
   regardless of retries; aborts the download when the tile unmounts; params.test.ts :: ships with a
   200-entry and a 64 MB budget (D8) (a resolver with no budget options: the 201st entry evicts the

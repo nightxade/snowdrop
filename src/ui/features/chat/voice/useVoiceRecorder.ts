@@ -9,6 +9,9 @@ import {
 import { createMp3Encoder } from './mp3Encoder';
 import { createWebAudioCapture, openMicrophone } from './webAudioCapture';
 
+/** Shorter recordings are discarded instead of sent or kept as a draft. */
+export const VOICE_NOTE_MIN_SECONDS = 1;
+
 export type VoicePhase = 'idle' | 'starting' | 'recording' | 'finishing';
 
 /** What happens to a finished recording: it goes out, or waits in the composer to be sent or dropped. */
@@ -89,6 +92,8 @@ export function useVoiceRecorder({
           if (!alive.current) return;
           move('idle');
           setLevels([]);
+          // A tap and release (or no audio at all) is not a message: thrown away like Cancel.
+          if (recording.durationSeconds < VOICE_NOTE_MIN_SECONDS) return;
           handlers.current.onRecorded(recording, outcome, limit);
         },
         (error: unknown) => {
@@ -116,6 +121,13 @@ export function useVoiceRecorder({
       .start({
         onLevel: (level) => {
           setLevels((previous) => [...previous.slice(1 - MAX_LEVELS), level]);
+        },
+        // The encoder broke mid-recording: the recorder has stopped itself and let the mic go.
+        onFailure: (error) => {
+          if (!alive.current) return;
+          move('idle');
+          setLevels([]);
+          handlers.current.onError(error.message);
         },
         // The cap keeps what was recorded; it waits in the composer to be sent or dropped.
         onLimit: () => {

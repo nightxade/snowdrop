@@ -11,8 +11,9 @@
  * be wrong; arrival order can't. Backfilled (older) history gets seqs below
  * everything already stored so it lands before it.
  */
-import type { SendInput } from '@/core/backend';
+import type { OutgoingAttachment, SendInput } from '@/core/backend';
 import {
+  type Attachment,
   displayedText,
   foldedTerms,
   foldText,
@@ -269,9 +270,15 @@ export function droppedOriginals(
   return before.attachments.filter((a) => a.original === true && !kept.has(a.id)).map((a) => a.id);
 }
 
-/** The attachment ids of the kept originals `message` carries. */
+/**
+ * The attachment ids of the kept originals `message` carries that "Free up space" may remove:
+ * photos a webview shows (they keep a preview of their own). A copy that is the file's only one
+ * (a voice note, a video, a file, an image the webview can't decode) is never offered for removal.
+ */
 export function originalIds(message: Message): string[] {
-  return message.attachments.filter((a) => a.original === true).map((a) => a.id);
+  return message.attachments
+    .filter((a) => a.original === true && /^image\/(png|jpe?g|gif|webp|bmp)\b/i.test(a.contentType))
+    .map((a) => a.id);
 }
 
 /**
@@ -358,4 +365,51 @@ export async function latestPreviewMessage(
     if (found) return found;
     before = page[0]?.seq;
   }
+}
+
+const isLocalUrl = (url: string | undefined): boolean => url?.startsWith('blob:') === true;
+
+/**
+ * The message without any `blob:` URL: an object URL made for the send lives only as long as the
+ * page, so a stored one is dead after a restart and would keep the row from asking for its file
+ * the normal way. Returns the same object when there is nothing to strip.
+ */
+export function withoutLocalUrls(message: Message): Message {
+  const strip = (a: Attachment): Attachment => {
+    if (!isLocalUrl(a.url)) return a;
+    const { url: _url, ...rest } = a;
+    return rest;
+  };
+  const attachments = message.attachments.map(strip);
+  const previews = message.previews?.map((p) =>
+    p.image && isLocalUrl(p.image.url) ? { ...p, image: strip(p.image) } : p,
+  );
+  const changed =
+    attachments.some((a, i) => a !== message.attachments[i]) ||
+    previews?.some((p, i) => p !== message.previews?.[i]) === true;
+  if (!changed) return message;
+  return { ...message, attachments, ...(previews ? { previews } : {}) };
+}
+
+/** A send's input without the local preview URLs of its files and its link preview picture. */
+export function inputWithoutLocalUrls(input: SendInput): SendInput {
+  const files = input.attachments;
+  const image = input.preview?.image;
+  const hasFileUrls = files?.some((a) => a.previewUrl !== undefined) === true;
+  if (!hasFileUrls && image?.previewUrl === undefined) return input;
+  const bare = ({ previewUrl: _previewUrl, ...rest }: OutgoingAttachment): OutgoingAttachment =>
+    rest;
+  const preview = input.preview;
+  return {
+    ...input,
+    ...(files ? { attachments: files.map(bare) } : {}),
+    ...(preview && image
+      ? {
+          preview: {
+            ...preview,
+            image: (({ previewUrl: _previewUrl, ...rest }) => rest)(image),
+          },
+        }
+      : {}),
+  };
 }

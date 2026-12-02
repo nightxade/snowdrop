@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearWaveformCache,
   decodeWaveform,
+  loadWaveform,
+  cachedWaveform,
   MAX_DECODE_BYTES,
   MAX_DECODE_SECONDS,
   METADATA_TIMEOUT_MS,
@@ -127,5 +129,38 @@ describe('decodeWaveform', () => {
     });
     const info = await decodeWaveform(blobOf(50_000));
     expect(info).toEqual({ levels: [], duration: MAX_DECODE_SECONDS + 5 });
+  });
+});
+
+describe('loadWaveform: a file that can not be decoded', () => {
+  it('is decoded once, not again on every render', async () => {
+    decodeAudioData.mockRejectedValue(new Error('EncodingError'));
+    const read = vi.fn(() => Promise.resolve(blobOf(50_000)));
+    const first = await loadWaveform(['att:broken'], read);
+    expect(first.levels).toEqual([]);
+    expect(cachedWaveform(['att:broken'])).toEqual({ levels: [] });
+    await loadWaveform(['att:broken'], read);
+    await loadWaveform(['att:broken'], read);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(decodeAudioData).toHaveBeenCalledTimes(1);
+  });
+
+  it('is remembered within the same bound as a good one', async () => {
+    decodeAudioData.mockRejectedValue(new Error('EncodingError'));
+    for (let i = 0; i < 1100; i++) {
+      await loadWaveform([`att:${i}`], () => Promise.resolve(blobOf(50_000)));
+    }
+    expect(cachedWaveform(['att:0'])).toBeUndefined();
+    expect(cachedWaveform(['att:1099'])).toBeDefined();
+  });
+
+  it('does not remember a file that could not even be read (that can be tried again)', async () => {
+    const read = vi
+      .fn<() => Promise<Blob>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(blobOf(50_000));
+    await expect(loadWaveform(['att:late'], read)).rejects.toThrow('offline');
+    const info = await loadWaveform(['att:late'], read);
+    expect(info.levels.length).toBeGreaterThan(0);
   });
 });

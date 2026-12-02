@@ -31,6 +31,27 @@ describe('VoiceRecorder', () => {
     expect(r.encoder.finished).toBe(1);
   });
 
+  it('stops cleanly and reports it when the encoder throws while recording', async () => {
+    const r = rig();
+    const recorder = new VoiceRecorder(r.deps);
+    const failures: unknown[] = [];
+    await recorder.start({ onFailure: (e) => failures.push(e) });
+    vi.spyOn(r.encoder, 'encode').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(() => {
+      r.capture.deliver(new Float32Array(480));
+    }).not.toThrow();
+    expect(recorder.state).toBe('idle');
+    expect(stopped(r)).toBe(true);
+    expect(r.capture.closed).toBeGreaterThan(0);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ kind: 'failed' });
+    // Later blocks from the torn-down graph change nothing.
+    r.capture.deliver(new Float32Array(480));
+    expect(failures).toHaveLength(1);
+  });
+
   it('builds the audio graph synchronously, while the click that started it is still current', () => {
     const r = rig({ holdStream: true });
     const created = vi.spyOn(r.deps, 'createCapture');
