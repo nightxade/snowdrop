@@ -13,13 +13,17 @@
  * Every `ChatBackend` method exists on every adapter (one that can't do
  * something rejects with `UnsupportedError`), so the wrapper always has all of
  * them. Async methods await the adapter; `on()` subscriptions made early are
- * attached once it arrives; `getStatus()` is "connecting" until then.
+ * attached once it arrives; `getStatus()` is "connecting" until then. If the
+ * adapter's chunk fails to load, `getStatus()` is "error" (and a `status`
+ * event says so), and the next `connect()` imports it again (when given a
+ * `reload`) instead of re-awaiting the rejected promise for good.
  *
  * Every `ChatBackend` member is listed once in `FORWARDING`, which is typed
  * to cover the whole interface: adding a member without saying how it is
  * forwarded is a compile error. Arguments always pass through unchanged.
  */
-import { anySignal, ignored } from '@/core/lib';
+import type { ConnectionStatus } from '@/core/domain';
+import { anySignal } from '@/core/lib';
 import type {
   AbortOptions,
   BackendEvents,
@@ -170,14 +174,25 @@ interface Subscription {
  *   `link.*`, `fetchHistory`, `resolveAttachmentUrl`, `readAttachmentBlob`) stop
  *   waiting for the daemon (an abort of a send says `maybe-sent`), in
  *   addition to any signal the caller passes
+ * @param reload loads the adapter again; called by the `connect()` that follows
+ *   a failed load
  */
 export function deferredBackend(
   kind: BackendKind,
   features: Iterable<Feature>,
   ready: Promise<ChatBackend>,
   shutdown?: AbortSignal,
+  reload?: () => Promise<ChatBackend>,
 ): ChatBackend {
   let real: ChatBackend | null = null;
+  // The load being waited on (replaced by `connect()` after a failure), and why it failed.
+  let current = ready;
+  let loadFailed = false;
+  // Status listeners, for the statuses this wrapper reports itself (before there is an adapter).
+  const statusListeners = new Set<(status: ConnectionStatus) => void>();
+  const reportStatus = (status: ConnectionStatus): void => {
+    for (const listener of [...statusListeners]) listener(status);
+  };
   // The registration's set until the adapter arrives, then its set, and every change after.
   const capabilities = new FeatureStore(features);
   const subscriptions = new Set<Subscription>();
@@ -187,7 +202,19 @@ export function deferredBackend(
   // (or vice versa).
   const replay: Array<(backend: ChatBackend) => void> = [];
   // Avoid an unhandled rejection before a call observes it; calls reject with the error.
-  ready.then((backend) => {
+  const watch = (loading: Promise<ChatBackend>): void => {
+    loading.then(
+      (backend) => {
+        if (loading === current) onLoaded(backend);
+      },
+      () => {
+        if (loading !== current) return;
+        loadFailed = true;
+        reportStatus('error');
+      },
+    );
+  };
+  const onLoaded = (backend: ChatBackend): void => {
     real = backend;
     capabilities.set(backend.capabilities.features);
     // The adapter lives as long as this wrapper, so the mirror is never detached.
@@ -202,8 +229,9 @@ export function deferredBackend(
         );
     }
     for (const apply of replay.splice(0)) apply(backend);
-  }, ignored('a failed backend start is reported by the connect itself; calls on the deferred backend reject on their own'));
-  const call = <T>(fn: (backend: ChatBackend) => Promise<T>): Promise<T> => ready.then(fn);
+  };
+  watch(ready);
+  const call = <T>(fn: (backend: ChatBackend) => Promise<T>): Promise<T> => current.then(fn);
 
   // Members are assigned by name from the table, so this is the one untyped spot.
   const target: Record<string, unknown> = {};
@@ -230,6 +258,17 @@ export function deferredBackend(
       else replay.push(apply);
     };
   }
+  // `connect` is forwarded like the other async members, except that the first
+  // call after a failed load imports the adapter again.
+  target.connect = (...args: unknown[]) => {
+    if (loadFailed && reload) {
+      loadFailed = false;
+      current = reload();
+      watch(current);
+      reportStatus('connecting');
+    }
+    return call((b) => b.connect(...(args as Parameters<ChatBackend['connect']>)));
+  };
   // Synchronous lookups: nothing is known before the real backend exists.
   for (const key of keysOf('peek')) {
     target[key] = (...args: unknown[]) =>
@@ -241,15 +280,18 @@ export function deferredBackend(
     kind,
     capabilities,
     // Loading the adapter is the first step of connecting.
-    getStatus: () => real?.getStatus() ?? 'connecting',
+    getStatus: () => real?.getStatus() ?? (loadFailed ? 'error' : 'connecting'),
     on(event, fn) {
       const sub: Subscription = { event, fn, off: null, active: true };
       subscriptions.add(sub);
       if (real) sub.off = real.on(event, fn);
+      const local = event === 'status' ? (fn as (status: ConnectionStatus) => void) : null;
+      if (local) statusListeners.add(local);
       return () => {
         sub.active = false;
         sub.off?.();
         subscriptions.delete(sub);
+        if (local) statusListeners.delete(local);
       };
     },
   } satisfies Pick<ChatBackend, 'kind' | 'capabilities' | 'getStatus' | 'on'>);

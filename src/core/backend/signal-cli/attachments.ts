@@ -16,8 +16,16 @@ import { toDataUri } from './params';
 import type { JsonRpcClient, RpcParams } from './rpc';
 import { wireAttachmentData } from './wire';
 
+/** Decodes base64 from the daemon; malformed data is an `invalid-response` error, not a raw DOMException. */
 export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(base64);
+  let binary: string;
+  try {
+    binary = atob(base64);
+  } catch (cause) {
+    throw new SignalCliError('invalid-response', 'The attachment data is not valid base64', {
+      cause,
+    });
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
@@ -305,6 +313,12 @@ export class AttachmentResolver {
    * `evict()` no matter how far over budget the cache is.
    */
   private readonly refCounts = new Map<string, number>();
+  /**
+   * Entries `clear()` took out of the cache while a component still held
+   * their URL: not served to anyone new, revoked when the last holder of
+   * their id releases it.
+   */
+  private readonly detached: { id: string; url: string }[] = [];
   private readonly maxEntries: number;
   private readonly maxBytes: number;
   private readonly maxCacheBytes: number;
@@ -436,19 +450,36 @@ export class AttachmentResolver {
   /** Releases a previous `retain`; may make `id` eligible for eviction. */
   release(id: string): void {
     const count = this.refCounts.get(id) ?? 0;
-    if (count <= 1) this.refCounts.delete(id);
-    else this.refCounts.set(id, count - 1);
+    if (count <= 1) {
+      this.refCounts.delete(id);
+      this.revokeDetached(id);
+    } else this.refCounts.set(id, count - 1);
     this.evict();
   }
 
-  /** Revokes every object URL (on disconnect/dispose), regardless of retains. */
+  /**
+   * Revokes every object URL (on disconnect/dispose) except those a mounted
+   * component still holds (`retain`): that one stays alive, no longer cached,
+   * until its holders release it.
+   */
   clear(): void {
     this.generation++;
-    for (const entry of this.cache.values()) this.revokeObjectUrl(entry.url);
+    for (const [id, entry] of this.cache) {
+      if ((this.refCounts.get(id) ?? 0) > 0) this.detached.push({ id, url: entry.url });
+      else this.revokeObjectUrl(entry.url);
+    }
     this.cache.clear();
     this.inFlight.clear();
-    this.refCounts.clear();
     this.cachedBytes = 0;
+  }
+
+  private revokeDetached(id: string): void {
+    for (let i = this.detached.length - 1; i >= 0; i--) {
+      const held = this.detached[i];
+      if (held?.id !== id) continue;
+      this.detached.splice(i, 1);
+      this.revokeObjectUrl(held.url);
+    }
   }
 
   /**
@@ -517,6 +548,13 @@ export class AttachmentResolver {
   }
 
   private remember(id: string, url: string, bytes: number): void {
+    // An overlapping download (a forced refresh) already cached this id: that entry is replaced.
+    const replaced = this.cache.get(id);
+    if (replaced) {
+      this.cache.delete(id);
+      this.cachedBytes -= replaced.bytes;
+      this.revokeObjectUrl(replaced.url);
+    }
     this.cache.set(id, { url, bytes });
     this.cachedBytes += bytes;
     this.evict();

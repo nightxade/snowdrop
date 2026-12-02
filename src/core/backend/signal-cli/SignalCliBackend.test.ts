@@ -3653,3 +3653,417 @@ describe('SignalCliBackend: deleteAttachments (patches/signal-cli 0028)', () => 
     await current.backend.disconnect();
   });
 });
+
+/** A promise the test settles by hand, to hold a daemon reply. */
+function gate() {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+const aliceTimerUpdate = (seconds: number, at: number, inGroup = false) =>
+  receive('alice', {
+    dataMessage: dataMessage({
+      isExpirationUpdate: true,
+      expiresInSeconds: seconds,
+      timestamp: at,
+      ...(inGroup ? { groupInfo: groupInfo('DELIVER') } : {}),
+    }),
+  });
+
+describe('SignalCliBackend: listings that were in flight when an event landed', () => {
+  it('keeps a DM timer an envelope set while listContacts was in flight', async () => {
+    const { daemon } = daemonWithAccount();
+    const hold = gate();
+    let calls = 0;
+    daemon.handle('listContacts', async () => {
+      calls++;
+      if (calls === 1) await hold.opened;
+      return { result: [contact(ALICE, ALICE_NUMBER, 'Alice Liddell')] };
+    });
+    const { backend } = setup({ daemon });
+    const updates = collect(backend, 'conversationUpdated');
+    await backend.connect();
+    await flush();
+    await backend.ingest(
+      receive('alice', { dataMessage: dataMessage({ message: 'hi', timestamp: T0 + 2 }) }),
+    );
+    await backend.ingest(aliceTimerUpdate(30, T0 + 3));
+    hold.open();
+    await flush();
+    const alice = (await backend.listConversations()).find(
+      (c) => c.id === directConversationId(ALICE),
+    );
+    expect(alice?.expireTimerSec).toBe(30);
+    // Nothing announced after the timer was set carries the older value.
+    const announced = updates.filter((c) => c.id === directConversationId(ALICE));
+    expect(announced.at(-1)?.expireTimerSec).toBe(30);
+    await backend.disconnect();
+  });
+
+  it('keeps a group timer an envelope set while listGroups was in flight, and announces no stale value', async () => {
+    const { daemon, groups } = daemonWithAccount();
+    const hold = gate();
+    let bulk = 0;
+    daemon.handle('listGroups', async (params) => {
+      if (params.groupId) return { result: [] };
+      bulk++;
+      const snapshot = structuredClone(groups);
+      if (bulk === 2) await hold.opened;
+      return { result: snapshot };
+    });
+    const { backend, scheduler } = await connected({ daemon });
+    const updates = collect(backend, 'conversationUpdated');
+    scheduler.advance(5_000); // the first re-list after connecting starts, and waits
+    await flush();
+    await backend.ingest(aliceTimerUpdate(60, T0 + 3, true));
+    hold.open();
+    await flush();
+    const listed = (await backend.listConversations()).find((c) => c.id === GROUP);
+    expect(listed?.expireTimerSec).toBe(60);
+    expect(updates.filter((c) => c.id === GROUP).at(-1)?.expireTimerSec).toBe(60);
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: a forced reload while a listing is in flight', () => {
+  /** A daemon whose second bulk listGroups answers from before a later change, and waits for the gates. */
+  async function withHeldListing() {
+    const { daemon, groups } = daemonWithAccount();
+    const holds = [gate(), gate()];
+    let bulk = 0;
+    daemon.handle('listGroups', async (params) => {
+      if (params.groupId) return { result: [] };
+      bulk++;
+      const snapshot = structuredClone(groups);
+      const hold = holds[bulk - 2];
+      if (hold) await hold.opened;
+      return { result: snapshot };
+    });
+    const made = await connected({ daemon });
+    made.scheduler.advance(5_000); // the first re-list after connecting starts, and waits
+    await flush();
+    return { ...made, groups, holds, bulkCalls: () => bulk };
+  }
+
+  it('lists again after the one in flight, so a groups sync is not missed', async () => {
+    const { backend, groups, holds, bulkCalls } = await withHeldListing();
+    groups.push(group({ id: 'Zm9vYmFy', name: 'New group' }));
+    const ingested = backend.ingest(fixtures.groupsSync);
+    await flush();
+    holds[0]?.open();
+    await flush();
+    holds[1]?.open();
+    await ingested;
+    // The in-flight listing, then a follow-up that sees the sync's groups.
+    expect(bulkCalls()).toBe(3);
+    const titles = (await backend.listConversations()).map((c) => c.title);
+    expect(titles).toContain('New group');
+    await backend.disconnect();
+  });
+
+  it('counts the freshness window from the start of the follow-up listing', async () => {
+    const { backend, scheduler, holds, bulkCalls } = await withHeldListing();
+    const ingested = backend.ingest(fixtures.groupsSync);
+    await flush();
+    holds[0]?.open();
+    await flush(); // the follow-up has started and waits
+    scheduler.advance(4_000);
+    holds[1]?.open();
+    await ingested;
+    expect(bulkCalls()).toBe(3);
+    scheduler.advance(DIRECTORY_TTL_MS - 2_000); // inside the window if counted from the end
+    await backend.listConversations();
+    expect(bulkCalls()).toBe(4);
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: a group update that says we are no longer a member', () => {
+  const update = (at: number, groupId = GROUP_ID) =>
+    receive('alice', {
+      dataMessage: dataMessage({
+        timestamp: at,
+        groupInfo: { groupId, groupName: null, revision: 8, type: 'UPDATE' },
+      }),
+    });
+
+  it('marks a group we were in as left, announces it, and says so', async () => {
+    const { backend, groups, storage } = await connected();
+    const messages = collect(backend, 'message');
+    const updates = collect(backend, 'conversationUpdated');
+    groups[0] = group({ isMember: false });
+    await backend.ingest(update(T0 + 9));
+    expect(messages.map((m) => m.systemText)).toEqual([
+      'You are no longer a member of this group.',
+    ]);
+    expect(updates.filter((c) => c.id === GROUP).at(-1)).toMatchObject({ left: true });
+    expect((await backend.listConversations()).find((c) => c.id === GROUP)).toMatchObject({
+      left: true,
+    });
+    // Remembered like a group we left ourselves.
+    expect(storage.getItem(`snowdrop.signal-cli.left-groups.${SELF_ACI}`)).toContain(GROUP_ID);
+    await backend.disconnect();
+  });
+
+  it('says nothing about an invite to a group we never joined', async () => {
+    const { backend, groups } = await connected();
+    const messages = collect(backend, 'message');
+    const updates = collect(backend, 'conversationUpdated');
+    groups.push(group({ id: 'bmV3', name: 'Invite', isMember: false }));
+    await backend.ingest(update(T0 + 9, 'bmV3'));
+    expect(messages).toEqual([]);
+    expect(updates).toEqual([]);
+    expect((await backend.listConversations()).map((c) => c.id)).not.toContain(
+      groupConversationId('bmV3'),
+    );
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: a group re-list that fails', () => {
+  /** listGroups for one group fails `failures` times, then answers. */
+  async function withFailingRelist(failures: number) {
+    const made = daemonWithAccount();
+    let remaining = failures;
+    let single = 0;
+    let bulk = 0;
+    made.daemon.handle('listGroups', (params) => {
+      if (!params.groupId) {
+        bulk++;
+        return { result: made.groups };
+      }
+      single++;
+      if (remaining-- > 0) return { error: { code: -3, message: 'io' } };
+      return { result: made.groups };
+    });
+    const connectedMade = await connected({ daemon: made.daemon });
+    return { ...connectedMade, groups: made.groups, calls: () => ({ single, bulk }) };
+  }
+
+  it('retries once, and describes the change when the retry works', async () => {
+    const { backend, groups, calls } = await withFailingRelist(1);
+    groups[0] = group({ name: 'Renamed' });
+    const messages = collect(backend, 'message');
+    await backend.ingest(
+      receive('alice', {
+        dataMessage: dataMessage({ timestamp: T0 + 9, groupInfo: groupInfo('UPDATE') }),
+      }),
+    );
+    expect(calls().single).toBe(2);
+    expect(messages.map((m) => m.systemText)).toEqual([
+      'Alice Liddell changed the group name to "Renamed".',
+    ]);
+    await backend.disconnect();
+  });
+
+  it('gives up after the retry: a neutral line, and the next access lists everything again', async () => {
+    const { backend, groups, calls } = await withFailingRelist(5);
+    groups[0] = group({ name: 'Renamed' });
+    const messages = collect(backend, 'message');
+    const updates = collect(backend, 'conversationUpdated');
+    await backend.ingest(
+      receive('alice', {
+        dataMessage: dataMessage({ timestamp: T0 + 9, groupInfo: groupInfo('UPDATE') }),
+      }),
+    );
+    expect(calls().single).toBe(2); // one retry, never a loop
+    expect(messages.map((m) => m.systemText)).toEqual(['The group was updated.']);
+    const bulkBefore = calls().bulk;
+    await backend.listConversations();
+    expect(calls().bulk).toBe(bulkBefore + 1);
+    expect(updates.find((c) => c.id === GROUP)?.title).toBe('Renamed');
+    await backend.disconnect();
+  });
+
+  it('invalidates the groups when the listing after a sync fails too', async () => {
+    const { daemon, groups } = daemonWithAccount();
+    let failing = false;
+    let bulk = 0;
+    daemon.handle('listGroups', (params) => {
+      if (params.groupId) return { result: groups };
+      bulk++;
+      return failing ? { error: { code: -3, message: 'io' } } : { result: groups };
+    });
+    const { backend } = await connected({ daemon });
+    failing = true;
+    const before = bulk;
+    await backend.ingest(fixtures.groupsSync);
+    expect(bulk).toBe(before + 2); // once, and one retry
+    failing = false;
+    await backend.listConversations();
+    expect(bulk).toBe(before + 3);
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: refreshes an unknown author or sync type triggers', () => {
+  const STRANGER = 'c3333333-3333-4333-8333-333333333333';
+  const fromStranger = (at: number) => {
+    const base = receive('alice', { dataMessage: dataMessage({ message: 'hi', timestamp: at }) });
+    return {
+      ...base,
+      envelope: {
+        ...(base.envelope as object),
+        source: STRANGER,
+        sourceNumber: null,
+        sourceUuid: STRANGER,
+      },
+    };
+  };
+
+  it('lists contacts at most once per ten minutes for the same unknown author', async () => {
+    const { backend, daemon, scheduler } = await connected();
+    const lists = () => daemon.callsTo('listContacts').length;
+    const before = lists();
+    await backend.ingest(fromStranger(T0 + 10));
+    scheduler.advance(10_000);
+    await flush();
+    expect(lists()).toBe(before + 1);
+    // Still not in the contact list: every further message used to list again.
+    await backend.ingest(fromStranger(T0 + 11));
+    scheduler.advance(10_000);
+    await flush();
+    await backend.ingest(fromStranger(T0 + 12));
+    scheduler.advance(10_000);
+    await flush();
+    expect(lists()).toBe(before + 1);
+    scheduler.advance(DIRECTORY_TTL_MS);
+    await backend.ingest(fromStranger(T0 + 13));
+    scheduler.advance(10_000);
+    await flush();
+    expect(lists()).toBe(before + 2);
+    await backend.disconnect();
+  });
+
+  it('still refreshes for a different unknown author', async () => {
+    const { backend, daemon, scheduler } = await connected();
+    const before = daemon.callsTo('listContacts').length;
+    await backend.ingest(fromStranger(T0 + 10));
+    scheduler.advance(10_000);
+    await flush();
+    const other = fromStranger(T0 + 11);
+    (other.envelope as Record<string, unknown>).sourceUuid = 'd4444444-4444-4444-8444-444444444444';
+    await backend.ingest(other);
+    scheduler.advance(10_000);
+    await flush();
+    expect(daemon.callsTo('listContacts')).toHaveLength(before + 2);
+    await backend.disconnect();
+  });
+
+  it('lists contacts at most once per ten minutes for the same unhandled sync type', async () => {
+    const { backend, daemon, scheduler } = await connected();
+    const before = daemon.callsTo('listContacts').length;
+    const hint = (type: string | null) =>
+      receive('self', { syncMessage: { type, readMessages: [] } });
+    for (let i = 0; i < 3; i++) {
+      await backend.ingest(hint('FUTURE_SYNC'));
+      scheduler.advance(10_000);
+      await flush();
+    }
+    expect(daemon.callsTo('listContacts')).toHaveLength(before + 1);
+    await backend.ingest(hint('ANOTHER_FUTURE_SYNC'));
+    scheduler.advance(10_000);
+    await flush();
+    expect(daemon.callsTo('listContacts')).toHaveLength(before + 2);
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: an event that cannot be read', () => {
+  /** A transport on the fake daemon that hands the test the stream's callbacks. */
+  class FeedTransport implements SignalCliTransport {
+    options: EventSubscriptionOptions | null = null;
+    private readonly inner: HttpTransport;
+    constructor(daemon: FakeDaemon) {
+      this.inner = new HttpTransport({ baseUrl: '/signal-cli', fetch: daemon.fetch });
+    }
+    get resumeScope(): string {
+      return 'feed';
+    }
+    get description(): string {
+      return 'feed';
+    }
+    check(options: TransportCallOptions): Promise<void> {
+      return this.inner.check(options);
+    }
+    request(m: string, p: RpcParams | undefined, o: TransportCallOptions): Promise<RpcReply> {
+      return this.inner.request(m, p, o);
+    }
+    subscribe(options: EventSubscriptionOptions): EventSubscription {
+      this.options = options;
+      return {
+        start: () => {
+          options.onState({ kind: 'open' });
+        },
+        stop: () => Promise.resolve(),
+        reconnectNow: () => undefined,
+      };
+    }
+  }
+
+  it('logs only what kind of failure it was, and still moves the resume position on', async () => {
+    const { daemon } = daemonWithAccount();
+    const transport = new FeedTransport(daemon);
+    const debug = vi.fn();
+    const scheduler = new ManualScheduler(T0 + 1000);
+    const backend = new SignalCliBackend({
+      baseUrl: '',
+      transport,
+      clock: scheduler,
+      scheduler,
+      storage: createMemoryStorage(),
+      debug,
+    });
+    const checkpoints = collect(backend, 'checkpoint');
+    await backend.connect();
+    await flush();
+    // Reading this payload throws (the way a bug in the normaliser would).
+    const payload = { account: SELF_NUMBER, envelope: {} as Record<string, unknown> };
+    Object.defineProperty(payload.envelope, 'sourceUuid', {
+      enumerable: true,
+      get() {
+        throw new TypeError('secret message text');
+      },
+    });
+    transport.options?.onEvent({ type: 'receive', data: payload, cursor: 'c1' });
+    await backend.idle();
+    expect(checkpoints).toEqual([{ cursor: 'c1' }]);
+    const logged = JSON.stringify(debug.mock.calls);
+    expect(logged).toContain('TypeError');
+    expect(logged).not.toContain('secret');
+    await backend.disconnect();
+  });
+});
+
+describe('SignalCliBackend: a connect that fails', () => {
+  it('leaves nothing of the attempt behind', async () => {
+    const { daemon } = daemonWithAccount();
+    daemon.reply('version', { version: '0.14.8-snowdrop-history.28' });
+    daemon.handle('listGroups', () => ({ error: { code: -3, message: 'io' } }));
+    const { backend } = setup({ daemon });
+    await expect(backend.connect()).rejects.toMatchObject({ kind: 'io' });
+    expect(backend.getStatus()).toBe('error');
+    // The version-dependent features of the failed attempt are gone, as after a disconnect.
+    expect([...backend.capabilities.features].sort()).toEqual(
+      [...SignalCliBackend.FEATURES].sort(),
+    );
+    // And so is the account: nothing acts as if connected.
+    await expect(backend.getSelf()).rejects.toMatchObject({ kind: 'no-account' });
+  });
+});
+
+describe('SignalCliBackend: a send whose reply cannot be read', () => {
+  it('says it may have been sent, so a retry is known to risk a duplicate', async () => {
+    const { daemon } = daemonWithAccount();
+    daemon.handle('send', () => ({ result: { timestamp: 'abc', results: [] } }));
+    const { backend } = await connected({ daemon });
+    const error: unknown = await backend
+      .send({ conversationId: directConversationId(ALICE), body: 'hi', ranges: [] })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: 'invalid-response', outcome: 'maybe-sent' });
+    await backend.disconnect();
+  });
+});

@@ -37,9 +37,13 @@ export interface CallOptions {
    */
   signal?: AbortSignal;
   /**
-   * The method changes something (a send, linking). An abort after the
-   * request was handed to the transport then says `maybe-sent`: the daemon
-   * may still carry it out. Without this an abort says `unknown`.
+   * The method changes something (a send, linking). Once the request was
+   * handed to the transport, every failure except an explicit JSON-RPC error
+   * reply says `maybe-sent`: the daemon may still have carried it out. That
+   * covers an abort, a timeout, and a reply that cannot be read (not JSON,
+   * not a JSON-RPC object, a result the decoder rejects). Only an explicit
+   * error reply, or a failure before dispatch, is `not-sent`. Without this
+   * an abort says `unknown` and an unreadable reply `not-sent`.
    */
   mutating?: boolean;
 }
@@ -75,28 +79,32 @@ export class JsonRpcClient {
     const account = options.account === undefined ? this.account : options.account;
     const allParams: RpcParams = { ...params };
     if (account !== null && account !== undefined) allParams.account = account;
-    const rawReply = await this.withDeadline(options, (call) =>
-      this.transport.request(
-        method,
-        Object.keys(allParams).length > 0 ? allParams : undefined,
-        call,
-      ),
-    );
-    const reply = validateReply(method, rawReply);
-    if (reply.error) {
-      const { code, message } = reply.error;
-      throw new SignalCliError(kindForRpcCode(code, message), message, {
-        code,
-        data: reply.error.data ?? undefined,
-      });
+    try {
+      const rawReply = await this.withDeadline(options, (call) =>
+        this.transport.request(
+          method,
+          Object.keys(allParams).length > 0 ? allParams : undefined,
+          call,
+        ),
+      );
+      const reply = validateReply(method, rawReply);
+      if (reply.error) {
+        const { code, message } = reply.error;
+        throw new SignalCliError(kindForRpcCode(code, message), message, {
+          code,
+          data: reply.error.data ?? undefined,
+        });
+      }
+      const result = decode(decoder, reply.result);
+      if (!result.ok) {
+        throw new SignalCliError('invalid-response', `${method}: ${result.error.message}`, {
+          cause: result.error,
+        });
+      }
+      return result.value;
+    } catch (error) {
+      throw options.mutating ? markRequestSent(error) : error;
     }
-    const result = decode(decoder, reply.result);
-    if (!result.ok) {
-      throw new SignalCliError('invalid-response', `${method}: ${result.error.message}`, {
-        cause: result.error,
-      });
-    }
-    return result.value;
   }
 
   /**
@@ -191,4 +199,30 @@ function validateReply(method: string, reply: unknown): RpcReply {
     `${method}: transport reply has neither a result nor an error`,
     { data: reply },
   );
+}
+
+/**
+ * A reply that could not be read (any transport: HTTP body, IPC payload, the
+ * validation above, the caller's decoder) came after the request was
+ * dispatched, so for a mutating call it says `maybe-sent`. Everything else
+ * (an explicit JSON-RPC error reply, a failure to connect, an abort that
+ * already says what it knows) is left as it is.
+ */
+function markRequestSent(error: unknown): unknown {
+  if (
+    !(error instanceof SignalCliError) ||
+    error.requestSent ||
+    (error.kind !== 'invalid-response' && error.kind !== 'protocol')
+  ) {
+    return error;
+  }
+  return new SignalCliError(error.kind, error.message, {
+    ...(error.code === undefined ? {} : { code: error.code }),
+    ...(error.status === undefined ? {} : { status: error.status }),
+    ...(error.data === undefined ? {} : { data: error.data }),
+    ...(error.recipientFailures ? { recipientFailures: error.recipientFailures } : {}),
+    ...(error.retryAfterSec === undefined ? {} : { retryAfterSec: error.retryAfterSec }),
+    ...(error.cause === undefined ? {} : { cause: error.cause }),
+    requestSent: true,
+  });
 }

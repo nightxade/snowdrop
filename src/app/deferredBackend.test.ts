@@ -435,3 +435,67 @@ describe('peeks before load', () => {
     expect(Object.keys(PEEK_BEFORE_LOAD).sort()).toEqual(peeks);
   });
 });
+
+describe('an adapter that fails to load', () => {
+  const adapter = (connect: () => Promise<void>) =>
+    ({
+      kind: 'signal-cli',
+      capabilities: new FeatureStore(),
+      connect,
+      getStatus: () => 'online',
+      on: () => () => undefined,
+    }) as unknown as ChatBackend;
+
+  it('reports the failure as an error status instead of connecting forever', async () => {
+    const failure = new Error('chunk failed');
+    const deferred = deferredBackend('signal-cli', [], Promise.reject(failure));
+    const statuses: string[] = [];
+    deferred.on('status', (s) => statuses.push(s));
+    expect(deferred.getStatus()).toBe('connecting');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.getStatus()).toBe('error');
+    expect(statuses).toEqual(['error']);
+    // Without a way to load again, connecting reports the failure itself.
+    await expect(deferred.connect()).rejects.toBe(failure);
+  });
+
+  it('loads again on the next connect(), and works once that succeeds', async () => {
+    const reload = vi.fn(() => Promise.resolve(adapter(() => Promise.resolve())));
+    const deferred = deferredBackend(
+      'signal-cli',
+      [],
+      Promise.reject(new Error('chunk failed')),
+      undefined,
+      reload,
+    );
+    const statuses: string[] = [];
+    deferred.on('status', (s) => statuses.push(s));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.getStatus()).toBe('error');
+    await deferred.connect();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(['error', 'connecting']);
+    expect(deferred.getStatus()).toBe('online');
+    await deferred.connect(); // loaded: no further import
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps failing while the import keeps failing, and tries again each time', async () => {
+    const reload = vi.fn(() => Promise.reject(new Error('still failing')));
+    const deferred = deferredBackend(
+      'signal-cli',
+      [],
+      Promise.reject(new Error('chunk failed')),
+      undefined,
+      reload,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    await expect(deferred.connect()).rejects.toThrow('still failing');
+    await expect(deferred.connect()).rejects.toThrow('still failing');
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(deferred.getStatus()).toBe('error');
+  });
+});

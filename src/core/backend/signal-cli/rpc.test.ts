@@ -178,6 +178,47 @@ describe('whether a failed request was written', () => {
     const never = await failure(client(daemon, refused).call('send', {}, unknownValue));
     expect(never).toMatchObject({ kind: 'unreachable', requestSent: false });
   });
+
+  it('says a mutating call whose reply cannot be decoded or validated may have been carried out', async () => {
+    const options = { mutating: true };
+    // The result does not decode.
+    const bad = new FakeDaemon().reply('send', { timestamp: 'abc', results: [] });
+    expect(await failure(client(bad).call('send', {}, wireSendResult, options))).toMatchObject({
+      kind: 'invalid-response',
+      outcome: 'maybe-sent',
+      requestSent: true,
+    });
+    // The HTTP reply is not a JSON-RPC object.
+    const notObject: FetchLike = () => Promise.resolve(new Response('[]', { status: 200 }));
+    expect(
+      await failure(client(bad, notObject).call('send', {}, unknownValue, options)),
+    ).toMatchObject({ kind: 'invalid-response', outcome: 'maybe-sent' });
+    // The 201 shortcut carries an empty result that the decoder rejects.
+    const created: FetchLike = () => Promise.resolve(new Response(null, { status: 201 }));
+    expect(
+      await failure(client(bad, created).call('send', {}, wireSendResult, options)),
+    ).toMatchObject({ kind: 'invalid-response', outcome: 'maybe-sent' });
+    // A transport reply with neither result nor error.
+    const rpc = new JsonRpcClient({ transport: rawTransport({ id: 1 }), timeoutMs: 50 });
+    expect(await failure(rpc.call('send', {}, unknownValue, options))).toMatchObject({
+      kind: 'protocol',
+      outcome: 'maybe-sent',
+    });
+    // The same failures on a read stay not-sent.
+    expect(await failure(client(bad).call('send', {}, wireSendResult))).toMatchObject({
+      kind: 'invalid-response',
+      outcome: 'not-sent',
+    });
+  });
+
+  it('keeps an explicit JSON-RPC error reply to a mutating call not-sent', async () => {
+    const daemon = new FakeDaemon().handle('send', () => ({
+      error: { code: -1, message: 'Invalid group id' },
+    }));
+    expect(
+      await failure(client(daemon).call('send', {}, unknownValue, { mutating: true })),
+    ).toMatchObject({ kind: 'user', outcome: 'not-sent' });
+  });
 });
 
 describe('aborting a call', () => {

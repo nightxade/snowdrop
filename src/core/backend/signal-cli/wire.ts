@@ -10,13 +10,16 @@
 import {
   bool,
   DecodeError,
+  expirySeconds,
   isRecord,
   list,
   maybe,
+  nonEmptyStr,
   num,
   object,
   opt,
   str,
+  timestampMs,
   unknownValue,
   withDefault,
   type Decoder,
@@ -85,7 +88,7 @@ export const wirePreview = object({
 export type WirePreview = Infer<typeof wirePreview>;
 
 export const wireQuote = object({
-  id: num,
+  id: timestampMs,
   author: optStr,
   authorNumber: optStr,
   authorUuid: optStr,
@@ -103,7 +106,7 @@ export const wireReaction = object({
   targetAuthor: optStr,
   targetAuthorNumber: optStr,
   targetAuthorUuid: optStr,
-  targetSentTimestamp: num,
+  targetSentTimestamp: timestampMs,
   isRemove: withDefault(bool, false),
 });
 export type WireReaction = Infer<typeof wireReaction>;
@@ -113,14 +116,14 @@ const targetFields = {
   targetAuthor: optStr,
   targetAuthorNumber: optStr,
   targetAuthorUuid: optStr,
-  targetSentTimestamp: num,
+  targetSentTimestamp: timestampMs,
 };
 export const wireTarget = object(targetFields);
 export type WireTarget = Infer<typeof wireTarget>;
 export const wirePin = object({ ...targetFields, pinDurationSeconds: optNum });
 
 export const wireGroupInfo = object({
-  groupId: str,
+  groupId: nonEmptyStr,
   groupName: optStr,
   revision: optNum,
   /** "UPDATE" for group changes, "DELIVER" for ordinary group messages. */
@@ -138,7 +141,7 @@ const wirePollVote = object({
   author: optStr,
   authorNumber: optStr,
   authorUuid: optStr,
-  targetSentTimestamp: num,
+  targetSentTimestamp: timestampMs,
   optionIndexes: list(num),
   voteCount: withDefault(num, 0),
 });
@@ -146,7 +149,7 @@ const wirePollVote = object({
 export const wireDataMessage = object({
   timestamp: num,
   message: optStr,
-  expiresInSeconds: optNum,
+  expiresInSeconds: maybe(expirySeconds),
   isExpirationUpdate: optBool,
   viewOnce: optBool,
   groupCallUpdate: opt(unknownValue),
@@ -159,13 +162,14 @@ export const wireDataMessage = object({
   attachments: list(wireAttachment),
   previews: list(wirePreview),
   sticker: maybe(object({ packId: str, stickerId: num })),
-  remoteDelete: maybe(object({ timestamp: num })),
+  remoteDelete: maybe(object({ timestamp: timestampMs })),
   contacts: list(wireSharedContact),
   pollCreate: maybe(object({ question: str, allowMultiple: optBool, options: list(str) })),
   pollVote: maybe(wirePollVote),
-  pollTerminate: maybe(object({ targetSentTimestamp: num })),
+  pollTerminate: maybe(object({ targetSentTimestamp: timestampMs })),
   textStyles: list(wireTextStyle),
-  groupInfo: maybe(wireGroupInfo),
+  // Strict: a group id that does not decode must drop the message, not turn it into a direct one.
+  groupInfo: opt(wireGroupInfo),
   storyContext: opt(unknownValue),
   pinMessage: maybe(wirePin),
   unpinMessage: maybe(wireTarget),
@@ -176,7 +180,7 @@ export const wireDataMessage = object({
 export type WireDataMessage = Infer<typeof wireDataMessage>;
 
 export const wireEditMessage = object({
-  targetSentTimestamp: num,
+  targetSentTimestamp: timestampMs,
   dataMessage: wireDataMessage,
 });
 export type WireEditMessage = Infer<typeof wireEditMessage>;
@@ -209,7 +213,7 @@ export const wireSyncRead = object({
   sender: optStr,
   senderNumber: optStr,
   senderUuid: optStr,
-  timestamp: num,
+  timestamp: timestampMs,
 });
 
 /** A message request answered on the phone. Absent fields are omitted by older and newer builds alike. */
@@ -219,7 +223,7 @@ export const wireSyncRequestResponse = object({
   threadAci: optStr,
   threadE164: optStr,
   /** Base64 group id. */
-  groupId: optStr,
+  groupId: opt(nonEmptyStr),
 });
 
 /** A safety number marked on the phone (no identity key is carried). */
@@ -246,7 +250,7 @@ export const wireDeleteForMeConversation = object({
 export const wireDeleteForMeMessage = object({
   authorServiceId: optStr,
   authorE164: optStr,
-  sentTimestamp: num,
+  sentTimestamp: timestampMs,
 });
 
 /** Messages or chats deleted "for me" on one of the user's other devices. */
@@ -314,10 +318,10 @@ export const wireEnvelope = object({
       isDelivery: withDefault(bool, false),
       isRead: withDefault(bool, false),
       isViewed: withDefault(bool, false),
-      timestamps: list(num),
+      timestamps: list(timestampMs),
     }),
   ),
-  typingMessage: maybe(object({ action: str, timestamp: optNum, groupId: optStr })),
+  typingMessage: maybe(object({ action: str, timestamp: optNum, groupId: opt(nonEmptyStr) })),
 });
 export type WireEnvelope = Infer<typeof wireEnvelope>;
 

@@ -189,6 +189,15 @@ describe('TauriTransport', () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it.each(['constructor', 'toString', '__proto__'])(
+    'maps the error kind "%s" to internal, not to an Object.prototype member',
+    async (kind) => {
+      const transport = new TauriTransport({ desktop: spawn });
+      ipc.invoke.mockRejectedValueOnce({ kind, message: 'x' });
+      await expect(transport.check(call)).rejects.toMatchObject({ kind: 'internal' });
+    },
+  );
+
   it('maps command errors onto SignalCliError kinds', async () => {
     const transport = new TauriTransport({ desktop: spawn });
     ipc.invoke.mockRejectedValueOnce({ kind: 'not-installed', message: 'Install signal-cli…' });
@@ -502,6 +511,49 @@ describe('TauriTransport', () => {
     new TauriTransport({ desktop: spawn }).acknowledge('r1:9');
     expect(ipc.invoke).toHaveBeenCalledWith('signal_cli_ack', { cursor: 'r1:9' });
     await Promise.resolve();
+  });
+});
+
+describe('SignalCliBackend over the desktop transport', () => {
+  it('does not double the event listeners when Retry follows a failed stream', async () => {
+    const { SignalCliBackend } = await import('@/core/backend/signal-cli');
+    const { dataMessage, receive, SELF_ACI, SELF_NUMBER, T0 } =
+      await import('@/core/backend/signal-cli/fixtures/envelopes');
+    let tokens = 0;
+    ipc.invoke.mockImplementation((command, args) => {
+      if (command === 'signal_cli_subscribe') return Promise.resolve({ token: ++tokens });
+      if (command !== 'signal_cli_request') return Promise.resolve({});
+      const method = (args as { method: string }).method;
+      return Promise.resolve({
+        result: method === 'listAccounts' ? [{ number: SELF_NUMBER, aci: SELF_ACI }] : [],
+      });
+    });
+    const backend = new SignalCliBackend({
+      baseUrl: '',
+      transport: new TauriTransport({ desktop: spawn }),
+    });
+    const messages: unknown[] = [];
+    backend.on('message', (m) => messages.push(m));
+    await backend.connect();
+    await vi.waitFor(() => {
+      expect(backend.getStatus()).toBe('online');
+    });
+    // The daemon refuses the event stream; the user presses Retry.
+    emit('signal-cli://state', { kind: 'failed', errorKind: 'internal', message: 'refused' });
+    expect(backend.getStatus()).toBe('error');
+    await backend.connect();
+    await vi.waitFor(() => {
+      expect(backend.getStatus()).toBe('online');
+    });
+    expect(ipc.listeners.get('signal-cli://event')?.size).toBe(1);
+    emit('signal-cli://event', {
+      type: 'receive',
+      data: receive('alice', { dataMessage: dataMessage({ message: 'hi', timestamp: T0 + 10 }) }),
+      cursor: '7',
+    });
+    await backend.idle();
+    expect(messages).toHaveLength(1);
+    await backend.disconnect();
   });
 });
 

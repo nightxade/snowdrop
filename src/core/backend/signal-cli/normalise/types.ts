@@ -55,4 +55,4 @@ export type AdapterEvent =
    * answer given on the phone, a storage update, …). The directory it may
    * have changed (who is accepted, blocked or hidden) is re-read soon.
    */
-  | { kind: 'directoryHint' };
+  | { kind: 'directoryHint'; syncType?: string };

@@ -141,16 +141,26 @@ export class EventPump {
     } else if (event.type !== 'receive') {
       this.debugLog(`ignored event "${event.type}"`);
     } else {
+      let payload: unknown;
+      let parsed = true;
       try {
         // SSE delivers text; IPC delivers parsed JSON.
-        const payload: unknown =
-          typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-        this.learnSelf(payload);
-        this.learnPeers(payload);
-        events = normaliseReceive(payload, this.normaliseContext());
+        payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       } catch {
+        parsed = false;
         // Never log the data itself: it can be (or embed) raw message text.
         this.debugLog('ignored non-JSON event data', `${String(event.data).length} chars`);
+      }
+      if (parsed) {
+        try {
+          this.learnSelf(payload);
+          this.learnPeers(payload);
+          events = normaliseReceive(payload, this.normaliseContext());
+        } catch (error) {
+          // A bug (not bad input) is the only way to get here: say what kind
+          // of failure it was, never its message, which can embed the payload.
+          this.debugLog('failed to read an event', describeError(error));
+        }
       }
     }
     // Even an ignored event advances the resume position (once acknowledged).
@@ -326,10 +336,10 @@ export class EventPump {
         // `conversationUpdated`. The group listing is local to signal-cli and
         // stays in order, so a later group update's diff sees this state.
         void this.directory.loadContacts(true);
-        await this.directory.loadGroups(true);
+        await this.sideFetch(() => this.directory.loadGroups(true));
         return;
       case 'directoryHint':
-        this.directory.scheduleContactsRefresh();
+        this.directory.scheduleContactsRefresh(`sync:${event.syncType ?? ''}`);
         return;
       case 'messageEdited':
         this.emitter.emit('messageEdited', event.payload);
@@ -373,7 +383,7 @@ export class EventPump {
   /** Stale-directory triggers: a stranger wrote, or a group we don't know. */
   private noteUnknown(conversationId: ConversationId, authorId: string): void {
     if (authorId !== this.selfId && !this.directory.hasContact(authorId)) {
-      this.directory.scheduleContactsRefresh();
+      this.directory.scheduleContactsRefresh(`author:${authorId}`);
     }
     const parsed = parseConversationId(conversationId);
     if (parsed?.kind === 'group' && !this.directory.group(conversationId)) {
@@ -437,13 +447,24 @@ export class EventPump {
     // A later update to the same group is queued: it will re-list and describe
     // the combined change (re-listing now would already show its state).
     if (!turn.last) return;
-    const after = await this.directory.fetchGroup(event.groupId);
-    if (!after) {
-      // We left or were removed; keep history, just note it.
+    let after: Conversation | null;
+    try {
+      after = await this.sideFetch(() => this.directory.fetchGroup(event.groupId));
+    } catch {
+      // The group could not be listed twice: note that it changed (the next
+      // listing, already due, announces what it is now).
+      this.emitSystem(event, 'The group was updated.');
+      return;
+    }
+    // Not ours to show: an invite to a group we never joined, or a reply
+    // from before a reconnect. Nothing to say about a group we are not in.
+    if (!after) return;
+    this.emitter.emit('conversationUpdated', after);
+    if (after.left && !turn.before?.left) {
+      // We left or were removed; the directory now has it as left. Keep history, just note it.
       this.emitSystem(event, 'You are no longer a member of this group.');
       return;
     }
-    this.emitter.emit('conversationUpdated', after);
     const actorName = turn.actorId === null ? null : this.nameOf(turn.actorId);
     let lines: string[];
     if (!turn.before) {
@@ -459,6 +480,27 @@ export class EventPump {
       }
     }
     this.emitSystem(event, lines.join(' '));
+  }
+
+  /**
+   * Runs a daemon fetch that an event's result depends on. A transient
+   * failure is retried once, at once; if that fails too the groups are marked
+   * stale (the next access lists them again) and the failure is thrown, so
+   * the caller decides what to say. Never a loop: a permanent failure costs
+   * one extra call per event.
+   */
+  private async sideFetch<T>(fetch: () => Promise<T>): Promise<T> {
+    try {
+      return await fetch();
+    } catch (first) {
+      this.debugLog('a fetch for an event failed; retrying once', describeError(first));
+    }
+    try {
+      return await fetch();
+    } catch (error) {
+      this.directory.invalidateGroups();
+      throw error;
+    }
   }
 
   private emitSystem(event: GroupChanged, text: string): void {

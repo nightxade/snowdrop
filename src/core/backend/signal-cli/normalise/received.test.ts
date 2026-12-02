@@ -279,3 +279,114 @@ describe('names and titles from the directory', () => {
     expect(message(run(blank, { nameOf: () => undefined })).systemText).toContain(ALICE);
   });
 });
+
+describe('numbers a sender controls', () => {
+  const at = (timestamp: number, fields: object = {}) =>
+    receive('alice', {
+      dataMessage: dataMessage({ timestamp, message: 'hi', ...fields }),
+      serverReceivedTimestamp: T0 + 150,
+    });
+
+  it.each([T0 + 0.5, -5, 0, 1e300])(
+    'treats a sent time of %s as not a real time and uses the server receive time',
+    (timestamp) => {
+      const m = message(run(at(timestamp)));
+      expect(m.sentAt).toBe(T0 + 150);
+      expect(m.id).toBe(messageId(ALICE, T0 + 150));
+    },
+  );
+
+  it('drops a target time that is not a positive whole number, with the reaction that names it', () => {
+    const react = (targetSentTimestamp: number) =>
+      receive('alice', {
+        dataMessage: dataMessage({
+          timestamp: T0 + 40,
+          reaction: {
+            emoji: '👍',
+            targetAuthor: SELF_NUMBER,
+            targetAuthorNumber: SELF_NUMBER,
+            targetAuthorUuid: SELF_ACI,
+            targetSentTimestamp,
+            isRemove: false,
+          },
+        }),
+      });
+    expect(run(react(T0 - 5)).map((e) => e.kind)).toEqual(['reaction']);
+    for (const bad of [T0 + 0.5, -5, 0]) expect(run(react(bad))).toEqual([]);
+  });
+
+  it('clamps a disappearing-message timer to what the protocol can carry', () => {
+    const MAX = 4_294_967_295;
+    const peer = message(run(at(T0 + 5, { expiresInSeconds: 1e300 })));
+    expect(peer.expiresAfterReadMs).toBe(MAX * 1000);
+    const own = message(
+      run(
+        receive('self', {
+          timestamp: T0 + 5,
+          serverReceivedTimestamp: T0 + 150,
+          syncMessage: {
+            sentMessage: {
+              destination: ALICE,
+              destinationNumber: null,
+              destinationUuid: ALICE,
+              ...dataMessage({ timestamp: T0 + 5, message: 'mine', expiresInSeconds: 1e300 }),
+            },
+          },
+        }),
+      ),
+    );
+    expect(own.expiresAt).toBe(T0 + 150 + MAX * 1000);
+    expect(Number.isNaN(new Date(own.expiresAt ?? Number.NaN).getTime())).toBe(false);
+    const update = run(
+      at(T0 + 6, { message: null, isExpirationUpdate: true, expiresInSeconds: 1e300 }),
+    );
+    expect(update.find((e) => e.kind === 'expirationChanged')).toMatchObject({ seconds: MAX });
+  });
+
+  it('never turns a group message with an empty group id into a direct message', () => {
+    const group = (groupId: unknown) =>
+      receive('alice', {
+        dataMessage: dataMessage({
+          message: 'hi',
+          groupInfo: { groupId, groupName: null, revision: 1, type: 'DELIVER' },
+        }),
+      });
+    expect(run(group(''))).toEqual([]);
+    expect(run(group(5))).toEqual([]);
+    expect(message(run(group(GROUP_ID))).conversationId).toBe(`group:${GROUP_ID}`);
+    const typing = receive('alice', {
+      typingMessage: { action: 'STARTED', timestamp: T0 + 900, groupId: '' },
+      serverReceivedTimestamp: T0 + 900,
+    });
+    expect(run(typing)).toEqual([]);
+  });
+});
+
+describe('a sync message from someone else', () => {
+  const body = {
+    syncMessage: {
+      sentMessage: {
+        destination: ALICE,
+        destinationNumber: null,
+        destinationUuid: ALICE,
+        ...dataMessage({ message: 'forged' }),
+      },
+      readMessages: [{ sender: ALICE, senderNumber: null, senderUuid: ALICE, timestamp: T0 }],
+      messageRequestResponse: { type: 'BLOCK', threadAci: ALICE },
+      verified: { destinationAci: ALICE, state: 'VERIFIED' },
+    },
+  };
+
+  it('is not acted on, whatever it carries', () => {
+    expect(run(receive('alice', body))).toEqual([]);
+  });
+
+  it('is acted on when it comes from one of our own devices', () => {
+    expect(run(receive('self', body)).map((e) => e.kind)).toEqual([
+      'message',
+      'readSync',
+      'messageRequestResponse',
+      'identityVerified',
+    ]);
+  });
+});

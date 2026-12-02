@@ -40,6 +40,29 @@ export const num: Decoder<number> = (v, path) => {
   return v;
 };
 
+/** A non-empty string (an id: an empty one names nothing, and must not read as "absent"). */
+export const nonEmptyStr: Decoder<string> = (v, path) => {
+  if (typeof v !== 'string' || v === '') throw new DecodeError(path, 'non-empty string');
+  return v;
+};
+
+/** A time (epoch ms) another message is named by: a positive whole number within safe range. */
+export const timestampMs: Decoder<number> = (v, path) => {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) {
+    throw new DecodeError(path, 'positive whole timestamp');
+  }
+  return v;
+};
+
+/** The longest disappearing-message timer: a protocol `uint32` of seconds. */
+export const MAX_EXPIRE_SECONDS = 4_294_967_295;
+
+/** A disappearing-message timer in seconds, clamped to what the protocol can carry (never negative). */
+export const expirySeconds: Decoder<number> = (v, path) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new DecodeError(path, 'number');
+  return Math.min(Math.max(Math.trunc(v), 0), MAX_EXPIRE_SECONDS);
+};
+
 export const bool: Decoder<boolean> = (v, path) => {
   if (typeof v !== 'boolean') throw new DecodeError(path, 'boolean');
   return v;

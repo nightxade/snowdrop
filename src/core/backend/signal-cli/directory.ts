@@ -8,7 +8,7 @@
  * are reused for a long TTL and refreshed on the events that make them stale
  * (contacts sync, a message from someone unknown, a group we don't know).
  */
-import { ignore } from '@/core/lib';
+import { ignore, ignored } from '@/core/lib';
 import {
   groupConversationId,
   type AvatarRef,
@@ -31,6 +31,8 @@ export const DIRECTORY_TTL_MS = 10 * 60_000;
 const CONTACTS_TIMEOUT_MS = 180_000;
 /** Coalesces refreshes triggered by bursts of messages from unknown senders. */
 const REFRESH_DEBOUNCE_MS = 10_000;
+/** How many refresh reasons are remembered (see `scheduleContactsRefresh`). */
+const MAX_REFRESH_REASONS = 500;
 
 export interface DirectoryDeps {
   rpc: JsonRpcClient;
@@ -54,6 +56,15 @@ export interface DirectoryDeps {
   debug: (message: string, detail?: unknown) => void;
 }
 
+/** The request of one kind in flight, and the single follow-up queued behind it (see `Directory.join`). */
+interface LoadSlot {
+  running: Promise<void> | null;
+  next: Promise<void> | null;
+}
+
+/** Key of a DM's local state in `Directory.mutatedAt` (group keys are conversation ids). */
+const dmKey = (id: string): string => `dm:${id}`;
+
 export class Directory {
   private readonly contacts = new Map<string, Contact>();
   private readonly dmTimers = new Map<string, number>();
@@ -74,13 +85,20 @@ export class Directory {
   private left: Set<string> | null = null;
   private contactsLoadedAt = -Infinity;
   private groupsLoadedAt = -Infinity;
-  /** Orders group requests: a bulk listing starts at one number, a single fetch lands at a later one. */
-  private groupSeq = 0;
-  /** When each group was last set by a single fetch, in `groupSeq` terms. */
-  private readonly groupFetchedAt = new Map<ConversationId, number>();
-  private contactsLoading: Promise<void> | null = null;
-  private groupsLoading: Promise<void> | null = null;
+  /**
+   * Orders requests against local changes. A listing takes a number when it
+   * starts; every change an event (or a single fetch) makes to one
+   * conversation takes a later one, in `mutatedAt`. A listing that comes back
+   * must not overwrite what changed after it started: its reply may predate it.
+   */
+  private seq = 0;
+  /** When each conversation's timer, group state, or avatar was last set locally, in `seq` terms. */
+  private readonly mutatedAt = new Map<string, number>();
+  private readonly contactsLoad: LoadSlot = { running: null, next: null };
+  private readonly groupsLoad: LoadSlot = { running: null, next: null };
   private refreshTimer: Cancel | null = null;
+  /** When a refresh was last asked for each reason (see `scheduleContactsRefresh`). */
+  private readonly refreshedFor = new Map<string, number>();
   /** Bumped by reset(): late results from a previous account are discarded. */
   private epoch = 0;
 
@@ -96,11 +114,12 @@ export class Directory {
     this.left = null;
     this.contactsLoadedAt = -Infinity;
     this.groupsLoadedAt = -Infinity;
-    this.groupFetchedAt.clear();
-    this.contactsLoading = null;
-    this.groupsLoading = null;
+    this.mutatedAt.clear();
+    this.contactsLoad.running = this.contactsLoad.next = null;
+    this.groupsLoad.running = this.groupsLoad.next = null;
     this.refreshTimer?.();
     this.refreshTimer = null;
+    this.refreshedFor.clear();
   }
 
   contact(id: string): Contact | undefined {
@@ -121,6 +140,17 @@ export class Directory {
 
   setDmTimer(id: string, seconds: number): void {
     this.dmTimers.set(id, seconds);
+    this.touch(dmKey(id));
+  }
+
+  /** Records a local change to one conversation (see `mutatedAt`). */
+  private touch(key: string): void {
+    this.mutatedAt.set(key, ++this.seq);
+  }
+
+  /** Whether `key` was changed locally after the request numbered `startedAt` began. */
+  private changedSince(key: string, startedAt: number): boolean {
+    return (this.mutatedAt.get(key) ?? 0) > startedAt;
   }
 
   group(id: ConversationId): Conversation | undefined {
@@ -133,6 +163,7 @@ export class Directory {
 
   setGroup(conv: Conversation): void {
     this.groups.set(conv.id, conv);
+    this.touch(conv.id);
   }
 
   /** Remembers a photo just set on a group (see `groupAvatars`) and returns the group with it. */
@@ -143,6 +174,7 @@ export class Directory {
     if (!group) return undefined;
     const next = this.withAvatar({ ...group });
     this.groups.set(id, next);
+    this.touch(id);
     return next;
   }
 
@@ -207,6 +239,7 @@ export class Directory {
       left: true,
     };
     this.groups.set(next.id, next);
+    this.touch(next.id);
     return next;
   }
 
@@ -222,8 +255,30 @@ export class Directory {
     this.groupsLoadedAt = -Infinity;
   }
 
-  /** Re-lists contacts soon (debounced), e.g. after a message from a stranger. */
-  scheduleContactsRefresh(): void {
+  /**
+   * Re-lists contacts soon (debounced), e.g. after a message from a stranger.
+   * With a `reason` (who was unknown, which sync type was not understood) the
+   * same reason asks at most once per `DIRECTORY_TTL_MS`: a listing does not
+   * change what it could not tell us, so asking again for it is only load.
+   */
+  scheduleContactsRefresh(reason?: string): void {
+    if (reason !== undefined) {
+      const now = this.deps.now();
+      const last = this.refreshedFor.get(reason);
+      if (last !== undefined && now - last < DIRECTORY_TTL_MS) return;
+      if (this.refreshedFor.size >= MAX_REFRESH_REASONS) {
+        for (const [key, at] of this.refreshedFor) {
+          if (now - at >= DIRECTORY_TTL_MS) this.refreshedFor.delete(key);
+        }
+        // Still full of recent ones: forget the oldest (insertion order) rather than grow.
+        while (this.refreshedFor.size >= MAX_REFRESH_REASONS) {
+          const oldest = this.refreshedFor.keys().next();
+          if (oldest.done) break;
+          this.refreshedFor.delete(oldest.value);
+        }
+      }
+      this.refreshedFor.set(reason, now);
+    }
     if (this.refreshTimer) return;
     this.refreshTimer = this.deps.scheduler.setTimeout(() => {
       this.refreshTimer = null;
@@ -237,34 +292,50 @@ export class Directory {
    */
   async loadContacts(force = false): Promise<Contact[]> {
     const fresh = this.deps.now() - this.contactsLoadedAt <= DIRECTORY_TTL_MS;
-    if (force || !fresh) {
-      // Cleared only by the request that set it: after reset() a late finish
-      // must not null the new account's in-flight load.
-      let loading = this.contactsLoading;
-      if (!loading) {
-        const own: Promise<void> = this.fetchContacts().finally(() => {
-          if (this.contactsLoading === own) this.contactsLoading = null;
-        });
-        this.contactsLoading = loading = own;
-      }
-      await loading;
-    }
+    if (force || !fresh) await this.join(this.contactsLoad, () => this.fetchContacts(), force);
     return this.allContacts();
   }
 
   async loadGroups(force = false): Promise<Conversation[]> {
     const fresh = this.deps.now() - this.groupsLoadedAt <= DIRECTORY_TTL_MS;
-    if (force || !fresh) {
-      let loading = this.groupsLoading;
-      if (!loading) {
-        const own: Promise<void> = this.fetchGroups().finally(() => {
-          if (this.groupsLoading === own) this.groupsLoading = null;
-        });
-        this.groupsLoading = loading = own;
-      }
-      await loading;
-    }
+    if (force || !fresh) await this.join(this.groupsLoad, () => this.fetchGroups(), force);
     return this.allGroups();
+  }
+
+  /**
+   * Runs `fetch`, or shares the request already in flight. `force` means
+   * "ignore the TTL", and callers that force because of an event need data
+   * newer than that event, which a request that started before it may not
+   * have: so a forced call during a request queues exactly one follow-up,
+   * started when the current one ends, that every forced caller then shares.
+   * An unforced call just joins whatever is in flight.
+   */
+  private join(slot: LoadSlot, fetch: () => Promise<void>, force: boolean): Promise<void> {
+    const running = slot.running;
+    if (!running) return this.begin(slot, fetch);
+    if (!force) return running;
+    if (!slot.next) {
+      const epoch = this.epoch;
+      const next: Promise<void> = running
+        .catch(ignored('the failure belongs to the call that started it; this one lists afresh'))
+        .then(() => {
+          // After reset() the slot belongs to another account: nothing to follow up.
+          if (epoch !== this.epoch) return undefined;
+          if (slot.next === next) slot.next = null;
+          return this.begin(slot, fetch);
+        });
+      slot.next = next;
+    }
+    return slot.next;
+  }
+
+  /** Starts a request. Cleared only by the one that set it (after reset() a late finish must not null a new account's). */
+  private begin(slot: LoadSlot, fetch: () => Promise<void>): Promise<void> {
+    const own: Promise<void> = fetch().finally(() => {
+      if (slot.running === own) slot.running = null;
+    });
+    slot.running = own;
+    return own;
   }
 
   /**
@@ -296,20 +367,34 @@ export class Directory {
     };
   }
 
-  /** Lists one group now (after a group update). */
+  /**
+   * Lists one group now (after a group update). Null when it is not ours to
+   * show: a group we never joined (an invite, a request), or a reply that
+   * belongs to an earlier connection. A group we were in that now lists us as
+   * not a member is marked left (as if we had left it) and returned as such.
+   */
   async fetchGroup(groupId: string): Promise<Conversation | null> {
+    const epoch = this.epoch;
     const [raw] = await this.deps.rpc.call('listGroups', { groupId: [groupId] }, wireGroups);
-    if (!raw) return null;
-    this.bumpGroupAvatar(groupConversationId(raw.id));
-    const conv = this.toConversation(raw, this.resolveMember([raw]));
+    if (epoch !== this.epoch || !raw) return null;
+    const id = groupConversationId(raw.id);
+    this.bumpGroupAvatar(id);
+    const resolve = this.resolveMember([raw]);
+    let conv = this.toConversation(raw, resolve);
+    if (!conv && this.groups.get(id) && !this.groups.get(id)?.left) {
+      this.markLeft(raw.id);
+      conv = this.toConversation(raw, resolve);
+    }
     if (!conv) return null;
     this.groups.set(conv.id, conv);
-    this.groupFetchedAt.set(conv.id, ++this.groupSeq);
+    this.touch(conv.id);
     return conv;
   }
 
   private async fetchContacts(): Promise<void> {
     const epoch = this.epoch;
+    const startedAt = ++this.seq;
+    const startedClock = this.deps.now();
     let raw;
     try {
       // allRecipients: group members we've never messaged still get names.
@@ -318,13 +403,15 @@ export class Directory {
       });
     } catch (error) {
       this.deps.debug('listContacts failed; keeping cached contacts', error);
+      // Whatever is cached may be what made us ask: the next access asks again.
+      if (epoch === this.epoch) this.contactsLoadedAt = -Infinity;
       return;
     }
     if (epoch !== this.epoch) return;
     const identity = this.deps.identity();
     const peers = this.deps.peers();
     const next = new Map<string, Contact>();
-    this.dmTimers.clear();
+    const timers = new Map<string, number>();
     for (const c of raw) {
       identity.learnPair(c.uuid, c.number);
       peers?.learnPair(c.uuid, c.number);
@@ -339,12 +426,18 @@ export class Directory {
         id,
         id === contact.id ? contact : { ...contact, id, isSelf: selfResolved !== contact.id },
       );
-      if (c.messageExpirationTime > 0) this.dmTimers.set(id, c.messageExpirationTime);
+      if (c.messageExpirationTime > 0) timers.set(id, c.messageExpirationTime);
     }
+    // A timer an envelope set after this request began is newer than its reply.
+    for (const [id, seconds] of this.dmTimers) {
+      if (this.changedSince(dmKey(id), startedAt)) timers.set(id, seconds);
+    }
+    this.dmTimers.clear();
+    for (const [id, seconds] of timers) this.dmTimers.set(id, seconds);
     const before = new Map(this.contacts);
     this.contacts.clear();
     for (const [id, contact] of next) this.contacts.set(id, contact);
-    this.contactsLoadedAt = this.deps.now();
+    this.contactsLoadedAt = startedClock;
     for (const contact of next.values()) {
       const prev = before.get(contact.id);
       if (!prev || JSON.stringify(prev) !== JSON.stringify(contact)) {
@@ -361,7 +454,8 @@ export class Directory {
 
   private async fetchGroups(): Promise<void> {
     const epoch = this.epoch;
-    const startedAt = ++this.groupSeq;
+    const startedAt = ++this.seq;
+    const startedClock = this.deps.now();
     const raw = await this.deps.rpc.call('listGroups', undefined, wireGroups);
     if (epoch !== this.epoch) return;
     const resolve = this.resolveMember(raw);
@@ -370,12 +464,15 @@ export class Directory {
     for (const g of raw) {
       const conv = this.toConversation(g, resolve);
       if (!conv) continue;
-      // A group fetched on its own after this listing began is newer than it.
-      const newer =
-        (this.groupFetchedAt.get(conv.id) ?? 0) > startedAt ? before.get(conv.id) : null;
+      // A group changed locally after this listing began is newer than it.
+      const newer = this.changedSince(conv.id, startedAt) ? before.get(conv.id) : undefined;
       this.groups.set(conv.id, newer ?? conv);
     }
-    this.groupsLoadedAt = this.deps.now();
+    // One this listing doesn't have but that was set after it began is a new group.
+    for (const [id, conv] of before) {
+      if (!this.groups.has(id) && this.changedSince(id, startedAt)) this.groups.set(id, conv);
+    }
+    this.groupsLoadedAt = startedClock;
     // New or changed groups (e.g. the groups sync landing right after
     // linking) are announced live, same as fetchContacts does for contacts.
     for (const conv of this.groups.values()) {

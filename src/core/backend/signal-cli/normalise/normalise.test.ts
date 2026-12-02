@@ -840,7 +840,7 @@ describe('normaliseReceive: delete for me synced from the phone', () => {
       }),
     );
     expect(events.map((e) => e.kind)).not.toContain('deleteForMe');
-    expect(debug).toContain('ignored a synced delete');
+    expect(debug).toContain('ignored a sync message not from us');
     expect(JSON.stringify(debug)).not.toContain(ALICE);
   });
 });

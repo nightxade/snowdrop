@@ -92,7 +92,10 @@ const KINDS: Record<CommandError['kind'], SignalCliErrorKind> = {
 
 /** An error kind the Rust side may have added since this build falls back to `internal`. */
 function kindFor(kind: string): SignalCliErrorKind {
-  return (KINDS as Partial<Record<string, SignalCliErrorKind>>)[kind] ?? 'internal';
+  // Own keys only: a kind named `constructor` must not find Object.prototype's.
+  return Object.hasOwn(KINDS, kind)
+    ? ((KINDS as Partial<Record<string, SignalCliErrorKind>>)[kind] ?? 'internal')
+    : 'internal';
 }
 
 export function toSignalCliError(error: unknown): SignalCliError {

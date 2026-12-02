@@ -171,7 +171,9 @@ dynamic `import()`). Services are wired synchronously, so `connectBackend`
 hands them a `deferredBackend(kind, capabilities, ready)`: a `ChatBackend`
 whose async methods await the adapter, whose `on()` subscriptions made early
 attach once it loads, and whose `getStatus()` reports `connecting` until
-then. Some code checks _which optional methods exist_ up front
+then. If the chunk fails to load it reports `error` (with a `status` event),
+and the next `connect()` imports it again instead of re-awaiting the failed
+promise for good (`connectBackend`'s `ready` follows the load that works). Some code checks _which optional methods exist_ up front
 (`SendService.capabilities`, the UI's `resolveAttachmentUrl` check), so each
 registration declares its `capabilities`; a test in `deferredBackend.test.ts`
 loads every registered adapter and fails if the declaration drifts from it.
@@ -353,6 +355,42 @@ and `src/platform`" below). A crash or reload therefore
 re-delivers rather than skips; re-delivery is deduplicated by the merge. Events
 dropped by `stop()` are never acknowledged. `deferredBackend` buffers
 acknowledgements made before the adapter has loaded.
+
+The signal-cli adapter checkpoints after it has applied an event (`apply`), not
+after it has succeeded, because an event that cannot be applied would otherwise
+block every one behind it: a poison event (one that does not decode or
+normalise) still checkpoints. The one exception to "apply, then move on" is a
+failed **side fetch**: when applying an event needs a daemon call of its own
+(a group update re-lists that group; a contacts or groups sync re-lists the
+groups), a transient failure of that call is retried once at once. If the retry
+fails too, the groups are marked stale (the next access lists them again, which
+announces what changed) and the event is applied without the fetch (a group
+update says "The group was updated."), then checkpointed as usual. One retry,
+never a loop, so a permanent failure costs one extra call per event.
+
+### Listings and local changes (signal-cli adapter)
+
+`Directory` re-lists contacts and groups, and a listing can take minutes
+(`listContacts` refreshes profiles from the server), so its reply may predate
+what events changed meanwhile. Every request takes a number from one counter
+when it starts, and every local change to one conversation (a disappearing
+timer set by an envelope, a group set, left or given a photo, a single group
+fetch) records a later one; a listing that comes back keeps the local state of
+anything changed after it started, and announces nothing stale. A reply that
+belongs to an earlier connection (the directory was reset meanwhile) is
+dropped, including a single-group fetch.
+
+`force` on a listing means "ignore the freshness window", not "newer than now":
+a forced listing during one in flight queues exactly one follow-up, started when
+the current one ends and shared by every forced caller, and the ten-minute
+window counts from the start of the request that filled it. A contact refresh
+asked for by the same reason (the same unknown author, the same unhandled sync
+type) runs at most once per window.
+
+Known and left alone: `SelfIdentity.learnPair` has no "number moved" rule (the
+one `DirectPeers` has), because no real case where our number pairs with
+another account's id has been seen; and the peers alias map grows with every
+group member who speaks (bounded by the real contacts, saved as one blob).
 
 ### Outgoing: the send pipeline
 

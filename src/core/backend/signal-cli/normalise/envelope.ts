@@ -10,7 +10,7 @@
 import {
   directConversationId,
   groupConversationId,
-  isValidTimestamp,
+  isSentTime,
   SESSION_RESET_TEXT,
   type ConversationId,
   type MessageStatus,
@@ -56,18 +56,18 @@ const SYNCED_ANSWERS: ReadonlyMap<string, SyncedRequestAnswer> = new Map([
 /** Server receive time (epoch ms), when the daemon reported one. */
 function serverTime(envelope: WireEnvelope): number | undefined {
   const t = envelope.serverReceivedTimestamp;
-  return t !== undefined && t > 0 && isValidTimestamp(t) ? t : undefined;
+  return t !== undefined && isSentTime(t) ? t : undefined;
 }
 
 /**
  * The same envelope with every sender-supplied time that is not a real
- * instant (beyond the Date range) replaced by `fallback`. A time like that
+ * sent time (not a positive whole number, or beyond the Date range) replaced by `fallback`. A time like that
  * would otherwise be stored and break every date it is formatted into.
  */
 function withValidTimestamps(envelope: WireEnvelope, fallback: number): WireEnvelope {
-  const fix = (t: number): number => (isValidTimestamp(t) ? t : fallback);
+  const fix = (t: number): number => (isSentTime(t) ? t : fallback);
   const data = (d: WireDataMessage): WireDataMessage =>
-    isValidTimestamp(d.timestamp) ? d : { ...d, timestamp: fallback };
+    isSentTime(d.timestamp) ? d : { ...d, timestamp: fallback };
   const edit = (e: WireEditMessage): WireEditMessage => ({
     ...e,
     dataMessage: data(e.dataMessage),
@@ -184,7 +184,7 @@ function decryptionFailure(
 }
 
 export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): AdapterEvent[] {
-  // A time outside the Date range becomes the server's receive time, else ours.
+  // A time that is not a real one becomes the server's receive time, else ours.
   const envelope = withValidTimestamps(wire, serverTime(wire) ?? ctx.now);
   const rawSource = addressId(envelope.sourceUuid, envelope.sourceNumber, envelope.source);
   if (!rawSource) {
@@ -229,9 +229,8 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
     // message's own timestamp is the sender's clock and only a last resort.
     const at = serverTime(envelope) ?? t.timestamp ?? envelope.timestamp;
     if (ctx.now - at > TYPING_STALE_MS) return [];
-    const conversationId = t.groupId
-      ? groupConversationId(t.groupId)
-      : directConversationId(source);
+    const conversationId =
+      t.groupId !== undefined ? groupConversationId(t.groupId) : directConversationId(source);
     return [
       {
         kind: 'typing',
@@ -241,6 +240,13 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
   }
 
   if (envelope.syncMessage) {
+    // Only our own devices send sync messages: from anyone else it is forged
+    // or misrouted, and none of it (a transcript, read marks, a request
+    // answer, a verification, a delete) is acted on.
+    if (source !== ctx.selfId) {
+      ctx.debug('ignored a sync message not from us');
+      return [];
+    }
     const sync = envelope.syncMessage;
     const events: AdapterEvent[] = [];
     const sent = sync.sentMessage;
@@ -252,7 +258,8 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
       const groupId = dataOrEdit?.groupInfo?.groupId;
       const origin: Origin = {
         authorId: ctx.selfId,
-        conversationId: groupId ? groupConversationId(groupId) : directConversationId(peer),
+        conversationId:
+          groupId !== undefined ? groupConversationId(groupId) : directConversationId(peer),
         own: true,
         actorName: 'You',
         timerStart,
@@ -277,14 +284,9 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
       });
     }
     if (sync.deleteForMe) {
-      // Only the user's own devices send one; anything else is not acted on.
-      const deleted = source === ctx.selfId ? deleteForMeEvent(sync.deleteForMe, resolve) : null;
+      const deleted = deleteForMeEvent(sync.deleteForMe, resolve);
       if (deleted) events.push({ kind: 'deleteForMe', payload: deleted });
-      else
-        ctx.debug(
-          'ignored a synced delete',
-          source === ctx.selfId ? 'nothing to apply' : 'not ours',
-        );
+      else ctx.debug('ignored a synced delete', 'nothing to apply');
     }
     const answer = sync.messageRequestResponse;
     if (answer) {
@@ -349,7 +351,11 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
     }
     if (events.length === 0) {
       ctx.debug('unrecognised sync message', Object.keys(sync));
-      events.push({ kind: 'directoryHint' });
+      // The type (when it has one) tells the directory whether it has already reacted to this kind.
+      events.push({
+        kind: 'directoryHint',
+        ...(sync.type ? { syncType: sync.type.slice(0, 64) } : {}),
+      });
     }
     return events;
   }
@@ -359,7 +365,8 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
     const groupId = data.groupInfo?.groupId;
     const origin: Origin = {
       authorId: source,
-      conversationId: groupId ? groupConversationId(groupId) : directConversationId(source),
+      conversationId:
+        groupId !== undefined ? groupConversationId(groupId) : directConversationId(source),
       own: source === ctx.selfId,
       actorName: nameOf(source, envelope.sourceName),
       timerStart,

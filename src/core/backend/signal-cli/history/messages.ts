@@ -1,5 +1,5 @@
 import {
-  isValidTimestamp,
+  isSentTime,
   MAX_ATTACHMENTS,
   MAX_BODY_RANGES,
   MAX_RECEIVED_PREVIEWS,
@@ -20,7 +20,7 @@ import {
   type TextStyle,
 } from '@/core/domain';
 import { isReactionEmoji } from '@/core/lib';
-import { isRecord } from '../validate';
+import { isRecord, MAX_EXPIRE_SECONDS } from '../validate';
 import { backupUuid, type BackupDirectory } from './directory';
 import { additionalContent, clean } from './content';
 import { decimal, record, records, text, timestamp, uint32, type BackupRecord } from './wire';
@@ -46,10 +46,10 @@ function bodyRanges(value: BackupRecord): BodyRange[] {
         .sort((a, b) => a.start - b.start || b.length - a.length);
 }
 
-/** A time from the archive, or `fallback` when it is not a real instant (beyond the Date range). */
+/** A time from the archive, or `fallback` when it is not a real sent time (see DECISIONS V21). */
 function validTime(value: unknown, fallback: number): number {
   const t = timestamp(value);
-  return isValidTimestamp(t) ? t : fallback;
+  return isSentTime(t) ? t : fallback;
 }
 
 /** Only single-emoji reactions, at most one per member and a bounded count, as on the live path. */
@@ -206,10 +206,11 @@ export function backupMessage({
   const original = revisions[0] ?? item;
   // A time beyond the Date range is replaced by the receive time, else now.
   const received = timestamp(record(original.incoming ?? original.outgoing).dateReceived);
-  const receivedValid = isValidTimestamp(received) && received > 0 ? received : undefined;
+  const receivedValid = isSentTime(received) ? received : undefined;
   const sentAt = validTime(original.dateSent, receivedValid ?? now);
   const receivedAt = receivedValid ?? sentAt;
-  const duration = timestamp(item.expiresInMs);
+  // A timer is at most what the protocol can carry (a uint32 of seconds), never negative.
+  const duration = Math.min(Math.max(timestamp(item.expiresInMs), 0), MAX_EXPIRE_SECONDS * 1000);
   const start = timestamp(item.expireStartDate);
   const expiresAt = duration && start ? start + duration : undefined;
   if (expiresAt !== undefined && (!Number.isSafeInteger(expiresAt) || expiresAt <= now))

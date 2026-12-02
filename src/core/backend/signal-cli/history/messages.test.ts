@@ -157,6 +157,20 @@ describe('phone-history messages', () => {
     expect(pending).not.toHaveProperty('expiresAt');
   });
 
+  it('clamps a timer to what the protocol can carry, and replaces a zero sent time', () => {
+    const huge = convert({ ...base, expiresInMs: '9000000000000000', standardMessage: {} });
+    expect(huge?.expiresAfterReadMs).toBe(4_294_967_295 * 1000);
+    const started = convert({
+      ...base,
+      expireStartDate: '4000',
+      expiresInMs: '9000000000000000',
+      standardMessage: {},
+    });
+    expect(started?.expiresAt).toBe(4000 + 4_294_967_295 * 1000);
+    const zero = convert({ ...base, dateSent: '0', standardMessage: { text: { body: 'x' } } });
+    expect(zero?.sentAt).toBe(1200);
+  });
+
   it('caps body ranges from a hostile archive, keeping mentions', () => {
     const bodyRanges: Record<string, unknown>[] = Array.from({ length: 5000 }, (_, i) => ({
       start: i % 100,

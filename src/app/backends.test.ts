@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatBackend } from '@/core/backend';
 import { createMemoryStorage, loadVersioned } from '@/core/persistence';
 import { createSettingsSchema, settingsSchema } from '@/core/stores';
 import {
   BackendRegistry,
   BUILTIN_BACKENDS,
+  connectBackend,
   DuplicateBackendError,
   type BackendRegistration,
 } from './backends';
@@ -27,6 +28,30 @@ function storageWith(backend: string) {
   storage.setItem(settingsSchema.key, JSON.stringify({ v: settingsSchema.version, data }));
   return storage;
 }
+
+describe('connectBackend after a failed load', () => {
+  it('imports the adapter again on the next connect(), and `ready` follows the one that loads', async () => {
+    const adapter = {
+      kind: 'fake',
+      capabilities: { features: new Set(), subscribe: () => () => undefined },
+      connect: () => Promise.resolve(),
+      getStatus: () => 'online',
+      on: () => () => undefined,
+    } as unknown as ChatBackend;
+    const load = vi
+      .fn<BackendRegistration['load']>()
+      .mockRejectedValueOnce(new Error('chunk failed'))
+      .mockResolvedValue(() => adapter);
+    const registration: BackendRegistration = { ...fake('fake'), load };
+    const connection = connectBackend(registration, {} as never);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(connection.backend.getStatus()).toBe('error');
+    await connection.backend.connect();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(await connection.ready).toBe(adapter);
+  });
+});
 
 describe('backend registry', () => {
   it('lists registrations in order and rejects duplicates and bad kinds', () => {

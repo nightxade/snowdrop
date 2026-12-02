@@ -23,6 +23,15 @@ export function isValidTimestamp(ts: number): boolean {
   return Number.isFinite(ts) && Math.abs(ts) <= 8.64e15;
 }
 
+/**
+ * Whether `ts` can be the time a message was sent: a positive whole number of
+ * milliseconds inside the Date range. Anything else a sender claims is not a
+ * time (see DECISIONS V21).
+ */
+export function isSentTime(ts: number): boolean {
+  return Number.isSafeInteger(ts) && ts > 0 && ts <= 8.64e15;
+}
+
 export function formatClock(ts: number, { clock24h }: TimeFormatOptions): string {
   if (!isValidTimestamp(ts)) return '';
   const d = new Date(ts);

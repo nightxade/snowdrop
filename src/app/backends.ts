@@ -14,7 +14,7 @@ import type { BackendKind, BackendOption, ChatBackend, Feature } from '@/core/ba
 // Type-only: the adapters themselves are loaded on demand (one chunk each).
 import type { MockBackend } from '@/core/backend/mock';
 import type { FetchLike } from '@/core/backend/signal-cli';
-import type { Clock, Scheduler, Unsubscribe } from '@/core/lib';
+import { ignored, type Clock, type Scheduler, type Unsubscribe } from '@/core/lib';
 import {
   MemoryMessageRepository,
   type KeyValueStorage,
@@ -273,9 +273,24 @@ export function connectBackend(
   /** Fires when the session closes: in-flight long calls stop waiting (see `deferredBackend`). */
   shutdown?: AbortSignal,
 ): BackendConnection {
-  const ready = registration.load().then((factory) => factory(env));
+  const load = (): Promise<ChatBackend> => registration.load().then((factory) => factory(env));
+  // `ready` is the adapter of the first load that works: a load that failed and
+  // was retried (the next `connect()`) still ends up here.
+  let settle: (backend: ChatBackend) => void = () => undefined;
+  const ready = new Promise<ChatBackend>((resolve) => {
+    settle = resolve;
+  });
+  const first = load();
+  first.then(settle, ignored('a failed load is reported by the deferred backend itself'));
   return {
-    backend: deferredBackend(registration.kind, registration.features, ready, shutdown),
+    backend: deferredBackend(
+      registration.kind,
+      registration.features,
+      first,
+      shutdown,
+      // A retried load that works is the adapter `ready` waits for.
+      () => load().then((backend) => (settle(backend), backend)),
+    ),
     ready,
     repository: repository ?? createRepository(registration.history),
   };

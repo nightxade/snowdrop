@@ -450,9 +450,27 @@ export class SignalCliBackend implements ChatBackend {
       this.scheduleGroupBackoff();
     } catch (error) {
       await this.closeStream();
+      this.abandonAttempt();
       this.setStatus('error');
       throw error;
     }
+  }
+
+  /**
+   * What a failed connect leaves behind is dropped as a disconnect would: work
+   * the attempt queued (it carries the old session), the features its version
+   * probe found, and the account it selected, so nothing acts as connected.
+   */
+  private abandonAttempt(): void {
+    this.session++;
+    this.listingWait = null;
+    this.historyStickerPackSupported = false;
+    this.capabilities.set(SignalCliBackend.FEATURES);
+    this.identity = new SelfIdentity('');
+    this.peers = null;
+    this.rpc.account = undefined;
+    this.directory.reset();
+    this.pump.clearGroupChanges();
   }
 
   /**
@@ -750,8 +768,11 @@ export class SignalCliBackend implements ChatBackend {
         break;
       case 'failed':
         this.debugLog('event stream failed', state.error);
-        // Let a later connect() (the UI's "Retry") start over.
-        this.stream = null;
+        // Let a later connect() (the UI's "Retry") start over. The stream is
+        // stopped first: the desktop one stays subscribed (and listening) after
+        // Rust reports a failure, and a second subscription would deliver
+        // every event twice.
+        void this.closeStream().catch(ignored('the stream is already reported failed'));
         this.setStatus('error');
         break;
       case 'closed':

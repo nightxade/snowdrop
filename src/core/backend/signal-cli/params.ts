@@ -301,12 +301,17 @@ const FAILURE_REASONS: Record<string, RecipientFailureReason> = {
   RATE_LIMIT_FAILURE: 'rate-limited',
 };
 
+/** The reason for a failure type; an unlisted one (or a name like `constructor`) is `unknown`. */
+function failureReason(type: string): RecipientFailureReason {
+  return Object.hasOwn(FAILURE_REASONS, type) ? (FAILURE_REASONS[type] ?? 'unknown') : 'unknown';
+}
+
 /**
  * What happened to one receipt: `success`, or the failure's reason (the same names `send` reports
  * for a recipient). Types only: nothing here identifies a person or a message.
  */
 export function receiptOutcome(type: string): 'success' | RecipientFailureReason {
-  return type === 'SUCCESS' ? 'success' : (FAILURE_REASONS[type] ?? 'unknown');
+  return type === 'SUCCESS' ? 'success' : failureReason(type);
 }
 
 /**
@@ -335,12 +340,17 @@ export function summariseReadReplies(replies: readonly unknown[]): ReadSummary {
   return { receipt, sync };
 }
 
+/** `recipientId` of a failure whose recipient has no uuid or number; shown as an unknown contact. */
+export const UNKNOWN_RECIPIENT_ID = 'unknown-recipient';
+
 export function recipientFailures(result: WireSendResult): RecipientFailure[] {
   return result.results.flatMap((r) => {
     if (r.type === 'SUCCESS') return [];
-    const id = addressId(r.recipientAddress?.uuid, r.recipientAddress?.number);
-    if (!id) return [];
-    return [{ recipientId: id, reason: FAILURE_REASONS[r.type] ?? 'unknown' }];
+    // A failed item that names nobody we can address (a username-only recipient)
+    // is still a failure: it reports under an id no contact has.
+    const id =
+      addressId(r.recipientAddress?.uuid, r.recipientAddress?.number) ?? UNKNOWN_RECIPIENT_ID;
+    return [{ recipientId: id, reason: failureReason(r.type) }];
   });
 }
 

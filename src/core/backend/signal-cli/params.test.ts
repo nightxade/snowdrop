@@ -442,6 +442,75 @@ describe('attachments', () => {
   });
 });
 
+describe('AttachmentResolver: overlapping downloads, clear() and bad data', () => {
+  const png = { id: 'a', contentType: 'image/png' };
+
+  it('revokes the URL it replaces when a forced refresh overlaps an in-flight download', async () => {
+    const answers: (() => void)[] = [];
+    const fetch = () =>
+      new Promise<Response>((resolve) => {
+        answers.push(() => {
+          resolve(
+            new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { data: 'AAAA' } })),
+          );
+        });
+      });
+    const revoked: string[] = [];
+    let n = 0;
+    const resolver = new AttachmentResolver({
+      rpc: new JsonRpcClient({ baseUrl: '', fetch }),
+      createObjectUrl: () => `blob:${++n}`,
+      revokeObjectUrl: (url) => revoked.push(url),
+    });
+    const first = resolver.resolve(png);
+    const second = resolver.resolve(png, {}, { forceRefresh: true });
+    answers[0]!();
+    await first;
+    answers[1]!();
+    await second;
+    expect(revoked).toEqual(['blob:1']); // the entry the second one replaced
+    resolver.clear();
+    expect(revoked.sort()).toEqual(['blob:1', 'blob:2']);
+  });
+
+  it('keeps a retained URL alive through clear() until its holder releases it', async () => {
+    const daemon = new FakeDaemon().reply('getAttachment', { data: 'AAAA' });
+    const revoked: string[] = [];
+    let n = 0;
+    const resolver = new AttachmentResolver({
+      rpc: new JsonRpcClient({ baseUrl: '', fetch: daemon.fetch }),
+      createObjectUrl: () => `blob:${++n}`,
+      revokeObjectUrl: (url) => revoked.push(url),
+    });
+    resolver.retain('a');
+    await resolver.resolve(png);
+    await resolver.resolve({ id: 'b', contentType: 'image/png' });
+    resolver.clear(); // a disconnect while something still shows "a"
+    expect(revoked).toEqual(['blob:2']);
+    resolver.release('a');
+    expect(revoked).toEqual(['blob:2', 'blob:1']);
+  });
+
+  it('reports malformed base64 as an invalid-response error, for files and stickers', async () => {
+    expect(() => base64ToBytes('***')).toThrow(
+      expect.objectContaining({ kind: 'invalid-response' }),
+    );
+    const daemon = new FakeDaemon()
+      .reply('getAttachment', { data: '***' })
+      .reply('getSticker', { data: '***' });
+    const resolver = new AttachmentResolver({
+      rpc: new JsonRpcClient({ baseUrl: '', fetch: daemon.fetch }),
+      createObjectUrl: () => 'blob:1',
+      revokeObjectUrl: () => undefined,
+    });
+    await expect(resolver.resolve(png)).rejects.toMatchObject({ kind: 'invalid-response' });
+    await expect(resolver.readBlob(png)).rejects.toMatchObject({ kind: 'invalid-response' });
+    await expect(resolver.resolveSticker({ packId: 'aa', stickerId: 1 })).rejects.toMatchObject({
+      kind: 'invalid-response',
+    });
+  });
+});
+
 describe('quote attachments and pin duration', () => {
   it('encodes quoted attachments without extra colons', () => {
     expect(
@@ -496,6 +565,48 @@ describe('recipientFailures', () => {
       { recipientId: 'e', reason: 'rate-limited' },
       { recipientId: 'f', reason: 'unknown' },
     ]);
+  });
+
+  it('still reports a failed item that names nobody we can address', () => {
+    const none = { uuid: undefined, number: undefined, username: 'someone.01' };
+    const failures = recipientFailures({
+      timestamp: 1,
+      results: [
+        {
+          recipientAddress: none,
+          groupId: undefined,
+          type: 'NETWORK_FAILURE',
+          retryAfterSeconds: undefined,
+        },
+        {
+          recipientAddress: undefined,
+          groupId: undefined,
+          type: 'IDENTITY_FAILURE',
+          retryAfterSeconds: undefined,
+        },
+      ],
+    });
+    expect(failures).toHaveLength(2);
+    expect(failures.map((f) => f.reason)).toEqual(['network', 'untrusted-identity']);
+    // An id no contact has, which the message views show as an unknown contact.
+    expect(failures.every((f) => f.recipientId !== '')).toBe(true);
+  });
+
+  it('falls back to unknown for a type named like an Object.prototype member', () => {
+    const address = { uuid: 'a', number: undefined, username: undefined };
+    expect(
+      recipientFailures({
+        timestamp: 1,
+        results: [
+          {
+            recipientAddress: address,
+            groupId: undefined,
+            type: 'constructor',
+            retryAfterSeconds: undefined,
+          },
+        ],
+      }),
+    ).toEqual([{ recipientId: 'a', reason: 'unknown' }]);
   });
 });
 
@@ -560,6 +671,12 @@ describe('summariseReadReplies', () => {
         reason,
       );
     }
+  });
+
+  it('a receipt type named like an Object.prototype member is unknown, not a function', () => {
+    expect(summariseReadReplies([{ results: [item('toString')], sync: 'success' }]).receipt).toBe(
+      'unknown',
+    );
   });
 
   it('several authors: the first failure wins over successes', () => {

@@ -42,7 +42,7 @@ describe('Directory loading', () => {
     // The old request finishing must not clear the new request's in-flight promise.
     releases[0]!();
     await first;
-    const third = dir.loadContacts(true);
+    const third = dir.loadContacts();
     expect(rpc).toHaveBeenCalledTimes(2);
     releases[1]!();
     await Promise.all([second, third]);
@@ -83,5 +83,53 @@ describe('Directory loading', () => {
     releaseBulk([group('stale')]);
     const groups = await bulk;
     expect(groups.map((g) => g.title)).toEqual(['fresh']);
+  });
+
+  it('queues one follow-up for any number of forced loads during a request, started after it ends', async () => {
+    const releases: (() => void)[] = [];
+    const { dir, rpc } = directory(
+      () =>
+        new Promise((resolve) => {
+          releases.push(() => {
+            resolve([]);
+          });
+        }),
+    );
+    const first = dir.loadGroups(true);
+    const forced = [dir.loadGroups(true), dir.loadGroups(true), dir.loadGroups(true)];
+    expect(rpc).toHaveBeenCalledTimes(1); // the follow-up waits for the first to end
+    releases[0]!();
+    await first;
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rpc).toHaveBeenCalledTimes(2);
+    releases[1]!();
+    await Promise.all(forced);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a single-group reply that was in flight across a reset', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const { dir } = directory(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = dir.fetchGroup('Z3JvdXA=');
+    dir.reset(); // a reconnect, perhaps to another account
+    release([
+      {
+        id: 'Z3JvdXA=',
+        name: 'Old',
+        isMember: true,
+        isBlocked: false,
+        messageExpirationTime: 0,
+        members: [],
+        admins: [],
+      },
+    ]);
+    expect(await pending).toBeNull();
+    expect(dir.allGroups()).toEqual([]);
   });
 });
