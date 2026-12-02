@@ -157,7 +157,13 @@ export class DeleteSyncService {
     stores.messages.getState().update(message.conversationId, message.id, left);
     followPreview(stores.conversations, message.conversationId, message.id, left);
     // Only the removed attachments leave for good.
-    const { previews: _previews, customEmoji: _customEmoji, sticker: _sticker, ...rest } = message;
+    const {
+      previews: _previews,
+      customEmoji: _customEmoji,
+      sticker: _sticker,
+      unshownAttachmentIds: _unshown,
+      ...rest
+    } = message;
     this.deps.releaseAttachments?.([{ ...rest, attachments: removed }]);
   }
 

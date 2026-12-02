@@ -1,0 +1,1138 @@
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
+index a9ebc42..1100ec4 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
+@@ -22,6 +22,7 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ import java.util.function.BiConsumer;
++import java.util.function.BooleanSupplier;
+ import java.util.function.Function;
+ 
+ import okio.ByteString;
+@@ -44,7 +45,7 @@ public class AttachmentBackfillHelper {
+ 
+     private final AttachmentBackfillStore store;
+     private final Function<SyncMessage.AttachmentBackfillRequest, SendMessageResult> sender;
+-    private final BiConsumer<String, SignalServiceAttachmentPointer> pointerSink;
++    private final PointerSink pointerSink;
+     private final Set<Manager.AttachmentBackfillListener> listeners = new HashSet<>();
+ 
+     public AttachmentBackfillHelper(final Context context) {
+@@ -59,12 +60,35 @@ public class AttachmentBackfillHelper {
+             final AttachmentBackfillStore store,
+             final Function<SyncMessage.AttachmentBackfillRequest, SendMessageResult> sender,
+             final BiConsumer<String, SignalServiceAttachmentPointer> pointerSink
++    ) {
++        this(store, sender, (id, pointer, stillWanted) -> {
++            if (stillWanted.getAsBoolean()) {
++                pointerSink.accept(id, pointer);
++            }
++        });
++    }
++
++    AttachmentBackfillHelper(
++            final AttachmentBackfillStore store,
++            final Function<SyncMessage.AttachmentBackfillRequest, SendMessageResult> sender,
++            final PointerSink pointerSink
+     ) {
+         this.store = store;
+         this.sender = sender;
+         this.pointerSink = pointerSink;
+     }
+ 
++    /**
++     * Stores a pointer for an attachment id, provided {@code stillWanted} still holds at the moment of storing. The
++     * sink asks it while it excludes whatever deletes that attachment, so an answer that is already being handled
++     * cannot bring back what a delete just removed.
++     */
++    @FunctionalInterface
++    interface PointerSink {
++
++        void store(String id, SignalServiceAttachmentPointer pointer, BooleanSupplier stillWanted);
++    }
++
+     public void addListener(final Manager.AttachmentBackfillListener listener) {
+         synchronized (listeners) {
+             listeners.add(listener);
+@@ -144,6 +168,7 @@ public class AttachmentBackfillHelper {
+         }
+ 
+         final var attachmentIds = pending.get().attachmentIds();
++        final var droppedIds = pending.get().droppedIds();
+         final AttachmentBackfillResult.Status status;
+         if (response.error != null) {
+             status = AttachmentBackfillResult.Status.FAILED;
+@@ -159,7 +184,7 @@ public class AttachmentBackfillHelper {
+                 status = AttachmentBackfillResult.Status.FAILED;
+                 store.remove(authorKey, targetTimestamp);
+             } else {
+-                storeResolvedPointers(attachmentIds, items);
++                storeResolvedPointers(authorKey, targetTimestamp, attachmentIds, droppedIds, items);
+                 final var stillPending = items.stream()
+                         .anyMatch(item -> item.status == SyncMessage.AttachmentBackfillResponse.AttachmentData.Status.PENDING);
+                 if (stillPending) {
+@@ -171,23 +196,30 @@ public class AttachmentBackfillHelper {
+                 }
+             }
+         }
+-        notifyListeners(new AttachmentBackfillResult(authorKey, targetTimestamp, status, attachmentIds));
++        // Ids forgotten in the meantime are not reported: nobody waits for them any more.
++        final var reportedIds = attachmentIds.stream().filter(id -> !droppedIds.contains(id)).toList();
++        notifyListeners(new AttachmentBackfillResult(authorKey, targetTimestamp, status, reportedIds));
+     }
+ 
+     /** Stores whatever pointers the phone actually sent; a PENDING or TERMINAL_ERROR item has none. */
+     private void storeResolvedPointers(
++            final String authorKey,
++            final long targetTimestamp,
+             final List<String> attachmentIds,
++            final Set<String> droppedIds,
+             final List<SyncMessage.AttachmentBackfillResponse.AttachmentData> items
+     ) {
+         for (var i = 0; i < attachmentIds.size(); i++) {
+             final var item = items.get(i);
+-            if (item.attachment == null) {
++            final var id = attachmentIds.get(i);
++            if (item.attachment == null || droppedIds.contains(id)) {
+                 continue;
+             }
+-            final var id = attachmentIds.get(i);
+             try {
+                 final var pointer = AttachmentPointerUtil.createSignalAttachmentPointer(item.attachment);
+-                pointerSink.accept(id, pointer);
++                pointerSink.store(id,
++                        pointer,
++                        () -> store.get(authorKey, targetTimestamp).filter(request -> request.wants(id)).isPresent());
+             } catch (Exception e) {
+                 logger.warn("Failed to store backfilled pointer for attachment {}, ignoring: {}", id, e.getMessage());
+             }
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
+index 08f0a70..f9ac611 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
+@@ -38,6 +38,14 @@ public class AttachmentHelper {
+ 
+     private static final Logger logger = LoggerFactory.getLogger(AttachmentHelper.class);
+ 
++    /**
++     * Per attachment id (the stored file name, which is also the pointer key and the JSON id): a download, a
++     * re-download, the storing of a backfilled pointer and the removal of an attachment each hold it for their
++     * whole work on that id, so a removal that meets a download is either complete before it or after it, never
++     * between its file and its pointer. The attachment directory is shared by every account of the process.
++     */
++    private static final IdLocks ID_LOCKS = new IdLocks();
++
+     private final SignalDependencies dependencies;
+     private final AttachmentStore attachmentStore;
+     private final AttachmentPointerStore attachmentPointerStore;
+@@ -59,14 +67,14 @@ public class AttachmentHelper {
+      * AttachmentPointerStore, AttachmentBackfillStore)}.
+      */
+     public int deleteAttachments(final Collection<String> ids) throws IOException {
+-        return deleteAttachments(ids, attachmentStore, attachmentPointerStore, attachmentBackfillStore);
++        return deleteAttachments(ids, attachmentStore, attachmentPointerStore, attachmentBackfillStore, ID_LOCKS);
+     }
+ 
+     /**
+-     * @return how many of {@code ids} had anything removed. Ids nothing is kept for are skipped, so repeating a call
+-     * is harmless. An id the attachment store would not name a file that way (see {@link
+-     * AttachmentStore#deleteAttachmentFiles}) never touches a file, but its pointer and pending request, which are
+-     * keyed by the id as given, are still removed (that is all a {@code history:...} id has). Every id is handled
++     * @return how many of {@code ids} had their file removed, or had no file and had their pointer removed. Ids
++     * nothing is kept for are skipped, so repeating a call is harmless. An id that is not a plain file name (see
++     * {@link AttachmentStore#deleteAttachmentFiles}) never touches a file, but its pointer and pending request, which
++     * are keyed by the id as given, are still removed (that is all a {@code history:...} id has). Every id is handled
+      * even if one fails; the first failure is then thrown.
+      */
+     static int deleteAttachments(
+@@ -74,6 +82,16 @@ public class AttachmentHelper {
+             final AttachmentStore attachmentStore,
+             final AttachmentPointerStore pointerStore,
+             final AttachmentBackfillStore backfillStore
++    ) throws IOException {
++        return deleteAttachments(ids, attachmentStore, pointerStore, backfillStore, ID_LOCKS);
++    }
++
++    static int deleteAttachments(
++            final Collection<String> ids,
++            final AttachmentStore attachmentStore,
++            final AttachmentPointerStore pointerStore,
++            final AttachmentBackfillStore backfillStore,
++            final IdLocks locks
+     ) throws IOException {
+         final var unique = new java.util.LinkedHashSet<>(ids);
+         IOException failure = null;
+@@ -86,10 +104,13 @@ public class AttachmentHelper {
+         }
+         var deleted = 0;
+         for (final var id : unique) {
+-            try {
+-                var removed = pointerStore.remove(id);
+-                removed |= attachmentStore.deleteAttachmentFiles(id);
+-                if (removed) {
++            try (final var ignored = locks.lock(id)) {
++                // Counted when its file was removed, or when there was no file at all (an id that has none, such as a
++                // history id, or one whose file is already gone) and its pointer was removed: a file that is there
++                // but was refused (a directory, a symlink) is not "deleted".
++                final var pointerRemoved = pointerStore.remove(id);
++                final var fileRemoved = attachmentStore.deleteAttachmentFiles(id);
++                if (fileRemoved || (pointerRemoved && !attachmentStore.hasFileEntry(id))) {
+                     deleted++;
+                 }
+             } catch (IOException e) {
+@@ -135,15 +156,19 @@ public class AttachmentHelper {
+      * 404/410), typically because it expired.
+      */
+     private void redownloadAttachment(final String id) throws IOException {
+-        final var pointer = attachmentPointerStore.get(id)
+-                .orElseThrow(() -> new FileNotFoundException("Could not find attachment with ID: " + id));
+-        try {
+-            attachmentStore.storeAttachment(pointer, outputStream -> retrieveAttachment(pointer, outputStream));
+-        } catch (NonSuccessfulResponseCodeException e) {
+-            if (e.code == 404 || e.code == 410) {
+-                throw new AttachmentNotAvailableException(id, e);
++        // Under the id's lock, and the pointer is read inside it: an attachment removed meanwhile has no pointer
++        // any more and is not brought back as a file nothing owns.
++        try (final var ignored = ID_LOCKS.lock(id)) {
++            final var pointer = attachmentPointerStore.get(id)
++                    .orElseThrow(() -> new FileNotFoundException("Could not find attachment with ID: " + id));
++            try {
++                attachmentStore.storeAttachment(id, pointer, outputStream -> retrieveAttachment(pointer, outputStream));
++            } catch (NonSuccessfulResponseCodeException e) {
++                if (e.code == 404 || e.code == 410) {
++                    throw new AttachmentNotAvailableException(id, e);
++                }
++                throw e;
+             }
+-            throw e;
+         }
+     }
+ 
+@@ -154,10 +179,33 @@ public class AttachmentHelper {
+      * left under that id first, so the existing {@code getAttachment} → {@link #retrieveAttachment}
+      * re-download path (patch 0012) starts clean rather than possibly finding leftovers from the
+      * earlier failed download.
++     * <p>
++     * Under the id's lock, and only if {@code stillWanted} (asked inside it) says the answer is still wanted: an
++     * attachment removed since the answer began to be handled is not brought back.
+      */
+-    public void storeBackfilledPointer(final String id, final SignalServiceAttachmentPointer pointer) {
+-        attachmentStore.deleteAttachment(id);
+-        attachmentPointerStore.store(id, pointer);
++    public void storeBackfilledPointer(
++            final String id,
++            final SignalServiceAttachmentPointer pointer,
++            final java.util.function.BooleanSupplier stillWanted
++    ) {
++        storeBackfilledPointer(id, pointer, stillWanted, attachmentStore, attachmentPointerStore, ID_LOCKS);
++    }
++
++    static void storeBackfilledPointer(
++            final String id,
++            final SignalServiceAttachmentPointer pointer,
++            final java.util.function.BooleanSupplier stillWanted,
++            final AttachmentStore attachmentStore,
++            final AttachmentPointerStore pointerStore,
++            final IdLocks locks
++    ) {
++        try (final var ignored = locks.lock(id)) {
++            if (!stillWanted.getAsBoolean()) {
++                return;
++            }
++            attachmentStore.deleteAttachment(id);
++            pointerStore.store(id, pointer);
++        }
+     }
+ 
+     /**
+@@ -296,25 +344,30 @@ public class AttachmentHelper {
+         }
+ 
+         var pointer = attachment.asPointer();
+-        // Persisted before the download is even attempted: a pointer is otherwise only ever held
+-        // in memory for the few seconds this method runs, so a failure below (and any later loss
+-        // of the downloaded file) would leave getAttachment with no way to recover it.
+-        attachmentPointerStore.store(attachmentStore.getAttachmentFile(pointer).getName(), pointer);
+-        if (pointer.getPreview().isPresent()) {
+-            final var preview = pointer.getPreview().get();
++        final var name = attachmentStore.getAttachmentFile(pointer).getName();
++        // The whole download under the id's lock (the name is the pointer key and the JSON id): a removal of the
++        // same attachment is either complete before it or after it.
++        try (final var ignored = ID_LOCKS.lock(name)) {
++            // Persisted before the download is even attempted: a pointer is otherwise only ever held
++            // in memory for the few seconds this method runs, so a failure below (and any later loss
++            // of the downloaded file) would leave getAttachment with no way to recover it.
++            attachmentPointerStore.store(name, pointer);
++            if (pointer.getPreview().isPresent()) {
++                final var preview = pointer.getPreview().get();
++                try {
++                    attachmentStore.storeAttachmentPreview(pointer,
++                            outputStream -> outputStream.write(preview, 0, preview.length));
++                } catch (IOException e) {
++                    logger.warn("Failed to download attachment preview, ignoring: {}", e.getMessage());
++                }
++            }
++
+             try {
+-                attachmentStore.storeAttachmentPreview(pointer,
+-                        outputStream -> outputStream.write(preview, 0, preview.length));
++                attachmentStore.storeAttachment(pointer, outputStream -> this.retrieveAttachment(pointer, outputStream));
+             } catch (IOException e) {
+-                logger.warn("Failed to download attachment preview, ignoring: {}", e.getMessage());
++                logger.warn("Failed to download attachment ({}), ignoring: {}", pointer.getRemoteId(), e.getMessage());
+             }
+         }
+-
+-        try {
+-            attachmentStore.storeAttachment(pointer, outputStream -> this.retrieveAttachment(pointer, outputStream));
+-        } catch (IOException e) {
+-            logger.warn("Failed to download attachment ({}), ignoring: {}", pointer.getRemoteId(), e.getMessage());
+-        }
+     }
+ 
+     void retrieveAttachment(SignalServiceAttachment attachment, OutputStream outputStream) throws IOException {
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java b/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java
+new file mode 100644
+index 0000000..b885cfd
+--- /dev/null
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.helper;
++
++import java.util.HashMap;
++import java.util.Map;
++import java.util.concurrent.locks.ReentrantLock;
++
++/**
++ * One mutual-exclusion lock per id, created on demand and dropped again when nobody holds or awaits it, so the
++ * map never grows beyond the ids in use at that moment. Used to keep the work on one attachment (its download, its
++ * pointer, its file and its removal) from interleaving, while attachments with other ids go on in parallel.
++ */
++final class IdLocks {
++
++    private static final class Entry {
++
++        final ReentrantLock lock = new ReentrantLock();
++        int users;
++    }
++
++    /** What {@link #lock} returns: closing it releases the lock. */
++    interface Held extends AutoCloseable {
++
++        @Override
++        void close();
++    }
++
++    private final Map<String, Entry> entries = new HashMap<>();
++
++    Held lock(final String id) {
++        final Entry entry;
++        synchronized (entries) {
++            entry = entries.computeIfAbsent(id, key -> new Entry());
++            entry.users++;
++        }
++        entry.lock.lock();
++        return () -> {
++            entry.lock.unlock();
++            synchronized (entries) {
++                if (--entry.users == 0) {
++                    entries.remove(id);
++                }
++            }
++        };
++    }
++
++    /** For tests: how many ids currently have a lock object. */
++    int size() {
++        synchronized (entries) {
++            return entries.size();
++        }
++    }
++}
+diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
+index a7d298a..5d4b245 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
++++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
+@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
+ import java.sql.SQLException;
+ import java.util.List;
+ import java.util.Optional;
++import java.util.Set;
+ import java.util.concurrent.TimeUnit;
+ 
+ /**
+@@ -26,6 +27,8 @@ public class AttachmentBackfillStore {
+ 
+     private static final Logger logger = LoggerFactory.getLogger(AttachmentBackfillStore.class);
+     private static final String TABLE_ATTACHMENT_BACKFILL = "snowdrop_attachment_backfill";
++    /** Ids of a pending request that were forgotten while the rest of the request stays wanted. */
++    private static final String TABLE_ATTACHMENT_BACKFILL_DROPPED = "snowdrop_attachment_backfill_dropped";
+ 
+     /** Ids never contain this; see {@link #store}. */
+     private static final String ID_SEPARATOR = "\n";
+@@ -52,12 +55,36 @@ public class AttachmentBackfillStore {
+                                        PRIMARY KEY (target_author, target_timestamp)
+                                      )
+                                      """).formatted(TABLE_ATTACHMENT_BACKFILL));
++            statement.executeUpdate(("""
++                                     CREATE TABLE IF NOT EXISTS %s (
++                                       target_author TEXT NOT NULL,
++                                       target_timestamp INTEGER NOT NULL,
++                                       attachment_id TEXT NOT NULL,
++                                       PRIMARY KEY (target_author, target_timestamp, attachment_id)
++                                     )
++                                     """).formatted(TABLE_ATTACHMENT_BACKFILL_DROPPED));
+         } catch (SQLException e) {
+             throw new RuntimeException("Failed to initialize attachment backfill storage", e);
+         }
+     }
+ 
+-    public record PendingRequest(List<String> attachmentIds, long createdAt) {}
++    /**
++     * @param attachmentIds every id the request asked for, in the order the phone answers in (so the answer is
++     * mapped to ids by index).
++     * @param droppedIds those of them nobody wants any more (see {@link #removeRequestsFor}); the answer still
++     * carries an entry for each, which is skipped.
++     */
++    public record PendingRequest(List<String> attachmentIds, long createdAt, Set<String> droppedIds) {
++
++        public PendingRequest(final List<String> attachmentIds, final long createdAt) {
++            this(attachmentIds, createdAt, Set.of());
++        }
++
++        /** Whether the answer for {@code id} is still wanted. */
++        public boolean wants(final String id) {
++            return attachmentIds.contains(id) && !droppedIds.contains(id);
++        }
++    }
+ 
+     /**
+      * Records a new pending request, pruning any requests old enough that nobody is still
+@@ -78,6 +105,7 @@ public class AttachmentBackfillStore {
+             statement.setString(3, String.join(ID_SEPARATOR, attachmentIds));
+             statement.setLong(4, System.currentTimeMillis());
+             statement.executeUpdate();
++            removeDropped(targetAuthor, targetTimestamp);
+         } catch (SQLException e) {
+             logger.warn("Failed to persist pending attachment backfill request, ignoring: {}", e.getMessage());
+         }
+@@ -107,7 +135,11 @@ public class AttachmentBackfillStore {
+             statement.setString(3, String.join(ID_SEPARATOR, attachmentIds));
+             statement.setLong(4, now);
+             statement.setLong(5, now - MAX_AGE_MILLIS);
+-            return statement.executeUpdate() > 0;
++            final var recorded = statement.executeUpdate() > 0;
++            if (recorded) {
++                removeDropped(targetAuthor, targetTimestamp);
++            }
++            return recorded;
+         } catch (SQLException e) {
+             // Same as store(): losing the record only means a later response can't be matched.
+             logger.warn("Failed to persist pending attachment backfill request, ignoring: {}", e.getMessage());
+@@ -130,7 +162,9 @@ public class AttachmentBackfillStore {
+                     return Optional.empty();
+                 }
+                 final var ids = List.of(result.getString("attachment_ids").split(ID_SEPARATOR));
+-                return Optional.of(new PendingRequest(ids, result.getLong("created_at")));
++                return Optional.of(new PendingRequest(ids,
++                        result.getLong("created_at"),
++                        readDropped(connection, targetAuthor, targetTimestamp)));
+             }
+         } catch (SQLException e) {
+             logger.warn("Failed to read pending attachment backfill request, ignoring: {}", e.getMessage());
+@@ -147,32 +181,35 @@ public class AttachmentBackfillStore {
+             statement.setString(1, targetAuthor);
+             statement.setLong(2, targetTimestamp);
+             statement.executeUpdate();
++            removeDropped(targetAuthor, targetTimestamp);
+         } catch (SQLException e) {
+             logger.warn("Failed to remove resolved attachment backfill request, ignoring: {}", e.getMessage());
+         }
+     }
+ 
+     /**
+-     * Forgets every pending request that asked for any of {@code attachmentIds}, for attachments that have left the
+-     * app for good: a late answer to such a request is then ignored as unknown (see {@code
+-     * AttachmentBackfillHelper#handleResponse}) instead of re-creating a pointer for an attachment nobody has any
+-     * more. Requests are pruned after minutes, so there are only ever a handful of rows to look at.
++     * Forgets the pending requests' interest in {@code attachmentIds}, for attachments that have left the app for
++     * good: a late answer is then ignored for them (see {@code AttachmentBackfillHelper#handleResponse}) instead of
++     * re-creating a pointer for an attachment nobody has any more. A request that asked for several attachments
++     * keeps waiting for the others: the phone's answer maps to ids by index, so the request keeps all of its ids and
++     * the forgotten ones are recorded beside it and skipped when the answer comes. A request left with nothing wanted
++     * is removed. Requests are pruned after minutes, so there are only ever a handful of rows to look at.
+      *
+-     * @return how many requests were forgotten.
++     * @return how many requests were changed or removed.
+      */
+     public int removeRequestsFor(final java.util.Collection<String> attachmentIds) throws java.io.IOException {
+         final var select = ("""
+                             SELECT target_author, target_timestamp, attachment_ids FROM %s
+                             """).formatted(TABLE_ATTACHMENT_BACKFILL);
+-        final var doomed = new java.util.ArrayList<java.util.Map.Entry<String, Long>>();
++        final var affected = new java.util.ArrayList<java.util.Map.Entry<java.util.Map.Entry<String, Long>, List<String>>>();
+         try (final var connection = database.getConnection();
+              final var statement = connection.prepareStatement(select);
+              final var result = statement.executeQuery()) {
+             while (result.next()) {
+-                if (java.util.Arrays.stream(result.getString("attachment_ids").split(ID_SEPARATOR))
+-                        .anyMatch(attachmentIds::contains)) {
+-                    doomed.add(java.util.Map.entry(result.getString("target_author"),
+-                            result.getLong("target_timestamp")));
++                final var ids = List.of(result.getString("attachment_ids").split(ID_SEPARATOR));
++                if (ids.stream().anyMatch(attachmentIds::contains)) {
++                    affected.add(java.util.Map.entry(java.util.Map.entry(result.getString("target_author"),
++                            result.getLong("target_timestamp")), ids));
+                 }
+             }
+         } catch (SQLException e) {
+@@ -181,16 +218,74 @@ public class AttachmentBackfillStore {
+         final var delete = ("""
+                             DELETE FROM %s WHERE target_author = ? AND target_timestamp = ?
+                             """).formatted(TABLE_ATTACHMENT_BACKFILL);
+-        try (final var connection = database.getConnection(); final var statement = connection.prepareStatement(delete)) {
+-            for (final var key : doomed) {
+-                statement.setString(1, key.getKey());
+-                statement.setLong(2, key.getValue());
+-                statement.executeUpdate();
++        final var drop = ("""
++                          INSERT OR IGNORE INTO %s (target_author, target_timestamp, attachment_id) VALUES (?, ?, ?)
++                          """).formatted(TABLE_ATTACHMENT_BACKFILL_DROPPED);
++        try (final var connection = database.getConnection();
++             final var deleteStatement = connection.prepareStatement(delete);
++             final var dropStatement = connection.prepareStatement(drop)) {
++            for (final var entry : affected) {
++                final var author = entry.getKey().getKey();
++                final var timestamp = entry.getKey().getValue();
++                final var already = readDropped(connection, author, timestamp);
++                final var stillWanted = entry.getValue()
++                        .stream()
++                        .filter(id -> !already.contains(id) && !attachmentIds.contains(id))
++                        .findAny();
++                if (stillWanted.isEmpty()) {
++                    deleteStatement.setString(1, author);
++                    deleteStatement.setLong(2, timestamp);
++                    deleteStatement.executeUpdate();
++                    removeDropped(author, timestamp);
++                } else {
++                    for (final var id : entry.getValue()) {
++                        if (attachmentIds.contains(id)) {
++                            dropStatement.setString(1, author);
++                            dropStatement.setLong(2, timestamp);
++                            dropStatement.setString(3, id);
++                            dropStatement.executeUpdate();
++                        }
++                    }
++                }
+             }
+         } catch (SQLException e) {
+             throw new java.io.IOException("Failed to remove pending attachment backfill requests", e);
+         }
+-        return doomed.size();
++        return affected.size();
++    }
++
++    private Set<String> readDropped(
++            final java.sql.Connection connection,
++            final String targetAuthor,
++            final long targetTimestamp
++    ) throws SQLException {
++        final var sql = ("""
++                         SELECT attachment_id FROM %s WHERE target_author = ? AND target_timestamp = ?
++                         """).formatted(TABLE_ATTACHMENT_BACKFILL_DROPPED);
++        try (final var statement = connection.prepareStatement(sql)) {
++            statement.setString(1, targetAuthor);
++            statement.setLong(2, targetTimestamp);
++            try (final var result = statement.executeQuery()) {
++                final var dropped = new java.util.HashSet<String>();
++                while (result.next()) {
++                    dropped.add(result.getString("attachment_id"));
++                }
++                return Set.copyOf(dropped);
++            }
++        }
++    }
++
++    private void removeDropped(final String targetAuthor, final long targetTimestamp) {
++        final var sql = ("""
++                         DELETE FROM %s WHERE target_author = ? AND target_timestamp = ?
++                         """).formatted(TABLE_ATTACHMENT_BACKFILL_DROPPED);
++        try (final var connection = database.getConnection(); final var statement = connection.prepareStatement(sql)) {
++            statement.setString(1, targetAuthor);
++            statement.setLong(2, targetTimestamp);
++            statement.executeUpdate();
++        } catch (SQLException e) {
++            logger.warn("Failed to clear forgotten attachment backfill ids, ignoring: {}", e.getMessage());
++        }
+     }
+ 
+     private void pruneOlderThan(final long cutoffMillis) {
+@@ -200,6 +295,16 @@ public class AttachmentBackfillStore {
+         try (final var connection = database.getConnection(); final var statement = connection.prepareStatement(sql)) {
+             statement.setLong(1, cutoffMillis);
+             statement.executeUpdate();
++            try (final var orphans = connection.createStatement()) {
++                orphans.executeUpdate(("""
++                                       DELETE FROM %s WHERE NOT EXISTS (
++                                         SELECT 1 FROM %s r WHERE r.target_author = %s.target_author
++                                           AND r.target_timestamp = %s.target_timestamp)
++                                       """).formatted(TABLE_ATTACHMENT_BACKFILL_DROPPED,
++                        TABLE_ATTACHMENT_BACKFILL,
++                        TABLE_ATTACHMENT_BACKFILL_DROPPED,
++                        TABLE_ATTACHMENT_BACKFILL_DROPPED));
++            }
+         } catch (SQLException e) {
+             logger.warn("Failed to prune stale attachment backfill requests, ignoring: {}", e.getMessage());
+         }
+diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
+index 0abfef4..0afb4de 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
++++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
+@@ -44,9 +44,24 @@ public class AttachmentStore {
+                 Optional.ofNullable(pointer.getContentType()));
+     }
+ 
++    /**
++     * Stores the attachment under {@code id} when that is a plain name (the file name it was stored under, as the
++     * JSON {@code id} and the pointer key say, which for a file received by an older build can hold characters the
++     * current naming no longer produces), else under the name the pointer gives it.
++     */
++    public void storeAttachment(
++            final String id,
++            final SignalServiceAttachmentPointer pointer,
++            final AttachmentStorer storer
++    ) throws IOException {
++        storeAttachment(isPlainName(id) ? new File(attachmentsPath, id) : getAttachmentFile(pointer), storer);
++    }
++
+     public StreamDetails retrieveAttachment(final String id) throws IOException {
+-        final var safeId = sanitizeId(id);
+-        final var attachmentFile = new File(attachmentsPath, safeId);
++        // A plain name is the file's own name (also for files an older build stored under a raw extension); anything
++        // else goes through the sanitiser as it always did.
++        final var name = isPlainName(id) ? id : sanitizeId(id);
++        final var attachmentFile = new File(attachmentsPath, name);
+         return Utils.createStreamDetailsFromFile(attachmentFile);
+     }
+ 
+@@ -69,20 +84,23 @@ public class AttachmentStore {
+     /**
+      * Deletes the stored file for {@code id} and the inline preview stored next to it ({@code <id>.preview}), for
+      * an attachment that has left the app for good. Unlike {@link #deleteAttachment} this reports failures, and it
+-     * only ever touches a file the store itself would have named that way: an id that {@link #sanitizeId} would
+-     * change (anything outside {@code A-Za-z0-9_.-}, so a {@code history:...} id, a path or an id that would only
+-     * share a file with another one) is refused and nothing is deleted, as are {@code .} and {@code ..} and
+-     * anything that is not a plain file. A file that is not there is not an error.
++     * only ever touches a file directly inside the attachment directory that {@code id} names as a plain name (see
++     * {@link #isPlainName}): never a path, {@code .} or {@code ..}, a {@code history:...} id (which has no file),
++     * a directory or a symlink. A file that is not there is not an error.
+      *
+      * @return whether a file was actually removed.
+      */
+     public boolean deleteAttachmentFiles(final String id) throws IOException {
+-        if (!isStoredName(id)) {
++        if (!isPlainName(id)) {
+             return false;
+         }
+         var deleted = false;
+         for (final var name : new String[]{id, id + ".preview"}) {
+-            final var path = new File(attachmentsPath, name).toPath();
++            final var file = new File(attachmentsPath, name);
++            if (!attachmentsPath.equals(file.getParentFile()) || !file.getName().equals(name)) {
++                continue;
++            }
++            final var path = file.toPath();
+             if (Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                 deleted |= Files.deleteIfExists(path);
+             }
+@@ -90,9 +108,38 @@ public class AttachmentStore {
+         return deleted;
+     }
+ 
+-    /** Whether {@code id} is, as is, a file name the store can have created for an attachment. */
+-    public static boolean isStoredName(final String id) {
+-        return id != null && !id.isEmpty() && !id.equals(".") && !id.equals("..") && sanitizeId(id).equals(id);
++    /** Whether anything (even a symlink or a directory) is on disk under the file name or the preview name of {@code id}. */
++    public boolean hasFileEntry(final String id) {
++        if (!isPlainName(id)) {
++            return false;
++        }
++        for (final var name : new String[]{id, id + ".preview"}) {
++            final var file = new File(attachmentsPath, name);
++            if (attachmentsPath.equals(file.getParentFile()) && file.getName().equals(name) && Files.exists(file.toPath(),
++                    java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Whether {@code id} is a single plain path component: not empty, not {@code .} or {@code ..}, with no
++     * {@code /}, {@code \}, NUL or other control character, and not a {@code history:...} id (those have no file).
++     * That is what a file name in the attachment directory can be, including those an older build made from a
++     * sender's raw file name extension.
++     */
++    public static boolean isPlainName(final String id) {
++        if (id == null || id.isEmpty() || id.equals(".") || id.equals("..") || id.startsWith("history:")) {
++            return false;
++        }
++        for (var i = 0; i < id.length(); i++) {
++            final var c = id.charAt(i);
++            if (c == '/' || c == '\\' || Character.isISOControl(c)) {
++                return false;
++            }
++        }
++        return true;
+     }
+ 
+     private void storeAttachment(final File attachmentFile, final AttachmentStorer storer) throws IOException {
+@@ -136,13 +183,20 @@ public class AttachmentStore {
+     }
+ 
+     private static String getAttachmentExtension(final Optional<String> filename, final Optional<String> contentType) {
++        // The sender chooses the file name, so its extension is cut down to the alphabet the id has (nothing left:
++        // no extension from the name), so the file name, the JSON id and the pointer key always agree.
+         return filename.filter(f -> f.contains("."))
+-                .map(f -> f.substring(f.lastIndexOf(".") + 1))
+-                .or(() -> contentType.flatMap(MimeUtils::guessExtensionFromMimeType))
++                .map(f -> sanitizeExtension(f.substring(f.lastIndexOf(".") + 1)))
++                .filter(ext -> !ext.isEmpty())
++                .or(() -> contentType.flatMap(MimeUtils::guessExtensionFromMimeType).map(AttachmentStore::sanitizeExtension).filter(ext -> !ext.isEmpty()))
+                 .map(ext -> "." + ext)
+                 .orElse("");
+     }
+ 
++    private static String sanitizeExtension(final String extension) {
++        return extension.replaceAll("[^A-Za-z0-9_.-]", "");
++    }
++
+     private void createAttachmentsDir() throws IOException {
+         IOUtils.createPrivateDirectories(attachmentsPath);
+     }
+diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
+index 4a6b492..8c534f6 100644
+--- a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
++++ b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
+@@ -143,7 +143,7 @@ class AttachmentDeletionTest {
+         backfillStore.store(AUTHOR, TIMESTAMP + 1, List.of("other.jpg"));
+         pointerStore.store("other.jpg", pointer(9));
+ 
+-        delete("a.jpg");
++        delete("a.jpg", "b.jpg");
+ 
+         assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isEmpty());
+         assertTrue(backfillStore.get(AUTHOR, TIMESTAMP + 1).isPresent());
+@@ -161,6 +161,172 @@ class AttachmentDeletionTest {
+         assertTrue(pointerStore.get("a.jpg").isEmpty());
+     }
+ 
++    private static SyncMessage backfillAnswer(final long timestamp, final int items) throws Exception {
++        final var data = new ArrayList<SyncMessage.AttachmentBackfillResponse.AttachmentData>();
++        for (var i = 0; i < items; i++) {
++            data.add(new SyncMessage.AttachmentBackfillResponse.AttachmentData.Builder().attachment(
++                    AttachmentPointerUtil.createAttachmentPointer(pointer(100 + i))).build());
++        }
++        return new SyncMessage.Builder().attachmentBackfillResponse(new SyncMessage.AttachmentBackfillResponse.Builder().targetMessage(
++                        new AddressableMessage.Builder().authorServiceId(AUTHOR).sentTimestamp(timestamp).build())
++                .attachments(new SyncMessage.AttachmentBackfillResponse.AttachmentDataList.Builder().attachments(data)
++                        .build())
++                .build()).build();
++    }
++
++    private AttachmentBackfillHelper backfillHelper(final ArrayList<String> sunk) {
++        return new AttachmentBackfillHelper(backfillStore,
++                request -> SendMessageResult.success(new SignalServiceAddress(org.signal.core.models.ServiceId.ACI.from(
++                        new UUID(1, 2))), List.of(), false, false, 0, java.util.Optional.empty()),
++                (id, p) -> sunk.add(id));
++    }
++
++    @Test
++    void forgettingOneOfTwoRequestedAttachmentsKeepsTheRequestForTheOtherAndSkipsOnlyTheForgottenOne() throws Exception {
++        final var sunk = new ArrayList<String>();
++        final var results = new ArrayList<org.asamk.signal.manager.api.AttachmentBackfillResult>();
++        final var helper = backfillHelper(sunk);
++        helper.addListener(results::add);
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg", "b.jpg"));
++
++        delete("a.jpg");
++
++        final var pending = backfillStore.get(AUTHOR, TIMESTAMP).orElseThrow();
++        assertEquals(List.of("a.jpg", "b.jpg"), pending.attachmentIds(), "the answer still maps by index");
++        assertEquals(Set.of("a.jpg"), pending.droppedIds());
++        helper.handleResponse(SignalServiceAddress.DEFAULT_DEVICE_ID,
++                backfillAnswer(TIMESTAMP, 2).attachmentBackfillResponse);
++
++        assertEquals(List.of("b.jpg"), sunk, "only the attachment still wanted gets its pointer");
++        assertEquals(List.of("b.jpg"), results.getFirst().attachmentIds());
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isEmpty());
++    }
++
++    @Test
++    void forgettingEveryRequestedAttachmentOverSeveralCallsRemovesTheRequest() throws Exception {
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg", "b.jpg"));
++
++        assertEquals(1, backfillStore.removeRequestsFor(List.of("a.jpg")));
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isPresent());
++        assertEquals(1, backfillStore.removeRequestsFor(List.of("a.jpg")), "forgetting it again changes nothing");
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isPresent());
++        backfillStore.removeRequestsFor(List.of("b.jpg"));
++
++        assertTrue(backfillStore.get(AUTHOR, TIMESTAMP).isEmpty());
++    }
++
++    @Test
++    void aNewRequestForTheSameMessageStartsWithNothingForgotten() throws Exception {
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg", "b.jpg"));
++        backfillStore.removeRequestsFor(List.of("a.jpg"));
++        backfillStore.remove(AUTHOR, TIMESTAMP);
++
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg", "b.jpg"));
++
++        assertEquals(Set.of(), backfillStore.get(AUTHOR, TIMESTAMP).orElseThrow().droppedIds());
++    }
++
++    @Test
++    void anAnswerAlreadyBeingHandledDoesNotBringBackAnAttachmentDeletedBeforeItIsStored() throws Exception {
++        final var sunk = new ArrayList<String>();
++        final var helper = new AttachmentBackfillHelper(backfillStore,
++                request -> SendMessageResult.success(new SignalServiceAddress(org.signal.core.models.ServiceId.ACI.from(
++                        new UUID(1, 2))), List.of(), false, false, 0, java.util.Optional.empty()),
++                (AttachmentBackfillHelper.PointerSink) (id, p, stillWanted) -> {
++                    // The delete lands after the answer was matched to its request and before the pointer is stored.
++                    try {
++                        delete(id);
++                    } catch (IOException e) {
++                        throw new AssertionError(e);
++                    }
++                    if (stillWanted.getAsBoolean()) {
++                        sunk.add(id);
++                    }
++                });
++        backfillStore.store(AUTHOR, TIMESTAMP, List.of("a.jpg"));
++
++        helper.handleResponse(SignalServiceAddress.DEFAULT_DEVICE_ID,
++                backfillAnswer(TIMESTAMP, 1).attachmentBackfillResponse);
++
++        assertTrue(sunk.isEmpty());
++    }
++
++    @Test
++    void aBackfilledPointerIsStoredOnlyWhileItIsStillWantedAndNeverBetweenAnotherRemovalsFileAndPointer() throws Exception {
++        final var locks = new IdLocks();
++        AttachmentHelper.storeBackfilledPointer("a.jpg", pointer(1), () -> false, attachmentStore, pointerStore, locks);
++        assertTrue(pointerStore.get("a.jpg").isEmpty());
++
++        AttachmentHelper.storeBackfilledPointer("a.jpg", pointer(1), () -> true, attachmentStore, pointerStore, locks);
++        assertTrue(pointerStore.get("a.jpg").isPresent());
++        assertEquals(0, locks.size(), "no lock is left behind");
++    }
++
++    @Test
++    void aDeleteDuringADownloadOfTheSameIdWaitsForItAndThenRemovesEverythingOrNothingIsHalfRemoved() throws Exception {
++        final var locks = new IdLocks();
++        final var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
++        try {
++            // The "download": holds the id, then leaves its file and its pointer, as downloadAttachment does.
++            final var download = locks.lock("a.jpg");
++            final var deletion = executor.submit(() -> AttachmentHelper.deleteAttachments(List.of("a.jpg"),
++                    attachmentStore,
++                    pointerStore,
++                    backfillStore,
++                    locks));
++            try {
++                deletion.get(300, java.util.concurrent.TimeUnit.MILLISECONDS);
++                org.junit.jupiter.api.Assertions.fail("the delete must wait for the download of the same id");
++            } catch (java.util.concurrent.TimeoutException expected) {
++                // still waiting
++            }
++            file("a.jpg");
++            pointerStore.store("a.jpg", pointer(1));
++            download.close();
++
++            assertEquals(1, deletion.get(10, java.util.concurrent.TimeUnit.SECONDS));
++            assertFalse(Files.exists(attachments.resolve("a.jpg")));
++            assertTrue(pointerStore.get("a.jpg").isEmpty());
++            assertEquals(0, locks.size());
++        } finally {
++            executor.shutdownNow();
++        }
++    }
++
++    @Test
++    void aDeleteDoesNotWaitForADownloadOfAnotherId() throws Exception {
++        final var locks = new IdLocks();
++        file("b.jpg");
++        try (final var other = locks.lock("a.jpg")) {
++            assertEquals(1,
++                    AttachmentHelper.deleteAttachments(List.of("b.jpg"), attachmentStore, pointerStore, backfillStore, locks));
++        }
++    }
++
++    @Test
++    void aFileStoredUnderARawSenderExtensionIsDeletedWithItsPreviewAndCounted() throws Exception {
++        file("k.ex t");
++        file("k.ex t.preview");
++        pointerStore.store("k.ex t", pointer(1));
++
++        assertEquals(1, delete("k.ex t"));
++
++        assertFalse(Files.exists(attachments.resolve("k.ex t")));
++        assertFalse(Files.exists(attachments.resolve("k.ex t.preview")));
++        assertTrue(pointerStore.get("k.ex t").isEmpty());
++    }
++
++    @Test
++    void anIdIsNotCountedWhenItsFileIsThereButRefused() throws Exception {
++        Files.createDirectories(attachments.resolve("d"));
++        pointerStore.store("d", pointer(1));
++
++        assertEquals(0, delete("d"));
++
++        assertTrue(Files.isDirectory(attachments.resolve("d")));
++        assertTrue(pointerStore.get("d").isEmpty(), "the key goes anyway");
++    }
++
+     @Test
+     void aHistoryIdLosesItsBackfilledPointerButNeverTouchesAFile() throws Exception {
+         final var historyId = "history:archive:12:attachment:0";
+@@ -189,12 +355,14 @@ class AttachmentDeletionTest {
+     }
+ 
+     @Test
+-    void theStoreRefusesWhatItWouldNotHaveNamed() throws Exception {
+-        assertTrue(AttachmentStore.isStoredName("abc_1-2.jpg"));
+-        for (final var bad : Set.of("a/b", "a\\b", "a:b", "..", ".", "", "a b", "a\u0000b")) {
+-            assertFalse(AttachmentStore.isStoredName(bad), bad);
++    void theStoreRefusesWhatIsNotAPlainFileName() throws Exception {
++        for (final var good : Set.of("abc_1-2.jpg", "k.ex t", "a:b", ".hidden", "...", "Dr. House notes")) {
++            assertTrue(AttachmentStore.isPlainName(good), good);
++        }
++        for (final var bad : Set.of("a/b", "a\\b", "..", ".", "", "a\u0000b", "a\nb", "a\u007fb", "../x", "history:archive:1")) {
++            assertFalse(AttachmentStore.isPlainName(bad), bad);
+         }
+-        assertFalse(AttachmentStore.isStoredName(null));
++        assertFalse(AttachmentStore.isPlainName(null));
+         final var outside = Files.writeString(directory.resolve("x.jpg"), "keep");
+         assertFalse(attachmentStore.deleteAttachmentFiles("../x.jpg"));
+         assertTrue(Files.exists(outside));
+diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java
+new file mode 100644
+index 0000000..3be3996
+--- /dev/null
++++ b/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java
+@@ -0,0 +1,50 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.helper;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.Executors;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++
++class IdLocksTest {
++
++    @Test
++    void oneIdExcludesItselfAndNotOtherIds() throws Exception {
++        final var locks = new IdLocks();
++        final var executor = Executors.newFixedThreadPool(2);
++        try {
++            final var held = locks.lock("a");
++            final var entered = new CountDownLatch(1);
++            final var waiting = executor.submit(() -> {
++                try (final var ignored = locks.lock("a")) {
++                    entered.countDown();
++                }
++            });
++            assertThrows(TimeoutException.class, () -> waiting.get(200, TimeUnit.MILLISECONDS));
++            assertEquals(1, entered.getCount());
++            // Another id goes on while "a" is held.
++            executor.submit(() -> locks.lock("b").close()).get(10, TimeUnit.SECONDS);
++
++            held.close();
++            waiting.get(10, TimeUnit.SECONDS);
++            assertEquals(0, entered.getCount());
++            assertEquals(0, locks.size());
++        } finally {
++            executor.shutdownNow();
++        }
++    }
++
++    @Test
++    void theSameThreadMayTakeAnIdAgain() {
++        final var locks = new IdLocks();
++        try (final var outer = locks.lock("a"); final var inner = locks.lock("a")) {
++            assertEquals(1, locks.size());
++        }
++        assertEquals(0, locks.size());
++    }
++}
+diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
+index 10cb8d8..476422a 100644
+--- a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
++++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
+@@ -142,4 +142,24 @@ class AttachmentBackfillStoreTest {
+ 
+         assertTrue(store.tryStore("author-1", 1000L, List.of("att-2.jpg")));
+     }
++
++    @Test
++    void forgottenIdsOfAnAbandonedRequestArePrunedWithIt() throws Exception {
++        store.store("author-1", 1000L, List.of("att-1.jpg", "att-2.jpg"));
++        store.removeRequestsFor(List.of("att-1.jpg"));
++        try (final var connection = database.getConnection();
++                final var statement = connection.prepareStatement("UPDATE snowdrop_attachment_backfill SET created_at = ?")) {
++            statement.setLong(1, System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(4));
++            statement.executeUpdate();
++        }
++
++        store.store("author-2", 2000L, List.of("att-3.jpg"));
++
++        try (final var connection = database.getConnection();
++                final var statement = connection.createStatement();
++                final var result = statement.executeQuery("SELECT COUNT(*) FROM snowdrop_attachment_backfill_dropped")) {
++            assertTrue(result.next());
++            assertEquals(0, result.getInt(1));
++        }
++    }
+ }
+diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java
+new file mode 100644
+index 0000000..d7c9392
+--- /dev/null
++++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java
+@@ -0,0 +1,127 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.storage;
++
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++import org.whispersystems.signalservice.api.messages.SignalServiceAttachmentPointer;
++import org.whispersystems.signalservice.api.util.AttachmentPointerUtil;
++import org.whispersystems.signalservice.internal.push.AttachmentPointer;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++
++import okio.ByteString;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/** The names attachment files get, and which names are read and deleted as they are. */
++class AttachmentStoreTest {
++
++    @TempDir Path directory;
++
++    private Path attachments;
++    private AttachmentStore store;
++
++    @BeforeEach
++    void setUp() throws Exception {
++        attachments = directory.resolve("attachments");
++        Files.createDirectories(attachments);
++        store = new AttachmentStore(attachments.toFile());
++    }
++
++    private static SignalServiceAttachmentPointer pointer(final String fileName, final String contentType) throws Exception {
++        final var builder = new AttachmentPointer.Builder().cdnId(77L)
++                .cdnNumber(2)
++                .key(ByteString.of((byte) 1, (byte) 2, (byte) 3))
++                .contentType(contentType)
++                .uploadTimestamp(42L)
++                .digest(ByteString.of((byte) 4, (byte) 5))
++                .size(100);
++        if (fileName != null) {
++            builder.fileName(fileName);
++        }
++        return AttachmentPointerUtil.createSignalAttachmentPointer(builder.build());
++    }
++
++    @Test
++    void anExtensionFromTheSendersFileNameIsKeptWhenItIsClean() throws Exception {
++        assertEquals("77.jpg", store.getAttachmentFile(pointer("photo.jpg", "image/jpeg")).getName());
++    }
++
++    @Test
++    void anExtensionFromTheSendersFileNameIsCutDownToTheSafeAlphabet() throws Exception {
++        for (final var fileName : new String[]{"k.ex t", "Dr. House notes", "v1.2 draft", "a.téxt", "a.b/c\\d", "a.e\u0000x", "a.e\nx"}) {
++            final var name = store.getAttachmentFile(pointer(fileName, "application/pdf")).getName();
++            assertTrue(name.matches("[A-Za-z0-9_.-]+"), fileName + " -> " + name);
++            assertTrue(name.startsWith("77."), name);
++        }
++        assertEquals("77.ext", store.getAttachmentFile(pointer("k.ex t", "application/pdf")).getName());
++    }
++
++    @Test
++    void anExtensionWithNothingLeftIsDroppedInFavourOfTheContentType() throws Exception {
++        assertEquals("77.jpg", store.getAttachmentFile(pointer("a. é", "image/jpeg")).getName());
++        assertEquals("77.jpg", store.getAttachmentFile(pointer("trailing.", "image/jpeg")).getName());
++    }
++
++    @Test
++    void thePreviewFileFollowsTheSameName() throws Exception {
++        final var pointer = pointer("k.ex t", "application/pdf");
++        store.storeAttachmentPreview(pointer, out -> out.write(1));
++        store.storeAttachment(pointer, out -> out.write(2));
++
++        assertTrue(Files.exists(attachments.resolve("77.ext.preview")));
++        assertTrue(Files.exists(attachments.resolve("77.ext")));
++    }
++
++    @Test
++    void aFileAnOlderBuildStoredUnderARawNameIsReadAndRewrittenUnderThatName() throws Exception {
++        Files.writeString(attachments.resolve("77.ex t"), "old");
++
++        assertEquals(3, store.retrieveAttachment("77.ex t").getLength());
++
++        store.storeAttachment("77.ex t", pointer("k.ex t", "application/pdf"), out -> out.write(new byte[]{1, 2, 3, 4}));
++        assertEquals(4, store.retrieveAttachment("77.ex t").getLength());
++        assertFalse(Files.exists(attachments.resolve("77.ext")));
++    }
++
++    @Test
++    void anIdThatIsNotAPlainNameStillGoesThroughTheSanitiser() throws Exception {
++        Files.writeString(attachments.resolve("a_b"), "x");
++
++        assertEquals(1, store.retrieveAttachment("a/b").getLength());
++        assertThrows(IOException.class, () -> store.retrieveAttachment("../a_b/.."));
++    }
++
++    @Test
++    void deletingARawNameRemovesOnlyThatFileAndItsPreview() throws Exception {
++        Files.writeString(attachments.resolve("k.ex t"), "x");
++        Files.writeString(attachments.resolve("k.ex t.preview"), "x");
++        Files.writeString(attachments.resolve("k.ext"), "keep");
++
++        assertTrue(store.deleteAttachmentFiles("k.ex t"));
++
++        assertFalse(Files.exists(attachments.resolve("k.ex t")));
++        assertFalse(Files.exists(attachments.resolve("k.ex t.preview")));
++        assertTrue(Files.exists(attachments.resolve("k.ext")));
++        assertFalse(store.deleteAttachmentFiles("k.ex t"));
++    }
++
++    @Test
++    void historyIdsAndPathsNeverReachAFile() throws Exception {
++        Files.writeString(attachments.resolve("history:archive:1"), "keep");
++        final var outside = Files.writeString(directory.resolve("outside"), "keep");
++
++        assertFalse(store.deleteAttachmentFiles("history:archive:1"));
++        assertFalse(store.deleteAttachmentFiles("../outside"));
++        assertFalse(store.deleteAttachmentFiles("a/../../outside"));
++
++        assertTrue(Files.exists(attachments.resolve("history:archive:1")));
++        assertTrue(Files.exists(outside));
++    }
++}

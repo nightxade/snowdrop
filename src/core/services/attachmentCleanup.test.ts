@@ -305,3 +305,150 @@ describe('what signal-cli keeps of a message that left for good', () => {
     expect(t.backend.attachmentDeletes).toEqual([]);
   });
 });
+
+describe('files nothing shows (quote thumbnails, contact avatars)', () => {
+  it('are dropped with the message that named them', async () => {
+    const t = await setup();
+    const m = message(t.conv, t.peer, NOW + 1, {
+      attachments: [att('a.jpg')],
+      unshownAttachmentIds: ['thumb.jpg', 'avatar.jpg'],
+    });
+    await t.arrive(m);
+
+    await t.send.deleteForMe(t.conv, m);
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes).toEqual([['a.jpg', 'thumb.jpg', 'avatar.jpg']]);
+  });
+
+  it('are left alone while another stored message still names them', async () => {
+    const t = await setup();
+    const gone = message(t.conv, t.peer, NOW + 1, { unshownAttachmentIds: ['thumb.jpg', 'x.jpg'] });
+    await t.arrive(gone);
+    await t.arrive(message(t.conv, t.peer, NOW + 2, { unshownAttachmentIds: ['thumb.jpg'] }));
+    await t.arrive(message(t.conv, t.peer, NOW + 3, { attachments: [att('x.jpg')] }));
+
+    await t.send.deleteForMe(t.conv, gone);
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes).toEqual([]);
+  });
+
+  it('are dropped when the sender deletes the message for everyone', async () => {
+    const t = await setup();
+    await t.arrive(message(t.conv, t.peer, NOW + 1, { unshownAttachmentIds: ['thumb.jpg'] }));
+
+    t.backend.deliverMessageDeleted({
+      conversationId: t.conv,
+      authorId: t.peer,
+      targetSentAt: NOW + 1,
+    });
+    await t.sync.idle();
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes).toEqual([['thumb.jpg']]);
+  });
+});
+
+describe('a cleanup that meets a bad id or a failing call', () => {
+  const ids = (n: number, prefix = 'f') => Array.from({ length: n }, (_, i) => `${prefix}${i}.jpg`);
+  const holding = (t: Awaited<ReturnType<typeof setup>>, sentAt: number, list: string[]) =>
+    message(t.conv, t.peer, sentAt, { attachments: list.map((id) => att(id)) });
+
+  it('never sends an id the desktop shell would refuse, and sends the rest', async () => {
+    const t = await setup();
+
+    t.cleanup.release([
+      holding(t, NOW + 1, [
+        'ok.jpg',
+        'a/b.jpg',
+        'x..y.jpg',
+        'ctl\u0001.jpg',
+        'k.ex t',
+        'z'.repeat(600),
+      ]),
+    ]);
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes).toEqual([['ok.jpg', 'k.ex t']]);
+    expect(t.onError).toHaveBeenCalledTimes(1);
+    const [error, context] = t.onError.mock.calls[0] as [Error, string];
+    expect(`${error.message} ${context}`).not.toMatch(/a\/b|x\.\.y|ctl|zzzz|ok\.jpg/u);
+  });
+
+  it('goes on with the next batch after one fails, and tries the failed ids again on the next release', async () => {
+    const t = await setup();
+    const many = ids(450);
+    t.backend.attachmentDeleteFailures.push(new Error('daemon busy'));
+
+    t.cleanup.release([holding(t, NOW + 1, many)]);
+    await t.cleanup.idle();
+
+    // The first batch of 200 failed; the other two went through.
+    expect(t.backend.attachmentDeletes).toEqual([many.slice(200, 400), many.slice(400)]);
+    expect(t.onError).toHaveBeenCalledTimes(1);
+
+    t.cleanup.release([holding(t, NOW + 2, ['next.jpg'])]);
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes.slice(2)).toEqual([many.slice(0, 200), ['next.jpg']]);
+  });
+
+  it('tries the failed ids again on connect, and nothing when none failed', async () => {
+    const t = await setup();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([]);
+
+    t.backend.attachmentDeleteFailures.push(new Error('daemon busy'));
+    t.cleanup.release([holding(t, NOW + 1, ['a.jpg'])]);
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([]);
+
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([['a.jpg']]);
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([['a.jpg']]);
+  });
+
+  it('gives up on an id after a few failed tries, and says so', async () => {
+    const t = await setup();
+    for (let i = 0; i < 3; i++) t.backend.attachmentDeleteFailures.push(new Error('no'));
+
+    t.cleanup.release([holding(t, NOW + 1, ['a.jpg'])]);
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+
+    expect(t.backend.attachmentDeletes).toEqual([]);
+    // Three failures and the report that the id was given up on.
+    expect(t.onError).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps only a bounded number of failed ids', async () => {
+    const t = await setup();
+    t.backend.attachmentDeleteFailures.push(...Array.from({ length: 11 }, () => new Error('no')));
+
+    t.cleanup.release([holding(t, NOW + 1, ids(2_100))]);
+    await t.cleanup.idle();
+    t.backend.attachmentDeleteFailures.length = 0;
+    t.cleanup.retry();
+    await t.cleanup.idle();
+
+    const retried = t.backend.attachmentDeletes.flat();
+    expect(retried).toHaveLength(2_000);
+  });
+
+  it('retries nothing against a backend without the feature', async () => {
+    const t = await setup({ feature: false });
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([]);
+  });
+});

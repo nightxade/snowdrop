@@ -423,7 +423,7 @@ Snowdrop decides every argument; nothing from the UI reaches the command line
 except an account that already passed validation (`config::spawn_args`):
 
 ```
---config <data-dir> [-a <account>] jsonRpc --receive-mode=manual
+--config <data-dir> [-a <account>] jsonRpc --receive-mode=manual --ignore-stories
 ```
 
 `-a <account>` is added only for an explicit desktop account setting
@@ -432,7 +432,9 @@ except an account that already passed validation (`config::spawn_args`):
 Leaving it unset runs signal-cli in multi-account mode.
 `--receive-mode=manual` means signal-cli won't pull anything from Signal's
 servers until the UI's first `subscribeReceive`, so nothing arrives before
-anyone is listening.
+anyone is listening. `--ignore-stories` (an upstream option) tells the server
+not to deliver story messages: Snowdrop shows none, and signal-cli would
+otherwise download their attachments and keep them with nothing to delete them.
 
 ### Environment
 

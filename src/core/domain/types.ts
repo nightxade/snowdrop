@@ -419,6 +419,12 @@ export interface Message {
   /** Custom emoji the sender delivered with this message (received only; see CustomEmojiDelivery). */
   customEmoji?: CustomEmojiDelivery[];
   /**
+   * Ids of files the backend downloaded for this message that nothing shows: the thumbnails of
+   * its quote and the avatars of contacts it shares (received only). Never rendered; kept so
+   * they are removed with the message and not while a message still names them.
+   */
+  unshownAttachmentIds?: string[];
+  /**
    * The image custom emoji the user's own message was sent with (own messages only), as the
    * recipients got them (references to images the repository keeps): the message keeps showing
    * these when the emoji is later removed or replaced in the collection. Messages stored before this existed have none and resolve against

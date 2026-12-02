@@ -258,6 +258,10 @@ pub fn spawn_args(config_dir: &Path, account: Option<&str>) -> Vec<OsString> {
     args.push("jsonRpc".into());
     // Receive only once the UI subscribes, so nothing arrives unheard.
     args.push("--receive-mode=manual".into());
+    // Snowdrop shows no stories, so the server is told not to send them: their
+    // attachments would otherwise be downloaded and kept with nothing able to
+    // delete them.
+    args.push("--ignore-stories".into());
     args
 }
 
@@ -447,7 +451,10 @@ mod tests {
     #[test]
     fn builds_fixed_arguments() {
         let args = spawn_args(Path::new("/data/sc"), None);
-        assert_eq!(args, ["--config", "/data/sc", "jsonRpc", "--receive-mode=manual"].map(OsString::from));
+        assert_eq!(
+            args,
+            ["--config", "/data/sc", "jsonRpc", "--receive-mode=manual", "--ignore-stories"].map(OsString::from)
+        );
         let args = spawn_args(Path::new("/data/sc"), Some("+15550001"));
         assert_eq!(args[2..4], ["-a", "+15550001"].map(OsString::from));
     }

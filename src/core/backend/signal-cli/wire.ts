@@ -95,7 +95,12 @@ export const wireQuote = object({
   text: optStr,
   mentions: list(wireMention),
   attachments: list(
-    object({ contentType: withDefault(str, 'application/octet-stream'), filename: optStr }),
+    object({
+      contentType: withDefault(str, 'application/octet-stream'),
+      filename: optStr,
+      /** signal-cli downloads the thumbnail; only its id matters here (so it can be deleted again). */
+      thumbnail: maybe(object({ id: optStr })),
+    }),
   ),
   textStyles: list(wireTextStyle),
 });
@@ -134,6 +139,8 @@ export type WireGroupInfo = Infer<typeof wireGroupInfo>;
 const wireSharedContact = object({
   name: maybe(object({ nickname: optStr, given: optStr, family: optStr })),
   organization: optStr,
+  /** signal-cli downloads the avatar; only its id matters here (so it can be deleted again). */
+  avatar: maybe(object({ attachment: maybe(object({ id: optStr })) })),
 });
 
 /** JsonPollVote: who wrote the poll, its timestamp and the option indexes now chosen. */

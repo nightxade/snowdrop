@@ -262,8 +262,10 @@ const MAX_ATTACHMENT_ID_LEN: usize = 512;
 
 /// A plain attachment id, the kind `getAttachment` takes: non-empty, no path
 /// separator (`/`, `\\`), no `..`, no NUL or other control character.
-/// signal-cli sanitises an id into a file name itself; this keeps anything
-/// that is not an id from reaching it at all.
+/// signal-cli takes an id as a file name only when it is one plain name; this
+/// keeps anything that is not an id from reaching it at all. The app's own
+/// `isDeletableAttachmentId` (`attachmentIds.ts`) is the same rule, so an id
+/// this refuses is never sent.
 fn is_plain_attachment_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ATTACHMENT_ID_LEN

@@ -53,6 +53,7 @@ describe.each(implementations)('MessageRepository.attachmentsInUse (%s)', (_name
           previews: [{ url: 'https://example.com', image: att('preview.png') }],
           customEmoji: [{ name: 'party', attachment: att('emoji.png') }],
           sticker: { packId: 'ab', stickerId: 1, backupAttachment: att('sticker.png') },
+          unshownAttachmentIds: ['thumb.png', 'avatar.png'],
         }),
       ],
       { backfill: false, merge: (existing) => existing },
@@ -63,10 +64,27 @@ describe.each(implementations)('MessageRepository.attachmentsInUse (%s)', (_name
   it('finds the ids any stored message shows, in any conversation', async () => {
     const repo = await seeded();
     const used = await repo.attachmentsInUse(
-      new Set(['one.png', 'two.png', 'preview.png', 'emoji.png', 'sticker.png', 'nobody.png']),
+      new Set([
+        'one.png',
+        'two.png',
+        'preview.png',
+        'emoji.png',
+        'sticker.png',
+        'thumb.png',
+        'avatar.png',
+        'nobody.png',
+      ]),
     );
     expect([...used].sort()).toEqual(
-      ['emoji.png', 'one.png', 'preview.png', 'sticker.png', 'two.png'].sort(),
+      [
+        'avatar.png',
+        'emoji.png',
+        'one.png',
+        'preview.png',
+        'sticker.png',
+        'thumb.png',
+        'two.png',
+      ].sort(),
     );
   });
 

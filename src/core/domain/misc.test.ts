@@ -289,6 +289,14 @@ describe('messageOps', () => {
     expect(applyEdit(deleted, { body: 'zombie', ranges: [], editedAt: 6 }).body).toBe('');
   });
 
+  it('a remote delete drops the ids of the files nothing shows, and an edit keeps them', () => {
+    const m = makeMessage({ body: 'old', unshownAttachmentIds: ['thumb.png'] });
+    expect(applyEdit(m, { body: 'new', ranges: [], editedAt: 5 }).unshownAttachmentIds).toEqual([
+      'thumb.png',
+    ]);
+    expect(applyDelete(m).unshownAttachmentIds).toBeUndefined();
+  });
+
   it('replaces the preview wholesale on edit, dropping it when the edit carries none', () => {
     const m = makeMessage({ body: 'old', previews: [{ url: 'https://a.example' }] });
     const edited = applyEdit(m, {

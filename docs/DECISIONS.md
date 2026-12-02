@@ -1654,8 +1654,22 @@ accessibility.
   the downloaded file, its preview, the stored key and any pending re-download request. It runs in
   the background and never delays or undoes the removal, a failure is only logged (no toast), an
   attachment another stored message still shows is left alone, and an older signal-cli simply skips
-  it. Not covered: the user's own delete for everyone, and "clear history" (the archive is
-  re-imported after it).
+  it. What counts as the message's attachments includes the files nothing shows: the thumbnails of
+  its quote and the avatars of contacts it shares (signal-cli downloads them; the message keeps their
+  ids unrendered, so they go with it and never while another message still names them). An id the
+  desktop shell would refuse (a path, `..`, a control character, over 512 bytes) is dropped and
+  reported, never sent, so it cannot stop the rest; a batch that fails does not stop the next, and
+  its ids are tried again on the next release or connect (a few times, a bounded number of ids,
+  kept in memory only). signal-cli deletes a file stored under any plain name, including ones an
+  older build made from a sender's raw file extension, and counts an id as deleted only when its
+  file went (or it had none and its pointer went); a removal and a download or backfill answer for
+  the same id never interleave, and a late backfill answer for one of several requested attachments
+  skips only the forgotten one. Stories are not received at all (`--ignore-stories`), as Snowdrop
+  shows none. Not covered: the user's own delete for everyone, "clear history" (the archive is
+  re-imported after it), view-once media (never kept as an attachment of the message, so no id is
+  held for it), a quote's thumbnails when the message shows nothing else of it (the message is not
+  stored), and the ids waiting to be retried when the app closes. History archive messages hold no
+  such ids: signal-cli never downloads an archive's quote thumbnails or contact avatars.
 - **Why**: User request (a delete made on one device should show on the others).
 - **Pinned by**: core/services/deleteSync.test.ts (all groups: outgoing, incoming messages, incoming
   chat deletes, edited messages, tombstones, one store update, other chats and authors);
@@ -1679,7 +1693,7 @@ accessibility.
   describe "SignalCliBackend: deleteAttachments"; normalise.test.ts (attachment deletes and the
   identifiers a received attachment carries); capabilities.test.ts :: describe
   "supportsAttachmentDelete".
-- **Not pinned**: the Java side in signal-cli patches 0027 and 0028 and signal-service-java 0004 and
+- **Not pinned**: the Java side in signal-cli patches 0027, 0028 and 0029 and signal-service-java 0004 and
   0005 (they run in `scripts/build-signal-cli.sh --test`, not in Vitest). Past 7 500 deleted
   messages the oldest entries are dropped, and a message that old comes back if something pages the
   archive that far (the same for the 2 500 expired ids). The record stays one localStorage value

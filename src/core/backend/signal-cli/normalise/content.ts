@@ -130,6 +130,25 @@ export function toQuote(q: WireQuote, resolveId: (id: string) => string): Quote 
   return quote;
 }
 
+/** Most unshown file ids one message keeps (a sender chooses how many it names). */
+const MAX_UNSHOWN_ATTACHMENT_IDS = 100;
+
+/**
+ * The ids of files signal-cli downloaded for this data message that nothing shows: every thumbnail
+ * of its quote (also those past the few quoted attachments shown) and the avatar of each shared
+ * contact. Kept so they are deleted with the message, and never while another message names them.
+ */
+export function unshownAttachmentIds(data: WireDataMessage): string[] {
+  const ids = new Set<string>();
+  for (const a of data.quote?.attachments ?? []) {
+    if (a.thumbnail?.id) ids.add(a.thumbnail.id);
+  }
+  for (const c of data.contacts) {
+    if (c.avatar?.attachment?.id) ids.add(c.avatar.attachment.id);
+  }
+  return [...ids].slice(0, MAX_UNSHOWN_ATTACHMENT_IDS);
+}
+
 /**
  * A sticker this data message carries. The live wire never gives a pack
  * decryption key (`JsonSticker` is just `{packId, stickerId}`) — signal-cli
@@ -247,6 +266,8 @@ export function buildMessage(data: WireDataMessage, meta: MessageMeta): Message 
   if (previews.length > 0) message.previews = previews;
   if (sticker) message.sticker = sticker;
   if (poll) message.poll = poll;
+  const unshown = unshownAttachmentIds(data);
+  if (unshown.length > 0) message.unshownAttachmentIds = unshown;
   if (data.viewOnce) message.viewOnce = true;
   const expires = data.expiresInSeconds ?? 0;
   // Signal starts the timer when the message is read, so a message from

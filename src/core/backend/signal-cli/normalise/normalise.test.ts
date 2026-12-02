@@ -127,6 +127,70 @@ describe('normaliseReceive: messages', () => {
     });
   });
 
+  describe('files signal-cli downloaded that nothing shows', () => {
+    const quoted = (attachments: unknown[]) => ({
+      id: T0 - 1,
+      author: SELF_NUMBER,
+      authorNumber: SELF_NUMBER,
+      authorUuid: SELF_ACI,
+      text: 'before',
+      attachments,
+    });
+    const thumb = (id: string | null) => ({
+      contentType: 'image/jpeg',
+      filename: null,
+      thumbnail: id === null ? null : { contentType: 'image/jpeg', id },
+    });
+
+    it('keeps every quote thumbnail id and each shared contact avatar id, not rendered', () => {
+      const { payload } = only(
+        run(
+          receive('bob', {
+            dataMessage: dataMessage({
+              message: 'look',
+              quote: quoted([thumb('t1.jpg'), thumb(null), thumb('t2.jpg'), thumb('t1.jpg')]),
+              contacts: [
+                {
+                  name: { given: 'Cy' },
+                  avatar: { attachment: { id: 'c1.jpg' }, isProfile: false },
+                },
+                { name: { given: 'Di' }, avatar: null },
+              ],
+            }),
+          }),
+        ).events,
+        'message',
+      );
+
+      expect(payload.unshownAttachmentIds).toEqual(['t1.jpg', 't2.jpg', 'c1.jpg']);
+      // Only the quoted attachments the quote shows are described; the thumbnails are not part of it.
+      expect(payload.quote?.attachments).toEqual([{ contentType: 'image/jpeg' }]);
+      expect(payload.attachments).toEqual([]);
+    });
+
+    it('has none when the message names none, and survives a malformed thumbnail', () => {
+      const plain = only(
+        run(receive('bob', { dataMessage: dataMessage({ message: 'hi' }) })).events,
+        'message',
+      ).payload;
+      expect(plain.unshownAttachmentIds).toBeUndefined();
+
+      const odd = only(
+        run(
+          receive('bob', {
+            dataMessage: dataMessage({
+              message: 'hi',
+              quote: quoted([{ contentType: 'image/jpeg', thumbnail: 'nope' }, thumb('')]),
+            }),
+          }),
+        ).events,
+        'message',
+      ).payload;
+      expect(odd.unshownAttachmentIds).toBeUndefined();
+      expect(odd.body).toBe('hi');
+    });
+  });
+
   it('carries the sender voice-note flag into the domain, and nothing else about audio', () => {
     const voice = {
       contentType: 'audio/aac',

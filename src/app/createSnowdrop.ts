@@ -838,6 +838,9 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   postConnect.add('after-ready', 'outbox restore', async () => {
     await send.restoreOutbox();
   });
+  postConnect.add('after-ready', 'attachment cleanup retry', () => {
+    attachmentCleanup.retry();
+  });
   postConnect.add('after-ready', 'message request deletes', async () => {
     await requests.finishDeletes();
   });

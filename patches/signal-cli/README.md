@@ -65,7 +65,7 @@ regression tests. The second patch adds protobuf decoding and JSON conversion
 that preserve expiration fields and exact 64-bit IDs, plus an official Signal
 fixture test. The third patch adds transactional storage in the account database
 and a `getHistory` CLI/JSON-RPC command. The build version
-(`0.14.8-snowdrop-history.N`, currently `.28`, which adds the delete-for-me follow-ups of `0028` (single attachment deletes, `deleteAttachments`, no network lookup when addressing a delete) on top of `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
+(`0.14.8-snowdrop-history.N`, currently `.29`, which adds the attachment delete follow-ups of `0029` (sanitised file name extensions, plain-name ids, partial backfill forget, per-id locking) on top of `.28`, the delete-for-me follow-ups of `0028` (single attachment deletes, `deleteAttachments`, no network lookup when addressing a delete) on top of `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
 `deleteForMe` field of a received sync message, both described below, with the signal-service-java `0004` patch) on top of the synced message-request answer, synced verification and streamed
 `getAttachment` described below (`.26` also carries the signal-service-java `0003` fix that lets SPAM and BLOCK_AND_SPAM reach them), and the backfill, link-import, listener, custom-emoji and
 multi-account fixes) is set in this one place, a single
@@ -1233,6 +1233,58 @@ No storage or `DATABASE_VERSION` change; no new table. Not verified against a re
 Tests: `AttachmentDeletionTest` (file, preview, pointer and request removed and nothing else; missing
 ids; a history id; ids that would leave the attachment directory; symlinks; a late backfill answer
 ignored), `DeleteAttachmentsCommandTest`. First shipped as build `0.14.8-snowdrop-history.28`.
+
+## 0029: attachment delete follow-ups
+
+Changes on top of 0028; no signal-service-java change, no schema change to the versioned database
+(`DATABASE_VERSION` is untouched), one new lazily created table. Nothing here logs content, numbers,
+ids or file names.
+
+**File names from a sender's extension.** The name of a downloaded attachment is its sanitised remote id
+plus the extension of the file name the sender gave it. That extension is now cut down to the same
+alphabet as the id (`A-Za-z0-9_.-`; other characters are dropped, and an extension with nothing left is
+not used: the content type's extension is), so the file name, the JSON `id` and the pointer key always
+agree (`AttachmentStore.getAttachmentExtension`). Files an older build stored under a raw name
+(`Dr. House notes` gives ` House notes`) keep that name: `getAttachment` and `deleteAttachments` accept
+any id that is a single plain path component (not empty, not `.` or `..`, no `/`, `\`, NUL or other
+control character, not a `history:` id; `AttachmentStore.isPlainName`), and a file is only deleted when
+it lies directly in the attachments directory, is a regular file and is not a symlink. An id that is not
+a plain name still goes through the old sanitiser when read and never reaches a file when deleted. The
+re-download of a missing file writes it back under the id's own name. `deleted` now counts an id once
+its file (or its preview) was removed, or when no file entry existed at all and its pointer was removed:
+an id whose file was refused (a directory, a symlink) is not counted, though its key is still dropped.
+
+**Forgetting part of a backfill request.** `removeRequestsFor` used to drop the whole request when any of
+its ids matched, so a second attachment of the same message lost its answer. The request now keeps all
+its ids (the phone answers by index) and the forgotten ones are recorded in
+`snowdrop_attachment_backfill_dropped` (author, timestamp, id; cleared with the request, replaced with a
+new request and pruned with abandoned ones). The answer skips only the forgotten ids when storing, and
+the result reported to listeners names only the ids still wanted. A request with nothing left wanted is
+removed as before.
+
+**Races.** One lock per id (`IdLocks`, in `AttachmentHelper`; entries live only while held or awaited)
+is held for the whole of a download, a re-download, the storing of a backfilled pointer and each id's
+work in `deleteAttachments`. A delete that meets a download of the same id waits for it and then removes
+both its file and its pointer; it never lands between them. The re-download reads the pointer inside the
+lock, so an attachment removed meanwhile is not brought back as a file nothing owns. The backfill answer
+stores a pointer through a sink that asks, inside the lock, whether the request still wants that id, so
+an answer already being handled cannot undo a delete that landed after it matched the request. The
+receive path calls `downloadAttachment` and the RPC thread calls `deleteAttachments`; no lock is taken
+across two ids.
+
+Tests: `AttachmentStoreTest` (extension names, raw-name read and delete, history ids and paths),
+`AttachmentDeletionTest` (a raw name with preview, not counting a refused directory, partial forget, an
+answer racing a delete, a delete waiting for a download of the same id, `../`, directory and symlink
+cases), `AttachmentBackfillStoreTest` (forgotten ids pruned), `IdLocksTest`. Not verified against a real
+phone. First shipped as build `0.14.8-snowdrop-history.29`.
+
+**Wire notes for clients.** An id in `deleteAttachments` or `getAttachment` can now hold spaces and other
+printable characters (an id from an older build), so a client must not assume the safe alphabet; Snowdrop
+filters ids by the desktop shell's own rule before sending (`isDeletableAttachmentId`). A
+`snowdrop`-started signal-cli runs with `--ignore-stories`, an upstream option: the server is told not to
+deliver stories, so their attachments are never downloaded. A received quote's `attachments[].thumbnail`
+and a shared contact's `avatar.attachment` already carry an `id`; those files are downloaded like any
+attachment and can be removed with `deleteAttachments`.
 
 ## The native build
 

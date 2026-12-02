@@ -126,6 +126,7 @@ export function applyDelete(message: Message, deletedBy?: string): Message {
     poll: _poll,
     previews: _previews,
     customEmoji: _customEmoji,
+    unshownAttachmentIds: _unshownAttachmentIds,
     sentEmoji: _sentEmoji,
     failedRecipients: _failedRecipients,
     ...rest
@@ -194,7 +195,13 @@ export function mergeOutgoingCommit(existing: Message, final: Message): Message 
   if (existing.deleted) {
     // Deleted for everyone already (a sync echo, then the delete): nothing of
     // the content `final` carries may come back; only our place in the timeline does.
-    const { customEmoji: _emoji, sentEmoji: _sent, failedRecipients: _failed, ...kept } = rest;
+    const {
+      customEmoji: _emoji,
+      unshownAttachmentIds: _unshown,
+      sentEmoji: _sent,
+      failedRecipients: _failed,
+      ...kept
+    } = rest;
     return {
       ...kept,
       attachments: [],
