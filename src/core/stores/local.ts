@@ -296,10 +296,16 @@ export function createLocalStore(initial: LocalData = defaultLocalData()): Local
     markDeleted: (id, at) => {
       set((s) => {
         const { [id]: _forgotten, ...acceptedChats } = s.acceptedChats;
-        return { acceptedChats, deletedChats: { ...s.deletedChats, [id]: at } };
+        // A chat that is gone from here keeps nothing: not its draft, mute, archive, pin or unread reactions.
+        const { [id]: _organisation, ...conversations } = s.conversations;
+        const { [id]: _activity, ...unreadActivity } = s.unreadActivity;
+        return {
+          acceptedChats,
+          conversations,
+          unreadActivity,
+          deletedChats: { ...s.deletedChats, [id]: at },
+        };
       });
-      // What was typed for a chat that is gone from here is not kept.
-      get().setDraft(id, '');
     },
     clearDeleted: (id) => {
       if (get().deletedChats[id] === undefined) return;
@@ -321,6 +327,29 @@ export function createLocalStore(initial: LocalData = defaultLocalData()): Local
       set({ seeded: true });
     },
   }));
+}
+
+/**
+ * One chat's entry from both sides, field by field. An entry existing means the user set this
+ * chat's state here (sync relies on it: a phone's archive flag never overrides it), so `existing`'s
+ * `archived` always wins, even when false; a pin or mute it left off is filled from `incoming`.
+ */
+function mergeConversationEntry(
+  existing: LocalConversationState,
+  incoming: LocalConversationState,
+): LocalConversationState {
+  const archived = existing.archived;
+  const pinned = existing.pinned || (!existing.archived && incoming.pinned);
+  const merged: LocalConversationState = {
+    pinned,
+    muted: existing.muted !== false ? existing.muted : incoming.muted,
+    archived,
+  };
+  if (existing.markedUnread ?? incoming.markedUnread) merged.markedUnread = true;
+  const from = existing.draft !== undefined ? existing : incoming;
+  if (from.draft !== undefined) merged.draft = from.draft;
+  if (from.draft !== undefined && from.draftMentions) merged.draftMentions = from.draftMentions;
+  return merged;
 }
 
 const MAX_TRACKED_REACTIONS = 24;
@@ -421,7 +450,7 @@ export function mergeLocalData(existing: LocalData, incoming: LocalData): LocalD
   return {
     recentStickers,
     customEmoji: parseCustomEmojiLibrary([...existing.customEmoji, ...incoming.customEmoji]),
-    conversations: { ...incoming.conversations, ...existing.conversations },
+    conversations: mergeConversations(existing.conversations, incoming.conversations),
     contactNotes: { ...incoming.contactNotes, ...existing.contactNotes },
     reactionUsage: trimmed,
     backfillRequested: trimmedBackfillRequested,
@@ -434,6 +463,19 @@ export function mergeLocalData(existing: LocalData, incoming: LocalData): LocalD
     requestsSeeded: existing.requestsSeeded || incoming.requestsSeeded,
     seeded: existing.seeded || incoming.seeded,
   };
+}
+
+function mergeConversations(
+  existing: LocalData['conversations'],
+  incoming: LocalData['conversations'],
+): LocalData['conversations'] {
+  const merged: LocalData['conversations'] = { ...incoming };
+  for (const [id, entry] of Object.entries(existing)) {
+    const key = id as ConversationId;
+    const other = incoming[key];
+    merged[key] = other ? mergeConversationEntry(entry, other) : entry;
+  }
+  return merged;
 }
 
 /** Unread is unread on either side: the union per conversation, oldest first, capped. */

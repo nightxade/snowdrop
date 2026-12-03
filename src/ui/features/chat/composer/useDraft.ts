@@ -6,6 +6,7 @@ import {
   pickMention,
   reconcileMentions,
   resolveEditRange,
+  restoresMentions,
   type EditHint,
   type MentionToken,
   type StashedMention,
@@ -56,7 +57,13 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
         // A mention deleted or edited in the text loses its token (kept aside in case the text
         // comes back), so a later pick of a person with the same name is that person's.
         const held = { tokens: live.current.tokens, stash: live.current.stash };
-        const kept = reconcileMentions(prev, next, held, resolveEditRange(prev, next, hint));
+        const kept = reconcileMentions(
+          prev,
+          next,
+          held,
+          resolveEditRange(prev, next, hint),
+          restoresMentions(hint),
+        );
         live.current.stash = kept.stash;
         if (kept.tokens !== held.tokens) setTokens([...kept.tokens]);
       }

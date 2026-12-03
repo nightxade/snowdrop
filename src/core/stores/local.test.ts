@@ -391,3 +391,69 @@ describe('localStore', () => {
     expect(ownValue(loaded.playedVoiceNotes, 'hasOwnProperty')).toBe(5);
   });
 });
+
+describe('local organisation upkeep', () => {
+  it('keeps an entry the user set back to defaults: sync reads its existence as "the user decided" and never lets the phone re-archive the chat', () => {
+    const store = createLocalStore();
+    store.getState().setArchived(a, true);
+    store.getState().setArchived(a, false);
+    expect(store.getState().conversations[a]).toEqual({
+      pinned: false,
+      muted: false,
+      archived: false,
+    });
+  });
+
+  it('merging keeps an explicit existing archived: false over an incoming archived: true', () => {
+    const existing = createLocalStore();
+    existing.getState().setArchived(a, true);
+    existing.getState().setArchived(a, false);
+    const incoming = createLocalStore();
+    incoming.getState().setArchived(a, true);
+    const merged = mergeLocalData(
+      { ...defaultLocalData(), conversations: existing.getState().conversations },
+      { ...defaultLocalData(), conversations: incoming.getState().conversations },
+    );
+    expect(merged.conversations[a]?.archived).toBe(false);
+  });
+
+  it('merges an entry per field, so a default or draft-only entry never hides an incoming pin, mute or archive', () => {
+    const existing = createLocalStore();
+    existing.getState().setDraft(a, 'hi');
+    const incoming = createLocalStore();
+    incoming.getState().setPinned(a, true);
+    incoming.getState().setMuted(b, true);
+    incoming.getState().setArchived(b, true);
+    const merged = mergeLocalData(
+      { ...defaultLocalData(), conversations: existing.getState().conversations },
+      { ...defaultLocalData(), conversations: incoming.getState().conversations },
+    );
+    expect(merged.conversations[a]).toMatchObject({ pinned: true, draft: 'hi' });
+    expect(merged.conversations[b]).toMatchObject({ muted: true, archived: true });
+  });
+
+  it('a field the existing side set wins over the incoming one', () => {
+    const existing = createLocalStore();
+    existing.getState().setArchived(a, true);
+    const incoming = createLocalStore();
+    incoming.getState().setPinned(a, true);
+    incoming.getState().setMuted(a, true);
+    const merged = mergeLocalData(
+      { ...defaultLocalData(), conversations: existing.getState().conversations },
+      { ...defaultLocalData(), conversations: incoming.getState().conversations },
+    );
+    expect(merged.conversations[a]).toEqual({ pinned: false, muted: true, archived: true });
+  });
+
+  it('deleting a message request forgets the chat’s mute, archive, pin and unread activity', () => {
+    const store = createLocalStore();
+    store.getState().setMuted(a, true);
+    store.getState().setArchived(a, true);
+    store.getState().noteUnreadActivity(a, 5);
+    store.getState().noteUnreadActivity(b, 6);
+    store.getState().markDeleted(a, 10);
+    expect(store.getState().conversations[a]).toBeUndefined();
+    expect(store.getState().unreadActivity).toEqual({ [b]: [6] });
+    expect(store.getState().deletedChats[a]).toBe(10);
+  });
+});

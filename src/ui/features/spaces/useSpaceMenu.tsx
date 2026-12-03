@@ -10,16 +10,26 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCallback } from 'react';
-import { HOME, uiSelectors, unreadConversationIds, type SpaceId } from '@/core/stores';
+import {
+  HOME,
+  spacesSelectors,
+  uiSelectors,
+  unreadConversationIds,
+  type SpaceId,
+} from '@/core/stores';
 import { useSnowdrop, type AppServices } from '@/ui/hooks';
 import { pluginMenuEntries } from '@/ui/features/conversation';
 import type { MenuEntry } from '@/ui/primitives';
 
 const ICON = 16;
 
+/** The chats of a space the sidebar lists (an id whose conversation is not known shows nothing). */
 export function spaceConversationIds(app: AppServices, spaceId: SpaceId) {
   const space = app.stores.spaces.getState().spaces[spaceId];
-  return space ? space.categories.flatMap((c) => c.conversationIds) : [];
+  const known = app.stores.conversations.getState().byId;
+  return space
+    ? space.categories.flatMap((c) => spacesSelectors.visibleConversationIds(c, known))
+    : [];
 }
 
 /**
@@ -213,4 +223,5 @@ export function deleteSpace(app: AppServices, spaceId: SpaceId): void {
     else ui.selectSpace(HOME);
   }
   app.stores.spaces.getState().deleteSpace(spaceId);
+  app.stores.ui.getState().forgetSpace(spaceId);
 }

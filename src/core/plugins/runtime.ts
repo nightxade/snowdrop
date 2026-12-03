@@ -282,12 +282,19 @@ export class PluginRuntime {
     const id = slot.definition.id;
     // Start/stop are serialised per plugin, so 'starting' is never observed here.
     if (this.safeMode || this.stopped || slot.status === 'running') return;
+    const enabledBefore = this.isEnabled(id);
     // Whatever the way in (enable, Retry, reload), no second instance beside a hung hook.
     if (!(await this.settleHooks(slot))) {
       const error = this.hookStillRunning(slot);
       slot.status = 'failed';
       slot.error = error;
       this.report(error, id, 'start');
+      this.changed();
+      return;
+    }
+    // The wait above can be long, and a stopAll or a disable may have come meanwhile (safe mode
+    // is fixed for the runtime's life, and was checked on the way in).
+    if (this.hasStopped() || (enabledBefore && !this.isEnabled(id))) {
       this.changed();
       return;
     }

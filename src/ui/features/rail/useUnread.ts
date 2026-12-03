@@ -4,6 +4,7 @@ import type { ConversationId } from '@/core/domain';
 import {
   selectConversationViews,
   sessionSelectors,
+  spacesSelectors,
   totalUnread,
   type ConversationsState,
   type SpaceId,
@@ -63,7 +64,10 @@ export function useSpacesUnread(spaceIds: readonly SpaceId[]): RailUnread {
       for (const id of spaceIds) {
         const space = spaces[id];
         if (!space) continue;
-        const ids = space.categories.flatMap((c) => c.conversationIds);
+        // Only the chats the sidebar lists: an id filed here whose conversation is not known shows nothing to open.
+        const ids = space.categories.flatMap((c) =>
+          spacesSelectors.visibleConversationIds(c, s.byId),
+        );
         const total = totalUnread(unread, local, ids, now);
         mentions += total.mentions;
         if (!space.muted && total.hasUnread) hasUnread = true;

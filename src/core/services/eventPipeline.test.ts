@@ -5,6 +5,7 @@ import { messageId, type ConversationId, type Message } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { createStores } from '@/core/stores';
+import { NotificationService, type NotificationApi } from './NotificationService';
 import { SendService } from './SendService';
 import { SyncService } from './SyncService';
 
@@ -334,5 +335,59 @@ describe('contacts that arrive around the initial sync', () => {
     expect(stores.session.getState().self).toMatchObject({ id: placeholder.id, name: 'Real Self' });
     expect(stores.contacts.getState().byId[friend.id]?.name).toBe('Fresh Friend');
     await sync.stop();
+  });
+});
+
+describe('notifications for messages the transport gave no server time', () => {
+  /** A real NotificationService over the sync, on a platform that always allows. */
+  function watch(t: Awaited<ReturnType<typeof setup>>) {
+    const shown: string[] = [];
+    const api: NotificationApi = {
+      permission: () => 'granted',
+      request: () => Promise.resolve('granted'),
+      show: (content) => {
+        shown.push(content.body);
+        return { close: () => undefined };
+      },
+    };
+    const service = new NotificationService({
+      stores: t.stores,
+      api,
+      clock: t.scheduler,
+      source: t.sync,
+      isVisible: () => false,
+    });
+    service.start();
+    return shown;
+  }
+
+  it('stays silent for the catch-up after a long offline period, and speaks once it ends', async () => {
+    const t = await setup();
+    const shown = watch(t);
+    const peer = t.peerOf(t.conv);
+    // A reconnect catch-up: held until the daemon says it has caught up.
+    t.backend.emit('catchingUp', undefined);
+    expect(t.stores.session.getState().notificationsHeld).toBe(true);
+    // Days old, with no server time and a sender clock that reads like now.
+    for (let i = 1; i <= 3; i++) t.backend.deliver(incoming(t.conv, peer, NOW + i));
+    await t.sync.idle();
+    expect(shown).toEqual([]);
+    t.backend.emit('caughtUp', undefined);
+    t.backend.deliver(incoming(t.conv, peer, NOW + 10, { body: 'fresh' }));
+    await t.sync.idle();
+    expect(shown).toHaveLength(1);
+  });
+
+  it('stays silent for what arrives during the initial sync', async () => {
+    const t = await setup();
+    await t.sync.stop();
+    const shown = watch(t);
+    const peer = t.peerOf(t.conv);
+    const starting = t.sync.start();
+    for (let i = 1; i <= 3; i++) t.backend.deliver(incoming(t.conv, peer, NOW + i));
+    await starting;
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(peer, NOW + 1))).toBeDefined();
+    expect(shown).toEqual([]);
   });
 });

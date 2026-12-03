@@ -19,8 +19,9 @@ export const DELETED_MESSAGES_KEY_PREFIX = 'snowdrop.deleted';
  *
  * The record is one localStorage value, rewritten whole on every change, and
  * localStorage has a quota of about 5 MB for the whole origin. Sealed, an id
- * takes about 73 characters, so this bound and `MAX_EXPIRED_MESSAGES` keep the
- * record near 730 KB at its fullest and leave the quota to every other key.
+ * takes about 73 characters, so this bound, `MAX_EXPIRED_MESSAGES` and
+ * `MAX_CHAT_TOMBSTONES` (12,500 ids in all) keep the record near 920 KB at its
+ * fullest and leave the quota to every other key.
  */
 export const MAX_DELETED_MESSAGES = 7_500;
 
@@ -31,6 +32,12 @@ export const MAX_DELETED_MESSAGES = 7_500;
  */
 export const MAX_EXPIRED_MESSAGES = 2_500;
 
+/**
+ * How many ids of messages removed by a chat delete are kept, in a list of their own so a few big
+ * chat deletes can never push the user's single-message deletes out. Oldest first out.
+ */
+export const MAX_CHAT_TOMBSTONES = 2_500;
+
 interface DeletedData {
   /** Message ids the user deleted (here or on another device), oldest first. */
   ids: string[];
@@ -38,6 +45,10 @@ interface DeletedData {
   expired: string[];
   /** Conversation → every archived message sent at or before this time is gone. */
   cleared: Record<string, number>;
+  /** Conversation → when the mark was written (local time); a mark is never later than this. */
+  clearedAt: Record<string, number>;
+  /** Ids of messages a chat delete removed, oldest first. */
+  chats: string[];
 }
 
 function idList(value: unknown): string[] {
@@ -56,7 +67,15 @@ function parse(data: unknown): DeletedData | null {
       if (typeof at === 'number' && Number.isFinite(at) && at > 0) cleared[key] = at;
     }
   }
+  const clearedAt = emptyRecord<number>();
+  if (isRecord(data.clearedAt)) {
+    for (const [key, at] of Object.entries(data.clearedAt)) {
+      if (typeof at === 'number' && Number.isFinite(at) && at > 0) clearedAt[key] = at;
+    }
+  }
   return {
+    chats: idList(data.chats).slice(-MAX_CHAT_TOMBSTONES),
+    clearedAt: { ...clearedAt },
     ids: idList(data.ids).slice(-MAX_DELETED_MESSAGES),
     expired: idList(data.expired).slice(-MAX_EXPIRED_MESSAGES),
     cleared: { ...cleared },
@@ -87,18 +106,20 @@ export class DeletedMessages {
     data: DeletedData;
     ids: Set<string>;
     expired: Set<string>;
+    chats: Set<string>;
   } | null = null;
 
   constructor(
     private readonly storage: KeyValueStorage,
     private readonly scope: () => string,
+    private readonly now: () => number = Date.now,
   ) {}
 
   private schema(): VersionedSchema<DeletedData> {
     return {
       key: `${DELETED_MESSAGES_KEY_PREFIX}:${this.scope()}`,
       version: 2,
-      defaults: () => ({ ids: [], expired: [], cleared: {} }),
+      defaults: () => ({ ids: [], expired: [], cleared: {}, clearedAt: {}, chats: [] }),
       // Version 1 had only the user's deletes (`ids`); they stay that, and `expired` starts empty.
       migrations: { 2: (data) => data },
       parse,
@@ -117,8 +138,33 @@ export class DeletedMessages {
       data,
       ids: new Set(data.ids),
       expired: new Set(data.expired),
+      chats: new Set(data.chats),
     };
+    if (this.normaliseMarks(this.cache.data)) this.save(this.cache);
     return this.cache;
+  }
+
+  /**
+   * A mark is a sent time (a sender's clock), so it is never trusted past when it was written:
+   * clamped to its write time, or to now for a record that has none (which then gets one).
+   * Returns whether anything changed.
+   */
+  private normaliseMarks(data: DeletedData): boolean {
+    const now = this.now();
+    let changed = false;
+    for (const [key, mark] of Object.entries(data.cleared)) {
+      const wrote = Object.hasOwn(data.clearedAt, key) ? data.clearedAt[key] : undefined;
+      const limit = Math.min(wrote ?? now, now);
+      if (wrote !== limit) {
+        data.clearedAt = { ...data.clearedAt, [key]: limit };
+        changed = true;
+      }
+      if (mark > limit) {
+        data.cleared = { ...data.cleared, [key]: limit };
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   private save(entry: NonNullable<DeletedMessages['cache']>): void {
@@ -126,6 +172,7 @@ export class DeletedMessages {
     if (
       entry.data.ids.length === 0 &&
       entry.data.expired.length === 0 &&
+      entry.data.chats.length === 0 &&
       Object.keys(entry.data.cleared).length === 0
     ) {
       this.storage.removeItem(schema.key);
@@ -144,13 +191,14 @@ export class DeletedMessages {
    */
   isTombstoned(id: MessageId): boolean {
     const entry = this.load();
-    return entry.ids.has(id) || entry.expired.has(id);
+    return entry.ids.has(id) || entry.expired.has(id) || entry.chats.has(id);
   }
 
   /** Whether an archived message was deleted (by id, or at or below its chat's cleared mark). */
   isDeleted(message: Pick<Message, 'id' | 'conversationId' | 'sentAt'>): boolean {
     const entry = this.load();
-    if (entry.ids.has(message.id) || entry.expired.has(message.id)) return true;
+    if (entry.ids.has(message.id) || entry.expired.has(message.id) || entry.chats.has(message.id))
+      return true;
     const at = Object.hasOwn(entry.data.cleared, message.conversationId)
       ? entry.data.cleared[message.conversationId]
       : undefined;
@@ -194,7 +242,7 @@ export class DeletedMessages {
     const entry = this.load();
     const fresh: MessageId[] = [];
     for (const id of ids) {
-      if (entry.ids.has(id) || entry.expired.has(id)) continue;
+      if (entry.ids.has(id) || entry.expired.has(id) || entry.chats.has(id)) continue;
       entry.expired.add(id);
       fresh.push(id);
     }
@@ -210,13 +258,49 @@ export class DeletedMessages {
     this.save(entry);
   }
 
-  /** Records a chat delete: everything in the conversation sent at or before `sentAt` is gone. */
-  clearUpTo(conversationId: ConversationId, sentAt: number): void {
+  /**
+   * Records the messages a chat delete removed (given newest first), in their own bounded list;
+   * the oldest go past the bound, and the single-message deletes never do.
+   */
+  addChatMessages(ids: readonly MessageId[]): void {
+    const entry = this.load();
+    const fresh: MessageId[] = [];
+    for (const id of ids) {
+      if (entry.ids.has(id) || entry.chats.has(id)) continue;
+      if (entry.expired.delete(id)) entry.data.expired = entry.data.expired.filter((x) => x !== id);
+      entry.chats.add(id);
+      fresh.push(id);
+    }
+    if (fresh.length === 0) return;
+    // Stored oldest first: the newest of the batch sit last and are the last to go.
+    entry.data.chats.push(...fresh.reverse());
+    if (entry.data.chats.length > MAX_CHAT_TOMBSTONES) {
+      for (const dropped of entry.data.chats.splice(
+        0,
+        entry.data.chats.length - MAX_CHAT_TOMBSTONES,
+      ))
+        entry.chats.delete(dropped);
+    }
+    this.save(entry);
+  }
+
+  /**
+   * Records a chat delete: everything in the conversation sent at or before `sentAt` is gone.
+   * The mark is a sender's clock, so it is clamped to `at`, when the delete happened (the delete
+   * sync's server receive time, else its arrival here; default now): never later than that.
+   */
+  clearUpTo(conversationId: ConversationId, sentAt: number, at?: number): void {
     if (!Number.isFinite(sentAt) || sentAt <= 0) return;
+    const wrote = Math.min(
+      at !== undefined && Number.isFinite(at) && at > 0 ? at : Infinity,
+      this.now(),
+    );
+    const mark = Math.min(sentAt, wrote);
     const entry = this.load();
     const current = this.clearedUpTo(conversationId);
-    if (current !== undefined && current >= sentAt) return;
-    entry.data.cleared = { ...entry.data.cleared, [conversationId]: sentAt };
+    if (current !== undefined && current >= mark) return;
+    entry.data.cleared = { ...entry.data.cleared, [conversationId]: mark };
+    entry.data.clearedAt = { ...entry.data.clearedAt, [conversationId]: wrote };
     this.save(entry);
   }
 }

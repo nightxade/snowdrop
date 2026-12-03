@@ -43,6 +43,11 @@ export class PhonePrivacyService {
   /** Per key: which change set it last, so a failed older change leaves a newer one alone. */
   private changeSeq = 0;
   private readonly lastChange = new Map<keyof PhonePrivacyPatch, number>();
+  /**
+   * Per key: the last value the server confirmed (a read, or a change it accepted). A failed change
+   * goes back to this, never to another change that was not confirmed.
+   */
+  private readonly confirmed = new Map<keyof PhonePrivacyPatch, boolean | null>();
   /** Whether the current run of failed reads has been reported (once per outage). */
   private failureReported = false;
 
@@ -74,6 +79,8 @@ export class PhonePrivacyService {
       if (seq !== this.readSeq) return;
       this.retries = 0;
       this.failureReported = false;
+      for (const key of ['readReceipts', 'typingIndicators', 'linkPreviews'] as const)
+        this.confirmed.set(key, values[key]);
       // A fresh read made the pending retry pointless.
       this.cancelRetry();
       stores.session.getState().setPhonePrivacy({ status: 'ready', values });
@@ -110,8 +117,11 @@ export class PhonePrivacyService {
       return false;
     const previous = current.values;
     const mine = ++this.changeSeq;
-    for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[])
+    for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[]) {
       this.lastChange.set(key, mine);
+      // With no change on this key yet, what is shown is what the server last said.
+      if (!this.confirmed.has(key)) this.confirmed.set(key, previous[key]);
+    }
     // A read already in flight predates this change; its answer must not overwrite it.
     this.readSeq++;
     stores.session.getState().setPhonePrivacy({
@@ -120,6 +130,8 @@ export class PhonePrivacyService {
     });
     try {
       await backend.updatePhonePrivacy(patch);
+      for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[])
+        this.confirmed.set(key, patch[key] ?? null);
       return true;
     } catch (error) {
       this.onError(error, 'privacy setting update failed');
@@ -129,7 +141,7 @@ export class PhonePrivacyService {
         const reverted = { ...now.values };
         for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[]) {
           if (this.lastChange.get(key) === mine && reverted[key] === patch[key])
-            reverted[key] = previous[key];
+            reverted[key] = this.confirmed.get(key) ?? previous[key];
         }
         stores.session.getState().setPhonePrivacy({ status: 'ready', values: reverted });
       }

@@ -157,7 +157,9 @@ ctx.settings.subscribe((values) => {
   plugin off still works). Timers or network a plugin
   made itself are not undone by the timeout.
 - After the app shuts the runtime down nothing starts again, and a plugin
-  that was switched off while a Retry was queued stays off.
+  that was switched off while a Retry was queued stays off. A start that waited
+  for a hung hook checks again afterwards: a shutdown, safe mode or a disable
+  that came meanwhile means it starts nothing.
 
 ## Capabilities
 

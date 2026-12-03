@@ -6,6 +6,7 @@ import {
   isMuted,
   NO_UNREAD,
   sessionSelectors,
+  spacesSelectors,
   typingSelectors,
   type ContactsState,
 } from '@/core/stores';
@@ -49,11 +50,13 @@ export function useRowState(id: ConversationId, withPreview: boolean) {
   const preview = withPreview && catchingUp ? CATCHING_UP_PREVIEW : livePreview;
   // Timed mutes lapse on their own; the shared minute clock re-checks them.
   const now = useNow(60_000);
+  // A muted space mutes its chats here too, as for "Next unread", notifications and the rail.
+  const inMutedSpace = useStore(stores.spaces, spacesSelectors.inMutedSpace(id));
 
   return {
     view,
     unread,
-    muted: view ? isMuted(view.muted, now) : false,
+    muted: inMutedSpace || (view ? isMuted(view.muted, now) : false),
     typing,
     preview,
     catchingUp,

@@ -323,6 +323,14 @@ export function createSpacesStore(
         if (targetSpaceId === draggedSpaceId || !spaces[targetSpaceId] || !spaces[draggedSpaceId]) {
           return null;
         }
+        // Already together in a folder: nothing to do (dissolving it first would reset its name and colour).
+        const shared = rail.find(
+          (e) =>
+            e.type === 'folder' &&
+            e.spaceIds.includes(targetSpaceId) &&
+            e.spaceIds.includes(draggedSpaceId),
+        );
+        if (shared) return shared.id;
         const withoutDragged = railWithout(rail, draggedSpaceId);
         const index = withoutDragged.findIndex((e) =>
           e.type === 'space' ? e.id === targetSpaceId : e.spaceIds.includes(targetSpaceId),
@@ -435,11 +443,25 @@ export function createSpacesStore(
 
       seedDefaults: (seeds) => {
         if (get().seeded) return;
+        // A chat is filed once: the first seed that lists it keeps it.
+        const placed = new Set<ConversationId>();
+        const fresh = (ids: readonly ConversationId[]): ConversationId[] => {
+          const out: ConversationId[] = [];
+          for (const x of ids) {
+            if (placed.has(x)) continue;
+            placed.add(x);
+            out.push(x);
+          }
+          return out;
+        };
         for (const seed of seeds) {
           const input: SpaceInput = { name: seed.name };
           if (seed.emoji) input.emoji = seed.emoji;
           const id = get().createSpace(input);
-          const [first, ...rest] = seed.categories;
+          const [first, ...rest] = seed.categories.map((c) => ({
+            ...c,
+            conversationIds: fresh(c.conversationIds),
+          }));
           patchSpace(id, (space) => {
             const base = space.categories[0] as Category;
             return {
@@ -484,6 +506,14 @@ function spaceIndex(spaces: Record<SpaceId, Space>): Map<ConversationId, SpaceId
 
 const orderCache = new WeakMap<readonly RailEntry[], SpaceId[]>();
 
+export function inMutedSpaceOf(
+  spaces: Record<SpaceId, Space>,
+  conversationId: ConversationId,
+): boolean {
+  const spaceId = spaceIndex(spaces).get(conversationId);
+  return spaceId !== undefined && spaces[spaceId]?.muted === true;
+}
+
 export const spacesSelectors = {
   spaces: (s: SpacesState) => s.spaces,
   space: (id: SpaceId) => (s: SpacesState) => s.spaces[id],
@@ -501,6 +531,11 @@ export const spacesSelectors = {
     (conversationId: ConversationId) =>
     (s: SpacesState): SpaceId | null =>
       spaceIndex(s.spaces).get(conversationId) ?? null,
+  /** Whether the space the chat is filed in is muted (a chat's own mute is folded with this wherever it is shown). */
+  inMutedSpace:
+    (conversationId: ConversationId) =>
+    (s: SpacesState): boolean =>
+      inMutedSpaceOf(s.spaces, conversationId),
   /**
    * Category entries whose conversation is currently known. A conversation
    * that is removed on purpose (deleted on the phone) is unassigned then; a
@@ -668,8 +703,25 @@ export function mergeSpacesData(existing: SpacesData, incoming: SpacesData): Spa
     if (spaceIds.length === 1 && only !== undefined) rail.push({ type: 'space', id: only });
     else if (spaceIds.length > 1) rail.push({ ...entry, spaceIds });
   }
+  // A chat sits in one space: where the scope already had it wins, so the
+  // incoming copy of it is dropped.
+  const held = new Set<ConversationId>();
+  for (const space of Object.values(existing.spaces))
+    for (const cat of space.categories) for (const x of cat.conversationIds) held.add(x);
+  const incomingSpaces: Record<SpaceId, Space> = {};
+  for (const [id, space] of Object.entries(incoming.spaces)) {
+    incomingSpaces[id] = space.categories.some((k) => k.conversationIds.some((x) => held.has(x)))
+      ? {
+          ...space,
+          categories: space.categories.map((k) => ({
+            ...k,
+            conversationIds: k.conversationIds.filter((x) => !held.has(x)),
+          })),
+        }
+      : space;
+  }
   return {
-    spaces: { ...incoming.spaces, ...existing.spaces },
+    spaces: { ...incomingSpaces, ...existing.spaces },
     rail,
     homeCollapsed: {
       conversations: existing.homeCollapsed.conversations || incoming.homeCollapsed.conversations,

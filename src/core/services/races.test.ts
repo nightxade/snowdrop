@@ -341,8 +341,11 @@ describe('overlapping reactions', () => {
     const slow = s.send.react(id, target, '👍');
     await flush();
     s.scheduler.advance(10);
-    expect(await s.send.react(id, target, '❤️')).toBe(true);
+    // The second reaction goes to the backend once the first has finished.
+    const later = s.send.react(id, target, '❤️');
+    await flush();
     fail();
+    expect(await later).toBe(true);
     expect(await slow).toBe(false);
     const mine = (m: Message | undefined) =>
       m?.reactions.filter((r) => r.authorId === s.selfId).map((r) => r.emoji);

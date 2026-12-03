@@ -33,13 +33,13 @@ const message = (
   ...extra,
 });
 
-async function setup() {
+async function setup(deletedNow?: () => number) {
   const scheduler = new ManualScheduler(NOW);
   const backend = new MockBackend({ seed: 7, clock: scheduler, scheduler, latencyMs: 0 });
   const repository = new MemoryMessageRepository();
   const stores = createStores();
   const onError = vi.fn();
-  const deleted = new DeletedMessages(createMemoryStorage(), () => 'scope');
+  const deleted = new DeletedMessages(createMemoryStorage(), () => 'scope', deletedNow);
   const expiry = new ExpiryService({
     backend,
     repository,
@@ -235,6 +235,80 @@ describe('a chat deleted on the phone', () => {
     t.backend.emit('message', replay);
     await t.sync.idle();
     expect(await t.repository.get(fresh.id)).toBeDefined();
+    expect(await t.repository.get(replay.id)).toBeUndefined();
+  });
+
+  it.each([
+    ['an hour ahead', NOW + 3_600_000],
+    ['in the year 2100', Date.UTC(2100, 0, 1)],
+  ])('keeps later messages when the phone named a message dated %s', async (_label, anchor) => {
+    const t = await setup(() => NOW);
+    t.backend.deliverDeleteForMe({
+      messages: [],
+      conversations: [
+        {
+          conversationId: t.conv,
+          mostRecent: [{ authorId: t.peer, sentAt: anchor }],
+          mostRecentNonExpiring: [],
+          isFullDelete: true,
+        },
+      ],
+      serverAt: NOW,
+    });
+    await t.sync.idle();
+    const fresh = message(t.conv, t.peer, NOW + 60_000);
+    noteServerReceived(fresh, NOW + 60_000);
+    t.backend.emit('message', fresh);
+    await t.sync.idle();
+    expect(await t.repository.get(fresh.id)).toBeDefined();
+  });
+
+  it('clamps the mark to its arrival here when the sync carries no server time', async () => {
+    const t = await setup(() => NOW);
+    t.backend.deliverDeleteForMe({
+      messages: [],
+      conversations: [
+        {
+          conversationId: t.conv,
+          mostRecent: [{ authorId: t.peer, sentAt: Date.UTC(2100, 0, 1) }],
+          mostRecentNonExpiring: [],
+          isFullDelete: true,
+        },
+      ],
+    });
+    await t.sync.idle();
+    expect(t.deleted.clearedUpTo(t.conv)).toBe(NOW);
+  });
+
+  it('still hides a replay of the cleared messages after a restart, with the mark clamped', async () => {
+    const t = await setup(() => NOW);
+    const old = message(t.conv, t.peer, NOW - 5_000);
+    noteServerReceived(old, NOW - 4_000);
+    t.backend.emit('message', old);
+    await t.sync.idle();
+    t.backend.deliverDeleteForMe({
+      messages: [],
+      conversations: [
+        {
+          conversationId: t.conv,
+          mostRecent: [
+            { authorId: t.peer, sentAt: NOW - 5_000 },
+            { authorId: t.peer, sentAt: NOW + 3_600_000 },
+          ],
+          mostRecentNonExpiring: [],
+          isFullDelete: true,
+        },
+      ],
+      serverAt: NOW,
+    });
+    await t.sync.idle();
+    expect(await t.repository.get(old.id)).toBeUndefined();
+    await t.sync.stop();
+    const replay = message(t.conv, t.peer, NOW - 5_000);
+    noteServerReceived(replay, NOW - 4_000);
+    await t.sync.start();
+    t.backend.emit('message', replay);
+    await t.sync.idle();
     expect(await t.repository.get(replay.id)).toBeUndefined();
   });
 });

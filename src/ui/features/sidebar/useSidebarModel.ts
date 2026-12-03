@@ -4,6 +4,7 @@ import type { ConversationId, ConversationView } from '@/core/domain';
 import {
   attentionOf,
   HOME,
+  inMutedSpaceOf,
   isMuted,
   needsAttention,
   selectConversationViews,
@@ -147,18 +148,19 @@ function useAttention(catchingUp: boolean, ready: boolean): (id: ConversationId)
     for (const id of released) map.delete(id);
     return map;
   }, [flags, released]);
+  const spaces = useStore(stores.spaces, (s) => s.spaces);
   return useCallback(
     (id) => {
       const state = local[id];
       return needsAttention(
         attentionOf(
           byId.get(id),
-          isMuted(state?.muted ?? false, now),
+          isMuted(state?.muted ?? false, now) || inMutedSpaceOf(spaces, id),
           state?.markedUnread === true,
         ),
       );
     },
-    [byId, local, now],
+    [byId, local, now, spaces],
   );
 }
 
@@ -230,10 +232,15 @@ export function currentNavigationOrder(stores: Stores): ConversationId[] {
   const unread = stores.conversations.getState().unread;
   const local = stores.local.getState().conversations;
   const now = Date.now();
+  const spaces = stores.spaces.getState().spaces;
   return navigationOrder(sections, uiSelectors.selectedConversation(ui), (id) => {
     const state = local[id];
     return needsAttention(
-      attentionOf(unread[id], isMuted(state?.muted ?? false, now), state?.markedUnread === true),
+      attentionOf(
+        unread[id],
+        isMuted(state?.muted ?? false, now) || inMutedSpaceOf(spaces, id),
+        state?.markedUnread === true,
+      ),
     );
   });
 }

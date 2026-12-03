@@ -215,10 +215,28 @@ interface QueuedOp {
   /** An edit's new text, which a retry of a failed send then sends. */
   rewrite?: { body: string; ranges: BodyRange[] };
   apply: (m: Message) => Message;
-  revert: (m: Message) => Message;
+  /** Undoes `apply`; `confirmed` is what the message last held that the backend accepted, when known (see `track`). */
+  revert: (m: Message, confirmed?: Message) => Message;
   commit: (target: Message) => Promise<void>;
   /** Note reactions taken back while it is in flight (see `ReactionWatch`). */
   watchReactions?: boolean;
+  /**
+   * Edits and deletes of one message overlap: only the newest of them may undo itself when it fails,
+   * and only back to what the backend last accepted (see `track`).
+   */
+  sequenced?: boolean;
+  /** Set when the operation is tracked (`track`). */
+  tracked?: { key: string; token: number };
+}
+
+/** The edits and deletes of one message that have not finished: what the newest may fall back to. */
+interface Sequence {
+  /** Token of the newest operation started. */
+  latest: number;
+  /** Operations started and not finished. */
+  open: number;
+  /** The message as the backend last accepted it (content only is read from it). */
+  confirmed: Message;
 }
 
 interface Outgoing {
@@ -234,6 +252,11 @@ interface Outgoing {
 
 export class SendService {
   private readonly outgoing = new Map<string, Outgoing>();
+  /** Sends whose acknowledgement is being recorded (no longer in `outgoing`): a chat deleted meanwhile still reaches them. */
+  private readonly landing = new Set<Outgoing>();
+  /** Reactions on their way, per target message: the next one is sent when the one before has finished. */
+  private readonly reactionTails = new Map<MessageId, Promise<void>>();
+  private readonly sequences = new Map<string, Sequence>();
   private readonly typingSentAt = new Map<ConversationId, number>();
   private readonly pipeline: DraftPipeline;
   private readonly receipts: ReceiptBuffer;
@@ -666,7 +689,14 @@ export class SendService {
           ...(marker.expiresAt === undefined ? {} : { expiresAt: marker.expiresAt }),
         };
       }
-      return { ...m, status: 'failed', ...(failureReason ? { failureReason } : {}) };
+      // Cut off with the backend (a crash): it may have gone out, so Retry must say so.
+      const { sendStarted, ...rest } = m;
+      return {
+        ...rest,
+        status: 'failed',
+        ...(sendStarted ? { sendUnconfirmed: true as const } : {}),
+        ...(failureReason ? { failureReason } : {}),
+      };
     };
     const existing = await repository.update(id, markRestored);
     if (existing && isAcknowledged(existing)) {
@@ -733,6 +763,26 @@ export class SendService {
         releasePreviewUrls(out.input);
       }
     }
+    for (const out of this.landing) if (out.conversationId === conversationId) out.abandoned = true;
+  }
+
+  /** Its chat was deleted while it was on its way (read through here: the flag changes across awaits). */
+  private isAbandoned(out: Outgoing): boolean {
+    return out.abandoned === true;
+  }
+
+  /**
+   * An abandoned send (its chat was deleted) is let go: nothing of it stays in the service, the
+   * stores or the repository, whatever it had written before it noticed.
+   */
+  private async dropAbandoned(nonce: string, out: Outgoing, stored?: Message): Promise<void> {
+    const { repository } = this.deps;
+    this.outgoing.delete(nonce);
+    this.sequences.delete(pendingMessageId(nonce));
+    releasePreviewUrls(out.input);
+    this.deps.stores.messages.getState().remove(out.conversationId, pendingMessageId(nonce));
+    if (stored) await repository.delete(stored.id).catch(ignored('the chat is gone with its rows'));
+    await repository.discardOutgoing(nonce).catch(ignored('the chat is gone with its outbox'));
   }
 
   /** Completes the commit of a message that was sent but not recorded: no resend, the row becomes the real one. */
@@ -761,19 +811,19 @@ export class SendService {
     // both pass the guard above and both call attempt().
     out.inFlight = true;
     out.requestedAt = this.deps.clock.now();
+    const setPending = (m: Message): Message => {
+      const { blockedByIdentity: _blocked, sendUnconfirmed: _unconfirmed, ...rest } = m;
+      return { ...rest, status: 'pending' };
+    };
+    this.deps.stores.messages
+      .getState()
+      .update(conversationId, pendingMessageId(nonce), setPending);
     try {
-      const setPending = (m: Message): Message => {
-        const { blockedByIdentity: _blocked, sendUnconfirmed: _unconfirmed, ...rest } = m;
-        return { ...rest, status: 'pending' };
-      };
-      this.deps.stores.messages
-        .getState()
-        .update(conversationId, pendingMessageId(nonce), setPending);
       await this.deps.repository.update(pendingMessageId(nonce), setPending);
     } catch (error) {
-      // attempt() never ran, so it won't clear this itself.
-      out.inFlight = false;
-      throw error;
+      // What the user sees wins: the message is sending, so it is sent, and its outcome is recorded
+      // when it ends. The stored row catches up when the send starts or ends.
+      this.onError(error, 'saving a retry failed');
     }
     await this.attempt(nonce);
   }
@@ -824,20 +874,47 @@ export class SendService {
     out.inFlight = true;
     const startedAt = out.requestedAt ?? clock.now();
     let result;
+    // Written before the backend hears of it: a row still carrying this after a restart was cut
+    // off mid-send, and comes back as "may have sent" (`restoreEntry`). A failed write is only
+    // reported: the send is not held back for it.
+    try {
+      await repository.update(pendingId, (m) =>
+        isAcknowledged(m) ? m : { ...m, status: 'pending', sendStarted: true as const },
+      );
+    } catch (error) {
+      this.onError(error, 'saving a send before it goes out failed');
+    }
+    if (out.abandoned) {
+      // Its chat was deleted while the send was being prepared: nothing goes out.
+      out.inFlight = false;
+      await this.dropAbandoned(nonce, out);
+      return;
+    }
     // The conversation's timer as it is when the send goes out, which is what the
     // daemon applies (not whatever it becomes while the send is in flight).
     const timer = stores.conversations.getState().byId[out.conversationId]?.expireTimerSec ?? 0;
+    let refused: string | undefined;
     try {
+      // The chat may have been blocked (or a group left) while the send was being prepared.
+      refused = this.refusal(out.conversationId);
+      if (refused !== undefined) throw new AppError('user', refused, { outcome: 'not-sent' });
       result = await backend.send(out.input);
     } catch (error) {
       out.inFlight = false;
+      if (this.isAbandoned(out)) {
+        await this.dropAbandoned(nonce, out);
+        return;
+      }
       const unconfirmed = isUnconfirmedSend(error);
       if (!unconfirmed && out.queue.some((op) => op.kind === 'delete')) {
         // Deleted while it was sending, and it never went out: nothing is left to send or to ask about.
         this.outgoing.delete(nonce);
+        this.sequences.delete(pendingId);
         releasePreviewUrls(out.input);
         stores.messages.getState().remove(out.conversationId, pendingId);
-        await repository.discardOutgoing(nonce);
+        await repository.discardOutgoing(nonce).catch((discardError: unknown) => {
+          this.onError(discardError, 'removing an unsent message failed');
+        });
         await refreshPreviewAfterRemoval(stores.conversations, repository, out.conversationId, {
           id: pendingId,
         }).catch(ignored('the preview stays as it is'));
@@ -845,33 +922,50 @@ export class SendService {
         return;
       }
       const blocked = untrustedRecipients(error);
-      const markFailed = (m: Message): Message => ({
-        ...m,
-        status: 'failed',
-        ...(unconfirmed ? { sendUnconfirmed: true as const } : {}),
-        ...(blocked.length > 0 ? { blockedByIdentity: blocked } : {}),
-      });
+      const markFailed = (m: Message): Message => {
+        const { sendStarted: _started, ...rest } = m;
+        return {
+          ...rest,
+          status: 'failed',
+          ...(unconfirmed ? { sendUnconfirmed: true as const } : {}),
+          ...(blocked.length > 0 ? { blockedByIdentity: blocked } : {}),
+          ...(refused !== undefined ? { failureReason: refused } : {}),
+        };
+      };
       // Queued changes of a send that never went out: a reaction has nothing to react to (dropped),
       // an edit rewrites what a retry will send. A send that may have gone out (unconfirmed) keeps
       // what it sent: every queued change is undone, so the row shows what the recipient may have.
       // Undone newest first: each `revert` restores the message as that change found it.
       let rewrite: QueuedOp['rewrite'];
       for (const op of [...out.queue].reverse()) {
-        stores.messages.getState().update(out.conversationId, pendingId, op.revert);
-        followPreview(stores.conversations, out.conversationId, pendingId, op.revert);
+        const undo = (m: Message): Message => op.revert(m);
+        stores.messages.getState().update(out.conversationId, pendingId, undo);
+        followPreview(stores.conversations, out.conversationId, pendingId, undo);
         if (op.rewrite && !unconfirmed) rewrite ??= op.rewrite;
       }
       out.queue = [];
+      this.sequences.delete(pendingId);
       const rewritten = (m: Message): Message =>
         rewrite ? { ...markFailed(m), ...rewrite } : markFailed(m);
       if (rewrite) out.input = { ...out.input, ...rewrite };
+      // What the user sees is settled first and wins: a storage failure is reported, never thrown
+      // (the message is in the chat as failed; the composer must not put its draft back too).
       stores.messages.getState().update(out.conversationId, pendingId, rewritten);
-      await repository.update(pendingId, rewritten);
+      try {
+        await repository.update(pendingId, rewritten);
+      } catch (writeError) {
+        this.onError(writeError, 'saving a failed send failed');
+      }
       const row = rewrite ? this.findLoaded(out.conversationId, pendingId) : undefined;
-      if (rewrite && row) {
+      if (rewrite && row && !this.isAbandoned(out)) {
         await repository
           .putOutbox({ nonce, input: out.input, createdAt: row.receivedAt })
           .catch(ignored('the retry still sends the new text from memory'));
+      }
+      if (this.isAbandoned(out)) {
+        // Its chat was deleted meanwhile: it reports nothing and leaves nothing behind.
+        await this.dropAbandoned(nonce, out);
+        return;
       }
       this.onError(error, 'send failed');
       if (blocked.length > 0)
@@ -884,18 +978,49 @@ export class SendService {
       return;
     }
 
-    if (out.abandoned) {
+    if (this.isAbandoned(out)) {
       this.outgoing.delete(nonce);
+      this.sequences.delete(pendingId);
       releasePreviewUrls(out.input);
       return;
     }
+    this.landing.add(out);
+    try {
+      await this.land(nonce, out, result, timer);
+    } finally {
+      this.landing.delete(out);
+    }
+  }
+
+  /** The backend acknowledged the send: records it, shows it, and sends what was queued on it. */
+  private async land(
+    nonce: string,
+    out: Outgoing,
+    result: SendResult,
+    timer: number,
+  ): Promise<void> {
+    const { repository, stores, clock } = this.deps;
     let stored: Message;
     let built: { final: Message; media: readonly SentMedia[] } | undefined;
     try {
       built = await this.buildFinal(nonce, out, result, timer);
+      // Its chat was deleted while the message was being built: nothing is committed.
+      if (out.abandoned) {
+        await this.dropAbandoned(nonce, out);
+        return;
+      }
       stored = await this.commitWithRetry(nonce, built.final, built.media);
     } catch (error) {
+      if (this.isAbandoned(out)) {
+        await this.dropAbandoned(nonce, out);
+        return;
+      }
       await this.recordSentWithoutCommit(nonce, out, result, error, built?.final);
+      return;
+    }
+    // Its chat was deleted while the commit ran: what it wrote goes again.
+    if (this.isAbandoned(out)) {
+      await this.dropAbandoned(nonce, out, stored);
       return;
     }
     this.outgoing.delete(nonce);
@@ -930,6 +1055,11 @@ export class SendService {
       this.onError(error, 'finishing a sent message failed');
     }
 
+    // Its chat was deleted while the extras above ran: it is not shown, nor kept.
+    if (this.isAbandoned(out)) {
+      await this.dropAbandoned(nonce, out, stored);
+      return;
+    }
     // Show the queued operations' effects straight away; commit them next.
     // The stored copy holds no local URL; this session still shows the ones it made.
     const shown = out.queue.reduce((m, op) => op.apply(m), withSessionUrls(stored, built.final));
@@ -958,7 +1088,13 @@ export class SendService {
       this.onError(error, 'marking the conversation read after sending failed');
     }
     markerFollows();
-    for (const op of out.queue) await this.commitQueued(out.conversationId, stored, op);
+    for (const op of out.queue) {
+      if (this.isAbandoned(out)) {
+        await this.dropAbandoned(nonce, out, stored);
+        return;
+      }
+      await this.commitQueued(out.conversationId, stored, op);
+    }
   }
 
   /**
@@ -1104,12 +1240,18 @@ export class SendService {
     }
     if (!final) {
       // No account to build the message for: only its state can be shown and kept.
-      const markSent = (m: Message): Message => ({ ...m, status: 'sent', sentAt });
+      const markSent = ({ sendStarted: _started, ...m }: Message): Message => ({
+        ...m,
+        status: 'sent',
+        sentAt,
+      });
       stores.messages.getState().update(out.conversationId, pendingId, markSent);
       for (const op of out.queue) {
-        stores.messages.getState().update(out.conversationId, pendingId, op.revert);
-        followPreview(stores.conversations, out.conversationId, pendingId, op.revert);
+        const undo = (m: Message): Message => op.revert(m);
+        stores.messages.getState().update(out.conversationId, pendingId, undo);
+        followPreview(stores.conversations, out.conversationId, pendingId, undo);
       }
+      this.sequences.delete(pendingId);
       await repository
         .update(pendingId, markSent)
         .catch(ignored('the storage write failed; the in-memory row is already up to date'));
@@ -1124,7 +1266,7 @@ export class SendService {
     const { id: _id, ...content } = final;
     const attachments = final.attachments.map(({ original: _original, ...rest }) => rest);
     await repository
-      .update(pendingId, (m) => ({ ...m, ...content, attachments }))
+      .update(pendingId, ({ sendStarted: _started, ...m }) => ({ ...m, ...content, attachments }))
       .catch(ignored('the storage write failed; the in-memory row is already up to date'));
     // A receipt that arrived for this timestamp while we were sending.
     const late = this.receipts.take(sentAt, clock.now());
@@ -1156,11 +1298,58 @@ export class SendService {
       this.requireSendable(conversationId);
       await op.commit(target);
       await this.deps.repository.update(target.id, op.apply);
+      this.finish(op, true);
     } catch (error) {
-      this.deps.stores.messages.getState().update(conversationId, target.id, op.revert);
-      followPreview(this.deps.stores.conversations, conversationId, target.id, op.revert);
+      const undo = this.finish(op, false);
+      if (undo) {
+        this.deps.stores.messages.getState().update(conversationId, target.id, undo);
+        followPreview(this.deps.stores.conversations, conversationId, target.id, undo);
+      }
       this.onError(error, op.context);
     }
+  }
+
+  /**
+   * Starts following an edit or a delete of a message (`op.sequenced`): while several are
+   * unfinished, only the newest may undo itself, and only back to what the backend last accepted.
+   * `baseline` is the message as it is before the operation shows.
+   */
+  private track(key: string, baseline: Message | undefined, op: QueuedOp): void {
+    if (!op.sequenced || !baseline) return;
+    const sequence = this.sequences.get(key) ?? { latest: 0, open: 0, confirmed: baseline };
+    sequence.latest += 1;
+    sequence.open += 1;
+    this.sequences.set(key, sequence);
+    op.tracked = { key, token: sequence.latest };
+  }
+
+  /**
+   * A followed operation ended. Returns what undoes it on screen when it failed and may (it is the
+   * newest one, and goes back to the last accepted state), or undefined when nothing is to be undone.
+   */
+  private finish(op: QueuedOp, ok: boolean): ((m: Message) => Message) | undefined {
+    const sequence = op.tracked ? this.sequences.get(op.tracked.key) : undefined;
+    if (!op.tracked || !sequence) return ok ? undefined : (m) => op.revert(m);
+    let undo: ((m: Message) => Message) | undefined;
+    if (ok) sequence.confirmed = op.apply(sequence.confirmed);
+    else if (op.tracked.token === sequence.latest) {
+      const { confirmed } = sequence;
+      undo = (m) => op.revert(m, confirmed);
+    }
+    sequence.open -= 1;
+    if (sequence.open <= 0) this.sequences.delete(op.tracked.key);
+    return undo;
+  }
+
+  /** Runs `run` after every earlier reaction to the same message has finished, whatever came of it. */
+  private inOrder(id: MessageId, run: () => Promise<void>): Promise<void> {
+    const result = (this.reactionTails.get(id) ?? Promise.resolve()).then(run);
+    const tail = result.catch(ignored('a failed reaction is reported by the call that made it'));
+    this.reactionTails.set(id, tail);
+    void tail.then(() => {
+      if (this.reactionTails.get(id) === tail) this.reactionTails.delete(id);
+    });
+    return result;
   }
 
   /**
@@ -1176,6 +1365,7 @@ export class SendService {
     const nonce = id.slice('pending:'.length);
     const out = this.outgoing.get(nonce);
     if (!out) return false;
+    this.track(id, this.findLoaded(conversationId, id), op);
     this.deps.stores.messages.getState().update(conversationId, id, op.apply);
     followPreview(this.deps.stores.conversations, conversationId, id, op.apply);
     out.queue.push(op);
@@ -1273,10 +1463,11 @@ export class SendService {
     return this.operate(conversationId, id, {
       context: 'edit failed',
       kind: 'edit',
+      sequenced: true,
       rewrite: { body, ranges },
       apply: (m) =>
         applyEdit(m, { body, ranges, editedAt, sentEmoji, ...(previews ? { previews } : {}) }),
-      revert: (m) => restoreContent(m, original),
+      revert: (m, confirmed) => restoreContent(m, confirmed ?? original),
       commit: async (target) => {
         // signal-cli rebuilds the whole data message from the edit's params:
         // without the original quote the edit would drop the reply context.
@@ -1401,8 +1592,10 @@ export class SendService {
     return this.operate(conversationId, target.id, {
       context: 'delete failed',
       kind: 'delete',
+      sequenced: true,
       apply: (m) => applyDelete(m),
-      revert: (m) => restoreDeleted(m, target, this.reactionWatch.removed(target.id)),
+      revert: (m, confirmed) =>
+        restoreDeleted(m, confirmed ?? target, this.reactionWatch.removed(target.id)),
       watchReactions: true,
       commit: (real) => this.deps.backend.deleteForEveryone(conversationId, real.sentAt),
     });
@@ -1609,8 +1802,10 @@ export class SendService {
     if (!isWithinDeleteWindow(target, this.deps.clock.now(), selfId)) return false;
     const done = await this.optimistic(conversationId, target.id, {
       context: 'delete failed',
+      sequenced: true,
       apply: (m) => applyDelete(m, selfId),
-      revert: (m) => restoreDeleted(m, target, this.reactionWatch.removed(target.id)),
+      revert: (m, confirmed) =>
+        restoreDeleted(m, confirmed ?? target, this.reactionWatch.removed(target.id)),
       watchReactions: true,
       commit: (real) =>
         this.deps.backend.adminDelete(conversationId, {
@@ -1635,6 +1830,14 @@ export class SendService {
       await this.discard(conversationId, nonce);
       return;
     }
+    // Stored first, like every other removal: when storage refuses, nothing else has changed
+    // (the message, the unread count, the preview and the tombstones all stay as they were).
+    try {
+      await this.deps.repository.delete(target.id);
+    } catch (error) {
+      this.onError(error, 'deleting a message failed');
+      return;
+    }
     this.deps.stores.messages.getState().remove(conversationId, target.id);
     this.deps.rememberPurged?.(target.id);
     try {
@@ -1645,7 +1848,6 @@ export class SendService {
     // A message nobody read leaves the unread count with it (else the chat keeps a ghost unread).
     const selfId = this.deps.stores.session.getState().self?.id;
     if (selfId) this.deps.stores.conversations.getState().applyRemoval(target, selfId);
-    await this.deps.repository.delete(target.id);
     this.deps.releaseAttachments?.([target]);
     await refreshPreviewAfterRemoval(
       this.deps.stores.conversations,
@@ -1746,18 +1948,24 @@ export class SendService {
   ): Promise<boolean> {
     const target = this.findLoaded(conversationId, id) ?? (await this.deps.repository.get(id));
     if (!target) return false;
+    this.track(id, target, op);
     this.deps.stores.messages.getState().update(conversationId, id, op.apply);
     followPreview(this.deps.stores.conversations, conversationId, id, op.apply);
     if (op.watchReactions) this.reactionWatch.begin(id);
     try {
-      await op.commit(target);
+      // Reactions to one message reach the backend in the order they were made.
+      await (op.kind === 'react' ? this.inOrder(id, () => op.commit(target)) : op.commit(target));
     } catch (error) {
-      this.deps.stores.messages.getState().update(conversationId, id, op.revert);
-      followPreview(this.deps.stores.conversations, conversationId, id, op.revert);
+      const undo = this.finish(op, false);
+      if (undo) {
+        this.deps.stores.messages.getState().update(conversationId, id, undo);
+        followPreview(this.deps.stores.conversations, conversationId, id, undo);
+      }
       this.reactionWatch.end(id);
       this.onError(error, op.context);
       return false;
     }
+    this.finish(op, true);
     this.reactionWatch.end(id);
     await this.deps.repository.update(id, op.apply);
     return true;

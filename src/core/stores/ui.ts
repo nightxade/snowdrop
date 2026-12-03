@@ -161,6 +161,8 @@ export interface UiState {
   setScrolledUp(conversationId: ConversationId, scrolledUp: boolean): void;
   setSigningOut(signingOut: boolean): void;
   setArchiveOpenIn(space: string | null): void;
+  /** A space is gone: forget the chat that was open there and its archive view. */
+  forgetSpace(space: string): void;
   pushToast(toast: Omit<Toast, 'id'>): string;
   dismissToast(id: string): void;
 }
@@ -385,6 +387,18 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     },
     setArchiveOpenIn: (space) => {
       set({ archiveOpenIn: space });
+    },
+    forgetSpace: (space) => {
+      set((s) => {
+        const forgotten: Partial<UiState> = {};
+        if (space in s.selectedConversationBySpace) {
+          forgotten.selectedConversationBySpace = Object.fromEntries(
+            Object.entries(s.selectedConversationBySpace).filter(([key]) => key !== space),
+          );
+        }
+        if (s.archiveOpenIn === space) forgotten.archiveOpenIn = null;
+        return Object.keys(forgotten).length === 0 ? s : forgotten;
+      });
     },
     pushToast: (toast) => {
       const id = newId();

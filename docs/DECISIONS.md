@@ -413,7 +413,16 @@ accessibility.
   as a message request) loses its space and category with it, so the counts a space tells the user
   (Delete space, the checklist) match what it lists, and a group that messages again starts in Home,
   not in its old space. Moving a chat out of a space and back puts it at the end of the first
-  category.
+  category. The one-space rule holds on every path: seeding (the first seed that lists a chat keeps
+  it) and folding one scope's spaces into another (the scope's own placement wins; the incoming copy
+  is dropped). Deleting a space also forgets the chat that was open there and its archive view. A
+  space's rail indicator and "Mark all as read" count only the chats the sidebar lists, and the
+  category-delete toast counts only those too. Editing a space saves membership as a diff against
+  what the dialog showed: a chat filed in another space meanwhile is not moved back. Dropping a
+  space on one already in its folder leaves the folder (name, colour) as it is. Removing a never
+  counted message after a restart still lowers the unread count once (a per-id record prevents a
+  double decrement); that is accepted, since every caller removes only counted or cursor-covered
+  messages.
 - **Why**: Bug report: demo spaces showed in a real account. A drop on the chat's own space sent it
   to the first category; a space counted chats the phone had deleted.
 - **Pinned by**: app/createSnowdrop.signalCli.test.ts :: never shows the demo’s seeded spaces under a
@@ -425,11 +434,22 @@ accessibility.
   dropping_a_group_on_home_while_already_in_home_does_nothing,
   delete_space_dialog_counts_only_the_chats_it_has; ui/features/spaces/useSpaceMenu.test.tsx ::
   moves a space one place along the rail, and the first cannot move up nor the last down (the menu's
-  Move up / Move down).
+  Move up / Move down); core/stores/spaces.test.ts :: one placement per chat;
+  core/stores/spaces.p4.test.ts :: dropping a space on one already in its folder;
+  ui/features/spaces/useSpaceMenu.test.tsx :: deleting a space; ui/features/rail/useUnread.test.tsx;
+  ui/features/sidebar/CategoryHeaderMenu.test.tsx; ui/features/spaces/EditSpaceDialog.test.tsx.
 
 ### S23. Space tiles show unread and mention indicators
 
-- **Rule**: Space tiles show unread and mention indicators; muting a space keeps mentions only.
+- **Rule**: Space tiles show unread and mention indicators; muting a space keeps mentions only. A
+  chat in a muted space is muted everywhere it shows: sidebar rows (badge, muted marker, attention),
+  Next unread, notifications, the switcher and the rail. A chat's local entry is kept even when
+  set back to defaults: its existence means the user decided, and sync never lets the phone's archive
+  flag override it. Folding one scope's local data into another merges per field (the scope's own
+  `archived`, even false, wins; a pin or mute it left off is filled from the incoming side);
+  deleting a message request forgets the chat's organisation and unread reactions.
+- **Pinned by (muted space and local data)**: ui/features/sidebar/ConversationRow.mutedSpace.test.tsx;
+  core/stores/local.test.ts :: local organisation upkeep.
 - **Why**: Plan (spaces).
 - **Pinned by**: app/App.test.tsx :: shows unread and mention indicators on space tiles; muting keeps
   mentions only; ui/features/switcher/model.test.ts :: shows only mentions for a muted space, as the
@@ -1065,8 +1085,24 @@ accessibility.
   also moves the sidebar preview off it.
 - **Not done**: a user action (react, edit, delete) on a pending row in the instant between the
   backend's answer and the row becoming the real message returns false and does nothing.
+- **A storage failure never contradicts what the chat shows**: when the repository cannot record
+  a send's failure, or the pending state of a Retry, the chat's state wins (a failed message stays
+  shown as failed, a retried one is sent), the write error is reported, and `send()` never rejects
+  for it (so the composer does not put back a draft for a message that is in the chat); the
+  safety-number dialog still opens.
+- **A send cut off by a crash**: the stored row is marked when the backend call starts
+  (`Message.sendStarted`, removed when the send ends), so a row found marked after a restart comes
+  back as "May have sent" (`sendUnconfirmed`, with "Send again"), not as a plain failure. A row
+  that never reached the backend comes back as a plain failure.
+- **A chat deleted or blocked mid-send**: a send whose chat was deleted never reports a
+  safety-number stop, is released, and leaves nothing in the stores or the repository at any
+  step, including while its commit runs. The block and group-left checks are made again right
+  before the backend call (after the staging writes): a chat blocked meanwhile is not sent to and
+  the message stays failed with the reason.
 - **Why**: Data safety: never double-send silently.
-- **Pinned by**: core/services/races.test.ts :: describe "staging a send" (both), describe "the
+- **Pinned by**: core/services/sendRaces.test.ts :: describe "recording a failed send when storage
+  fails" (all), "a chat deleted while its send is on its way" (all), "a chat blocked while a send is
+  being staged", "a send cut off by a crash" (all); core/services/races.test.ts :: describe "staging a send" (both), describe "the
   sidebar preview after an unsent message goes" (both); ui/features/chat/message/MessageNotes.test.tsx (all); core/services/services.test.ts
   :: a send that timed out is marked unconfirmed, and a retry clears that; marks a send aborted by
   shutdown as unconfirmed, not as a plain failure; core/services/races.test.ts :: two overlapping
@@ -1654,11 +1690,16 @@ accessibility.
   to the newest message the phone still had, with a full delete clearing what is left only when no
   real message remains. Unsent messages are kept. Deleted messages are remembered so a replay after a
   reconnect cannot bring them back, and an open chat updates once per synced delete. Only deletes
-  from your own other devices count. The phone's history archive never brings a deleted message
+  from your own other devices count. The local delete is stored first, like every other removal:
+  when storage refuses it (reported, not thrown) nothing else changes (the message, unread count,
+  sidebar preview and the remembered deletes all stay as they were; pinned by
+  core/services/sendRaces.test.ts :: describe "deleting a message for me when storage fails"). The phone's history archive never brings a deleted message
   back: what you delete for yourself (here, on another device, or by a purge of a disappearing
   message) is kept in an encrypted per-account record (single messages by author and sent time,
-  newest 7 500, and the ids of messages that expired in a separate list of the newest 2 500, so a busy
-  disappearing-messages chat cannot push the user's own deletes out; a chat delete as one "cleared up to" sent time per conversation), and neither the
+  newest 7 500, the ids of messages that expired in a separate list of the newest 2 500, so a busy
+  disappearing-messages chat cannot push the user's own deletes out, and the ids a chat delete
+  removed in a third list of the newest 2 500, so a few big chat deletes cannot push them out either;
+  a chat delete as one "cleared up to" sent time per conversation), and neither the
   older-history paging, the background import nor the first-sight seed writes a message it names. A
   delete from the phone for a message or chat not imported yet is kept too, so the later import
   skips it. A live message is checked against the per-message entries of the record only (a replay after a
@@ -1669,9 +1710,16 @@ accessibility.
   clock): one the server received at or before the mark is a replay and is dropped, a new message
   with an old sent time but a new server time shows; with no server time only the per-message entries
   apply. A chat delete (from the phone, or a deleted request here) also records the ids of the
-  messages it removed (the newest 1 000 per delete, through the same bounded list), so a replay of
-  exactly those after a restart stays gone. The archive paths, which only replay history, keep the
-  cleared time. Sign-out and erasing local data remove the record with the rest.
+  messages it removed (the newest 1 000 per delete, in their own list of the newest 2 500), so a
+  replay of exactly those after a restart stays gone. The cleared time is never trusted past when the
+  delete happened: it is the sent time of a message on a sender's clock, so it is recorded as the
+  smaller of that and the time the delete happened (the delete sync's server receive time, else its
+  arrival here), is stored with that write time, and is clamped again on load to its write time (or
+  to now for an older record without one, which then gets one); a sender dated an hour or a century
+  ahead can never hide a message that reaches the server after the delete. Every reader of the mark
+  goes through the clamped value: the live comparison above, `keep` and `isDeleted` (the archive,
+  the background import, the first-sight seed) and the older-history paging in `HistoryService`. The
+  archive paths, which only replay history, keep the cleared time. Sign-out and erasing local data remove the record with the rest.
   Deleting a single attachment on the phone is applied too: the attachment goes from the message here
   (matched by its client uuid, else the digest of its encrypted blob; no match changes nothing) and
   the message stays. A message left with no text, attachment, sticker, poll, preview, custom emoji
@@ -1710,10 +1758,15 @@ accessibility.
   a message after a chat delete still shows; a live message is checked by id only); core/services/syncReplay.test.ts :: describe "a replay
   after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message),
   describe "a chat deleted on the phone" (a replay of a removed message after a restart stays gone; a
-  slow sender clock keeps a new message, a server time at or below the mark drops a replay);
+  slow sender clock keeps a new message, a server time at or below the mark drops a replay; a named
+  message dated an hour ahead or in 2100 keeps later messages; the mark is the arrival time when the
+  sync has no server time; a replay after a restart stays hidden with the mark clamped);
+  core/services/deletedMessages.test.ts :: never lets a mark be later than when it was written;
+  clamps a stored mark on load; keeps chat-delete tombstones in a budget of their own;
+  normalise.test.ts (the sync's server time reaches the event);
   app/dataScope.test.ts :: includes the record of
   deleted messages; core/services/deletedMessages.test.ts :: stays small once sealed at its bound, so
-  it cannot crowd out the other stored keys (both lists full, under 750 KB); keeps expired ids apart:
+  it cannot crowd out the other stored keys (all three lists full, 917 KB, under 950 KB); keeps expired ids apart:
   filling their list never drops a delete the user made; reads a version 1 record; core/backend/
   signal-cli/SignalCliBackend.test.ts :: describe "SignalCliBackend: delete for me sync" (sends the
   chat and each message as author and sent time; reports a deleteForMe from the user’s own device as a
@@ -1730,7 +1783,7 @@ accessibility.
   0005 (they run in `scripts/build-signal-cli.sh --test`, not in Vitest). Past 7 500 deleted
   messages the oldest entries are dropped, and a message that old comes back if something pages the
   archive that far (the same for the 2 500 expired ids). The record stays one localStorage value
-  (rewritten whole on each change), so the bounds keep it near 730 KB sealed with both lists full instead of crowding out the other keys in the origin's
+  (rewritten whole on each change), so the bounds keep it near 730 KB sealed with the two older lists full (920 KB with the chat-delete list too) instead of crowding out the other keys in the origin's
   roughly 5 MB quota; no existing encrypted IndexedDB store could hold it without a database version
   bump and an async read path. A send never uses signal-cli's file of a received attachment (a forward
   reads the bytes first and sends them), so the cleanup scan cannot take a file from a send in flight. With the encrypted vault on, an attachment whose file was already evicted from
@@ -1745,9 +1798,17 @@ accessibility.
   message".
 - **A failed reaction undoes only itself**: if your reaction has since become another one (a later
   click that went through), that stays; the failed one restores what it replaced.
+- **Reactions to one message go out in order**: each is shown at once, but they reach the backend
+  one after the other in the order they were made, so adding then removing one ends with it removed
+  for everyone, not only on screen.
+- **Overlapping edits and deletes of one message**: a failed earlier edit or delete never undoes a
+  later one that went through; only the newest unfinished one may undo itself, and it goes back to
+  what the backend last accepted, not to a change that was still unconfirmed.
 - **Why**: Decided with the connection fixes: it used to vanish without a word.
 - **Pinned by**: ui/features/chat/message/actions.test.tsx :: describe "a reaction or pin that could
-  not be sent" (all four); core/services/races.test.ts :: describe "overlapping reactions" (both).
+  not be sent" (all four); core/services/races.test.ts :: describe "overlapping reactions" (both);
+  core/services/sendRaces.test.ts :: describe "reactions to the same message", describe
+  "overlapping edits and deletes of one message" (all four).
 
 ### M20. Quick reply and quick edit keys
 
@@ -2130,9 +2191,10 @@ accessibility.
   people still mentioned keep theirs, a person picked afterwards is not mistaken for the one removed).
   The edit is read from the textarea's real range (selection before the change, caret after it; a
   programmatic replace passes its own range), and only guessed by diffing the texts when no range is
-  known. A removed token is stashed (at most 20 per draft or per message edit, with its label and
+  known (for two adjacent identical mentions the guess is the later one: the text is the same either
+  way, and every real edit has a range; recorded, not changed). A removed token is stashed (at most 20 per draft or per message edit, with its label and
   where it stood) and comes back in place of a plain occurrence when the same label text returns
-  (undo, paste, cut and paste, a typo taken back, retyping); a new pick never takes a stashed token.
+  (undo, redo, paste, drop, cut and paste, a typo taken back by undo; never typing the label by hand, which would notify someone the user removed); a new pick never takes a stashed token.
   Tokens are one per occurrence (the same person mentioned twice has two), and a label typed or
   pasted without a pick holds its place in that list as a "no token" entry (sent as text), so it
   never shifts the pairing of later picks; a new pick is placed among the same-label entries by the
@@ -2238,14 +2300,19 @@ accessibility.
 
 - **Rule**: A replayed envelope is dated by when the server received it (memory only), falling back to
   the time it reached this device (never the sender's clock, which can be wrong); the same for
-  reactions and poll activity. A notification waiting for the platform is dropped if the service was
+  reactions and poll activity. What is replayed after a long offline period is kept silent by the
+  gates, not by the time: the initial sync parks everything (`live` false) and a reconnect's
+  catch-up holds notifications until the daemon says it has caught up, so a message with no server
+  time (an envelope the daemon gave none for) never notifies from inside either. A notification waiting for the platform is dropped if the service was
   stopped and started meanwhile. Notifications arriving before the
   notification plugin has loaded wait for it.
 - **Why**: Bug: old messages notified after a backlog.
 - **Pinned by**: core/services/NotificationService.test.ts :: dates a message by when the server got
   it, not by the sender’s clock; dates a reaction and a poll vote by when the server got it; silences
   initial sync and old envelopes delivered after sync finishes; dates a message that comes with no
-  server time by when it arrived here, not by the sender’s clock; describe "a stop and start while
+  server time by when it arrived here, not by the sender’s clock; core/services/eventPipeline.test.ts
+  :: describe "notifications for messages the transport gave no server time" (a long-offline
+  catch-up, and the initial sync, stay silent); describe "a stop and start while
   the platform loads"; app/desktopNotifications.test.ts ::
   holds a notification shown before the plugin has loaded and delivers it once it has.
 
@@ -2684,7 +2751,8 @@ accessibility.
   settled after 3 s marks the plugin failed ("didn't start/stop in time") and tears its
   registrations down, so it can never block quitting; it can still be switched off. Once the
   runtime is stopped (the app is being disposed) nothing starts again and settings changes are no
-  longer followed; a retry never starts a plugin that was switched off meanwhile, and never beside a start or stop that
+  longer followed; a start re-checks safe mode, the stopped runtime and the plugin's switch after it
+  waited for a hung hook, so a stop, a disable or a shutdown that came meanwhile wins; a retry never starts a plugin that was switched off meanwhile, and never beside a start or stop that
   timed out and is still running (it waits for that hook for at most one more bound; if it is still pending the plugin stays failed, its
   card saying the previous start or stop has not finished yet). The same holds for every way a
   plugin starts (switching it off and on, Retry, a reload): all the hooks that timed out are
@@ -2702,7 +2770,7 @@ accessibility.
   (each collision in the log). A command id that is also an Object.prototype member ("toString",
   "**proto**") is an ordinary id: keybind overrides are looked up by own property.
 - **Why**: Plan (plugin platform); bug reports.
-- **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all, including: starts no second instance beside a pending start when the plugin is switched off and on; ... beside a pending stop when the plugin is switched back on); core/commands/commands.test.ts :: treats ids named like Object.prototype members as ordinary ids; core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
+- **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all, including: does not start a plugin that was stopped while its start waited on a hung hook; starts no second instance beside a pending start when the plugin is switched off and on; ... beside a pending stop when the plugin is switched back on); core/commands/commands.test.ts :: treats ids named like Object.prototype members as ordinary ids; core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
   booster or transform that keeps throwing once, until Retry, rejects a duplicate id within one
   plugin in every registry, reports a plugin keybind that collides with a core one;
   core/plugins/plugins.test.ts :: skips a transform that never settles; core/commands/commands.test.ts ::
@@ -2833,11 +2901,14 @@ accessibility.
   is when they arrive: one blocked or no longer accepted meanwhile gets no receipt (only the sync to
   your own devices). A change made here wins over a read that began before it (the read is dropped),
   and a change that fails puts a value back only when it is still the latest word on that setting
-  (an earlier failing change never undoes a later one that went through). A retry of a failed read is
+  (an earlier failing change never undoes a later one that went through); it goes back to the last
+  value the server confirmed (a read, or a change it accepted), never to another change that is
+  still unconfirmed, so two failing changes on one key end on the confirmed value. A retry of a failed read is
   cancelled once a fresh read succeeds.
 - **Why**: Signal Desktop parity; bugs: a toggle snapped back though saved, a late read undid a change.
 - **Pinned by**: core/services/phonePrivacy.test.ts (all, incl. the blocked-while-held case and the
-  describe "overlapping changes and reads"); core/stores/privacy.test.ts (all five);
+  describe "overlapping changes and reads", incl. goes back to what the server confirmed when two
+  changes on one key both fail); core/stores/privacy.test.ts (all five);
   ui/features/settings/pages/PrivacyPage.test.tsx.
 
 ### V2. Reading in Snowdrop marks messages read on the phone
@@ -2977,12 +3048,14 @@ accessibility.
   (capped overall and per author) and applied when history paging or import brings the message in; a
   failed store puts them back. A poll vote or end that beat its poll is also parked (bounded like a
   reaction, 24 hours) and, when the poll arrives, counts as news and writes its "ended the poll" line
-  as one that came after would (P12).
+  as one that came after would (P12). Parked poll votes and ends are forgotten when the sync stops,
+  so a run after a stop and start does not announce a stale one.
 - **Why**: Bug: deletes and reactions were lost on import.
 - **Pinned by**: core/services/PendingOpsBuffer.test.ts (all); core/services/services.test.ts ::
   applies a delete and a reaction held for a message that backfill brings in much later; keeps held
   operations when the page they were applied to fails to store; core/services/historyImport.test.ts ::
-  applies a delete held for a message the import brings in.
+  applies a delete held for a message the import brings in; core/services/polls.test.ts :: forgets a
+  held vote when the sync stops, so it is not news in the next run.
 
 ### V10. Profile editing
 

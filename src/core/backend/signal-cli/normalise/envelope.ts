@@ -285,7 +285,7 @@ export function normaliseEnvelope(wire: WireEnvelope, ctx: NormaliseContext): Ad
     }
     if (sync.deleteForMe) {
       const deleted = deleteForMeEvent(sync.deleteForMe, resolve);
-      if (deleted) events.push({ kind: 'deleteForMe', payload: deleted });
+      if (deleted) events.push({ kind: 'deleteForMe', payload: { ...deleted, ...serverAtField } });
       else ctx.debug('ignored a synced delete', 'nothing to apply');
     }
     const answer = sync.messageRequestResponse;

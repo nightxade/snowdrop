@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SpaceId } from '@/core/stores';
+import { spacesSelectors, type SpaceId } from '@/core/stores';
 import { useSnowdrop } from '@/ui/hooks';
 import { Button, Modal } from '@/ui/primitives';
 import type { ConversationId } from '@/core/domain';
@@ -26,7 +26,9 @@ export function EditSpaceDialog({ spaceId, onClose }: { spaceId: SpaceId; onClos
     const store = app.stores.spaces.getState();
     store.updateSpace(spaceId, { name: draft.name, hue: draft.hue, emoji: draft.emoji });
     // Membership: removed ones go back to Home, new ones join the first category.
-    for (const id of original) if (!picked.has(id)) store.unassign(id);
+    // A diff against what the dialog showed: a chat filed in another space since is left there.
+    for (const id of original)
+      if (!picked.has(id) && spacesSelectors.spaceOf(id)(store) === spaceId) store.unassign(id);
     for (const id of picked) if (!original.has(id)) store.assign(id, spaceId);
     onClose();
   };

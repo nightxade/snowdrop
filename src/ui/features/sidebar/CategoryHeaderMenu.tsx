@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, ListPlus, Pencil, Trash2 } from 'lucide-react';
 import { useCallback } from 'react';
+import { spacesSelectors } from '@/core/stores';
 import { useStores } from '@/ui/hooks';
 import type { MenuEntry } from '@/ui/primitives';
 
@@ -66,7 +67,11 @@ export function useCategoryMenu(spaceId: string, categoryId: string): () => Menu
         danger: true,
         disabled: space.categories.length <= 1,
         onSelect: () => {
-          const moved = category.conversationIds.length;
+          // Only what the list showed: an id whose conversation is not known moves too, unseen.
+          const moved = spacesSelectors.visibleConversationIds(
+            category,
+            stores.conversations.getState().byId,
+          ).length;
           stores.spaces.getState().removeCategory(spaceId, categoryId);
           const first = stores.spaces.getState().spaces[spaceId]?.categories[0];
           stores.ui.getState().pushToast({

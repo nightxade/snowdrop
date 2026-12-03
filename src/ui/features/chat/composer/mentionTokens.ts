@@ -21,7 +21,7 @@ export interface MentionToken {
  */
 export const NO_MENTION = '';
 
-/** How many removed mentions are kept to come back by undo, paste or retyping. */
+/** How many removed mentions are kept to come back by undo, redo, paste or drop. */
 export const MAX_STASHED_MENTIONS = 20;
 
 /** A mention whose text went away, with where it stood, kept in case the same text comes back. */
@@ -48,7 +48,35 @@ export interface EditRange {
  */
 export type EditHint =
   | { kind: 'range'; start: number; end: number }
-  | { kind: 'selection'; start: number; end: number; caret: number };
+  | {
+      kind: 'selection';
+      start: number;
+      end: number;
+      caret: number;
+      /** The `inputType` of the `beforeinput` that preceded the change, when known. */
+      inputType?: string;
+    };
+
+/** The kinds of change that may bring a removed mention back: undo, redo, paste and drop. */
+const RESTORING_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'historyUndo',
+  'historyRedo',
+  'insertFromPaste',
+  'insertFromDrop',
+]);
+
+/**
+ * Whether the change may restore a mention that was removed earlier: only an undo, a redo, a paste
+ * or a drop of that text, never typing the same label by hand (that would notify someone the user
+ * took out). With no hint, or no known input type, nothing is restored.
+ */
+export function restoresMentions(hint: EditHint | undefined): boolean {
+  return (
+    hint?.kind === 'selection' &&
+    hint.inputType !== undefined &&
+    RESTORING_INPUT_TYPES.has(hint.inputType)
+  );
+}
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -184,14 +212,16 @@ function bounded(stash: StashedMention[]): StashedMention[] {
  *
  * `range` is what the edit really replaced in `prev` (the textarea's selection); without it the
  * change is guessed by diffing the texts. A removed token is stashed with where it stood; when its
- * label comes back (undo, paste, retyping) the stashed token is restored in place of a plain
- * occurrence. Nothing is restored by a pick (see `pickMention`).
+ * label comes back by an undo, a redo, a paste or a drop (`restore`, see `restoresMentions`) the
+ * stashed token is restored in place of a plain occurrence; typed text never restores one.
+ * Nothing is restored by a pick (see `pickMention`).
  */
 export function reconcileMentions(
   prev: string,
   next: string,
   state: MentionState,
   range?: EditRange,
+  restore = false,
 ): MentionState {
   if (prev === next) return state;
   const groups = groupByLabel(state.tokens);
@@ -226,9 +256,9 @@ export function reconcileMentions(
   for (const o of nextOccurrences) {
     let entry = carried.get(`${o.label}@${o.start}`);
     if (!entry) {
-      // New text. If it is a label that was removed, put its token back (the nearest one).
+      // New text. If it is a label that was removed and this is an undo/paste, put its token back (the nearest one).
       let best = -1;
-      for (let i = 0; i < stash.length; i++) {
+      for (let i = 0; restore && i < stash.length; i++) {
         const s = stash[i] as StashedMention;
         if (s.token.label !== o.label) continue;
         if (

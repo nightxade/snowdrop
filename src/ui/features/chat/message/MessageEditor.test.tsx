@@ -220,14 +220,17 @@ describe('<MessageEditor />', () => {
     fireEvent.keyDown(field(), { key: 'Tab' });
     const withMention = field().value;
     const label = withMention.slice(6).trim();
-    const replace = (start: number, end: number, insert: string) => {
+    const replace = (start: number, end: number, insert: string, inputType = 'insertText') => {
       field().setSelectionRange(start, end);
-      fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, cancelable: true }));
+      fireEvent(
+        field(),
+        new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType }),
+      );
       const value = field().value.slice(0, start) + insert + field().value.slice(end);
       fireEvent.change(field(), { target: { value } });
     };
     replace(6, 6 + label.length, '');
-    replace(6, 6, label);
+    replace(6, 6, label, 'historyUndo');
     expect(field().value).toBe(withMention);
     type(`${withMention}there`);
     save();

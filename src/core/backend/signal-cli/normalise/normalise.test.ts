@@ -716,6 +716,8 @@ describe('normaliseReceive: delete for me synced from the phone', () => {
         { conversationId: GROUP, authorId: BOB_NUMBER, sentAt: T0 + 2 },
       ],
       conversations: [],
+      // The server's receive time of the sync (the clock a chat's cleared mark is clamped to).
+      serverAt: T0 + 150,
     });
   });
 
@@ -752,6 +754,7 @@ describe('normaliseReceive: delete for me synced from the phone', () => {
         },
         { conversationId: GROUP, authorId: BOB_NUMBER, sentAt: T0 + 2, digest: 'DIG' },
       ],
+      serverAt: T0 + 150,
     });
   });
 

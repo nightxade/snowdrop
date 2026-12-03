@@ -261,6 +261,33 @@ describe('plugin runtime lifecycle', () => {
     expect(runtime.get('r')?.runtimeError).toBeUndefined();
   });
 
+  it('does not start a plugin that was stopped while its start waited on a hung hook', async () => {
+    let starts = 0;
+    let release = (): void => undefined;
+    const q = defineExtension({
+      ...base,
+      id: 'q',
+      enabledByDefault: true,
+      start: () => {
+        starts += 1;
+      },
+      stop: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const { runtime } = setup([q], { hookTimeoutMs: 200 });
+    await runtime.startAll();
+    await runtime.setEnabled('q', false);
+    const enabling = runtime.setEnabled('q', true);
+    await tick();
+    const stopping = runtime.stopAll();
+    release();
+    await enabling;
+    await stopping;
+    expect(starts).toBe(1);
+  });
+
   it('never starts a plugin once stopAll has run', async () => {
     const start = vi.fn();
     const p = defineExtension({ ...base, id: 'p', start });

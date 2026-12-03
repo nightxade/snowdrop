@@ -1075,23 +1075,51 @@ describe('<Composer />', () => {
       const withMention = t.input.value;
       const label = withMention.slice(4).trim();
       // A selection replaced, the way the browser reports it: selection first, then the change.
-      const replace = (start: number, end: number, insert: string) => {
+      const replace = (start: number, end: number, insert: string, inputType = 'insertText') => {
         t.input.setSelectionRange(start, end);
-        fireEvent(t.input, new InputEvent('beforeinput', { bubbles: true, cancelable: true }));
+        fireEvent(
+          t.input,
+          new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType }),
+        );
         const value = t.input.value.slice(0, start) + insert + t.input.value.slice(end);
         fireEvent.change(t.input, { target: { value } });
       };
-      replace(4, 4 + label.length, '');
+      replace(4, 4 + label.length, '', 'deleteContentBackward');
       expect(
         t.snowdrop.stores.local.getState().conversations[t.conv.id]?.draftMentions ?? [],
       ).toHaveLength(0);
       // Ctrl+Z puts the same text back.
-      replace(4, 4, label);
+      replace(4, 4, label, 'historyUndo');
       expect(t.input.value).toBe(withMention);
       const send = vi.spyOn(t.snowdrop.send, 'send');
       fireEvent.keyDown(t.input, { key: 'Enter' });
       await settle(t.snowdrop);
       expect(send.mock.calls[0]?.[0].mentionIds).toHaveLength(1);
+    });
+
+    it('does not bring a deleted mention back when its name is typed by hand', async () => {
+      const t = await setup();
+      t.typeText('hey @');
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(t.input, { key: 'Tab' });
+      const withMention = t.input.value;
+      const label = withMention.slice(4).trim();
+      const replace = (start: number, end: number, insert: string, inputType: string) => {
+        t.input.setSelectionRange(start, end);
+        fireEvent(
+          t.input,
+          new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType }),
+        );
+        const value = t.input.value.slice(0, start) + insert + t.input.value.slice(end);
+        fireEvent.change(t.input, { target: { value } });
+      };
+      replace(4, 4 + label.length, '', 'deleteContentBackward');
+      replace(4, 4, label, 'insertText');
+      expect(t.input.value).toBe(withMention);
+      const send = vi.spyOn(t.snowdrop.send, 'send');
+      fireEvent.keyDown(t.input, { key: 'Enter' });
+      await settle(t.snowdrop);
+      expect(send.mock.calls[0]?.[0].mentionIds).toEqual([]);
     });
 
     it('forgets the picked mentions when the draft is emptied', async () => {

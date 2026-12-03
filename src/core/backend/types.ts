@@ -533,6 +533,8 @@ export interface BackendEvents {
     conversations: DeletedForMeConversation[];
     /** Single attachments removed from a message there (the message itself stays). */
     attachments?: DeletedForMeAttachment[];
+    /** When the server received the sync, when the daemon said (the clock a chat's cleared mark is clamped to). */
+    serverAt?: number;
   };
   conversationUpdated: Conversation;
   contactUpdated: Contact;

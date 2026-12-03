@@ -9,11 +9,16 @@ import type { EditHint } from './mentionTokens';
 export function useEditHint(
   el: HTMLTextAreaElement | null,
 ): (target: HTMLTextAreaElement) => EditHint | undefined {
-  const before = useRef<{ start: number; end: number } | null>(null);
+  const before = useRef<{ start: number; end: number; inputType?: string } | null>(null);
   useEffect(() => {
     if (!el) return;
-    const remember = () => {
-      before.current = { start: el.selectionStart, end: el.selectionEnd };
+    const remember = (e: Event) => {
+      const inputType = (e as InputEvent).inputType;
+      before.current = {
+        start: el.selectionStart,
+        end: el.selectionEnd,
+        ...(typeof inputType === 'string' && inputType !== '' ? { inputType } : {}),
+      };
     };
     el.addEventListener('beforeinput', remember);
     return () => {

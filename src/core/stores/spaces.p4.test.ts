@@ -36,6 +36,17 @@ describe('spaces: folders (P4)', () => {
     expect(store.getState().createFolder(a, a)).toBeNull();
   });
 
+  it('dropping a space on one already in its folder leaves the folder as it is', () => {
+    const { store, a, b } = setup();
+    const folder = store.getState().createFolder(a, b)!;
+    store.getState().renameFolder(folder, 'Work');
+    store.getState().setFolderHue(folder, 4);
+    const before = store.getState().rail;
+    expect(store.getState().createFolder(a, b)).toBe(folder);
+    expect(store.getState().rail).toBe(before);
+    expect(store.getState().rail[0]).toMatchObject({ id: folder, name: 'Work', hue: 4 });
+  });
+
   it('renames, recolours and dissolves folders', () => {
     const { store, a, b, c } = setup();
     const folder = store.getState().createFolder(b, c)!;

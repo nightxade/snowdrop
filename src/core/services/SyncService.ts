@@ -743,6 +743,7 @@ export class SyncService {
     this.backlog = [];
     this.gated = true;
     this.parkedReactions = [];
+    this.parkedPollOps = [];
     this.phonePrivacy.teardown();
   }
 

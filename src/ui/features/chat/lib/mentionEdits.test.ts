@@ -9,6 +9,7 @@ import {
   pruneMentions,
   reconcileMentions,
   resolveEditRange,
+  restoresMentions,
   type MentionState,
   type MentionToken,
 } from '../composer/mentionTokens';
@@ -25,10 +26,11 @@ function edit(
   end: number,
   insert: string,
   withRange = true,
+  restore = false,
 ): { state: MentionState; text: string } {
   const text = prev.slice(0, start) + insert + prev.slice(end);
   return {
-    state: reconcileMentions(prev, text, state, withRange ? { start, end } : undefined),
+    state: reconcileMentions(prev, text, state, withRange ? { start, end } : undefined, restore),
     text,
   };
 }
@@ -60,7 +62,7 @@ describe('mentions through edits', () => {
   it('brings a mention back when its deletion is undone', () => {
     let { state, text } = edit({ tokens: [A], stash: [] }, 'hi @Sam x', 3, 7, '');
     expect(state.tokens).toEqual([]);
-    ({ state, text } = edit(state, text, 3, 3, '@Sam'));
+    ({ state, text } = edit(state, text, 3, 3, '@Sam', true, true));
     expect(text).toBe('hi @Sam x');
     expect(ids(text, state)).toEqual(['A']);
     expect(state.stash).toEqual([]);
@@ -68,14 +70,14 @@ describe('mentions through edits', () => {
 
   it('brings it back when the text is restored without a known range', () => {
     let out = edit({ tokens: [A], stash: [] }, 'hi @Sam x', 3, 7, '', false);
-    out = edit(out.state, out.text, 3, 3, '@Sam', false);
+    out = edit(out.state, out.text, 3, 3, '@Sam', false, true);
     expect(ids(out.text, out.state)).toEqual(['A']);
   });
 
   it('keeps the mention through cut and paste elsewhere', () => {
     let out = edit({ tokens: [A], stash: [] }, '@Sam hello', 0, 4, '');
     expect(out.state.tokens).toEqual([]);
-    out = edit(out.state, out.text, out.text.length, out.text.length, ' @Sam');
+    out = edit(out.state, out.text, out.text.length, out.text.length, ' @Sam', true, true);
     expect(out.text).toBe(' hello @Sam');
     expect(ids(out.text, out.state)).toEqual(['A']);
   });
@@ -83,7 +85,7 @@ describe('mentions through edits', () => {
   it('keeps the mention when a letter is typed after it and taken back', () => {
     let out = edit({ tokens: [A], stash: [] }, '@Sam', 4, 4, 'a');
     expect(out.state.tokens).toEqual([]);
-    out = edit(out.state, out.text, 4, 5, '');
+    out = edit(out.state, out.text, 4, 5, '', true, true);
     expect(out.text).toBe('@Sam');
     expect(ids(out.text, out.state)).toEqual(['A']);
   });
@@ -92,13 +94,33 @@ describe('mentions through edits', () => {
     const tokens = [A, B];
     let out = edit({ tokens, stash: [] }, '@Sam @Sam', 0, 9, '');
     expect(out.state.stash.map((s) => s.token.id)).toEqual(['A', 'B']);
-    out = edit(out.state, out.text, 0, 0, '@Sam');
+    out = edit(out.state, out.text, 0, 0, '@Sam', true, true);
     expect(out.state.tokens).toEqual([A]);
     expect(out.state.stash.map((s) => s.token.id)).toEqual(['B']);
   });
 
+  it('does not bring a removed mention back when its label is typed by hand', () => {
+    let { state, text } = edit({ tokens: [A], stash: [] }, 'hi @Sam x', 3, 7, '');
+    ({ state, text } = edit(state, text, 3, 3, '@Sam'));
+    expect(text).toBe('hi @Sam x');
+    expect(ids(text, state)).toEqual([]);
+    expect(state.stash.map((s) => s.token.id)).toEqual(['A']);
+  });
+
+  it('brings it back only for undo, redo, paste and drop', () => {
+    const kinds = (inputType: string) =>
+      restoresMentions({ kind: 'selection', start: 0, end: 0, caret: 0, inputType });
+    for (const t of ['historyUndo', 'historyRedo', 'insertFromPaste', 'insertFromDrop'])
+      expect(kinds(t)).toBe(true);
+    for (const t of ['insertText', 'insertCompositionText', 'insertReplacementText'])
+      expect(kinds(t)).toBe(false);
+    expect(restoresMentions(undefined)).toBe(false);
+    expect(restoresMentions({ kind: 'selection', start: 0, end: 0, caret: 0 })).toBe(false);
+    expect(restoresMentions({ kind: 'range', start: 0, end: 0 })).toBe(false);
+  });
+
   it('puts a replaced mention back when the same label is pasted over it', () => {
-    const out = edit({ tokens: [A], stash: [] }, 'hi @Sam', 3, 7, '@Sam');
+    const out = edit({ tokens: [A], stash: [] }, 'hi @Sam', 3, 7, '@Sam', true, true);
     expect(ids(out.text, out.state)).toEqual(['A']);
   });
 
@@ -139,7 +161,7 @@ describe('mentions through edits', () => {
     // A was deleted; the same person is picked afresh at the same place.
     let out = edit({ tokens: [A], stash: [] }, 'hi @Sam', 3, 7, '');
     // The pick's own text change restores the stash first, then the pick takes the entry's place.
-    out = edit(out.state, out.text, 3, 3, '@Sam ');
+    out = edit(out.state, out.text, 3, 3, '@Sam ', true, true);
     expect(out.state.tokens).toEqual([A]);
     const picked = pickMention(out.state, B, out.text, 3);
     expect(picked.tokens).toEqual([B]);

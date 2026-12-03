@@ -4,6 +4,9 @@ import { conversationIdFor } from '@/core/domain/testing';
 import { withFrozenPrototype } from '@/test/frozenPrototype';
 import {
   createSpacesStore,
+  defaultSpacesData,
+  mergeSpacesData,
+  type SpacesData,
   selectSpacesData,
   spacesSchema,
   spacesSelectors,
@@ -231,5 +234,39 @@ describe('stored spaces', () => {
     const loaded = withFrozenPrototype(() => loadVersioned(storage, spacesSchema));
     expect(Object.keys(loaded.spaces)).toEqual(['constructor']);
     expect(loaded.rail).toEqual([{ type: 'space', id: 'constructor' }]);
+  });
+});
+
+describe('one placement per chat', () => {
+  const placements = (data: { spaces: SpacesData['spaces'] }, id: string): number =>
+    Object.values(data.spaces)
+      .flatMap((s) => s.categories.flatMap((k) => k.conversationIds))
+      .filter((x) => x === id).length;
+
+  it('seedDefaults files a chat at most once, in the first seed that lists it', () => {
+    let n = 0;
+    const store = createSpacesStore(undefined, (p) => `${p}-${++n}`);
+    store.getState().seedDefaults([
+      { name: 'A', categories: [{ name: 'X', conversationIds: [c1, c1] }] },
+      { name: 'B', categories: [{ name: 'Y', conversationIds: [c1, c2] }] },
+    ]);
+    expect(placements(store.getState(), c1)).toBe(1);
+    expect(placements(store.getState(), c2)).toBe(1);
+    const a = Object.values(store.getState().spaces).find((s) => s.name === 'A')!;
+    expect(a.categories[0]!.conversationIds).toEqual([c1]);
+  });
+
+  it('mergeSpacesData keeps the existing placement when both sides file a chat', () => {
+    const a = createSpacesStore(undefined, (p) => `${p}-a`);
+    const b = createSpacesStore(undefined, (p) => `${p}-b`);
+    const sa = a.getState().createSpace({ name: 'A', conversationIds: [c1] });
+    const sb = b.getState().createSpace({ name: 'B', conversationIds: [c1, c2] });
+    const merged = mergeSpacesData(
+      { ...defaultSpacesData(), spaces: a.getState().spaces, rail: a.getState().rail },
+      { ...defaultSpacesData(), spaces: b.getState().spaces, rail: b.getState().rail },
+    );
+    expect(placements(merged, c1)).toBe(1);
+    expect(merged.spaces[sa]!.categories[0]!.conversationIds).toEqual([c1]);
+    expect(merged.spaces[sb]!.categories[0]!.conversationIds).toEqual([c2]);
   });
 });

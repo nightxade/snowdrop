@@ -2183,6 +2183,7 @@ describe('SignalCliBackend: delete for me sync (patches/signal-cli 0027)', () =>
       {
         messages: [{ conversationId: directConversationId(ALICE), authorId: ALICE, sentAt: T0 }],
         conversations: [],
+        serverAt: T0 + 150,
       },
     ]);
     await backend.disconnect();

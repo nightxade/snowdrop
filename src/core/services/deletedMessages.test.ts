@@ -22,6 +22,7 @@ import { DeleteSyncService } from './DeleteSyncService';
 import {
   DELETED_MESSAGES_KEY_PREFIX,
   DeletedMessages,
+  MAX_CHAT_TOMBSTONES,
   MAX_DELETED_MESSAGES,
   MAX_EXPIRED_MESSAGES,
 } from './deletedMessages';
@@ -203,6 +204,74 @@ describe('DeletedMessages', () => {
     expect(deleted.clearedUpTo(CONV)).toBe(5);
   });
 
+  it('never lets a mark be later than when it was written', () => {
+    const { deleted } = storageAndDeleted();
+    const FAR = Date.UTC(2100, 0, 1);
+    deleted.clearUpTo(CONV, FAR, 1_000);
+    expect(deleted.clearedUpTo(CONV)).toBe(1_000);
+    const later = new DeletedMessages(
+      createMemoryStorage(),
+      () => SCOPE,
+      () => 500,
+    );
+    later.clearUpTo(CONV, FAR);
+    expect(later.clearedUpTo(CONV)).toBe(500);
+  });
+
+  it('clamps a stored mark on load: to its write time, or to now for an old record', () => {
+    const storage = createMemoryStorage();
+    const key = `${DELETED_MESSAGES_KEY_PREFIX}:${SCOPE}`;
+    const FAR = Date.UTC(2100, 0, 1);
+    storage.setItem(
+      key,
+      JSON.stringify({
+        v: 2,
+        data: {
+          ids: [],
+          expired: [],
+          cleared: { [CONV]: FAR, other: FAR },
+          clearedAt: { other: 700 },
+        },
+      }),
+    );
+    const deleted = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => 900,
+    );
+    expect(deleted.clearedUpTo(CONV)).toBe(900);
+    expect(deleted.clearedUpTo('other' as ConversationId)).toBe(700);
+    // Normalised on disk: a later load with a later clock does not widen it.
+    const again = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => FAR,
+    );
+    expect(again.clearedUpTo(CONV)).toBe(900);
+  });
+
+  it('keeps chat-delete tombstones in a budget of their own', () => {
+    const { storage, deleted } = storageAndDeleted();
+    const single = messageId('s', 1);
+    deleted.addMessages([single]);
+    const chat = Array.from({ length: MAX_CHAT_TOMBSTONES + 5 }, (_, i) => messageId('c', i + 1));
+    // Newest first, as a chat delete reports them.
+    deleted.addChatMessages([...chat].reverse());
+    const again = new DeletedMessages(storage, () => SCOPE);
+    expect(again.isTombstoned(single)).toBe(true);
+    expect(again.isTombstoned(messageId('c', 5))).toBe(false);
+    expect(again.isTombstoned(messageId('c', 6))).toBe(true);
+    expect(again.isTombstoned(messageId('c', MAX_CHAT_TOMBSTONES + 5))).toBe(true);
+    // Many chat deletes never evict single-message deletes.
+    for (let n = 0; n < 5; n++)
+      deleted.addChatMessages(
+        Array.from({ length: 1_000 }, (_, i) => messageId(`x${n}`, i + 1)).reverse(),
+      );
+    expect(deleted.isTombstoned(single)).toBe(true);
+    const size = storage.getItem(`${DELETED_MESSAGES_KEY_PREFIX}:${SCOPE}`)?.length ?? 0;
+    expect(size).toBeLessThan(250_000);
+  });
+
   it('is bounded: the oldest single entries go first', () => {
     const { deleted } = storageAndDeleted();
     const ids = Array.from({ length: MAX_DELETED_MESSAGES + 3 }, (_, i) => messageId('a', i + 1));
@@ -230,11 +299,14 @@ describe('DeletedMessages', () => {
     deleted.addExpired(
       Array.from({ length: MAX_EXPIRED_MESSAGES + 10 }, (_, i) => messageId(author, NOW * 2 + i)),
     );
+    deleted.addChatMessages(
+      Array.from({ length: MAX_CHAT_TOMBSTONES + 10 }, (_, i) => messageId(author, NOW * 3 + i)),
+    );
     await storage.flush();
     let sealed = 0;
     for (const key of underlying.keys?.() ?? []) sealed += underlying.getItem(key)?.length ?? 0;
     expect(sealed).toBeGreaterThan(0);
-    expect(sealed).toBeLessThan(750_000);
+    expect(sealed).toBeLessThan(950_000);
   });
 
   it('keeps expired ids apart: filling their list never drops a delete the user made', () => {

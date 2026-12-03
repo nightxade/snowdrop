@@ -126,7 +126,7 @@ export class DeleteSyncService {
     }
     for (const conversation of e.conversations) {
       try {
-        await this.clearConversation(conversation, find(conversation.conversationId));
+        await this.clearConversation(conversation, find(conversation.conversationId), e.serverAt);
       } catch (error) {
         this.onError(error, 'applying a synced chat delete failed');
       }
@@ -218,9 +218,13 @@ export class DeleteSyncService {
     return found;
   }
 
-  private async clearConversation(c: DeletedForMeConversation, find: Find): Promise<void> {
+  private async clearConversation(
+    c: DeletedForMeConversation,
+    find: Find,
+    serverAt?: number,
+  ): Promise<void> {
     const { repository } = this.deps;
-    await this.noteCleared(c, find);
+    await this.noteCleared(c, find, serverAt);
     const anchor =
       (await this.newest(c.mostRecent, find)) ?? (await this.newest(c.mostRecentNonExpiring, find));
     const cutoff = anchor?.seq;
@@ -236,7 +240,7 @@ export class DeleteSyncService {
     // Each removed message is remembered by id, so a replay of exactly those after a restart
     // stays gone (the mark above only covers what the phone named).
     const tombstone = (): void => {
-      this.remember(() => this.deps.deleted?.addMessages(chatTombstones(removed)));
+      this.remember(() => this.deps.deleted?.addChatMessages(chatTombstones(removed)));
     };
     if (!c.isFullDelete) {
       tombstone();
@@ -252,9 +256,15 @@ export class DeleteSyncService {
    * A chat delete is remembered as "everything sent up to T is gone", T being the sent time of the
    * newest message the phone named (the stored copy's own time when it is here, as an edit moves
    * the time a message is addressed by), whether or not that message exists here: the archive
-   * may still bring the chat in. A delete that names no message leaves no mark.
+   * may still bring the chat in. A delete that names no message leaves no mark. That time is a
+   * sender's clock, so the mark is clamped to when the delete happened (the sync's server receive
+   * time, else its arrival here): it can never hide a message that reaches the server later.
    */
-  private async noteCleared(c: DeletedForMeConversation, find: Find): Promise<void> {
+  private async noteCleared(
+    c: DeletedForMeConversation,
+    find: Find,
+    serverAt?: number,
+  ): Promise<void> {
     let upTo: number | undefined;
     for (const ref of [...c.mostRecent, ...c.mostRecentNonExpiring]) {
       const at = (await find(ref))?.sentAt ?? ref.sentAt;
@@ -262,7 +272,7 @@ export class DeleteSyncService {
     }
     if (upTo === undefined) return;
     const mark = upTo;
-    this.remember(() => this.deps.deleted?.clearUpTo(c.conversationId, mark));
+    this.remember(() => this.deps.deleted?.clearUpTo(c.conversationId, mark, serverAt));
   }
 
   /** A record that cannot be written is reported and never stops the delete itself. */

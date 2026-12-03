@@ -545,7 +545,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   };
   // What the user deleted for themselves (kept encrypted with the rest of the
   // account's local data): the history archive still holds it and must not bring it back.
-  const deleted = new DeletedMessages(storage, accountScope);
+  const deleted = new DeletedMessages(storage, accountScope, () => clock.now());
   // Declared before `readState`, `send` and `sync`, which all use it; `sync`
   // attaches its queue and connection to it when built.
   // What signal-cli keeps of the attachments of a message that left for good is dropped.

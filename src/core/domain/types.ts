@@ -477,6 +477,12 @@ export interface Message {
    */
   sendUnconfirmed?: true;
   /**
+   * Kept on the stored row of an unsent message while its send is with the backend. A row still
+   * carrying it after a restart was cut off mid-send (a crash, a power loss): it may have gone
+   * out, so it comes back as `sendUnconfirmed`. Never shown; cleared when the send ends.
+   */
+  sendStarted?: true;
+  /**
    * People whose safety number changed and stopped this send (the message is
    * `failed`): the review dialog lists them. Cleared when the send is retried.
    */

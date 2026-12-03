@@ -204,6 +204,17 @@ describe('SyncService: polls', () => {
     expect(h.list(h.group).find((m) => m.id === poll.id)?.poll?.votes).toHaveLength(1);
   });
 
+  it('forgets a held vote when the sync stops, so it is not news in the next run', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.selfId, NOW + 10);
+    await vote(h, poll, h.bo, [1]);
+    await h.sync.stop();
+    await h.sync.start();
+    await h.sync.idle();
+    await deliver(h, poll);
+    expect(h.activity).toEqual([]);
+  });
+
   it('holds an end that beats its poll too', async () => {
     const h = await setup();
     const poll = pollMessage(h.group, h.ana, NOW + 10);

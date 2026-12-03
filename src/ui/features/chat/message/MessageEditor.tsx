@@ -8,6 +8,7 @@ import {
   pickMention,
   reconcileMentions,
   resolveEditRange,
+  restoresMentions,
   type EditHint,
   type MentionToken,
   type StashedMention,
@@ -85,7 +86,13 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
     const ui = stores.ui.getState();
     const before = ui.editing?.draft ?? initial.text;
     const held = { tokens: ui.editing?.mentions ?? initial.mentions, stash: stash.current };
-    const kept = reconcileMentions(before, next, held, resolveEditRange(before, next, hint));
+    const kept = reconcileMentions(
+      before,
+      next,
+      held,
+      resolveEditRange(before, next, hint),
+      restoresMentions(hint),
+    );
     stash.current = kept.stash;
     ui.setEditDraft(next);
     if (kept.tokens !== held.tokens) ui.setEditMentions([...kept.tokens]);
