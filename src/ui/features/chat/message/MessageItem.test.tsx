@@ -104,6 +104,24 @@ describe('<MessageItem /> keyboard', () => {
     expect(screen.getByRole('dialog', { name: 'Emoji picker' })).toBeTruthy();
   });
 
+  it('a row only selected from the keyboard shows no hover bar; Enter brings it, Esc takes it away', async () => {
+    const { row } = await withOwnMessage();
+    const frame = () =>
+      act(async () => {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 20)));
+      });
+    row.focus();
+    await frame();
+    expect(within(row).queryByRole('button', { name: 'Add reaction' })).toBeNull();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    await frame();
+    expect(within(row).getByRole('button', { name: 'Add reaction' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await frame();
+    expect(document.activeElement).toBe(row);
+    expect(within(row).queryByRole('button', { name: 'Add reaction' })).toBeNull();
+  });
+
   it('Esc closes a picker opened with + onto the message; one opened from the bar button returns to that button', async () => {
     const { row } = await withOwnMessage();
     const settled = () =>
@@ -119,6 +137,8 @@ describe('<MessageItem /> keyboard', () => {
     expect(screen.queryByRole('dialog', { name: 'Emoji picker' })).toBeNull();
     expect(document.activeElement).toBe(row);
 
+    // Back on the row only selected: the bar comes with the pointer.
+    fireEvent.pointerEnter(row, { pointerType: 'mouse' });
     const button = within(row).getByRole('button', { name: 'Add reaction' });
     fireEvent.click(button);
     await screen.findByRole('dialog', { name: 'Emoji picker' });

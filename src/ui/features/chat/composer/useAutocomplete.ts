@@ -150,7 +150,7 @@ export function useAutocomplete(
                 name: e.name,
                 emojiKind: 'image',
                 dataUrl: e.dataUrl,
-                insert: `:${e.name}: `,
+                insert: `:${e.name}:`,
               }
             : // Inserts the text itself — the sender sees exactly what will be sent.
               {
@@ -159,7 +159,7 @@ export function useAutocomplete(
                 name: e.name,
                 emojiKind: 'text',
                 text: e.text,
-                insert: `${e.text} `,
+                insert: e.text,
               },
         );
       const remaining = LIMIT - custom.length;
@@ -170,8 +170,9 @@ export function useAutocomplete(
           key: `e-${code}`,
           emoji: entry.emoji,
           code,
-          // Without the trailing presentation selector some data adds, plus a space to keep typing.
-          insert: `${withoutExtraSelector(entry.emoji)} `,
+          // Without the trailing presentation selector some data adds. No trailing space: the
+          // user types their own (DECISIONS P6).
+          insert: withoutExtraSelector(entry.emoji),
         }),
       );
       return [...custom, ...standard];

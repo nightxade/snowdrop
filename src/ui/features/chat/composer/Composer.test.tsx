@@ -14,6 +14,7 @@ import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
 import { Composer } from './Composer';
+import { primeEmojiIndex } from './emojiIndex';
 
 const snowdrops: Snowdrop[] = [];
 afterEach(async () => {
@@ -451,7 +452,16 @@ describe('<Composer />', () => {
     const option = within(await screen.findByRole('listbox')).getByRole('option');
     expect(option.textContent).toContain(':wave:');
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.value).toBe(':wave: ');
+    expect(input.value).toBe(':wave:');
+  });
+
+  it('accepts a standard emoji with Enter without adding a space after it', async () => {
+    primeEmojiIndex([{ emoji: '😭', shortcodes: ['sob'], label: 'loudly crying face' }]);
+    const { input, typeText } = await setup();
+    typeText('so sad :so');
+    await within(await screen.findByRole('listbox')).findByRole('option');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('so sad 😭');
   });
 
   it('edits the last own message with Up in an empty composer', async () => {

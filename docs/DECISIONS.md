@@ -1217,8 +1217,9 @@ accessibility.
 
 ### M9. Message-list keys
 
-- **Rule**: Up and Down move between messages. Enter steps into a message (Tab reaches its controls,
-  hover bar first), Esc steps out; R replies, E edits, + (or =) reacts; Shift+F10, the Menu key and
+- **Rule**: Up and Down move between messages. A message only selected this way (arrows, j/k) shows
+  no hover bar, which would cover the message above it; the pointer, Enter or + bring it. Enter
+  steps into a message (Tab reaches its controls, hover bar first), Esc steps out; R replies, E edits, + (or =) reacts; Shift+F10, the Menu key and
   Mod+Enter open the menu; Esc in a reaction picker opened with + returns to the message (one opened
   from the hover bar's button returns to that button). When the message you stepped into (or whose
   reaction picker you opened) is deleted for everyone meanwhile, its buttons go and focus goes back to
@@ -1233,7 +1234,8 @@ accessibility.
   text. Picking the emoji you already reacted with (the picker, a quick reaction, the menu) removes
   your reaction, as in Signal Desktop and Discord.
 - **Why**: User request (keyboard-first).
-- **Pinned by**: ui/features/chat/message/MessageItem.test.tsx :: is an article labelled by author and
+- **Pinned by**: ui/features/chat/message/MessageItem.test.tsx :: a row only selected from the
+  keyboard shows no hover bar; Enter brings it, Esc takes it away; is an article labelled by author and
   time, described by its body; keeps inner controls out of the tab order until the row is entered; R
   replies, E edits; + opens the reaction picker; journeys/test_keyboard.py :: reply_then_edit (arrows
   between messages, R from the keyboard), enter_steps_into_a_message_and_escape_out (Enter moves
@@ -1996,8 +1998,9 @@ accessibility.
 
 ### P6. Suggestions
 
-- **Rule**: `@` suggests members, `:` emoji, `/` commands. Tab or Enter accepts, but Ctrl+Tab does not;
-  Esc dismisses and it stays closed while typing on; in Vim mode suggestions show only in Insert.
+- **Rule**: `@` suggests members, `:` emoji, `/` commands. Tab or Enter accepts, but Ctrl+Tab does not.
+  An accepted emoji (standard, image `:name:` or text emoticon) inserts no trailing space; a mention
+  or command still adds one. Esc dismisses and it stays closed while typing on; in Vim mode suggestions show only in Insert.
   They open only from the user's own typing or caret move in the focused field (the composer and the
   inline editor alike): never for text that was already there, such as a restored draft ending in
   `@`, and they close when the field loses focus, staying shut until the next typing or caret move.
@@ -2007,7 +2010,8 @@ accessibility.
   sends it as a mention range; does not accept a suggestion on Ctrl+Tab, only on a plain Tab; dismisses
   autocomplete with Escape and keeps it closed while typing on; suggests slash commands from the
   registry; closes when focus leaves the field, and waits for typing or the caret before reopening;
-  stays shut for a draft that ends in a trigger until the user types; ui/features/chat/message/
+  stays shut for a draft that ends in a trigger until the user types; accepts a standard emoji with
+  Enter without adding a space after it; ui/features/chat/message/
   MessageEditor.test.tsx :: opens suggestions only from typing in the focused field; journeys/
   test_composer.py :: suggestions_close_when_focus_leaves_the_composer;
   suggestions_stay_shut_when_a_draft_comes_back; ui/features/chat/composer/Composer.test.tsx ::

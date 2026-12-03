@@ -131,6 +131,8 @@ export const MessageItem = memo(function MessageItem({
   useHistoryRead(row, m);
   const domId = useId();
   const [focused, setFocused] = useState(false);
+  /** Focus is on the row itself (selected with the arrows or j/k), not on one of its controls. */
+  const [rowFocus, setRowFocus] = useState(false);
   const [, closeWindows] = useReducer((n: number) => n + 1, 0);
   const [contextOpen, setContextOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -374,8 +376,12 @@ export const MessageItem = memo(function MessageItem({
     run(action);
   };
 
-  // The row's own context menu replaces the bar (and the time tooltip) while it's open.
-  const showBar = active && !editing && m.kind === 'normal' && !touch && !contextOpen;
+  // The row's own context menu replaces the bar (and the time tooltip) while it's open. A row only
+  // selected from the keyboard shows no bar, which would cover the message above; Enter steps in
+  // and brings it (M9).
+  const barWanted =
+    (hovered && !touch) || (focused && !rowFocus) || entered || menuOpen || contextOpen || picker;
+  const showBar = barWanted && !editing && m.kind === 'normal' && !touch && !contextOpen;
   const article = (
     <div
       ref={row}
@@ -419,13 +425,15 @@ export const MessageItem = memo(function MessageItem({
       }}
       onFocus={(e) => {
         if (e.target === e.currentTarget) rows.setActive(id);
-        // Keyboard focus shows the hover bar; a mouse click inside the row doesn't pin it, but
+        setRowFocus(e.target === e.currentTarget);
+        // Keyboard focus inside the row shows the hover bar; a mouse click inside the row doesn't pin it, but
         // focus inside the bar itself (a clicked button) keeps it, whatever the pointer does.
         setFocused(e.target.matches(':focus-visible') || e.target.closest(HOVER_BAR) !== null);
       }}
       onBlur={(e) => {
         if (e.currentTarget.contains(e.relatedTarget)) return;
         setFocused(false);
+        setRowFocus(false);
         if (entered) rows.enter(null);
       }}
       onKeyDown={onKeyDown}
