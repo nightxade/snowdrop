@@ -2000,7 +2000,9 @@ accessibility.
 
 - **Rule**: `@` suggests members, `:` emoji, `/` commands. Tab or Enter accepts, but Ctrl+Tab does not.
   An accepted emoji (standard, image `:name:` or text emoticon) inserts no trailing space; a mention
-  or command still adds one. Esc dismisses and it stays closed while typing on; in Vim mode suggestions show only in Insert.
+  or command still adds one. So `:` suggestions also open right after an emoji or a `:name:` custom
+  emoji (`😭:so`, `:wave::so`), besides the start, a space, a bracket or a quote; never after a
+  letter or digit ("10:30", "http://"). Esc dismisses and it stays closed while typing on; in Vim mode suggestions show only in Insert.
   They open only from the user's own typing or caret move in the focused field (the composer and the
   inline editor alike): never for text that was already there, such as a restored draft ending in
   `@`, and they close when the field loses focus, staying shut until the next typing or caret move.
@@ -2011,7 +2013,8 @@ accessibility.
   autocomplete with Escape and keeps it closed while typing on; suggests slash commands from the
   registry; closes when focus leaves the field, and waits for typing or the caret before reopening;
   stays shut for a draft that ends in a trigger until the user types; accepts a standard emoji with
-  Enter without adding a space after it; ui/features/chat/message/
+  Enter without adding a space after it; ui/features/chat/lib/lib.test.ts :: opens emoji suggestions
+  right after an emoji or a :name: custom emoji, ignores lookalikes; ui/features/chat/message/
   MessageEditor.test.tsx :: opens suggestions only from typing in the focused field; journeys/
   test_composer.py :: suggestions_close_when_focus_leaves_the_composer;
   suggestions_stay_shut_when_a_draft_comes_back; ui/features/chat/composer/Composer.test.tsx ::

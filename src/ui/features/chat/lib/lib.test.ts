@@ -163,6 +163,21 @@ describe('findTrigger', () => {
     expect(findTrigger('see :p', 6)).toBeNull();
     expect(findTrigger('a /cmd', 6)).toBeNull();
     expect(findTrigger('/shrug hello', 12)).toBeNull();
+    expect(findTrigger('x:wave::so', 10)).toBeNull();
+    expect(findTrigger('9:wave::so', 10)).toBeNull();
+  });
+
+  it('opens emoji suggestions right after an emoji or a :name: custom emoji', () => {
+    const at = (text: string) => findTrigger(text, text.length);
+    expect(at('😭:so')).toEqual({ kind: 'emoji', query: 'so', start: 2, end: 5 });
+    expect(at('ok 👍🏽:so')).toMatchObject({ kind: 'emoji', query: 'so' });
+    expect(at('❤️:so')).toMatchObject({ kind: 'emoji', query: 'so' });
+    expect(at('🇯🇵:so')).toMatchObject({ kind: 'emoji', query: 'so' });
+    expect(at('1️⃣:so')).toMatchObject({ kind: 'emoji', query: 'so' });
+    const chained = ':wave::so';
+    expect(at(chained)).toEqual({ kind: 'emoji', query: 'so', start: 6, end: 9 });
+    expect(at('hi :wave::cat::so')).toMatchObject({ kind: 'emoji', query: 'so' });
+    expect(at(':a::so')).toMatchObject({ kind: 'emoji', query: 'so' });
   });
 });
 
