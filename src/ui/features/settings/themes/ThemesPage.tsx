@@ -69,7 +69,8 @@ export function ThemesPage() {
     const previousThemeId = s.appearance.themeId;
     s.saveCustomTheme(theme);
     s.update('appearance', { themeId: theme.id });
-    if (theme.css.trim()) probation.begin({ themeId: theme.id, previousThemeId, replaced });
+    // Tokens alone can hide the UI too (a transparent text colour), so every import is a trial.
+    probation.begin({ themeId: theme.id, previousThemeId, replaced });
     setStatus({
       tone: warnings.length > 0 ? 'warning' : 'success',
       lines: [
@@ -139,7 +140,7 @@ export function ThemesPage() {
             <>
               A JSON file with <code>name</code>, <code>tokens</code> (design token names such as{' '}
               <code>accent</code> or <code>bg-chat</code>, with CSS values) and optional{' '}
-              <code>css</code>. Tokens you leave out keep Dusk’s values. A theme with CSS applies
+              <code>css</code>. Tokens you leave out keep Dusk’s values. An imported theme applies
               for {PROBATION_SECONDS} seconds first, so you can back out.{' '}
               <SafeModeHint cause="one" />
             </>

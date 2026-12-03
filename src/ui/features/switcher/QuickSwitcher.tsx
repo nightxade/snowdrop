@@ -96,7 +96,7 @@ export function QuickSwitcher({
       unread,
       spaces: spaceList,
       commands: allCommands
-        .filter((c) => !c.hidden && c.id !== 'core.quickSwitcher' && c.enabled?.() !== false)
+        .filter((c) => !c.hidden && c.id !== 'core.quickSwitcher' && commands.isEnabled(c))
         .map((c) => ({
           id: c.id,
           title: c.title,
@@ -105,7 +105,7 @@ export function QuickSwitcher({
       isMuted: (v: ConversationView) => isMuted(v.muted, now) || (mutedSpaceOf.get(v.id) ?? false),
       current,
     });
-  }, [query, byId, local, unread, spaces, spaceOrder, allCommands, now, current]);
+  }, [query, byId, local, unread, spaces, spaceOrder, allCommands, commands, now, current]);
 
   const choose = (item: SwitcherItem) => {
     const ui = stores.ui.getState();

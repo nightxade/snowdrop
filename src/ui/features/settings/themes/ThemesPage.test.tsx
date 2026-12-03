@@ -1,5 +1,5 @@
 /**
- * The import trial: a theme with its own CSS applies on probation, and only
+ * The import trial: an imported theme applies on probation, and only
  * staying on the page and pressing Keep makes it stick.
  */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
@@ -54,6 +54,31 @@ describe('ThemesPage: import trial', () => {
     unmount();
     expect(snowdrop.stores.settings.getState().appearance.themeId).toBe('trial');
     expect(before).not.toBe('trial');
+  });
+
+  it('puts a token-only theme on probation too, since colours alone can hide the text', async () => {
+    snowdrop = await bootSnowdrop();
+    const { settings } = snowdrop.stores;
+    const before = settings.getState().appearance.themeId;
+    const tokensOnly = JSON.stringify({
+      name: 'Ghost',
+      id: 'ghost',
+      tokens: { text: 'transparent' },
+    });
+    const { container, unmount } = renderWithSnowdrop(snowdrop, <ThemesPage />);
+    const file = new File([tokensOnly], 'ghost.json');
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(tokensOnly) });
+    await act(async () => {
+      fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {
+        target: { files: [file] },
+      });
+      await Promise.resolve();
+    });
+    await findBar('Keep this theme?');
+    expect(settings.getState().appearance.themeId).toBe('ghost');
+    unmount();
+    expect(settings.getState().appearance.themeId).toBe(before);
+    expect(settings.getState().customThemes.some((t) => t.id === 'ghost')).toBe(false);
   });
 
   it('reverts the trial when the page is left before the user kept it', async () => {

@@ -738,11 +738,18 @@ accessibility.
   are the 50 most recent matches, which means the whole history is scanned, results streaming in as
   it goes); the results follow live changes (a message deleted or edited out of the match leaves, an
   edited one updates its snippet, a new match joins in sent-time order, cut to 50) from the
-  messages the stores hold, with no new scan of storage (one scan per query; a result outside every
-  loaded window stays as found, and a dropped result is not replaced by a 51st match until the
-  query changes), and the highlighted result moves to the next, else the previous, when it leaves. A long
+  messages the stores hold, with no new scan of storage (one scan per query; a result the stores do
+  not hold stays as found unless it was deleted or expired: a message removed outside every loaded
+  window of its chat still reaches `gone` (a chat with no window is left alone), so its result leaves; a dropped result is not replaced by a 51st match
+  until the query changes), and the highlighted result moves to the next, else the previous, when it
+  leaves. Retyping the same query after clearing keeps its earlier results on screen while the scan
+  runs again (no blank flash; the scan's partial results do not replace them, only the final list
+  does). A snippet never cuts a surrogate pair at either end. A long
   unbroken query wraps inside the "No results for" line. Pinned by ui/features/search/
-  GlobalSearch.test.tsx (archived, live changes with no second search); ui/features/search/model.test.ts :: followMemory; ui/features/switcher/model.test.ts ::
+  GlobalSearch.test.tsx (archived, live changes with no second search; retyping the same query
+  keeps the results); ui/features/search/model.test.ts :: followMemory, never cuts a surrogate pair
+  in half; core/stores/messages.test.ts :: remembers an id removed outside every loaded window as
+  gone; ui/features/switcher/model.test.ts ::
   searchConversations; core/persistence/MessageRepository.test.ts :: orders matches across
   conversations by the time sent; IdbMessageRepository.search.test.ts; journeys/test_dialogs.py ::
   global_search_no_results_text_stays_inside_the_dialog.
@@ -2492,7 +2499,7 @@ accessibility.
 
 ### T2. Theme import trial
 
-- **Rule**: A theme with CSS goes on probation and stays only on Keep; the countdown (10 s) reverts it
+- **Rule**: An imported theme, tokens only or with CSS, goes on probation and stays only on Keep; the countdown (10 s) reverts it
   with no click, and leaving the Themes page mid-trial reverts it and puts back the theme an import
   replaced. A revert puts back the previous theme only while the trial's theme is still the active one:
   a theme the user picked meanwhile stays (the unkept import is removed all the same). Importing again
@@ -2500,7 +2507,7 @@ accessibility.
   the theme from before the first import and to the theme it replaced, never to the first import, and
   nothing is kept without Keep.
 - **Why**: Bug reports.
-- **Pinned by**: ui/features/settings/themes/ThemesPage.test.tsx (all six); journeys/test_appearance.py
+- **Pinned by**: ui/features/settings/themes/ThemesPage.test.tsx (all seven, the token-only one included); journeys/test_appearance.py
   :: a_theme_picked_during_an_import_trial_stays_when_leaving_the_page,
   reimporting_a_theme_during_its_trial_does_not_keep_it.
 
@@ -2626,10 +2633,23 @@ accessibility.
   registrations down, so it can never block quitting; it can still be switched off. Once the
   runtime is stopped (the app is being disposed) nothing starts again and settings changes are no
   longer followed; a retry never starts a plugin that was switched off meanwhile; an error reported
-  after a plugin stopped is ignored.
+  after a plugin stopped is ignored. A plugin whose `stop` hangs shows as failed while it is
+  disabled (until it is switched on or off again): the card reports what happened, and it can still
+  be switched off. `ctx.stores` is read-only by type only: plugins are trusted, compiled-in code (no
+  permission model, like Vencord), so nothing stops one reaching a store's actions at runtime. A
+  command's `enabled()` that throws counts as disabled and is reported once against the plugin, from
+  `execute`, the key dispatcher and the palette. A send transform that has not settled after the same
+  3 s is skipped and reported once, like one that throws: the message is sent without it. Every
+  registry rejects a second entry with an id the same plugin already used there (like commands and
+  slash commands), which fails that plugin's `start` ("… is already registered"). A plugin keybind
+  that a core command already holds still loses, and is reported once per start in the plugin's card
+  (each collision in the log).
 - **Why**: Plan (plugin platform); bug reports.
 - **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all); core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
-  booster or transform that keeps throwing once, until Retry; ui/features/settings/
+  booster or transform that keeps throwing once, until Retry, rejects a duplicate id within one
+  plugin in every registry, reports a plugin keybind that collides with a core one;
+  core/plugins/plugins.test.ts :: skips a transform that never settles; core/commands/commands.test.ts ::
+  treats an enabled() that throws as disabled, skips a command whose enabled() throws; ui/features/settings/
   plugins/*.test.tsx (Reset to defaults); core/stores/settings.test.ts :: resets a plugin to its
   defaults but keeps the keys it is told to; core/stores/settings.p4.test.ts; core/services/
   services.test.ts :: runs the draft pipeline on an edit too; core/plugins/plugins.test.ts :: Clear

@@ -119,7 +119,11 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
     if (trimmed === '') return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      setSearch({ status: 'searching', query: trimmed, results: [] });
+      // The same query retyped after clearing: its earlier results stay on screen while the scan
+      // runs again (partial results would shrink them), so the list never blanks.
+      const shown = shownSearch.current;
+      const kept = shown.status === 'done' && shown.query === trimmed ? shown.results : null;
+      setSearch({ status: 'searching', query: trimmed, results: kept ?? [] });
       seen.current = messagesInMemory(
         stores.messages.getState().windows,
         stores.conversations.getState().lastMessage,
@@ -130,7 +134,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
           signal: controller.signal,
           nameFor,
           onPartial: (results) => {
-            if (!controller.signal.aborted)
+            if (!controller.signal.aborted && !kept)
               setSearch({ status: 'searching', query: trimmed, results });
           },
         })

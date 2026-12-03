@@ -201,6 +201,28 @@ describe('CommandRegistry', () => {
     expect(await reg.execute('missing')).toBe(false);
   });
 
+  it('treats an enabled() that throws as disabled and reports it against the owner, once', async () => {
+    const onError = vi.fn();
+    const reg = new CommandRegistry(onError);
+    const run = vi.fn();
+    reg.register(
+      {
+        id: 'x',
+        title: 'X',
+        enabled: () => {
+          throw new Error('boom');
+        },
+        run,
+      },
+      'plugin-x',
+    );
+    await expect(reg.execute('x')).resolves.toBe(false);
+    await expect(reg.execute('x')).resolves.toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]?.[1]).toMatchObject({ id: 'x', owner: 'plugin-x' });
+  });
+
   it('resolves overrides and finds conflicts', () => {
     const commands = [
       { id: 'a', title: 'A', keybind: 'Mod+K', run: () => undefined },
@@ -229,6 +251,30 @@ describe('KeybindDispatcher', () => {
     expect(run).not.toHaveBeenCalled();
     later!();
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('skips a command whose enabled() throws and reports it, without throwing', () => {
+    const onError = vi.fn();
+    const reg = new CommandRegistry(onError);
+    const run = vi.fn();
+    reg.register(
+      {
+        id: 'bad',
+        title: 'Bad',
+        keybind: 'Mod+J',
+        enabled: () => {
+          throw new Error('boom');
+        },
+        run: vi.fn(),
+      },
+      'plugin-x',
+    );
+    reg.register({ id: 'good', title: 'Good', keybind: 'Mod+J', run });
+    const d = new KeybindDispatcher(reg, () => ({}), false);
+    expect(d.handle(ev('j', { ctrlKey: true }), { inEditable: false })).toBe('good');
+    expect(run).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]?.[1]).toMatchObject({ id: 'bad', owner: 'plugin-x' });
   });
 
   it('dispatches matching commands, honouring editable focus', () => {

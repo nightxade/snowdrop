@@ -348,9 +348,9 @@ import reports "Removed N remote references from the theme CSS (privacy)".
 After import:
 
 - Importing a theme whose id you already have asks before replacing it.
-- A theme **with CSS** applies on probation: a "Keep this theme?" bar counts
-  down 10 seconds and reverts automatically unless you press Keep, so CSS that
-  hides the UI can't stick. The bar can't be restyled by the CSS on trial: it
+- An imported theme (tokens only or with CSS) applies on probation: a "Keep this
+  theme?" bar counts down 10 seconds and reverts automatically unless you press
+  Keep, so CSS or colours that hide the UI can't stick. The bar can't be restyled by the CSS on trial: it
   lives in a shadow root on a host with `!important` inline styles, and uses
   plain system colours. (Another element drawn over it is the one thing that
   can still hide it; the countdown is the backstop.)

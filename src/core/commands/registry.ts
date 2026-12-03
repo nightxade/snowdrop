@@ -41,6 +41,7 @@ export class DuplicateCommandError extends Error {
 
 export class CommandRegistry {
   private readonly list = new ObservableList<RegisteredCommand>();
+  private readonly reportedEnabled = new WeakSet<object>();
 
   constructor(
     private readonly onError: (error: unknown, command: RegisteredCommand) => void = defaultOnError,
@@ -65,10 +66,26 @@ export class CommandRegistry {
     return this.list.subscribe(fn);
   }
 
+  /**
+   * Whether a command may run now. An `enabled()` that throws counts as disabled and is
+   * reported once against the command's owner (it runs on every key press and palette open).
+   */
+  isEnabled(command: RegisteredCommand): boolean {
+    try {
+      return command.enabled?.() !== false;
+    } catch (error) {
+      if (!this.reportedEnabled.has(command)) {
+        this.reportedEnabled.add(command);
+        this.onError(error, command);
+      }
+      return false;
+    }
+  }
+
   /** Runs a command, isolating errors. Resolves false if missing, disabled or failed. */
   async execute(id: string): Promise<boolean> {
     const command = this.get(id);
-    if (!command || command.enabled?.() === false) return false;
+    if (!command || !this.isEnabled(command)) return false;
     try {
       await command.run();
       return true;
@@ -140,7 +157,7 @@ export class KeybindDispatcher {
       const kb = bindings.get(command.id);
       if (!kb || !matchesKeybind(event, kb, this.isMac)) continue;
       if (context.inEditable && !command.allowInInputs) continue;
-      if (command.enabled?.() === false) continue;
+      if (!this.registry.isEnabled(command)) continue;
       const run = () => void this.registry.execute(command.id);
       if (context.defer) context.defer(run);
       else run();

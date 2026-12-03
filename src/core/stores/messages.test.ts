@@ -26,9 +26,24 @@ describe('messagesStore windows', () => {
     store.getState().remove(conv, b.id);
     expect(store.getState().gone).toEqual({ [b.id]: true });
     store.getState().removeMany(conv, [c.id, d.id]);
-    expect(Object.keys(store.getState().gone).sort()).toEqual([b.id, c.id].sort());
+    // d was never in the window: it is still a removed message (see the next test).
+    expect(Object.keys(store.getState().gone).sort()).toEqual([b.id, c.id, d.id].sort());
     store.getState().closeWindow(conv);
-    expect(Object.keys(store.getState().gone)).toHaveLength(2);
+    expect(Object.keys(store.getState().gone)).toHaveLength(3);
+  });
+
+  it('remembers an id removed outside every loaded window as gone, leaving windows alone', () => {
+    const store = createMessagesStore();
+    const [a, b, c] = [m('a', 10), m('a', 20), m('a', 30)] as [Message, Message, Message];
+    store.getState().replaceWindow(conv, [], { hasMoreBefore: true, hasMoreAfter: false });
+    const before = store.getState().windows;
+    store.getState().remove(conv, a.id);
+    store.getState().removeMany(conv, [b.id, c.id]);
+    expect(Object.keys(store.getState().gone).sort()).toEqual([a.id, b.id, c.id].sort());
+    expect(store.getState().windows).toBe(before);
+    // A conversation with no window at all is left alone: nothing there changes for any reader.
+    store.getState().remove(conversationIdFor('never-opened'), m('z', 1).id);
+    expect(Object.keys(store.getState().gone)).toHaveLength(3);
   });
 
   it('orders by seq across pages and live appends', () => {

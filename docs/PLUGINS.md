@@ -145,8 +145,9 @@ ctx.settings.subscribe((values) => {
 - `start` and `stop` each get 3 seconds (`PLUGIN_HOOK_TIMEOUT_MS`). A hook that
   hasn't settled by then marks the plugin **failed** ("didn't start in time" /
   "didn't stop in time"), its registrations are undone, and shutdown carries
-  on without it; it can still be switched off. Don't leave a hook waiting on
-  something that may never happen.
+  on without it; it can still be switched off. A plugin whose `stop` hangs
+  therefore shows as failed even while it is switched off, until it is toggled
+  again. Don't leave a hook waiting on something that may never happen.
 - After the app shuts the runtime down nothing starts again, and a plugin
   that was switched off while a Retry was queued stays off.
 
@@ -180,11 +181,16 @@ boundaries.
 | `ctx.composer.addAccessory(id, Component)`  | Rendered inside the composer field (props `{ conversationId, descriptionId }`).    |
 | `ctx.toast(message, kind?)`                 | An in-app toast.                                                                   |
 | `ctx.log.info / warn / error`               | Console logging prefixed with `[plugin:<id>]`.                                     |
-| `ctx.stores`                                | Read-only access to every store.                                                   |
+| `ctx.stores`                                | Read-only access to every store (by type only: see below).                         |
 | `ctx.backend`                               | A narrow messaging facade.                                                         |
 | `ctx.settings`                              | This plugin's typed settings (above).                                              |
 | `ctx.onDispose(fn)`                         | Extra cleanup on stop.                                                             |
 | `ctx.pluginId`                              | The plugin's id.                                                                   |
+
+`ctx.stores` is read-only by **type** only: at runtime a plugin holds the real
+stores, so nothing stops it calling a store's actions. That fits the trust
+model above (plugins are compiled-in, trusted code; there is no permission
+system), but treat the types as the contract.
 
 ### Commands
 
@@ -202,6 +208,11 @@ ctx.commands.register({
 
 await ctx.commands.execute(CoreCommand.ToggleMemberList); // false if missing/disabled
 ```
+
+A keybind that a core command already holds never fires (core wins). The plugin
+is told once per start, in its card ("Failed in command "…" keybind: …"), and each
+collision is logged. A keybind the user has rebound away from the core command
+does not count.
 
 Other `Command` fields: `allowInInputs` (fire even while typing in a text
 field) and `hidden` (keep out of the palette). Keybinds are portable strings
@@ -568,9 +579,11 @@ A plugin bug stays inside the plugin:
 | `start` throws or rejects                | Everything it registered so far is disposed, the plugin is marked **failed**, other plugins carry on.         |
 | A component throws while rendering       | Its `PluginBoundary` shows one small "Name failed" chip with a Retry button per plugin (not one per message). |
 | A send transform throws / returns junk   | That transform is skipped and reported; the message is still sent.                                            |
+| A send transform never settles (3 s)     | Skipped and reported once, like one that throws; the message is still sent without it.                        |
 | A typing guard throws                    | Treated as "allow".                                                                                           |
 | A booster throws                         | Skipped; the next booster is asked.                                                                           |
 | A command's `run` throws                 | Reported; `execute` resolves `false`.                                                                         |
+| A command's `enabled` throws             | The command counts as disabled (key, palette, `execute`); reported once.                                      |
 | A key layer's `onKey` throws             | That layer is skipped for this key.                                                                           |
 | `onClick` / `onSelect` throws or rejects | Reported (hover actions, menu items, header buttons).                                                         |
 | `visible` throws                         | The entry is hidden; reported once.                                                                           |
@@ -589,7 +602,10 @@ Retry, and the boundary also resets by itself when the plugin supplies a new
 component (e.g. after being re-enabled).
 Duplicate ids are errors too: two plugins with one id throw
 `DuplicatePluginError` at construction, and a duplicate command id or slash
-name makes the second plugin's `start` fail.
+name makes the second plugin's `start` fail. So does a second hover action,
+menu item, header button, settings panel, style, accessory, decoration, status
+item or key layer with an id the same plugin already registered
+("… is already registered"; the same id in two different registries is fine).
 
 ## Registering a plugin
 

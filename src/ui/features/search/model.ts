@@ -11,6 +11,9 @@ export interface SnippetPart {
 const WINDOW = 140;
 const LEAD = 36;
 
+const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
+
 /**
  * What a message reads as in a result: its body with each mention's
  * placeholder replaced by `@name`, or a poll's question. The text the
@@ -46,7 +49,10 @@ export function snippetParts(raw: string, terms: readonly string[]): SnippetPart
     const space = text.indexOf(' ', start);
     if (space !== -1 && space < first) start = space + 1;
   }
-  const end = Math.min(text.length, start + WINDOW);
+  // Never cut a surrogate pair: step back onto its first half, forward past its last.
+  if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start--;
+  let end = Math.min(text.length, start + WINDOW);
+  if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) end++;
   const marks = new Array<boolean>(end - start).fill(false);
   for (const t of terms) {
     if (t === '') continue;

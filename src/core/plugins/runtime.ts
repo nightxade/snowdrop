@@ -3,6 +3,7 @@
  * enable state persisted in settings, and error isolation (a plugin that
  * throws while starting is marked failed and cleaned up; others carry on).
  */
+import { resolveKeybinds, serializeKeybind, type Command } from '@/core/commands';
 import { parseConversationId } from '@/core/domain';
 import { createLogger, DisposableStore, type Disposer, type Unsubscribe } from '@/core/lib';
 import type { Registries } from './registries';
@@ -377,6 +378,42 @@ export class PluginRuntime {
     };
     const stores = this.host.stores;
 
+    // Like commands and slash commands, every other registry rejects a second entry with the same
+    // id from one plugin (React keys derive from the id), so the plugin's start fails loudly.
+    const unique = (
+      list: { list(): readonly { owner: string; id: string }[] },
+      kind: string,
+      entryId: string,
+    ): void => {
+      if (list.list().some((e) => e.owner === id && e.id === entryId))
+        throw new Error(`${kind} "${entryId}" is already registered`);
+    };
+
+    // A plugin keybind that a core command already holds never fires (core wins). Said once per
+    // start in the plugin's card, and each collision in the log, so a dead key is never silent.
+    let keybindReported = false;
+    const noteKeybindConflict = (command: Command): void => {
+      if (!command.keybind) return;
+      const commands = r.commands.all();
+      const bindings = resolveKeybinds(commands, settingsStore.getState().keybinds);
+      const mine = bindings.get(command.id);
+      if (!mine) return;
+      const combo = serializeKeybind(mine);
+      const core = commands.find((c) => {
+        const kb = bindings.get(c.id);
+        return c.owner === 'core' && c.id !== command.id && kb && serializeKeybind(kb) === combo;
+      });
+      if (!core) return;
+      const message = `Keybind ${command.keybind} of "${command.id}" is already used by core command "${core.id}", so it does nothing`;
+      pluginLog.warn(message);
+      if (keybindReported) return;
+      keybindReported = true;
+      const error = new Error(message);
+      const where = `command "${command.id}" keybind`;
+      this.report(error, id, where);
+      this.reportRuntimeError(id, error, where);
+    };
+
     let styleCounter = 0;
     return {
       pluginId: id,
@@ -396,17 +433,31 @@ export class PluginRuntime {
           ),
       },
       commands: {
-        register: (command) => track(r.commands.register(command, id)),
+        register: (command) => {
+          const off = track(r.commands.register(command, id));
+          noteKeybindConflict(command);
+          return off;
+        },
         execute: (commandId) => r.commands.execute(commandId),
       },
-      keys: { addLayer: (layer) => track(r.keyLayers.add(layer, id)) },
+      keys: {
+        addLayer: (layer) => {
+          if (r.keyLayers.layers().some((e) => e.owner === id && e.layer.id === layer.id))
+            throw new Error(`Key layer "${layer.id}" is already registered`);
+          return track(r.keyLayers.add(layer, id));
+        },
+      },
       composer: {
-        addAccessory: (entryId, component) =>
-          track(r.composerAccessories.add({ id: entryId, component, owner: id })),
+        addAccessory: (entryId, component) => {
+          unique(r.composerAccessories, 'Composer accessory', entryId);
+          return track(r.composerAccessories.add({ id: entryId, component, owner: id }));
+        },
       },
       statusBar: {
-        addItem: (entryId, component) =>
-          track(r.statusItems.add({ id: entryId, component, owner: id })),
+        addItem: (entryId, component) => {
+          unique(r.statusItems, 'Status item', entryId);
+          return track(r.statusItems.add({ id: entryId, component, owner: id }));
+        },
       },
       slash: {
         register: (command) => {
@@ -425,20 +476,43 @@ export class PluginRuntime {
         },
         react: (message, emoji) => actions.react(message, emoji),
         copy: (message) => actions.copy(message),
-        addAccessory: (entryId, component) =>
-          track(r.messageAccessories.add({ id: entryId, component, owner: id })),
-        addDecoration: (entryId, component) =>
-          track(r.messageDecorations.add({ id: entryId, component, owner: id })),
-        addHoverAction: (action) => track(r.hoverActions.add({ ...action, owner: id })),
+        addAccessory: (entryId, component) => {
+          unique(r.messageAccessories, 'Message accessory', entryId);
+          return track(r.messageAccessories.add({ id: entryId, component, owner: id }));
+        },
+        addDecoration: (entryId, component) => {
+          unique(r.messageDecorations, 'Message decoration', entryId);
+          return track(r.messageDecorations.add({ id: entryId, component, owner: id }));
+        },
+        addHoverAction: (action) => {
+          unique(r.hoverActions, 'Hover action', action.id);
+          return track(r.hoverActions.add({ ...action, owner: id }));
+        },
       },
       menus: {
-        add: (location, item) => track(r.menus[location].add({ ...item, owner: id })),
+        add: (location, item) => {
+          unique(r.menus[location], 'Menu item', item.id);
+          return track(r.menus[location].add({ ...item, owner: id }));
+        },
       },
-      headerBar: { addButton: (button) => track(r.headerButtons.add({ ...button, owner: id })) },
-      settingsPanels: { add: (panel) => track(r.settingsPanels.add({ ...panel, owner: id })) },
+      headerBar: {
+        addButton: (button) => {
+          unique(r.headerButtons, 'Header button', button.id);
+          return track(r.headerButtons.add({ ...button, owner: id }));
+        },
+      },
+      settingsPanels: {
+        add: (panel) => {
+          unique(r.settingsPanels, 'Settings panel', panel.id);
+          return track(r.settingsPanels.add({ ...panel, owner: id }));
+        },
+      },
       styles: {
-        inject: (css, styleId) =>
-          track(r.styles.add({ id: styleId ?? `style-${++styleCounter}`, css, owner: id })),
+        inject: (css, styleId) => {
+          const entryId = styleId ?? `style-${++styleCounter}`;
+          unique(r.styles, 'Style', entryId);
+          return track(r.styles.add({ id: entryId, css, owner: id }));
+        },
       },
       notifications: {
         addBooster: (boost) => track(r.notificationBoosters.add({ boost, owner: id })),

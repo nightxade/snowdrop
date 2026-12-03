@@ -427,6 +427,28 @@ describe('Registries pipeline', () => {
     expect(onError).toHaveBeenCalledWith(expect.any(Error), 'b', 'send transform');
   });
 
+  it('skips a transform that never settles, reports it once, and lets the send go on', async () => {
+    const onError = vi.fn<(error: unknown, owner: string, where: string) => void>();
+    const r = new Registries(onError, undefined, { hookTimeoutMs: 20 });
+    r.sendTransforms.add({
+      owner: 'hung',
+      transform: () => new Promise<OutgoingDraft>(() => undefined),
+    });
+    r.sendTransforms.add({ owner: 'ok', transform: (d) => ({ ...d, text: `${d.text}!` }) });
+    const settled = await Promise.race([
+      r.transform(draft('x')),
+      new Promise<null>((resolve) =>
+        setTimeout(() => {
+          resolve(null);
+        }, 500),
+      ),
+    ]);
+    expect(settled).toEqual(draft('x!'));
+    await r.transform(draft('y'));
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), 'hung', 'send transform');
+  });
+
   it('combines typing guards, treating a throwing guard as permissive', () => {
     const r = new Registries(vi.fn());
     expect(r.allowsTyping(conv)).toBe(true);

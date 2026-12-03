@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { conversationIdFor, makeMessage } from '@/core/domain/testing';
 import { directConversationId, type Conversation, type Message } from '@/core/domain';
+import { KeybindDispatcher } from '@/core/commands';
 import { createStores } from '@/core/stores';
 import { Registries } from './registries';
 import { PluginRuntime } from './runtime';
@@ -265,5 +266,102 @@ describe('plugin API (P6)', () => {
     expect((entry?.component as () => string)()).toBe('NORMAL');
     await runtime.stop('p');
     expect(registries.statusItems.list()).toEqual([]);
+  });
+  it('rejects a duplicate id within one plugin in every registry, like commands do', async () => {
+    const C = () => null;
+    const registrations: Record<string, (ctx: PluginContext) => void> = {
+      'message accessory': (ctx) => {
+        ctx.messages.addAccessory('d', C);
+        ctx.messages.addAccessory('d', C);
+      },
+      'message decoration': (ctx) => {
+        ctx.messages.addDecoration('d', C);
+        ctx.messages.addDecoration('d', C);
+      },
+      'hover action': (ctx) => {
+        const action = { id: 'd', label: 'D', icon: C, onClick: () => undefined };
+        ctx.messages.addHoverAction(action);
+        ctx.messages.addHoverAction(action);
+      },
+      'menu item': (ctx) => {
+        const item = { id: 'd', label: 'D', onSelect: () => undefined };
+        ctx.menus.add('message', item);
+        ctx.menus.add('message', item);
+      },
+      'header button': (ctx) => {
+        const button = { id: 'd', label: 'D', icon: C, onClick: () => undefined };
+        ctx.headerBar.addButton(button);
+        ctx.headerBar.addButton(button);
+      },
+      'settings panel': (ctx) => {
+        ctx.settingsPanels.add({ id: 'd', title: 'D', component: C });
+        ctx.settingsPanels.add({ id: 'd', title: 'D', component: C });
+      },
+      style: (ctx) => {
+        ctx.styles.inject('a{}', 'd');
+        ctx.styles.inject('b{}', 'd');
+      },
+      'composer accessory': (ctx) => {
+        ctx.composer.addAccessory('d', C);
+        ctx.composer.addAccessory('d', C);
+      },
+      'status item': (ctx) => {
+        ctx.statusBar.addItem('d', C);
+        ctx.statusBar.addItem('d', C);
+      },
+      'key layer': (ctx) => {
+        ctx.keys.addLayer({ id: 'd', onKey: () => false });
+        ctx.keys.addLayer({ id: 'd', onKey: () => false });
+      },
+    };
+    for (const [name, register] of Object.entries(registrations)) {
+      const { runtime } = setup(register);
+      await runtime.startAll();
+      expect(runtime.get('p')?.status, name).toBe('failed');
+      expect(String(runtime.get('p')?.error), name).toMatch(/already registered/u);
+      await runtime.stopAll();
+    }
+  });
+
+  it('allows the same id in different registries and after the first is disposed', async () => {
+    const C = () => null;
+    const { runtime, registries } = setup((ctx) => {
+      ctx.messages.addAccessory('same', C);
+      ctx.messages.addDecoration('same', C);
+      ctx.composer.addAccessory('same', C);
+      const off = ctx.statusBar.addItem('same', C);
+      off();
+      ctx.statusBar.addItem('same', C);
+    });
+    await runtime.startAll();
+    expect(runtime.get('p')?.status).toBe('running');
+    expect(registries.statusItems.list()).toHaveLength(1);
+  });
+
+  it('reports a plugin keybind that collides with a core one, once per plugin', async () => {
+    const { runtime, registries, onError, stores } = setup((ctx) => {
+      ctx.commands.register({ id: 'p.a', title: 'A', keybind: 'Mod+K', run: () => undefined });
+      ctx.commands.register({ id: 'p.b', title: 'B', keybind: 'Mod+K', run: () => undefined });
+      ctx.commands.register({ id: 'p.c', title: 'C', keybind: 'Mod+Alt+9', run: () => undefined });
+      ctx.commands.register({ id: 'p.d', title: 'D', keybind: 'Mod+L', run: () => undefined });
+    });
+    registries.commands.register({ id: 'core.k', title: 'K', keybind: 'Mod+K', run: vi.fn() });
+    registries.commands.register({ id: 'core.l', title: 'L', keybind: 'Mod+L', run: vi.fn() });
+    // The user moved core.l elsewhere: no collision for p.d.
+    stores.settings.getState().setKeybind('core.l', 'Mod+Alt+L');
+    await runtime.startAll();
+    expect(runtime.get('p')?.status).toBe('running');
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledWith(
+      expect.any(Error),
+      'p',
+      expect.stringContaining('keybind'),
+    );
+    expect(String((onError.mock.calls[0] as unknown[])[0])).toContain('core.k');
+    expect(runtime.get('p')?.runtimeError?.where).toContain('keybind');
+    // Core still wins.
+    const d = new KeybindDispatcher(registries.commands, () => ({}), false);
+    const key = { key: 'k', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false };
+    expect(d.handle(key, { inEditable: false })).toBe('core.k');
   });
 });

@@ -48,8 +48,8 @@ const GONE_CAP = 500;
 export interface MessagesState {
   windows: Record<ConversationId, ConversationWindow>;
   /**
-   * Ids removed from a loaded window because the message was deleted or expired (not merely evicted
-   * to bound memory, or closed with its window). Bounded, oldest forgotten first.
+   * Ids of messages that were deleted or expired, whether or not a loaded window held them (not
+   * merely evicted to bound memory, or closed with its window). Bounded, oldest forgotten first.
    */
   gone: Record<MessageId, true>;
 
@@ -257,18 +257,27 @@ export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
       },
       remove: (conversationId, id) => {
         const w = windowOf(conversationId);
-        if (!(id in w.byId)) return;
+        if (!(id in w.byId)) {
+          // Outside a loaded window the message is still gone (search drops it); a chat with no
+          // window at all changes nothing for any reader, so the store is not touched.
+          if (conversationId in get().windows) set((s) => goneWith([id], s.windows));
+          return;
+        }
         set((s) => goneWith([id], { ...s.windows, [conversationId]: removeFrom(w, id) }));
       },
       removeMany: (conversationId, ids) => {
+        if (ids.length === 0) return;
         const w = windowOf(conversationId);
-        const gone = new Set(ids.filter((id) => id in w.byId));
-        if (gone.size === 0) return;
+        const inWindow = new Set(ids.filter((id) => id in w.byId));
+        if (inWindow.size === 0) {
+          if (conversationId in get().windows) set((s) => goneWith(ids, s.windows));
+          return;
+        }
         const byId = Object.fromEntries(
-          Object.entries(w.byId).filter(([id]) => !gone.has(id as MessageId)),
+          Object.entries(w.byId).filter(([id]) => !inWindow.has(id as MessageId)),
         );
-        const next = { ...w, ids: w.ids.filter((x) => !gone.has(x)), byId };
-        set((s) => goneWith([...gone], { ...s.windows, [conversationId]: next }));
+        const next = { ...w, ids: w.ids.filter((x) => !inWindow.has(x)), byId };
+        set((s) => goneWith(ids, { ...s.windows, [conversationId]: next }));
       },
       closeWindow: (conversationId) => {
         if (!(conversationId in get().windows)) return;

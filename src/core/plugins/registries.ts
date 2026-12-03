@@ -12,6 +12,7 @@ import type { Contact, Conversation, ConversationId, Message } from '@/core/doma
 import { createLogger, ObservableList } from '@/core/lib';
 import { isValidDraft, type DraftPipeline, type OutgoingDraft } from '@/core/services';
 import type { SpaceId } from '@/core/stores';
+import { PLUGIN_HOOK_TIMEOUT_MS, PluginHookTimeoutError } from './runtime';
 
 /**
  * A UI component contributed by a plugin, typed by its props: a React
@@ -188,6 +189,7 @@ export class Registries implements DraftPipeline {
    * A restart (Retry, or off and on) registers new entries, so they are reported afresh.
    */
   private readonly reportedHooks = new WeakSet<object>();
+  private readonly hookTimeoutMs: number;
 
   constructor(
     private readonly onError: (
@@ -196,7 +198,9 @@ export class Registries implements DraftPipeline {
       where: string,
     ) => void = defaultOnError,
     commands?: CommandRegistry,
+    options: { hookTimeoutMs?: number } = {},
   ) {
+    this.hookTimeoutMs = options.hookTimeoutMs ?? PLUGIN_HOOK_TIMEOUT_MS;
     this.keyLayers = new KeyLayerStack((error, entry) => {
       this.onError(error, entry.owner, `key layer "${entry.layer.id}"`);
     });
@@ -258,7 +262,9 @@ export class Registries implements DraftPipeline {
     let current = draft;
     for (const entry of this.sendTransforms.list()) {
       try {
-        const next: unknown = await entry.transform(current);
+        const result = entry.transform(current);
+        // A synchronous transform costs no timer and no extra turns (a send's timing is unchanged).
+        const next: unknown = isThenable(result) ? await this.bounded(result) : result;
         if (isValidDraft(next, current)) current = next;
         else
           this.reportHook(
@@ -271,6 +277,21 @@ export class Registries implements DraftPipeline {
       }
     }
     return current;
+  }
+
+  /** Waits for a transform's promise, giving up (rejecting) when it hasn't settled within the hook bound. */
+  private async bounded<T>(work: PromiseLike<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new PluginHookTimeoutError('A send transform did not finish in time'));
+      }, this.hookTimeoutMs);
+    });
+    try {
+      return await Promise.race([work, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   allowsTyping(conversationId: ConversationId): boolean {
@@ -309,6 +330,10 @@ export class Registries implements DraftPipeline {
       .map((s) => `/* ${s.owner}:${s.id} */\n${s.css}`)
       .join('\n');
   }
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as { then?: unknown } | null)?.then === 'function';
 }
 
 function defaultOnError(error: unknown, owner: string, where: string): void {

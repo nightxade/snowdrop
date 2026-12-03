@@ -295,4 +295,35 @@ describe('Search all chats', () => {
     const results = await axe(dialog, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations).toEqual([]);
   });
+  it('keeps the earlier results on screen when the same query is retyped after clearing', async () => {
+    const snowdrop = await bootDemo();
+    await seed(snowdrop, ['first zebrafish sighting', 'second zebrafish sighting']);
+    const real = snowdrop.repository.search.bind(snowdrop.repository);
+    // A scan slow enough to be seen between renders.
+    vi.spyOn(snowdrop.repository, 'search').mockImplementation(
+      (text, q) =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            resolve(real(text, q));
+          }, 120),
+        ),
+    );
+    const { input, dialog } = await open();
+    type(input, 'zebrafish');
+    await waitFor(() => {
+      expect(within(dialog).getByRole('status').textContent).toContain('2 messages found');
+    });
+    type(input, '');
+    type(input, 'zebrafish');
+    // Through the debounce and the second scan, looking after every flushed render.
+    const counts: number[] = [];
+    for (let i = 0; i < 25; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      counts.push(within(dialog).queryAllByRole('option').length);
+    }
+    expect(counts).not.toContain(0);
+    expect(within(dialog).getByRole('status').textContent).toContain('2 messages found');
+  });
 });

@@ -29,6 +29,18 @@ describe('snippetParts', () => {
     expect(joined(parts).length).toBeLessThan(200);
   });
 
+  it('never cuts a surrogate pair in half at either end of the excerpt', () => {
+    const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
+    // Try every alignment so both a cut start and a cut end land inside an emoji.
+    for (let pad = 0; pad < 4; pad++) {
+      const text = 'x'.repeat(11 + pad) + '😀'.repeat(40) + 'zneedle' + 'y'.repeat(200);
+      const out = joined(snippetParts(text, ['needle']));
+      expect(lone.test(out)).toBe(false);
+      const tail = 'x'.repeat(pad) + '😀'.repeat(100) + 'needle' + '😀'.repeat(100);
+      expect(lone.test(joined(snippetParts(tail, ['needle'])))).toBe(false);
+    }
+  });
+
   it('collapses newlines to spaces', () => {
     expect(joined(snippetParts('one\n\ntwo', ['two']))).toBe('one two');
   });
