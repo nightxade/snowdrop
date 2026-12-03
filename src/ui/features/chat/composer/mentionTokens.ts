@@ -15,6 +15,41 @@ export interface MentionToken {
   label: string;
 }
 
+/**
+ * The id of an entry that holds a place in the per-occurrence list without being a mention: a
+ * label typed (or pasted) by hand. It keeps the pairing of the picks after it, and is sent as text.
+ */
+export const NO_MENTION = '';
+
+/** How many removed mentions are kept to come back by undo, paste or retyping. */
+export const MAX_STASHED_MENTIONS = 20;
+
+/** A mention whose text went away, with where it stood, kept in case the same text comes back. */
+export interface StashedMention {
+  token: MentionToken;
+  at: number;
+}
+
+/** The tokens of a draft with the mentions removed from its text. */
+export interface MentionState {
+  tokens: readonly MentionToken[];
+  stash: readonly StashedMention[];
+}
+
+/** What a text change replaced, in the old text (`end` exclusive). */
+export interface EditRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * What is known about an edit at the time it happens: the exact range a programmatic replace
+ * covered, or the field's selection before the user's change and its caret after it.
+ */
+export type EditHint =
+  | { kind: 'range'; start: number; end: number }
+  | { kind: 'selection'; start: number; end: number; caret: number };
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
@@ -43,8 +78,11 @@ export function encodeMentions(
     const ids = byLabel.get(label) as string[];
     const n = used.get(label) ?? 0;
     used.set(label, n + 1);
-    // Past the last id (a label typed or pasted without a pick) the last id is reused.
-    mentionIds.push(ids[Math.min(n, ids.length - 1)] as string);
+    // Past the last id (a label pasted by something that did not go through the draft) the last
+    // id is reused. A "no token" entry is a typed occurrence: it stays the text it is.
+    const id = ids[Math.min(n, ids.length - 1)] as string;
+    if (id === NO_MENTION) return label;
+    mentionIds.push(id);
     return MENTION_PLACEHOLDER;
   });
   return { text: out, mentionIds };
@@ -68,19 +106,40 @@ function occurrences(text: string, labels: ReadonlySet<string>): Occurrence[] {
   }));
 }
 
+function fits(prev: string, next: string, start: number, end: number): boolean {
+  if (start < 0 || end < start || end > prev.length) return false;
+  const rest = prev.length - end;
+  return (
+    next.length >= start + rest &&
+    next.startsWith(prev.slice(0, start)) &&
+    next.endsWith(prev.slice(end))
+  );
+}
+
 /**
- * The tokens left after the text changed from `prev` to `next`. Tokens are kept in the order of
- * their label's occurrences (the n-th occurrence of a label is the n-th token with that label), so
- * a mention deleted or edited in the text must lose its own token: the people still mentioned keep
- * theirs, and one picked later is not mistaken for the one removed.
+ * The range of `prev` the change to `next` replaced, from what the field knew when it happened;
+ * undefined when the hint does not fit the two texts (then the caller diffs them instead).
  */
-export function pruneMentions(
+export function resolveEditRange(
   prev: string,
   next: string,
-  tokens: readonly MentionToken[],
-): MentionToken[] {
-  if (prev === next || tokens.length === 0) return [...tokens];
-  const labels = new Set(tokens.filter((t) => t.label.length > 1).map((t) => t.label));
+  hint: EditHint | undefined,
+): EditRange | undefined {
+  if (!hint) return undefined;
+  let start = hint.start;
+  let end = hint.end;
+  if (hint.kind === 'selection' && start === end) {
+    // No selection: typing or pasting at the caret, Backspace before it, Delete after it.
+    const caret = hint.caret;
+    if (caret < start) start = caret;
+    else if (caret === start && prev.length > next.length)
+      end = start + (prev.length - next.length);
+  }
+  return fits(prev, next, start, end) ? { start, end } : undefined;
+}
+
+/** The common-prefix/suffix guess at what changed, for edits whose real range is unknown. */
+function diffRange(prev: string, next: string): EditRange {
   let prefix = 0;
   const shortest = Math.min(prev.length, next.length);
   while (prefix < shortest && prev[prefix] === next[prefix]) prefix++;
@@ -91,55 +150,167 @@ export function pruneMentions(
   ) {
     suffix++;
   }
-  const changedEnd = prev.length - suffix;
+  return { start: prefix, end: prev.length - suffix };
+}
+
+function groupByLabel(tokens: readonly MentionToken[]): Map<string, MentionToken[]> {
+  const groups = new Map<string, MentionToken[]>();
+  for (const t of tokens) {
+    const group = groups.get(t.label);
+    if (group) group.push(t);
+    else groups.set(t.label, [t]);
+  }
+  return groups;
+}
+
+function flatten(groups: ReadonlyMap<string, readonly MentionToken[]>): MentionToken[] {
+  return [...groups.values()].flat();
+}
+
+function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** The newest `MAX_STASHED_MENTIONS`. */
+function bounded(stash: StashedMention[]): StashedMention[] {
+  return stash.length > MAX_STASHED_MENTIONS ? stash.slice(-MAX_STASHED_MENTIONS) : stash;
+}
+
+/**
+ * The mentions of a draft after its text changed from `prev` to `next`. Tokens are kept in the
+ * order of their label's occurrences (the n-th occurrence of a label is the n-th entry with that
+ * label; a typed occurrence holds its place as a "no token" entry), so a mention deleted or edited
+ * in the text loses its own token and the people still mentioned keep theirs.
+ *
+ * `range` is what the edit really replaced in `prev` (the textarea's selection); without it the
+ * change is guessed by diffing the texts. A removed token is stashed with where it stood; when its
+ * label comes back (undo, paste, retyping) the stashed token is restored in place of a plain
+ * occurrence. Nothing is restored by a pick (see `pickMention`).
+ */
+export function reconcileMentions(
+  prev: string,
+  next: string,
+  state: MentionState,
+  range?: EditRange,
+): MentionState {
+  if (prev === next) return state;
+  const groups = groupByLabel(state.tokens);
+  const labels = new Set(
+    [...state.tokens, ...state.stash.map((s) => s.token)]
+      .filter((t) => t.label.length > 1)
+      .map((t) => t.label),
+  );
+  if (labels.size === 0) return state;
+  const changed = range && fits(prev, next, range.start, range.end) ? range : diffRange(prev, next);
   const shift = next.length - prev.length;
-  const stillThere = new Set(occurrences(next, labels).map((o) => `${o.label}@${o.start}`));
-  const dropped = new Map<string, Set<number>>();
+  const nextOccurrences = occurrences(next, labels);
+  const stillThere = new Set(nextOccurrences.map((o) => `${o.label}@${o.start}`));
+  const carried = new Map<string, MentionToken>();
+  const stash = [...state.stash];
   const seen = new Map<string, number>();
   for (const o of occurrences(prev, labels)) {
     const n = seen.get(o.label) ?? 0;
     seen.set(o.label, n + 1);
-    const touched = o.start < changedEnd && o.end > prefix;
-    const moved = o.end <= prefix ? o.start : o.start + shift;
-    if (touched || !stillThere.has(`${o.label}@${moved}`)) {
-      const set = dropped.get(o.label) ?? new Set<number>();
-      set.add(n);
-      dropped.set(o.label, set);
+    const entry = groups.get(o.label)?.[n] ?? { id: NO_MENTION, label: o.label };
+    const touched = o.start < changed.end && o.end > changed.start;
+    const moved = o.end <= changed.start ? o.start : o.start + shift;
+    if (!touched && stillThere.has(`${o.label}@${moved}`)) {
+      carried.set(`${o.label}@${moved}`, entry);
+    } else if (entry.id !== NO_MENTION) {
+      const at = o.start < changed.start ? o.start : o.start >= changed.end ? moved : changed.start;
+      stash.push({ token: entry, at });
     }
   }
-  const index = new Map<string, number>();
-  return tokens.filter((t) => {
-    if (t.label.length <= 1) return true;
-    const n = index.get(t.label) ?? 0;
-    index.set(t.label, n + 1);
-    return !dropped.get(t.label)?.has(n);
-  });
+  const rebuilt = new Map<string, MentionToken[]>();
+  for (const label of labels) if (groups.has(label)) rebuilt.set(label, []);
+  for (const o of nextOccurrences) {
+    let entry = carried.get(`${o.label}@${o.start}`);
+    if (!entry) {
+      // New text. If it is a label that was removed, put its token back (the nearest one).
+      let best = -1;
+      for (let i = 0; i < stash.length; i++) {
+        const s = stash[i] as StashedMention;
+        if (s.token.label !== o.label) continue;
+        if (
+          best === -1 ||
+          Math.abs(s.at - o.start) < Math.abs((stash[best] as StashedMention).at - o.start)
+        ) {
+          best = i;
+        }
+      }
+      entry =
+        best === -1
+          ? { id: NO_MENTION, label: o.label }
+          : (stash.splice(best, 1)[0] as StashedMention).token;
+    }
+    const group = rebuilt.get(o.label);
+    if (group) group.push(entry);
+    else rebuilt.set(o.label, [entry]);
+  }
+  // A label with only "no token" entries has nothing to keep in step.
+  for (const [label, group] of rebuilt) {
+    if (group.every((t) => t.id === NO_MENTION)) rebuilt.delete(label);
+  }
+  // Labels that did not move keep their token objects, so an untouched list is the same list.
+  const tokens = flatten(rebuilt);
+  const keptTokens = sameList(tokens, state.tokens) ? state.tokens : tokens;
+  const keptStash = bounded(stash);
+  if (keptTokens === state.tokens && sameList(keptStash, state.stash)) return state;
+  return { tokens: keptTokens, stash: keptStash };
+}
+
+/** The tokens left after the text changed from `prev` to `next` (see `reconcileMentions`). */
+export function pruneMentions(
+  prev: string,
+  next: string,
+  tokens: readonly MentionToken[],
+  range?: EditRange,
+): MentionToken[] {
+  if (prev === next || tokens.length === 0) return [...tokens];
+  return [...reconcileMentions(prev, next, { tokens, stash: [] }, range).tokens];
 }
 
 /**
  * Adds a pick to the tokens: one token per occurrence, however often the same person is
  * mentioned. `text` already holds the inserted label at `at`; its index among the tokens with
  * that label is the number of occurrences of the label that start before `at`, so a pick placed
- * before an earlier one still lines up with its own occurrence.
+ * before an earlier one still lines up with its own occurrence. If the text change already gave
+ * the new occurrence an entry (a "no token" one, or a stashed token that came back), the pick
+ * takes that entry's place, and a token that came back returns to the stash.
  */
+export function pickMention(
+  state: MentionState,
+  token: MentionToken,
+  text: string,
+  at: number,
+): MentionState {
+  if (token.label.length <= 1) return { tokens: [...state.tokens, token], stash: state.stash };
+  const labels = new Set(state.tokens.filter((t) => t.label.length > 1).map((t) => t.label));
+  labels.add(token.label);
+  const all = occurrences(text, labels).filter((o) => o.label === token.label);
+  const before = all.filter((o) => o.start < at).length;
+  const groups = groupByLabel(state.tokens);
+  const entries = [...(groups.get(token.label) ?? [])];
+  const stash = [...state.stash];
+  if (entries.length >= all.length && entries.length > before) {
+    const replaced = entries[before] as MentionToken;
+    if (replaced.id !== NO_MENTION && replaced.id !== token.id) stash.push({ token: replaced, at });
+    entries[before] = token;
+  } else {
+    // Occurrences typed before this one hold their places.
+    while (entries.length < before) entries.push({ id: NO_MENTION, label: token.label });
+    entries.splice(before, 0, token);
+  }
+  groups.set(token.label, entries);
+  return { tokens: flatten(groups), stash: bounded(stash) };
+}
+
+/** `pickMention` for the tokens alone. */
 export function insertToken(
   tokens: readonly MentionToken[],
   token: MentionToken,
   text: string,
   at: number,
 ): MentionToken[] {
-  if (token.label.length <= 1) return [...tokens, token];
-  const before = occurrences(text, new Set([token.label])).filter((o) => o.start < at).length;
-  const next = [...tokens];
-  let seen = 0;
-  for (let i = 0; i < next.length; i++) {
-    if (next[i]?.label !== token.label) continue;
-    if (seen === before) {
-      next.splice(i, 0, token);
-      return next;
-    }
-    seen++;
-  }
-  next.push(token);
-  return next;
+  return [...pickMention({ tokens, stash: [] }, token, text, at).tokens];
 }

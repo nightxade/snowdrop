@@ -40,6 +40,9 @@ export class PhonePrivacyService {
   private readSeq = 0;
   private retryCancel: Cancel | null = null;
   private retries = 0;
+  /** Per key: which change set it last, so a failed older change leaves a newer one alone. */
+  private changeSeq = 0;
+  private readonly lastChange = new Map<keyof PhonePrivacyPatch, number>();
   /** Whether the current run of failed reads has been reported (once per outage). */
   private failureReported = false;
 
@@ -71,6 +74,8 @@ export class PhonePrivacyService {
       if (seq !== this.readSeq) return;
       this.retries = 0;
       this.failureReported = false;
+      // A fresh read made the pending retry pointless.
+      this.cancelRetry();
       stores.session.getState().setPhonePrivacy({ status: 'ready', values });
     } catch (error) {
       if (seq !== this.readSeq) return;
@@ -104,6 +109,11 @@ export class PhonePrivacyService {
     if (current.status !== 'ready' || !backend.capabilities.features.has('phonePrivacyUpdate'))
       return false;
     const previous = current.values;
+    const mine = ++this.changeSeq;
+    for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[])
+      this.lastChange.set(key, mine);
+    // A read already in flight predates this change; its answer must not overwrite it.
+    this.readSeq++;
     stores.session.getState().setPhonePrivacy({
       status: 'ready',
       values: { ...previous, ...patch },
@@ -113,12 +123,13 @@ export class PhonePrivacyService {
       return true;
     } catch (error) {
       this.onError(error, 'privacy setting update failed');
-      // Put back only what this change touched, unless a newer read replaced it.
+      // Put back only what this change touched and is still the latest word on, unless a newer read replaced it.
       const now = stores.session.getState().phonePrivacy;
       if (now.status === 'ready') {
         const reverted = { ...now.values };
         for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[]) {
-          if (reverted[key] === patch[key]) reverted[key] = previous[key];
+          if (this.lastChange.get(key) === mine && reverted[key] === patch[key])
+            reverted[key] = previous[key];
         }
         stores.session.getState().setPhonePrivacy({ status: 'ready', values: reverted });
       }

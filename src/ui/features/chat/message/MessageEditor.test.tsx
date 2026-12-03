@@ -213,6 +213,28 @@ describe('<MessageEditor />', () => {
     expect(edit.mock.calls[0]?.[3]).toHaveLength(1);
   });
 
+  it('keeps a picked mention through a delete that is undone while editing', async () => {
+    const { edit, field, type, save } = await editing({ body: 'hello' });
+    type('hello @');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field(), { key: 'Tab' });
+    const withMention = field().value;
+    const label = withMention.slice(6).trim();
+    const replace = (start: number, end: number, insert: string) => {
+      field().setSelectionRange(start, end);
+      fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, cancelable: true }));
+      const value = field().value.slice(0, start) + insert + field().value.slice(end);
+      fireEvent.change(field(), { target: { value } });
+    };
+    replace(6, 6 + label.length, '');
+    replace(6, 6, label);
+    expect(field().value).toBe(withMention);
+    type(`${withMention}there`);
+    save();
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(edit.mock.calls[0]?.[3]).toHaveLength(1);
+  });
+
   it('opens suggestions only from typing in the focused field', async () => {
     const { snowdrop, mount, field, type } = await editing({ body: 'hi @' });
     // The text it starts with ends in a trigger, but nothing has been typed.

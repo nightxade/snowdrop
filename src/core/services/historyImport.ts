@@ -80,6 +80,12 @@ const SCHEMA_VERSION = 1;
 /** Conversations per yield; "modest" on purpose — this is a background job, never urgent. */
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_YIELD_MS = 50;
+/** Tries a conversation gets in one run before it is skipped and the rest go on. */
+const MAX_ATTEMPTS = 3;
+const DEFAULT_RETRY_MS = 2000;
+
+/** A page that would be asked for again as it is: trying again cannot help, so it is not retried. */
+class StuckArchiveError extends Error {}
 
 interface StoredCursor {
   /** The oldest archive cursor reached so far for this conversation. */
@@ -156,6 +162,8 @@ export interface HistoryImportServiceDeps {
   pageSize?: number;
   /** Delay between pages, so the walk never hogs the event loop (default 50ms). */
   yieldMs?: number;
+  /** Wait before trying a failed conversation again (default 2s). */
+  retryMs?: number;
   log?: Logger;
 }
 
@@ -165,6 +173,7 @@ export const HISTORY_IMPORT_KEY_PREFIX = 'snowdrop.historyImport';
 export class HistoryImportService {
   private readonly pageSize: number;
   private readonly yieldMs: number;
+  private readonly retryMs: number;
   private readonly onError: ErrorReporter;
   private readonly log: Logger;
   private running: Promise<void> | null = null;
@@ -181,6 +190,7 @@ export class HistoryImportService {
   constructor(private readonly deps: HistoryImportServiceDeps) {
     this.pageSize = deps.pageSize ?? DEFAULT_PAGE_SIZE;
     this.yieldMs = deps.yieldMs ?? DEFAULT_YIELD_MS;
+    this.retryMs = deps.retryMs ?? DEFAULT_RETRY_MS;
     this.onError = deps.onError ?? consoleReporter;
     this.log = deps.log ?? log;
   }
@@ -279,9 +289,9 @@ export class HistoryImportService {
     }
   }
 
-  private yield(): Promise<void> {
+  private yield(ms: number = this.yieldMs): Promise<void> {
     return new Promise((resolve) => {
-      this.deps.scheduler.setTimeout(resolve, this.yieldMs);
+      this.deps.scheduler.setTimeout(resolve, ms);
     });
   }
 
@@ -330,6 +340,9 @@ export class HistoryImportService {
     this.saveState(state);
     this.publish(state);
 
+    // Conversations that used up their tries this run: skipped, reported at the end, and tried
+    // again by the next start (`retry()`).
+    const failed = new Map<ConversationId, unknown>();
     try {
       for (;;) {
         if (!(await this.waitUntilRunnable()) || epoch !== this.epoch) return;
@@ -342,16 +355,38 @@ export class HistoryImportService {
         for (const id of Object.keys(this.deps.stores.local.getState().deletedChats)) {
           if (!state.conversations[id]?.done) state.conversations[id] = { done: true };
         }
-        const next = ids.find((id) => !state.conversations[id]?.done);
+        const next = ids.find((id) => !state.conversations[id]?.done && !failed.has(id));
         if (next === undefined) break;
         // One conversation fully, to completion, before moving to the next —
         // simpler to resume correctly than interleaving pages across chats.
+        let attempts = 0;
         while (!state.conversations[next]?.done) {
           if (!(await this.waitUntilRunnable()) || epoch !== this.epoch) return;
-          if (!(await this.importConversation(next, state, fetchHistory, epoch))) return;
+          try {
+            if (!(await this.importConversation(next, state, fetchHistory, epoch))) return;
+            attempts = 0;
+          } catch (error) {
+            if (epoch !== this.epoch) return;
+            if (error instanceof StuckArchiveError || ++attempts >= MAX_ATTEMPTS) {
+              failed.set(next, error);
+              this.onError(error, 'history import of a chat failed');
+              break;
+            }
+            await this.yield(this.retryMs);
+          }
         }
       }
       if (epoch !== this.epoch) return;
+      if (failed.size > 0) {
+        const [first] = failed.values();
+        state.status = 'failed';
+        state.error = `${failed.size} ${failed.size === 1 ? 'chat' : 'chats'} could not be imported: ${
+          first instanceof Error ? first.message : String(first)
+        }`;
+        this.saveState(state);
+        this.publish(state);
+        return;
+      }
       state.status = 'done';
       state.finishedAt = this.deps.clock.now();
       this.saveState(state);
@@ -419,6 +454,9 @@ export class HistoryImportService {
       // Every archive-origin message carries a cursor; without one, the next
       // page request would repeat this one forever instead of advancing.
       throw new Error('History import got an archive page with no cursor to resume from');
+    if (oldest && page.hasMoreBefore && cursor !== undefined && oldest.historyCursor === cursor)
+      // The page starts where the last one did: asking again would return it again, forever.
+      throw new StuckArchiveError('History import got an archive page that does not move back');
     state.conversations[id] = oldest
       ? {
           done: !page.hasMoreBefore,

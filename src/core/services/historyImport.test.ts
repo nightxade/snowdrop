@@ -45,6 +45,8 @@ class FakeHistoryBackend {
   readonly capabilities = new FeatureStore(['history', 'historyArchive']);
   calls: { conversationId: ConversationId; query: HistoryQuery }[] = [];
   failConversation: ConversationId | null = null;
+  /** Serves these instead of the archive, for a backend that misbehaves. */
+  serve: ((conversationId: ConversationId) => HistoryPage | undefined) | null = null;
 
   constructor(
     public archiveId: string | null,
@@ -60,6 +62,8 @@ class FakeHistoryBackend {
     if (this.failConversation === conversationId) {
       return Promise.reject(new Error('archive unavailable'));
     }
+    const served = this.serve?.(conversationId);
+    if (served) return Promise.resolve(served);
     const all = this.chats.get(conversationId) ?? [];
     let endExclusive = all.length;
     if (query.beforeCursor !== undefined) {
@@ -132,6 +136,7 @@ function service(
     clock,
     scheduler: systemScheduler,
     yieldMs: 0,
+    retryMs: 0,
     pageSize: options.pageSize ?? 2,
     onError: (error) => {
       h.onErrors.push(error);
@@ -342,6 +347,51 @@ describe('HistoryImportService', () => {
 
     expect(h.stores.session.getState().historyImport.status).toBe('done');
     expect(await h.repository.count(CONV_A)).toBe(2);
+  });
+
+  it('ends a conversation whose pages stop advancing with a reported failure, without looping', async () => {
+    const stuck = archive(CONV_A, 'alice', 1)[0]!;
+    const h = harness({ chats: new Map([[CONV_B, archive(CONV_B, 'bob', 2)]]) });
+    seedConversations(h.stores, [CONV_A, CONV_B]);
+    h.backend.serve = (id) =>
+      id === CONV_A ? { messages: [stuck], hasMoreBefore: true } : undefined;
+    await service(h).start();
+
+    expect(h.backend.calls.filter((c) => c.conversationId === CONV_A).length).toBeLessThanOrEqual(
+      3,
+    );
+    expect(h.stores.session.getState().historyImport.status).toBe('failed');
+    expect(h.onErrors).toHaveLength(1);
+    expect(await h.repository.count(CONV_B)).toBe(2);
+  });
+
+  it('skips a conversation that keeps failing, imports the rest, and retries it on retry()', async () => {
+    const chats = new Map([
+      [CONV_A, archive(CONV_A, 'alice', 3)],
+      [CONV_B, archive(CONV_B, 'bob', 3)],
+    ]);
+    const h = harness({ chats });
+    seedConversations(h.stores, [CONV_A, CONV_B]);
+    h.backend.failConversation = CONV_A;
+    const svc = service(h);
+
+    await svc.start();
+    expect(h.backend.calls.filter((c) => c.conversationId === CONV_A).length).toBeLessThanOrEqual(
+      3,
+    );
+    expect(await h.repository.count(CONV_B)).toBe(3);
+    expect(await h.repository.count(CONV_A)).toBe(0);
+    const progress = h.stores.session.getState().historyImport;
+    expect(progress.status).toBe('failed');
+    expect(progress.error).toContain('1 chat');
+    expect(h.onErrors).toHaveLength(1);
+
+    h.backend.failConversation = null;
+    h.backend.calls = [];
+    await svc.retry();
+    expect(h.backend.calls.every((c) => c.conversationId === CONV_A)).toBe(true);
+    expect(await h.repository.count(CONV_A)).toBe(3);
+    expect(h.stores.session.getState().historyImport.status).toBe('done');
   });
 
   it('reset() clears the persisted record so a cleared repository re-imports', async () => {

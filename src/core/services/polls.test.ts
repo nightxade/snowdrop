@@ -256,7 +256,7 @@ describe('SyncService: polls', () => {
     await vote(h, poll, h.bo, [0]);
     await end(h, poll, h.ana, NOW + 500);
     await end(h, poll, h.ana, NOW + 500);
-    await vote(h, poll, h.bo, [1], 2);
+    await vote(h, poll, h.bo, [1], 2, NOW + 600);
     const after = await h.stored(poll.id);
     expect(after?.poll?.ended).toBe(true);
     expect(after?.poll?.votes.map((v) => v.optionIndexes)).toEqual([[0]]);
@@ -341,6 +341,61 @@ describe('SyncService: poll activity for notifications', () => {
     await end(h, poll);
     await end(h, poll);
     expect(h.activity.map((e) => [e.kind, e.actorId])).toEqual([['end', h.ana]]);
+  });
+});
+
+describe('SyncService: votes and ends that beat their poll', () => {
+  it('counts a vote on our poll that arrived first as news when the poll turns up', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.selfId, NOW + 10);
+    await vote(h, poll, h.bo, [1]);
+    await deliver(h, poll);
+    expect(h.activity.map((e) => [e.kind, e.actorId])).toEqual([['vote', h.bo]]);
+    expect(h.activity[0]?.message.poll?.votes).toHaveLength(1);
+  });
+
+  it('writes the "ended the poll" line and reports the end when the end arrived first', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.ana, NOW + 10);
+    await end(h, poll);
+    await deliver(h, poll);
+    expect((await h.stored(poll.id))?.poll?.ended).toBe(true);
+    const lines = h.list(h.group).filter((m) => m.systemText?.includes('ended the poll'));
+    expect(lines).toHaveLength(1);
+    expect(h.activity.map((e) => [e.kind, e.actorId])).toEqual([['end', h.ana]]);
+  });
+
+  it('still counts a vote sent before the end when it arrives after it', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.ana, NOW + 10);
+    await deliver(h, poll);
+    await end(h, poll, h.ana, NOW + 500);
+    await vote(h, poll, h.bo, [1], 1, NOW + 400);
+    await vote(h, poll, h.selfId, [0], 1, NOW + 600);
+    const votes = (await h.stored(poll.id))?.poll?.votes;
+    expect(votes?.map((v) => v.voterId)).toEqual([h.bo]);
+  });
+
+  it('applies a held vote sent before a held end, whichever came first', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.ana, NOW + 10);
+    await end(h, poll, h.ana, NOW + 500);
+    await vote(h, poll, h.bo, [1], 1, NOW + 400);
+    await deliver(h, poll);
+    const after = await h.stored(poll.id);
+    expect(after?.poll?.ended).toBe(true);
+    expect(after?.poll?.votes.map((v) => v.voterId)).toEqual([h.bo]);
+  });
+
+  it('does not report the same choice again when it is re-sent with a higher count', async () => {
+    const h = await setup();
+    const poll = pollMessage(h.group, h.selfId, NOW + 10);
+    await deliver(h, poll);
+    await vote(h, poll, h.bo, [1], 1);
+    await vote(h, poll, h.bo, [1], 2);
+    expect(h.activity).toHaveLength(1);
+    await vote(h, poll, h.bo, [2], 3);
+    expect(h.activity).toHaveLength(2);
   });
 });
 

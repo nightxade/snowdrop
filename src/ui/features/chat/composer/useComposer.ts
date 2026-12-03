@@ -13,7 +13,7 @@ import { parseSlash } from '@/core/plugins';
 import { useEffectivePrivacy, useSnowdrop } from '@/ui/hooks';
 import { useChatController } from '../ChatController';
 import type { PendingAttachment } from './AttachmentTray';
-import { encodeMentions, type MentionToken } from './mentionTokens';
+import { encodeMentions, type EditHint, type MentionToken } from './mentionTokens';
 import { stagedFilesOf, useAttachments, voicePending } from './useAttachments';
 import { useDraft } from './useDraft';
 import { replyTargetOf, useReplyGuard } from './useReplyTarget';
@@ -45,7 +45,7 @@ export function quoteOf(m: Message): Quote {
 
 export interface ComposerState {
   text: string;
-  setText: (text: string) => void;
+  setText: (text: string, hint?: EditHint) => void;
   tokens: MentionToken[];
   addMention: (token: MentionToken, at: number) => void;
   attachments: PendingAttachment[];

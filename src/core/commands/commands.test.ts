@@ -233,6 +233,21 @@ describe('CommandRegistry', () => {
     expect([...bindings.keys()]).toEqual(['a', 'b']);
     expect(findKeybindConflicts(bindings)).toEqual([['a', 'b']]);
   });
+
+  it('treats ids named like Object.prototype members as ordinary ids', () => {
+    const run = () => undefined;
+    const commands = [
+      { id: 'toString', title: 'T', keybind: 'Mod+K', run },
+      { id: '__proto__', title: 'P', keybind: 'Mod+L', run },
+      { id: 'constructor', title: 'C', run },
+    ];
+    // No override of their own: the default keybind stands (and nothing throws).
+    const bindings = resolveKeybinds(commands, {});
+    expect([...bindings.keys()]).toEqual(['toString', '__proto__']);
+    // An override keyed by such an id still applies.
+    const own = Object.fromEntries([['constructor', 'Mod+J']]);
+    expect([...resolveKeybinds(commands, own).keys()]).toContain('constructor');
+  });
 });
 
 describe('KeybindDispatcher', () => {

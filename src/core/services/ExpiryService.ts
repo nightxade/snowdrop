@@ -124,7 +124,7 @@ export class ExpiryService {
       this.purgeTimer = null;
       this.nextPurgeAt = Infinity;
       this.host.runQueued('purge', async () => {
-        await this.purgeExpired();
+        await this.purgeAllDue();
       });
       this.schedulePurge(this.deps.purgeIntervalMs ?? 30_000);
     }, at - this.deps.clock.now());
@@ -143,7 +143,7 @@ export class ExpiryService {
         this.dueTimer = null;
         this.dueAt = Infinity;
         this.host.runQueued('purge', async () => {
-          await this.purgeExpired();
+          await this.purgeAllDue();
         });
       },
       Math.max(0, at - this.deps.clock.now()),
@@ -155,7 +155,22 @@ export class ExpiryService {
     this.schedulePurge(at - this.deps.clock.now());
   }
 
-  /** Deletes disappearing messages whose time is up, locally and in the UI. */
+  /** Purges every due message, a batch at a time with a yield between batches. */
+  private async purgeAllDue(): Promise<void> {
+    const epoch = this.stopped;
+    while ((await this.purgeExpired()) === BATCH) {
+      await new Promise<void>((resolve) => {
+        this.deps.scheduler.setTimeout(resolve, 0);
+      });
+      if (epoch !== this.stopped) return;
+    }
+  }
+
+  /**
+   * Deletes disappearing messages whose time is up, locally and in the UI. One message at a
+   * time: a message whose delete fails is left for the next beat and does not stop the others,
+   * and the ones purged are always remembered. Resolves with how many were purged.
+   */
   async purgeExpired(): Promise<number> {
     const { repository, clock } = this.deps;
     const selfId = this.selfId();
@@ -165,10 +180,15 @@ export class ExpiryService {
     for (const m of expired) {
       // Stopped meanwhile (a sign-out, a switched account): nothing more is purged here.
       if (epoch !== this.stopped) break;
-      await repository.delete(m.id);
-      await this.removeLocal(m, selfId);
-      this.host.announceRemoved(m);
-      purged.push(m);
+      try {
+        await repository.delete(m.id);
+        // Gone from the repository: remembered for good even if the rest of the removal fails.
+        purged.push(m);
+        await this.removeLocal(m, selfId);
+        this.host.announceRemoved(m);
+      } catch (error) {
+        this.onError(error, 'purging an expired message failed');
+      }
     }
     try {
       this.deps.deleted?.addExpired(purged.map((m) => m.id));

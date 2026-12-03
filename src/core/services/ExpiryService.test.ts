@@ -4,11 +4,16 @@ import { messageId, type Message } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { createStores } from '@/core/stores';
-import { ExpiryService, type ExpiryHost } from './ExpiryService';
+import { ExpiryService, type ExpiryHost, type ExpiryServiceDeps } from './ExpiryService';
+import type { DeletedMessages } from './deletedMessages';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
 
-function setup(connected: boolean, purgeIntervalMs = 1_000) {
+function setup(
+  connected: boolean,
+  purgeIntervalMs = 1_000,
+  extra: Partial<ExpiryServiceDeps> = {},
+) {
   const scheduler = new ManualScheduler(NOW);
   const backend = new MockBackend({ seed: 7, clock: scheduler, scheduler, latencyMs: 0 });
   const repository = new MemoryMessageRepository();
@@ -20,6 +25,7 @@ function setup(connected: boolean, purgeIntervalMs = 1_000) {
     clock: scheduler,
     scheduler,
     purgeIntervalMs,
+    ...extra,
   });
   let running: Promise<void> = Promise.resolve();
   const queued: string[] = [];
@@ -181,5 +187,45 @@ describe('ExpiryService', () => {
     expect(await repository.get(m.id)).toBeDefined();
     expect(announced).toEqual([]);
     expect(scheduler.pending).toBe(0);
+  });
+
+  it('tombstones the messages purged before one whose delete fails, and skips that one this beat', async () => {
+    const added: string[][] = [];
+    const deleted = {
+      addExpired: (ids: string[]) => added.push(ids),
+    } as unknown as DeletedMessages;
+    const onError = vi.fn();
+    const { repository, expiry, announced, message } = setup(true, 1_000, { deleted, onError });
+    const a = message(NOW - 3, NOW - 1);
+    const b = message(NOW - 2, NOW - 1);
+    const c = message(NOW - 1, NOW - 1);
+    await repository.upsertMany([a, b, c], { backfill: false, merge: (x) => x });
+    const del = repository.delete.bind(repository);
+    vi.spyOn(repository, 'delete').mockImplementation(async (id) => {
+      if (id === b.id) throw new Error('disk');
+      await del(id);
+    });
+    await expect(expiry.purgeExpired()).resolves.toBe(2);
+    expect(announced).toEqual([a.id, c.id]);
+    expect(added).toEqual([[a.id, c.id]]);
+    expect(await repository.get(b.id)).toBeDefined();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expiry.teardown();
+  });
+
+  it('purges every due message on a beat, in batches', async () => {
+    const { scheduler, repository, expiry, message, settle } = setup(true, 30_000);
+    const all = Array.from({ length: 1_200 }, (_, i) => message(i + 1, NOW - 1));
+    await repository.upsertMany(all, { backfill: false, merge: (x) => x });
+    expiry.schedulePurge(0);
+    scheduler.advance(0);
+    const done = settle();
+    for (let i = 0; i < 6; i++) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+      scheduler.advance(0);
+    }
+    await done;
+    expect(await repository.expired(NOW, 5_000)).toEqual([]);
+    expiry.teardown();
   });
 });

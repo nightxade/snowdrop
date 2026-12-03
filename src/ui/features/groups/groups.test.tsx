@@ -142,6 +142,35 @@ describe('Edit group', () => {
     expect(current(snowdrop, admin).description).toBe('Fresh topic');
   });
 
+  it('sends only what was changed, not a name that was renamed elsewhere while it was open', async () => {
+    const { snowdrop, admin } = await boot();
+    const mock = (await snowdrop.backendReady) as unknown as {
+      updateGroup: (id: string, change: Record<string, unknown>) => Promise<unknown>;
+    };
+    const sent: unknown[] = [];
+    const original = mock.updateGroup.bind(mock);
+    mock.updateGroup = (id, change) => {
+      sent.push(change);
+      return original(id, change);
+    };
+    await openModal(snowdrop, 'editGroup', { conversationId: admin.id });
+    const d = await dialog();
+    act(() => {
+      snowdrop.stores.conversations
+        .getState()
+        .upsert({ ...current(snowdrop, admin), title: 'Renamed elsewhere' });
+    });
+    await settle();
+    act(() => {
+      fireEvent.change(within(d).getByRole('textbox', { name: 'Description' }), {
+        target: { value: 'my new topic' },
+      });
+    });
+    await click(within(d).getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(sent).toEqual([{ description: 'my new topic' }]);
+  });
+
   it('caps the name at 32 characters and will not save an empty one', async () => {
     const { snowdrop, admin } = await boot();
     await openModal(snowdrop, 'editGroup', { conversationId: admin.id });

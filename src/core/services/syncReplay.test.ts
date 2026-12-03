@@ -1,6 +1,7 @@
 /** What a replayed or out-of-order delivery must not change. */
 import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/core/backend/mock';
+import { noteServerReceived } from '@/core/backend';
 import { messageId, systemMessageId, type ConversationId, type Message } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
 import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence';
@@ -163,5 +164,77 @@ describe('a replay after a restart', () => {
     t.backend.deliver(line);
     await t.sync.idle();
     expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
+  });
+});
+
+describe('a chat deleted on the phone', () => {
+  /** A new process over the same stored state: nothing remembered in memory. */
+  async function restart(t: Awaited<ReturnType<typeof setup>>) {
+    await t.sync.stop();
+    const scheduler = new ManualScheduler(NOW);
+    const expiry = new ExpiryService({
+      backend: t.backend,
+      repository: t.repository,
+      stores: t.stores,
+      clock: scheduler,
+      scheduler,
+      deleted: t.deleted,
+      onError: t.onError,
+    });
+    const sync = new SyncService({
+      backend: t.backend,
+      repository: t.repository,
+      stores: t.stores,
+      clock: scheduler,
+      scheduler,
+      receipts: new ReceiptBuffer(),
+      expiry,
+      deleted: t.deleted,
+      onError: t.onError,
+    });
+    await sync.start();
+    await sync.idle();
+    return sync;
+  }
+
+  const clearChat = (t: Awaited<ReturnType<typeof setup>>, newest: number): void => {
+    t.backend.deliverDeleteForMe({
+      messages: [],
+      conversations: [
+        {
+          conversationId: t.conv,
+          mostRecent: [{ authorId: t.peer, sentAt: newest }],
+          mostRecentNonExpiring: [],
+          isFullDelete: true,
+        },
+      ],
+    });
+  };
+
+  it('does not come back when an older message of it is delivered again after a restart', async () => {
+    const t = await setup();
+    for (const at of [NOW + 1, NOW + 2, NOW + 3]) t.backend.deliver(message(t.conv, t.peer, at));
+    await t.sync.idle();
+    clearChat(t, NOW + 3);
+    await t.sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 2))).toBeUndefined();
+    const sync = await restart(t);
+    t.backend.deliver(message(t.conv, t.peer, NOW + 2));
+    await sync.idle();
+    expect(await t.repository.get(messageId(t.peer, NOW + 2))).toBeUndefined();
+  });
+
+  it('keeps a new message with an old sent time (slow sender clock) but drops a replay by server time', async () => {
+    const t = await setup();
+    t.deleted.clearUpTo(t.conv, NOW + 10);
+    const fresh = message(t.conv, t.peer, NOW + 5);
+    noteServerReceived(fresh, NOW + 20);
+    t.backend.emit('message', fresh);
+    const replay = message(t.conv, t.peer, NOW + 6);
+    noteServerReceived(replay, NOW + 8);
+    t.backend.emit('message', replay);
+    await t.sync.idle();
+    expect(await t.repository.get(fresh.id)).toBeDefined();
+    expect(await t.repository.get(replay.id)).toBeUndefined();
   });
 });

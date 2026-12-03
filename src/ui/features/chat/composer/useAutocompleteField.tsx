@@ -11,7 +11,7 @@ import {
 import type { ConversationId } from '@/core/domain';
 import { optionId } from './optionId';
 import { wrapSelection } from './formatting';
-import type { MentionToken } from './mentionTokens';
+import type { EditHint, MentionToken } from './mentionTokens';
 import { useAutocomplete } from './useAutocomplete';
 import { replaceRange } from './useAutoGrow';
 
@@ -45,7 +45,7 @@ export interface AutocompleteFieldOptions {
   /** Element the suggestions float above (usually the field's frame). */
   anchor: HTMLElement | null;
   text: string;
-  setText: (text: string) => void;
+  setText: (text: string, hint?: EditHint) => void;
   memberIds: readonly string[];
   /** Passed on to the suggestions' avatars. */
   conversationId?: ConversationId;
@@ -116,7 +116,11 @@ export function useAutocompleteField(o: AutocompleteFieldOptions): AutocompleteF
   ) => {
     const el = o.textarea.current;
     if (!el) return;
-    o.setText(replaceRange(el, start, end, insert, selStart, selEnd));
+    o.setText(replaceRange(el, start, end, insert, selStart, selEnd), {
+      kind: 'range',
+      start,
+      end,
+    });
     setCaret(el.selectionEnd);
     setEngaged(el === document.activeElement);
   };

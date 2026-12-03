@@ -314,6 +314,21 @@ describe('MockBackend', () => {
     expect(fn).toHaveBeenCalledWith(expect.objectContaining({ title: 'Book Nook 📚' }));
   });
 
+  it('keeps a left group left when a later update does not say so', async () => {
+    const { backend } = setup();
+    await backend.connect();
+    const events = collect(backend, 'conversationUpdated');
+    const id = backend.world.conversationIds.get('books')!;
+    const group = backend.world.conversations.get(id)!;
+    const selfId = backend.world.self.id;
+    await backend.leaveGroup(id, group.memberIds.filter((m) => m !== selfId).slice(0, 1));
+    const { left: _left, ...open } = structuredClone(backend.world.conversations.get(id)!);
+    backend.emit('conversationUpdated', { ...open, title: 'Renamed' });
+    const last = events.at(-1)!;
+    expect(last).toMatchObject({ id, title: 'Renamed', left: true });
+    expect(last.memberIds).not.toContain(selfId);
+  });
+
   it('simulates attachment backfill: a pending event, then ready after a delay', async () => {
     const { backend, scheduler } = setup();
     await backend.connect();

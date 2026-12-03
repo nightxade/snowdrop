@@ -109,17 +109,19 @@ export class HistoryService {
 
   /**
    * Drops a conversation's window and this service's own bookkeeping for
-   * it. Safe even with a load in flight: `generation`'s absence (read back
-   * as `0`, never a real generation number) makes any in-flight `isCurrent`
-   * check for this conversation false, so a load that resolves after this
-   * discards its result instead of resurrecting the window (see `track`).
+   * it. Safe even with a load in flight: the generation is bumped, never
+   * reset, so any in-flight `isCurrent` check for this conversation is false,
+   * and stays false when the conversation is opened again (generations only
+   * go up), so a load that resolves after this discards its result instead of
+   * resurrecting the window (see `track`).
    */
   private closeWindow(conversationId: ConversationId): void {
     this.deps.stores.messages.getState().closeWindow(conversationId);
-    this.generation.delete(conversationId);
+    this.generation.set(conversationId, (this.generation.get(conversationId) ?? 0) + 1);
     this.paging.delete(conversationId);
     this.jumping.delete(conversationId);
-    this.active.delete(conversationId);
+    // `active` is kept: every load decrements its own count when it ends, so a stale one
+    // finishing after a reopen doesn't clear the new load's loading flag.
   }
 
   /** Loads the newest page if the conversation hasn't been loaded (or isn't loading) yet. */
@@ -367,7 +369,11 @@ export class HistoryService {
         throw error;
       }
       acceptForOutgoing(this.deps.stores, stored);
-      return { messages: [...stored, ...local], hasMoreBefore: remote.hasMoreBefore };
+      // History never shows a message past its expiry, whichever path brought it in.
+      return {
+        messages: [...this.dropPastDue(stored), ...local],
+        hasMoreBefore: remote.hasMoreBefore,
+      };
     }
   }
 

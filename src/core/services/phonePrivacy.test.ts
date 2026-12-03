@@ -380,3 +380,52 @@ describe('phone privacy: changing a setting from Snowdrop', () => {
     expect(updates).not.toHaveBeenCalled();
   });
 });
+
+describe('phone privacy: overlapping changes and reads', () => {
+  it('does not undo a later change that set the same value when an earlier one fails', async () => {
+    const { stores, sync, updates, state } = await setup({ start: false });
+    state.values = { ...UNKNOWN, typingIndicators: true };
+    await sync.start();
+    const first = deferred<undefined>();
+    updates.mockImplementationOnce(() => first.promise);
+    const a = sync.updatePhonePrivacy({ typingIndicators: false });
+    const b = sync.updatePhonePrivacy({ typingIndicators: false });
+    await b;
+    first.reject(new Error('nope'));
+    await a;
+    expect(phoneState(stores).values.typingIndicators).toBe(false);
+  });
+
+  it('keeps a change when a read that began before it lands after it', async () => {
+    const { stores, sync, backend, state } = await setup({ start: false });
+    state.values = { ...UNKNOWN, readReceipts: true };
+    await sync.start();
+    const read = deferred<PhonePrivacySettings>();
+    (
+      backend as unknown as { readPhonePrivacy: () => Promise<PhonePrivacySettings> }
+    ).readPhonePrivacy = () => read.promise;
+    backend.emit('phonePrivacyChanged', undefined);
+    await flush();
+    await sync.updatePhonePrivacy({ readReceipts: false });
+    read.resolve({ ...UNKNOWN, readReceipts: true });
+    await flush();
+    expect(phoneState(stores).values.readReceipts).toBe(false);
+  });
+
+  it('cancels the retry when a fresh read succeeds', async () => {
+    let failing = true;
+    const { scheduler, reads, backend } = await setup({
+      phone: () =>
+        failing
+          ? Promise.reject(new Error('slow'))
+          : Promise.resolve({ ...UNKNOWN, readReceipts: true }),
+    });
+    failing = false;
+    backend.emit('phonePrivacyChanged', undefined);
+    await flush();
+    const count = reads.mock.calls.length;
+    scheduler.advance(3_000);
+    await flush();
+    expect(reads.mock.calls.length).toBe(count);
+  });
+});

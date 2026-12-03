@@ -686,6 +686,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     sync,
     clock,
     releaseAttachments,
+    deleted,
     onConversationDeleted: (id) => {
       send.forgetConversation(id);
       // Open when it went (the phone deleted it): the pane shows what it shows with nothing open.

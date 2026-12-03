@@ -20,6 +20,11 @@ export interface RecoveryKeyRevealProps {
    * it, and shows what went wrong when it rejects, so the user can try again.
    */
   onConfirmed: () => void | Promise<void>;
+  /**
+   * Leave without confirming. Offered only once confirming has failed, so a key that cannot be
+   * written is never a dead end: the staged key was never written, so nothing is changed.
+   */
+  onDiscard?: () => void;
 }
 
 export function downloadRecoveryKey(code: string): void {
@@ -36,7 +41,7 @@ export function downloadRecoveryKey(code: string): void {
   }, 1000);
 }
 
-export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps) {
+export function RecoveryKeyReveal({ code, onConfirmed, onDiscard }: RecoveryKeyRevealProps) {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -104,6 +109,7 @@ export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps)
         className={styles.confirmRow}
         onSubmit={(e) => {
           e.preventDefault();
+          if (busy) return;
           if (confirm.trim().toUpperCase() !== lastGroup) {
             setError("That doesn't match the last group.");
             return;
@@ -142,9 +148,21 @@ export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps)
         </Button>
       </form>
       {saveError !== null && (
-        <p className={styles.error} role="alert">
-          {saveError}
-        </p>
+        <>
+          <p className={styles.error} role="alert">
+            {saveError}
+          </p>
+          {onDiscard && (
+            <>
+              <p className={styles.hint}>This key was never saved, so nothing changed.</p>
+              <div className={styles.recoveryActions}>
+                <Button type="button" variant="ghost" disabled={busy} onClick={onDiscard}>
+                  Discard this key
+                </Button>
+              </div>
+            </>
+          )}
+        </>
       )}
     </>
   );

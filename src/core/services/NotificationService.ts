@@ -399,10 +399,14 @@ export class NotificationService {
 
   constructor(private readonly deps: NotificationServiceDeps) {}
 
-  /** Whether something the server received at `serverAt` (else sent at `sentAt`) predates this launch. */
-  private beforeLaunch(serverAt: number | undefined, sentAt: number | undefined): boolean {
-    const at = serverAt ?? sentAt;
-    return at !== undefined && at < this.startedAt;
+  /**
+   * Whether something the server received at `serverAt` predates this launch. Without that time
+   * it is dated by when it reached this device (now, never before the launch), never by the
+   * sender's clock, which can be wrong.
+   */
+  private beforeLaunch(serverAt: number | undefined): boolean {
+    const at = serverAt ?? this.deps.clock.now();
+    return at < this.startedAt;
   }
 
   /** Runs `run` now, or once the platform has answered if it hasn't (never dropped, never queued beyond that load). */
@@ -412,8 +416,10 @@ export class NotificationService {
       run();
       return;
     }
+    // Only for the run it arrived in: after a stop and start it is old news.
+    const unsub = this.unsub;
     void loading.then(() => {
-      if (this.unsub) run();
+      if (this.unsub !== null && this.unsub === unsub) run();
     });
   }
 
@@ -427,16 +433,15 @@ export class NotificationService {
       // daemon is still draining after that hold ends, which is told apart by
       // when the server received the envelope: before this launch means it
       // queued while the app was offline. Where the transport doesn't report
-      // that, the sender's `sentAt` stands in.
+      // that, the time it reached this device stands in (not the sender's clock).
       const held = this.deps.stores.session.getState().notificationsHeld;
-      if (live && !held && !this.beforeLaunch(serverAt, message.sentAt))
-        this.whenKnown(() => this.handle(message));
+      if (live && !held && !this.beforeLaunch(serverAt)) this.whenKnown(() => this.handle(message));
     });
     this.unsubPolls = this.deps.source.on('pollActivity', (event) => {
       // Replayed (parked, or drained after a reconnect) news is old news, as for messages.
       const held = this.deps.stores.session.getState().notificationsHeld;
       // A poll event carries no time of its own, so only the server's receive time can date it.
-      if (event.live && !held && !this.beforeLaunch(event.serverAt, undefined))
+      if (event.live && !held && !this.beforeLaunch(event.serverAt))
         this.whenKnown(() => this.handlePoll(event));
     });
     this.unsubReactions = this.deps.source.on('reactionActivity', (event) => {
@@ -444,12 +449,7 @@ export class NotificationService {
       this.withdrawReaction(event);
       const held = this.deps.stores.session.getState().notificationsHeld;
       // Replayed (parked, drained after a reconnect, or older than this run) news is old news, as for messages.
-      if (
-        event.kind === 'react' &&
-        event.live &&
-        !held &&
-        !this.beforeLaunch(event.serverAt, event.at)
-      )
+      if (event.kind === 'react' && event.live && !held && !this.beforeLaunch(event.serverAt))
         this.whenKnown(() => this.handleReaction(event));
     });
     this.unsubRemoved = this.deps.source.on('messageRemoved', ({ message }) => {

@@ -36,8 +36,10 @@ export function EditGroupDialog({
   const app = useSnowdrop();
   const { group, canEdit } = useGroup(conversationId);
   useCloseWhenImpossible(canEdit, onClose);
-  const [title, setTitle] = useState(group?.title ?? '');
-  const [description, setDescription] = useState(group?.description ?? '');
+  // What the group held when the dialog opened: only what the user changes from it is sent.
+  const [opened] = useState({ title: group?.title ?? '', description: group?.description ?? '' });
+  const [title, setTitle] = useState(opened.title);
+  const [description, setDescription] = useState(opened.description);
   const [photo, setPhoto] = useState<StagedPhoto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +48,8 @@ export function EditGroupDialog({
   const name = normalizeGroupTitle(title);
   const about = normalizeGroupDescription(description);
   const change: GroupChange = {
-    ...(name !== group.title ? { title: name } : {}),
-    ...(about !== (group.description ?? '') ? { description: about } : {}),
+    ...(name !== normalizeGroupTitle(opened.title) ? { title: name } : {}),
+    ...(about !== normalizeGroupDescription(opened.description) ? { description: about } : {}),
     ...(photo ? { avatar: photo.dataUri } : {}),
   };
   const dirty = Object.keys(change).length > 0;

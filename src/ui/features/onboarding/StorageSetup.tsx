@@ -311,6 +311,10 @@ function RecoveryKeyStep({
             setStep({ step: 'offer' });
             onDone(confirmed);
           }}
+          // A recovery key is optional here: back to the offer, which can create one again or skip.
+          onDiscard={() => {
+            setStep({ step: 'offer' });
+          }}
         />
       </section>
     );

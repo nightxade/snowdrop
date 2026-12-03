@@ -17,9 +17,11 @@ import {
   type Message,
   type RequestAnswer,
 } from '@/core/domain';
-import { stripBidiControls, type Clock } from '@/core/lib';
+import { ignored, stripBidiControls, type Clock } from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
 import { NO_UNREAD, type Stores } from '@/core/stores';
+import { chatTombstones } from './DeleteSyncService';
+import type { DeletedMessages } from './deletedMessages';
 import { appendLocalSystemLine } from './localSystemLine';
 import type { SyncService } from './SyncService';
 import { consoleReporter, type ErrorReporter } from './types';
@@ -35,6 +37,8 @@ export interface MessageRequestServiceDeps {
   onConversationDeleted?: (id: ConversationId) => void;
   /** Messages that left the app for good: what the backend keeps of their attachments is dropped (`AttachmentCleanup`). */
   releaseAttachments?: (messages: readonly Message[]) => void;
+  /** Remembers the ids of a deleted chat's messages, so a replay of them stays gone. */
+  deleted?: DeletedMessages;
   onError?: ErrorReporter;
 }
 
@@ -45,6 +49,10 @@ export class MessageRequestService {
    * answer no newer than that is a replay of one already overtaken, and is dropped.
    */
   private readonly answeredAt = new Map<ConversationId, number>();
+  /** The user's answers to one chat run one at a time, in the order given: the last one is the final state. */
+  private readonly tails = new Map<ConversationId, Promise<unknown>>();
+  /** An accept that is the newest answer to its chat and not finished: a second accept joins it. */
+  private readonly pendingAccept = new Map<ConversationId, Promise<boolean>>();
 
   constructor(private readonly deps: MessageRequestServiceDeps) {
     this.onError = deps.onError ?? consoleReporter;
@@ -56,7 +64,36 @@ export class MessageRequestService {
   }
 
   /** Accepts a request: profile sharing starts, the phone is told, receipts for read messages go out. */
-  async accept(id: ConversationId): Promise<boolean> {
+  accept(id: ConversationId): Promise<boolean> {
+    const joined = this.pendingAccept.get(id);
+    if (joined) return joined;
+    const run = this.enqueue(id, () => this.doAccept(id), false);
+    this.pendingAccept.set(id, run);
+    const clear = (): void => {
+      if (this.pendingAccept.get(id) === run) this.pendingAccept.delete(id);
+    };
+    void run.then(clear, clear);
+    return run;
+  }
+
+  /** Runs one of the user's answers after the ones given before it for this chat. */
+  private enqueue(
+    id: ConversationId,
+    task: () => Promise<boolean>,
+    other = true,
+  ): Promise<boolean> {
+    // Any answer other than an accept ends the join window: a later accept is a new answer.
+    if (other) this.pendingAccept.delete(id);
+    const run = (this.tails.get(id) ?? Promise.resolve()).then(task);
+    const tail = run.catch(ignored('a failed answer is reported to its caller'));
+    this.tails.set(id, tail);
+    void tail.then(() => {
+      if (this.tails.get(id) === tail) this.tails.delete(id);
+    });
+    return run;
+  }
+
+  private async doAccept(id: ConversationId): Promise<boolean> {
     const { backend, stores, clock } = this.deps;
     if (!stores.conversations.getState().byId[id]) return false;
     if (
@@ -73,7 +110,11 @@ export class MessageRequestService {
   }
 
   /** Deletes a request: the sender is told nothing, a group is left, and the chat is gone from here. */
-  async remove(id: ConversationId): Promise<boolean> {
+  remove(id: ConversationId): Promise<boolean> {
+    return this.enqueue(id, () => this.doRemove(id));
+  }
+
+  private async doRemove(id: ConversationId): Promise<boolean> {
     const { backend, stores, clock } = this.deps;
     if (!stores.conversations.getState().byId[id]) return false;
     if (
@@ -113,6 +154,11 @@ export class MessageRequestService {
       return;
     }
     if (doomed.length > 0) this.deps.releaseAttachments?.(doomed);
+    try {
+      this.deps.deleted?.addMessages(chatTombstones(doomed));
+    } catch (error) {
+      this.onError(error, 'remembering a deleted message request failed');
+    }
   }
 
   /**
@@ -136,7 +182,7 @@ export class MessageRequestService {
 
   /** Every stored message of a chat, only when something wants them (see `releaseAttachments`). */
   private async storedMessages(id: ConversationId): Promise<Message[]> {
-    if (!this.deps.releaseAttachments) return [];
+    if (!this.deps.releaseAttachments && !this.deps.deleted) return [];
     const found: Message[] = [];
     try {
       let before: number | undefined;
@@ -254,7 +300,12 @@ export class MessageRequestService {
   private async noteReported(id: ConversationId, at: number): Promise<void> {
     const selfId = this.deps.stores.session.getState().self?.id;
     if (!selfId) return;
-    if (await this.deps.repository.get(systemMessageId(selfId, at, 'request-reported'))) return;
+    try {
+      if (await this.deps.repository.get(systemMessageId(selfId, at, 'request-reported'))) return;
+    } catch (error) {
+      this.onError(error, 'noting a message request answer failed');
+      return;
+    }
     await this.noteAnswer(id, 'reported', at);
   }
 
@@ -279,7 +330,11 @@ export class MessageRequestService {
    * and its history is kept. Blocking a group also leaves it, as in Signal Desktop ("Block and
    * Leave"); a group the user can't leave yet (the only admin) is blocked but not left.
    */
-  async block(id: ConversationId): Promise<boolean> {
+  block(id: ConversationId): Promise<boolean> {
+    return this.enqueue(id, () => this.doBlock(id));
+  }
+
+  private async doBlock(id: ConversationId): Promise<boolean> {
     const { backend } = this.deps;
     if (!this.known(id)) return false;
     // Already blocked (on the phone, while the dialog was open): the backend is told again, which
@@ -295,7 +350,11 @@ export class MessageRequestService {
   }
 
   /** Unblocking is accepting, as in Signal's own clients. */
-  async unblock(id: ConversationId): Promise<boolean> {
+  unblock(id: ConversationId): Promise<boolean> {
+    return this.enqueue(id, () => this.doUnblock(id));
+  }
+
+  private async doUnblock(id: ConversationId): Promise<boolean> {
     const { backend, clock } = this.deps;
     if (!this.known(id)) return false;
     const was = this.isBlocked(id);

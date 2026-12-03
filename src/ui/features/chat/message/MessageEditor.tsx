@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 import { editRefusal, type Message } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { useEffectivePrivacy, useSnowdrop } from '@/ui/hooks';
 import {
   encodeMentions,
-  insertToken,
-  pruneMentions,
+  pickMention,
+  reconcileMentions,
+  resolveEditRange,
+  type EditHint,
   type MentionToken,
+  type StashedMention,
 } from '../composer/mentionTokens';
+import { useEditHint } from '../composer/useEditHint';
 import { useAutocompleteField } from '../composer/useAutocompleteField';
 import { ComposerLinkPreview } from '../composer/ComposerLinkPreview';
 import { useAutoGrow } from '../composer/useAutoGrow';
@@ -69,12 +73,22 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
   const ref = useRef<HTMLTextAreaElement>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   useAutoGrow(ref, text, 'calc(40 * var(--snowdrop-vh))');
-  const setText = (next: string) => {
+  // Mentions removed from the text, kept for this edit so undo, paste or retyping brings them back.
+  const stash = useRef<readonly StashedMention[]>([]);
+  const [field, setField] = useState<HTMLTextAreaElement | null>(null);
+  const bindField = useCallback((el: HTMLTextAreaElement | null) => {
+    ref.current = el;
+    setField(el);
+  }, []);
+  const takeEditHint = useEditHint(field);
+  const setText = (next: string, hint?: EditHint) => {
     const ui = stores.ui.getState();
     const before = ui.editing?.draft ?? initial.text;
-    const kept = pruneMentions(before, next, ui.editing?.mentions ?? initial.mentions);
+    const held = { tokens: ui.editing?.mentions ?? initial.mentions, stash: stash.current };
+    const kept = reconcileMentions(before, next, held, resolveEditRange(before, next, hint));
+    stash.current = kept.stash;
     ui.setEditDraft(next);
-    if (kept.length !== (ui.editing?.mentions ?? initial.mentions).length) ui.setEditMentions(kept);
+    if (kept.tokens !== held.tokens) ui.setEditMentions([...kept.tokens]);
   };
   const ac = useAutocompleteField({
     textarea: ref,
@@ -85,9 +99,14 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
     conversationId: message.conversationId,
     onMention: (token, at) => {
       const ui = stores.ui.getState();
-      ui.setEditMentions(
-        insertToken(ui.editing?.mentions ?? initial.mentions, token, ui.editing?.draft ?? text, at),
+      const picked = pickMention(
+        { tokens: ui.editing?.mentions ?? initial.mentions, stash: stash.current },
+        token,
+        ui.editing?.draft ?? text,
+        at,
       );
+      stash.current = picked.stash;
+      ui.setEditMentions([...picked.tokens]);
     },
     slash: false,
   });
@@ -177,7 +196,7 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
         </div>
       )}
       <textarea
-        ref={ref}
+        ref={bindField}
         className={styles.input}
         value={text}
         rows={1}
@@ -185,7 +204,7 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
         data-owns-escape=""
         {...ac.inputProps}
         onChange={(e) => {
-          setText(e.target.value);
+          setText(e.target.value, takeEditHint(e.target));
           ac.syncCaret();
         }}
         onSelect={ac.syncCaret}

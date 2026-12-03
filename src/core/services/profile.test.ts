@@ -83,4 +83,22 @@ describe('SyncService.updateProfile', () => {
     backend.capabilities.setFeature('profile', false);
     await expect(sync.updateProfile(text)).resolves.toMatch(/can't change/iu);
   });
+
+  it('keeps a photo just set when a text-only save that started earlier finishes later', async () => {
+    const { backend, sync, self } = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const original = backend.updateProfile.bind(backend);
+    let calls = 0;
+    backend.updateProfile = async (update: ProfileUpdate) => {
+      if (calls++ === 1) await gate;
+      return original(update);
+    };
+    const a = sync.updateProfile({ ...text, avatar: { contentType: 'image/png', base64: 'AAAA' } });
+    const b = sync.updateProfile({ ...text, about: 'x' });
+    await a;
+    release();
+    await b;
+    expect(self().avatarUrl).toBe('data:image/png;base64,AAAA');
+  });
 });

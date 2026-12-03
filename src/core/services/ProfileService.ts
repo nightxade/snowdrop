@@ -3,6 +3,7 @@
  */
 import type { ChatBackend, ProfileUpdate } from '@/core/backend';
 import type { Contact } from '@/core/domain';
+import { ignored } from '@/core/lib';
 import type { Stores } from '@/core/stores';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -14,6 +15,8 @@ export interface ProfileServiceDeps {
 
 export class ProfileService {
   private readonly onError: ErrorReporter;
+  /** Saves run one after another, so each reads the photo the previous one left. */
+  private tail: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: ProfileServiceDeps) {
     this.onError = deps.onError ?? consoleReporter;
@@ -26,7 +29,13 @@ export class ProfileService {
    * lists back, so what was just set is kept for this session (a restart
    * shows whatever signal-cli reports).
    */
-  async update(update: ProfileUpdate): Promise<string | null> {
+  update(update: ProfileUpdate): Promise<string | null> {
+    const run = this.tail.then(() => this.save(update));
+    this.tail = run.catch(ignored('a failed save is reported to its caller'));
+    return run;
+  }
+
+  private async save(update: ProfileUpdate): Promise<string | null> {
     const { backend, stores } = this.deps;
     if (!backend.capabilities.features.has('profile'))
       return "This connection can't change your profile.";

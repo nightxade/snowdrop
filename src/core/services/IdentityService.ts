@@ -8,7 +8,7 @@
  * back to the backend, never stored or logged here: the store keeps trust
  * levels only, and failures are logged by context alone.
  */
-import type { BackendEvents, ChatBackend, SafetyNumber } from '@/core/backend';
+import type { BackendEvents, ChatBackend, IdentityTrust, SafetyNumber } from '@/core/backend';
 import { directConversationId, type ConversationId } from '@/core/domain';
 import { stripBidiControls, toAppError } from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
@@ -38,6 +38,11 @@ export class IdentityService {
   private readonly onError: ErrorReporter;
   /** When each person's verification was last set, here or (by `at`) on the phone: older syncs are replays. */
   private readonly changedAt = new Map<string, number>();
+  /**
+   * Per person, bumped by every read and every change of their trust: a read that
+   * finds it moved on when its answer arrives is stale and writes nothing.
+   */
+  private readonly trustStamp = new Map<string, number>();
 
   constructor(private readonly deps: IdentityServiceDeps) {
     this.onError = deps.onError ?? consoleReporter;
@@ -57,13 +62,27 @@ export class IdentityService {
     return this.deps.backend.capabilities.features.has('safetyNumbers');
   }
 
+  private touch(contactId: string): number {
+    const next = (this.trustStamp.get(contactId) ?? 0) + 1;
+    this.trustStamp.set(contactId, next);
+    return next;
+  }
+
+  /** Records a trust level as the latest word, dropping any read still on its way. */
+  private setTrust(contactId: string, trust: IdentityTrust | null): void {
+    this.touch(contactId);
+    this.deps.stores.identities.getState().setTrust(contactId, trust);
+  }
+
   /** Reads their safety number and records how far their key is trusted. */
   async load(contactId: string): Promise<SafetyNumberResult> {
     const { backend, stores } = this.deps;
     if (!this.available) return { status: 'failed' };
+    const stamp = this.touch(contactId);
     try {
       const number = await backend.getSafetyNumber(contactId);
-      stores.identities.getState().setTrust(contactId, number?.trust ?? null);
+      if (this.trustStamp.get(contactId) === stamp)
+        stores.identities.getState().setTrust(contactId, number?.trust ?? null);
       return number ? { status: 'ready', number } : { status: 'none' };
     } catch (error) {
       this.report(error, 'reading a safety number failed');
@@ -84,7 +103,7 @@ export class IdentityService {
    * are trying to verify has changed").
    */
   async verify(contactId: string, digits: string): Promise<VerifyResult> {
-    const { backend, stores } = this.deps;
+    const { backend } = this.deps;
     if (!this.available) return 'failed';
     try {
       await backend.verifyIdentity(contactId, digits);
@@ -93,7 +112,7 @@ export class IdentityService {
       const now = await this.peek(contactId);
       return now !== null && now.digits !== digits ? 'changed' : 'failed';
     }
-    stores.identities.getState().setTrust(contactId, 'verified');
+    this.setTrust(contactId, 'verified');
     this.changedAt.set(contactId, this.deps.clock.now());
     await this.noteLine(contactId, 'verified');
     return 'ok';
@@ -101,7 +120,7 @@ export class IdentityService {
 
   /** "Clear verification": the key stays accepted, no longer marked verified. */
   async clearVerification(contactId: string): Promise<boolean> {
-    const { backend, stores } = this.deps;
+    const { backend } = this.deps;
     if (!this.available) return false;
     try {
       await backend.approveIdentity(contactId);
@@ -109,7 +128,7 @@ export class IdentityService {
       this.report(error, 'clearing a verification failed');
       return false;
     }
-    stores.identities.getState().setTrust(contactId, 'default');
+    this.setTrust(contactId, 'default');
     this.changedAt.set(contactId, this.deps.clock.now());
     await this.noteLine(contactId, 'not-verified');
     return true;
@@ -137,10 +156,10 @@ export class IdentityService {
     this.changedAt.set(e.contactId, e.at);
     const trust = stores.identities.getState().trustById[e.contactId];
     if (e.verified && trust !== 'untrusted' && trust !== 'verified') {
-      stores.identities.getState().setTrust(e.contactId, 'verified');
+      this.setTrust(e.contactId, 'verified');
       await this.noteLine(e.contactId, 'verified', e.at);
     } else if (!e.verified && trust === 'verified') {
-      stores.identities.getState().setTrust(e.contactId, 'default');
+      this.setTrust(e.contactId, 'default');
       await this.noteLine(e.contactId, 'not-verified', e.at);
     }
     await this.refreshTrust(e.contactId);
@@ -152,19 +171,19 @@ export class IdentityService {
    * False if any couldn't be approved.
    */
   async approveAll(contactIds: readonly string[]): Promise<boolean> {
-    const { backend, stores } = this.deps;
+    const { backend } = this.deps;
     if (!this.available) return false;
     let allOk = true;
     for (const id of contactIds) {
       // Asking first: approving a key that is already trusted is an error to the backend.
       const current = await this.peek(id);
       if (current && current.trust !== 'untrusted') {
-        stores.identities.getState().setTrust(id, current.trust);
+        this.setTrust(id, current.trust);
         continue;
       }
       try {
         await backend.approveIdentity(id);
-        stores.identities.getState().setTrust(id, 'default');
+        this.setTrust(id, 'default');
       } catch (error) {
         this.report(error, 'approving a changed safety number failed');
         allOk = false;
@@ -175,7 +194,7 @@ export class IdentityService {
 
   /** Notes that a person's key stopped a send, so the badge no longer calls them verified. */
   noteUntrusted(contactIds: readonly string[]): void {
-    for (const id of contactIds) this.deps.stores.identities.getState().setTrust(id, 'untrusted');
+    for (const id of contactIds) this.setTrust(id, 'untrusted');
   }
 
   private async peek(contactId: string): Promise<SafetyNumber | null> {

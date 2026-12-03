@@ -1187,9 +1187,18 @@ export class SyncService {
       // after it has been purged, nor flash in if it is already due.
       if (this.expiry.hasPurged(incoming.id)) return;
       // The same after a restart: what the user deleted for themselves (or that expired) is
-      // remembered by id, and a replay must not bring it back. A chat's cleared mark is not
-      // checked here: it is a sent time on another sender's clock.
+      // remembered by id, and a replay must not bring it back. A chat's cleared mark is a sent
+      // time on another sender's clock, so it is only compared with the time the server
+      // received this message (never with its sent time); with no server time, ids only.
       if (this.deps.deleted?.isTombstoned(incoming.id)) return;
+      const receivedByServer = serverReceivedAt(incoming);
+      const clearedUpTo = this.deps.deleted?.clearedUpTo(incoming.conversationId);
+      if (
+        receivedByServer !== undefined &&
+        clearedUpTo !== undefined &&
+        receivedByServer <= clearedUpTo
+      )
+        return;
       if (incoming.expiresAt !== undefined && incoming.expiresAt <= this.deps.clock.now()) {
         this.expiry.rememberPurged(incoming.id);
         return;
@@ -1273,6 +1282,8 @@ export class SyncService {
       });
       if (this.parkedReactions.length > 0 && message.authorId === this.selfId())
         await this.replayParkedReactions(message, live);
+      if (this.parkedPollOps.length > 0 && message.poll)
+        await this.replayParkedPollOps(message, live);
     } finally {
       this.catchUp.onMessage();
     }
@@ -1412,8 +1423,10 @@ export class SyncService {
    * to it) count as news, as they do for a message synced from the phone.
    */
   replaySentReactions(message: Message): void {
-    if (this.parkedReactions.length === 0) return;
-    this.enqueue('sentReactions', () => this.replayParkedReactions(message, true));
+    if (this.parkedReactions.length > 0)
+      this.enqueue('sentReactions', () => this.replayParkedReactions(message, true));
+    if (this.parkedPollOps.length > 0 && message.poll)
+      this.enqueue('sentPollOps', () => this.replayParkedPollOps(message, true));
   }
 
   /** Reactions to the user's messages that beat the message (see `replayParkedReactions`). */
@@ -1496,7 +1509,15 @@ export class SyncService {
     if (before && apply(before) === before) return;
     await this.updateMessage(e.conversationId, id, apply);
     const selfId = this.selfId();
-    if (!before || selfId === undefined) return;
+    if (!before) {
+      // Not stored yet: the vote was parked; it counts once its poll turns up.
+      this.parkPollOp({ id, kind: 'vote', vote: e, live });
+      return;
+    }
+    if (selfId === undefined) return;
+    // Only a changed choice is news: the same set re-sent with a higher count is not.
+    const previous = before.poll?.votes.find((v) => v.voterId === e.voterId);
+    if (previous !== undefined && sameChoice(previous.optionIndexes, e.optionIndexes)) return;
     // Only someone else voting on a poll of ours is news, and only a vote that chooses something.
     if (before.authorId === selfId && e.voterId !== selfId && e.optionIndexes.length > 0) {
       const message = await this.deps.repository.get(id);
@@ -1510,6 +1531,61 @@ export class SyncService {
           ...(e.serverAt !== undefined ? { serverAt: e.serverAt } : {}),
         });
       }
+    }
+  }
+
+  /** Votes and ends that beat their poll (see `replayParkedPollOps`); bounded like `parkedReactions`. */
+  private parkedPollOps: (ParkedPollOp & { at?: number })[] = [];
+
+  private parkPollOp(op: ParkedPollOp): void {
+    const now = this.deps.clock.now();
+    this.parkedPollOps = this.parkedPollOps.filter((p) => now - (p.at ?? 0) <= PENDING_OPS_TTL_MS);
+    this.parkedPollOps.push({ ...op, at: now });
+    if (this.parkedPollOps.length > PENDING_OPS_MAX) this.parkedPollOps.shift();
+  }
+
+  /**
+   * The poll some votes or an end were waiting for has arrived (they are
+   * already applied to it): what was news is news now. A vote counts as news
+   * only if it is still the voter's answer in the stored poll; an end writes
+   * its line and is reported, once.
+   */
+  private async replayParkedPollOps(message: Message, live: boolean): Promise<void> {
+    const now = this.deps.clock.now();
+    this.parkedPollOps = this.parkedPollOps.filter((p) => now - (p.at ?? 0) <= PENDING_OPS_TTL_MS);
+    const mine = this.parkedPollOps.filter((p) => p.id === message.id);
+    if (mine.length === 0) return;
+    this.parkedPollOps = this.parkedPollOps.filter((p) => p.id !== message.id);
+    const selfId = this.selfId();
+    const lastVote = new Map<string, BackendEvents['pollVote']>();
+    for (const op of mine) if (op.kind === 'vote') lastVote.set(op.vote.voterId, op.vote);
+    for (const op of mine) {
+      if (op.kind !== 'vote' || lastVote.get(op.vote.voterId) !== op.vote) continue;
+      const e = op.vote;
+      const current = message.poll?.votes.find((v) => v.voterId === e.voterId);
+      if (
+        message.conversationId !== e.conversationId ||
+        message.authorId !== selfId ||
+        e.voterId === selfId ||
+        e.optionIndexes.length === 0 ||
+        current?.voteCount !== e.voteCount
+      )
+        continue;
+      await this.noteActivity(message);
+      this.events.emit('pollActivity', {
+        kind: 'vote',
+        message,
+        actorId: e.voterId,
+        live: live && op.live,
+        ...(e.serverAt !== undefined ? { serverAt: e.serverAt } : {}),
+      });
+    }
+    for (const op of mine) {
+      if (op.kind !== 'end') continue;
+      if (message.conversationId !== op.end.conversationId || message.poll?.ended !== true)
+        continue;
+      await this.announcePollEnd(op.end, message.poll.question, live && op.live);
+      break;
     }
   }
 
@@ -1560,12 +1636,27 @@ export class SyncService {
   private async onPollTerminate(e: BackendEvents['pollTerminate'], live: boolean): Promise<void> {
     const id = messageId(e.authorId, e.targetSentAt);
     const apply = (m: Message): Message =>
-      m.conversationId === e.conversationId ? applyPollTerminate(m) : m;
+      m.conversationId === e.conversationId ? applyPollTerminate(m, e.at) : m;
     const before = await this.deps.repository.get(id);
     if (before && apply(before) === before) return;
     await this.updateMessage(e.conversationId, id, apply);
-    const question = before?.poll?.question;
-    if (before?.conversationId !== e.conversationId || question === undefined) return;
+    if (!before) {
+      // Not stored yet: the end was parked; its line and news come once the poll turns up.
+      this.parkPollOp({ id, kind: 'end', end: e, live });
+      return;
+    }
+    const question = before.poll?.question;
+    if (before.conversationId !== e.conversationId || question === undefined) return;
+    await this.announcePollEnd(e, question, live);
+  }
+
+  /** "X ended the poll: …" in the chat, and the news of it for someone else's poll. */
+  private async announcePollEnd(
+    e: BackendEvents['pollTerminate'],
+    question: string,
+    live: boolean,
+  ): Promise<void> {
+    const id = messageId(e.authorId, e.targetSentAt);
     const { stores, clock } = this.deps;
     const selfId = this.selfId();
     const name =
@@ -1690,3 +1781,12 @@ function hasPendingRow(stores: Stores, conversationId: ConversationId): boolean 
   if (!window) return false;
   return window.ids.some((id) => isPendingMessageId(id) && window.byId[id]?.status === 'pending');
 }
+
+/** Whether two answers choose the same set of options (order does not matter). */
+function sameChoice(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((i) => b.includes(i));
+}
+
+type ParkedPollOp =
+  | { id: MessageId; kind: 'vote'; vote: BackendEvents['pollVote']; live: boolean }
+  | { id: MessageId; kind: 'end'; end: BackendEvents['pollTerminate']; live: boolean };

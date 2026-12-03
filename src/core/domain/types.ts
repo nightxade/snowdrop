@@ -328,6 +328,8 @@ export interface PollContent {
   allowMultiple: boolean;
   /** The author ended it: no more votes, final results. */
   ended?: boolean;
+  /** When (the sender's clock) it was ended: a vote sent before then still counts if it arrives later. */
+  endedAt?: number;
   /** One entry per voter (the latest wins), in the order first seen. */
   votes: PollVote[];
 }

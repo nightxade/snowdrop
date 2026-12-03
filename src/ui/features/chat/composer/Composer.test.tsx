@@ -1067,6 +1067,33 @@ describe('<Composer />', () => {
       ).toHaveLength(0);
     });
 
+    it('keeps the mention through a delete that is undone, and through cut and paste', async () => {
+      const t = await setup();
+      t.typeText('hey @');
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(t.input, { key: 'Tab' });
+      const withMention = t.input.value;
+      const label = withMention.slice(4).trim();
+      // A selection replaced, the way the browser reports it: selection first, then the change.
+      const replace = (start: number, end: number, insert: string) => {
+        t.input.setSelectionRange(start, end);
+        fireEvent(t.input, new InputEvent('beforeinput', { bubbles: true, cancelable: true }));
+        const value = t.input.value.slice(0, start) + insert + t.input.value.slice(end);
+        fireEvent.change(t.input, { target: { value } });
+      };
+      replace(4, 4 + label.length, '');
+      expect(
+        t.snowdrop.stores.local.getState().conversations[t.conv.id]?.draftMentions ?? [],
+      ).toHaveLength(0);
+      // Ctrl+Z puts the same text back.
+      replace(4, 4, label);
+      expect(t.input.value).toBe(withMention);
+      const send = vi.spyOn(t.snowdrop.send, 'send');
+      fireEvent.keyDown(t.input, { key: 'Enter' });
+      await settle(t.snowdrop);
+      expect(send.mock.calls[0]?.[0].mentionIds).toHaveLength(1);
+    });
+
     it('forgets the picked mentions when the draft is emptied', async () => {
       const t = await setup();
       t.typeText('hey @');

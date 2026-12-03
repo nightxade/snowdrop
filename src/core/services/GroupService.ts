@@ -19,11 +19,12 @@ import {
   canManageGroup,
   GROUP_LIMITS,
   mustChooseNewAdmin,
+  normalizeGroupDescription,
   normalizeGroupTitle,
   type Conversation,
   type ConversationId,
 } from '@/core/domain';
-import { graphemes, toAppError, utf8Length } from '@/core/lib';
+import { graphemes, ignored, toAppError, utf8Length } from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
 import { consoleReporter, type ErrorReporter } from './types';
@@ -97,6 +98,9 @@ export class GroupService {
     const group = this.group(id);
     const self = this.selfId();
     if (!group || !self) return false;
+    // Leaving is the way out (it hands the group on); removing or demoting yourself skips that.
+    if (change.removeMemberIds?.includes(self) || change.removeAdminIds?.includes(self))
+      return false;
     const adds = change.addMemberIds ?? [];
     const asking = new Set(group.requestingMemberIds ?? []);
     const approves = adds.some((m) => asking.has(m));
@@ -123,35 +127,46 @@ export class GroupService {
   async update(id: ConversationId, change: GroupChange): Promise<string | null> {
     if (!this.available) return `Groups can't be changed with this connection.`;
     if (!this.allows(id, change)) return NOT_ALLOWED;
+    const sent: GroupChange = { ...change };
     if (change.title !== undefined) {
       const title = normalizeGroupTitle(change.title);
       if (!title) return 'A group needs a name.';
       if (tooLong(title, GROUP_LIMITS.title, GROUP_LIMITS.titleBytes))
         return 'That group name is too long.';
+      sent.title = title;
     }
-    if (
-      change.description !== undefined &&
-      tooLong(change.description, GROUP_LIMITS.description, GROUP_LIMITS.descriptionBytes)
-    ) {
-      return 'That description is too long.';
+    if (change.description !== undefined) {
+      const description = normalizeGroupDescription(change.description);
+      if (tooLong(description, GROUP_LIMITS.description, GROUP_LIMITS.descriptionBytes))
+        return 'That description is too long.';
+      sent.description = description;
     }
-    const prior = this.tails.get(id) ?? Promise.resolve();
-    const run = prior.then(async (): Promise<string | null> => {
+    return this.enqueue(id, async () => {
       // Re-checked once it is our turn: the change before ours may have changed our role.
       if (!this.allows(id, change)) return NOT_ALLOWED;
       try {
-        await this.deps.backend.updateGroup(id, change);
+        await this.deps.backend.updateGroup(id, sent);
         return null;
       } catch (error) {
         this.onError(error, 'group update failed');
         return groupFailureMessage(error);
       }
     });
-    this.tails.set(id, run);
+  }
+
+  /** Runs `task` once the edits (and leave) queued before it for this group are done. */
+  private async enqueue(
+    id: ConversationId,
+    task: () => Promise<string | null>,
+  ): Promise<string | null> {
+    const prior = this.tails.get(id) ?? Promise.resolve();
+    const run = prior.then(task);
+    const tail = run.catch(ignored('a failed group edit is reported to its caller'));
+    this.tails.set(id, tail);
     try {
       return await run;
     } finally {
-      if (this.tails.get(id) === run) this.tails.delete(id);
+      if (this.tails.get(id) === tail) this.tails.delete(id);
     }
   }
 
@@ -183,6 +198,13 @@ export class GroupService {
    */
   async leave(id: ConversationId, newAdminIds: readonly string[] = []): Promise<string | null> {
     if (!this.available) return `Groups can't be left with this connection.`;
+    return this.enqueue(id, () => this.leaveNow(id, newAdminIds));
+  }
+
+  private async leaveNow(
+    id: ConversationId,
+    newAdminIds: readonly string[],
+  ): Promise<string | null> {
     const group = this.group(id);
     const self = this.selfId();
     if (!group || group.left) return NOT_ALLOWED;

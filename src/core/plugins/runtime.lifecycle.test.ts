@@ -196,6 +196,62 @@ describe('plugin runtime lifecycle', () => {
     }
   });
 
+  it('starts no second instance beside a pending start when the plugin is switched off and on', async () => {
+    let live = 0;
+    let first = true;
+    const p = defineExtension({
+      ...base,
+      id: 'p',
+      enabledByDefault: true,
+      start: () => {
+        live += 1;
+        if (!first) return undefined;
+        first = false;
+        return new Promise<void>(() => undefined);
+      },
+    });
+    const { runtime } = setup([p], { hookTimeoutMs: 20 });
+    await runtime.startAll();
+    expect(runtime.get('p')?.status).toBe('failed');
+    await runtime.setEnabled('p', false);
+    await runtime.setEnabled('p', true);
+    expect(live).toBe(1);
+    expect(runtime.get('p')?.status).toBe('failed');
+    expect(String(runtime.get('p')?.error)).toMatch(/has not finished yet/);
+    // Retry after that still waits for the hung start (it was not forgotten).
+    await runtime.retry('p');
+    expect(live).toBe(1);
+  });
+
+  it('starts no second instance beside a pending stop when the plugin is switched back on', async () => {
+    let live = 0;
+    let release = (): void => undefined;
+    const p = defineExtension({
+      ...base,
+      id: 'q',
+      enabledByDefault: true,
+      start: () => {
+        live += 1;
+      },
+      stop: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const { runtime } = setup([p], { hookTimeoutMs: 20 });
+    await runtime.startAll();
+    await runtime.setEnabled('q', false);
+    expect(runtime.get('q')?.status).toBe('failed');
+    await runtime.setEnabled('q', true);
+    expect(live).toBe(1);
+    // Once the stop settles, the plugin starts again.
+    release();
+    await tick();
+    await runtime.retry('q');
+    expect(live).toBe(2);
+    expect(runtime.get('q')?.status).toBe('running');
+  });
+
   it('ignores a runtime error reported after the plugin stopped', async () => {
     const p = defineExtension({ ...base, id: 'r', enabledByDefault: true, start: () => undefined });
     const { runtime } = setup([p]);

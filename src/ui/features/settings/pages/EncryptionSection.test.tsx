@@ -218,6 +218,40 @@ describe('EncryptionSection: recovery key', () => {
     });
   });
 
+  it('lets the user discard a new key that could not be written, leaving the old one', async () => {
+    const { admin, spies } = makeAdmin({
+      status: () => Promise.resolve({ ...baseStatus, hasRecovery: true }),
+      confirmRecovery: vi.fn(() => Promise.reject(new Error('disk full'))),
+    });
+    await mount(admin);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Replace…' }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create new key' }));
+    });
+    expect(await screen.findByText('Your recovery key')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Discard this key' })).toBeNull();
+    act(() => {
+      fireEvent.change(screen.getByLabelText('Type the last group to confirm'), {
+        target: { value: 'JJJJ' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    });
+    await waitFor(() => {
+      expect(spies.confirmRecovery).toHaveBeenCalledTimes(1);
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Discard this key' }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Your recovery key')).toBeNull();
+    });
+    // The key that was there is still the one: the row still offers Replace.
+    expect(screen.getByRole('button', { name: 'Replace…' })).toBeTruthy();
+    expect(spies.confirmRecovery).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a clipboard hint after copying the recovery key', async () => {
     const { admin } = makeAdmin();
     await mount(admin);

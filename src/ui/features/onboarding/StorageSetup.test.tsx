@@ -164,6 +164,41 @@ describe('StorageSetup: keyring detected', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it('lets the user discard a recovery key that could not be written, and go back to the offer', async () => {
+    const onDone = vi.fn();
+    const confirmRecovery = vi.fn().mockRejectedValue(new Error('disk full'));
+    render(
+      <StorageSetup status={needsSetup} admin={fakeAdmin({ confirmRecovery })} onDone={onDone} />,
+    );
+    await screen.findByText(/The key is kept in/u);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Create recovery key' }));
+      await Promise.resolve();
+    });
+    // Nothing to discard while nothing has gone wrong: only the explicit confirm ends the reveal.
+    expect(screen.queryByRole('button', { name: 'Discard this key' })).toBeNull();
+    fireEvent.change(await screen.findByLabelText('Type the last group to confirm'), {
+      target: { value: 'iiii' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(/never saved, so nothing changed/u)).toBeTruthy();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Discard this key' }));
+    });
+    // Back at the offer, where the key can be created again or skipped.
+    expect(await screen.findByRole('heading', { name: 'Create a recovery key?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeTruthy();
+    expect(confirmRecovery).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it('can skip the recovery key', async () => {
     const onDone = vi.fn();
     const createRecovery = vi.fn();

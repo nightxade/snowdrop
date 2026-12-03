@@ -6,6 +6,8 @@ import { makeMessage } from '@/core/domain/testing';
 import { ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { acceptForOutgoing, createStores, selectMessageRequestState } from '@/core/stores';
+import { createMemoryStorage } from '@/core/persistence';
+import { DeletedMessages } from './deletedMessages';
 import { IdentityService } from './IdentityService';
 import { MessageRequestService } from './MessageRequestService';
 import { SyncService } from './SyncService';
@@ -482,5 +484,82 @@ describe('a safety number marked or cleared here', () => {
     expect(await texts(t, t.dm)).toHaveLength(2);
     expect(unread()).toBe(before);
     expect(markRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('overlapping calls on one request or safety number', () => {
+  const later = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it('a safety number read that began before a verify does not overwrite it', async () => {
+    const t = await setup();
+    const real = await t.backend.getSafetyNumber(t.peer);
+    if (!real) throw new Error('the demo has a safety number for this person');
+    const slow = later<Awaited<ReturnType<typeof t.backend.getSafetyNumber>>>();
+    vi.spyOn(t.backend, 'getSafetyNumber').mockImplementationOnce(() => slow.promise);
+    const read = t.identity.load(t.peer);
+    expect(await t.identity.verify(t.peer, real.digits)).toBe('ok');
+    slow.resolve({ ...real, trust: 'default' });
+    await read;
+    expect(t.stores.identities.getState().trustById[t.peer]).toBe('verified');
+  });
+
+  it('a failed read of the repository does not reject a synced spam report', async () => {
+    const t = await setup();
+    vi.spyOn(t.repository, 'get').mockRejectedValueOnce(new Error('db'));
+    await expect(
+      t.requests.applySynced({ conversationId: t.dm, answer: 'spam', at: AT }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('a second accept while one is in flight joins it: one backend call', async () => {
+    const t = await setup();
+    const gate = later<undefined>();
+    const respond = vi.spyOn(t.backend, 'respondToMessageRequest');
+    respond.mockImplementationOnce(() => gate.promise);
+    const first = t.requests.accept(t.dm);
+    const second = t.requests.accept(t.dm);
+    gate.resolve(undefined);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(respond).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers to one request reach the backend in the order given, and the last one wins', async () => {
+    const t = await setup();
+    const gate = later<undefined>();
+    vi.spyOn(t.backend, 'respondToMessageRequest').mockImplementationOnce(() => gate.promise);
+    const blockCall = vi.spyOn(t.backend, 'setBlocked');
+    const accept = t.requests.accept(t.dm);
+    const block = t.requests.block(t.dm);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(blockCall).not.toHaveBeenCalled();
+    gate.resolve(undefined);
+    await Promise.all([accept, block]);
+    expect(blockCall).toHaveBeenCalledTimes(1);
+    expect(t.stores.contacts.getState().byId[t.peer]?.blocked).toBe(true);
+  });
+});
+
+describe('a request deleted here', () => {
+  it('remembers each message it removed, so a replay after a restart stays gone', async () => {
+    const t = await setup();
+    const deleted = new DeletedMessages(createMemoryStorage(), () => 'scope');
+    const requests = new MessageRequestService({
+      backend: t.backend,
+      repository: t.repository,
+      stores: t.stores,
+      sync: t.sync,
+      clock: t.scheduler,
+      deleted,
+      onError: t.onError,
+    });
+    const stored = await t.repository.page(t.dm, { limit: 500 });
+    expect(stored.length).toBeGreaterThan(0);
+    expect(await requests.remove(t.dm)).toBe(true);
+    expect(await t.repository.page(t.dm, { limit: 500 })).toEqual([]);
+    expect(stored.every((m) => deleted.isTombstoned(m.id))).toBe(true);
   });
 });

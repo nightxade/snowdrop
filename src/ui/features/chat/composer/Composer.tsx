@@ -33,6 +33,7 @@ import { useVoiceRecorder } from '../voice/useVoiceRecorder';
 import { VoiceDraftBar, VoiceRecorderBar } from '../voice/VoiceBars';
 import { useAutocompleteField } from './useAutocompleteField';
 import { useAutoGrow } from './useAutoGrow';
+import { useEditHint } from './useEditHint';
 import { useComposer } from './useComposer';
 import { useEditGuard } from './useEditGuard';
 import { useComposerSurface } from './useComposerSurface';
@@ -68,6 +69,7 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
     textarea.current = el;
     setTextareaEl(el);
   }, []);
+  const takeEditHint = useEditHint(textareaEl);
   const fileInput = useRef<HTMLInputElement>(null);
   const [field, setField] = useState<HTMLDivElement | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -380,7 +382,7 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
                   {...field_.inputProps}
                   spellCheck
                   onChange={(e) => {
-                    setText(e.target.value);
+                    setText(e.target.value, takeEditHint(e.target));
                     field_.syncCaret();
                   }}
                   onSelect={field_.syncCaret}

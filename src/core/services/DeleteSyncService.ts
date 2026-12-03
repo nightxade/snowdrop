@@ -55,6 +55,20 @@ export interface DeleteSyncServiceDeps {
   onError?: ErrorReporter;
 }
 
+/**
+ * At most this many of a chat delete's newest removed ids are remembered, so one big chat cannot
+ * push every other tombstone out of the bounded store (a replay is of recent messages).
+ */
+export const CHAT_TOMBSTONES_MAX = 1_000;
+
+/** The ids of a deleted chat's messages worth remembering: the newest ones, within the bound. */
+export function chatTombstones(removed: readonly Message[]): MessageId[] {
+  return [...removed]
+    .sort((a, b) => b.sentAt - a.sentAt)
+    .slice(0, CHAT_TOMBSTONES_MAX)
+    .map((m) => m.id);
+}
+
 /** Messages read from the repository per step when clearing a chat. */
 const PAGE = 200;
 
@@ -210,13 +224,28 @@ export class DeleteSyncService {
     const anchor =
       (await this.newest(c.mostRecent, find)) ?? (await this.newest(c.mostRecentNonExpiring, find));
     const cutoff = anchor?.seq;
+    const removed: Message[] = [];
     if (cutoff !== undefined) {
-      await this.removeWhere(c.conversationId, (m) => m.seq !== undefined && m.seq <= cutoff);
+      removed.push(
+        ...(await this.removeWhere(
+          c.conversationId,
+          (m) => m.seq !== undefined && m.seq <= cutoff,
+        )),
+      );
     }
-    if (!c.isFullDelete) return;
+    // Each removed message is remembered by id, so a replay of exactly those after a restart
+    // stays gone (the mark above only covers what the phone named).
+    const tombstone = (): void => {
+      this.remember(() => this.deps.deleted?.addMessages(chatTombstones(removed)));
+    };
+    if (!c.isFullDelete) {
+      tombstone();
+      return;
+    }
     // A real message left (including one still being sent) means this is not an empty chat.
-    if (await latestRealMessage(repository, c.conversationId)) return;
-    await this.removeWhere(c.conversationId, () => true);
+    if (!(await latestRealMessage(repository, c.conversationId)))
+      removed.push(...(await this.removeWhere(c.conversationId, () => true)));
+    tombstone();
   }
 
   /**
@@ -265,7 +294,7 @@ export class DeleteSyncService {
   private async removeWhere(
     conversationId: ConversationId,
     match: (m: Message) => boolean,
-  ): Promise<void> {
+  ): Promise<Message[]> {
     const { repository } = this.deps;
     const removed: Message[] = [];
     let before: number | undefined;
@@ -284,6 +313,7 @@ export class DeleteSyncService {
       }
     }
     await this.forget(conversationId, removed);
+    return removed;
   }
 
   private async remove(conversationId: ConversationId, messages: Message[]): Promise<void> {

@@ -208,7 +208,7 @@ describe('NotificationService', () => {
   it('silences initial sync and old envelopes delivered after sync finishes', () => {
     const { shown, receive } = setup();
     receive({ sentAt: NOW }, false);
-    receive({ sentAt: NOW - 1 });
+    receive({ sentAt: NOW - 1 }, true, NOW - 1);
     expect(shown).toHaveLength(0);
     receive({ sentAt: NOW + 1 });
     expect(shown).toHaveLength(1);
@@ -221,6 +221,13 @@ describe('NotificationService', () => {
     expect(shown).toHaveLength(1);
     // Sent after launch by a fast clock, but the server took it before: queued while offline.
     receive({ sentAt: NOW + 60_000, body: 'queued' }, true, NOW - 5);
+    expect(shown).toHaveLength(1);
+  });
+
+  it('dates a message that comes with no server time by when it arrived here, not by the sender’s clock', () => {
+    const { shown, receive } = setup();
+    // The sender's clock is a minute behind: the message is still new.
+    receive({ sentAt: NOW - 60_000 });
     expect(shown).toHaveLength(1);
   });
 
@@ -473,6 +480,23 @@ describe('NotificationService', () => {
     });
   });
 
+  describe('a stop and start while the platform loads', () => {
+    it('does not show what arrived before the stop', async () => {
+      let load: () => void = () => undefined;
+      const loading = new Promise<void>((resolve) => {
+        load = resolve;
+      });
+      const { shown, receive, service } = setup({ loading });
+      receive({ sentAt: NOW + 1 });
+      service.stop();
+      service.start();
+      load();
+      await loading;
+      await Promise.resolve();
+      expect(shown).toHaveLength(0);
+    });
+  });
+
   describe('replayed activity', () => {
     it('dates a reaction and a poll vote by when the server got it', () => {
       const { shown, reactionActivity, pollActivity } = setup();
@@ -653,7 +677,7 @@ describe('NotificationService', () => {
     it('stays silent for old news, our own reactions, deleted messages and missing permission', () => {
       const { shown, reactionActivity } = setup();
       reactionActivity('react', 'ana', '👍', {}, false);
-      reactionActivity('react', 'ana', '👍', {}, true, NOW - 1);
+      reactionActivity('react', 'ana', '👍', {}, true, NOW, NOW - 1);
       reactionActivity('react', 'me', '👍');
       reactionActivity('react', 'ana', '👍', { deleted: true });
       reactionActivity('react', 'ana', '👍', { authorId: 'bo' });

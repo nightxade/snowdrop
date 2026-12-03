@@ -2,7 +2,15 @@
  * Settings → Data & Storage: a JSON dump of everything stored locally, so
  * people can keep their history (signal-cli itself keeps none).
  */
-import type { Attachment, ConversationId, Message } from '@/core/domain';
+import type {
+  Attachment,
+  ConversationId,
+  LinkPreview,
+  Message,
+  Quote,
+  QuotedAttachment,
+  StickerContent,
+} from '@/core/domain';
 import type { MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
 
@@ -10,7 +18,50 @@ import type { Stores } from '@/core/stores';
 export type ExportedAttachment = Pick<Attachment, 'contentType'> &
   Partial<Pick<Attachment, 'fileName' | 'size'>>;
 
-export type ExportedMessage = Omit<Message, 'attachments'> & { attachments: ExportedAttachment[] };
+/** A link preview keeps its text; the link itself is in the body, and the image is left out. */
+export type ExportedPreview = Pick<LinkPreview, 'title' | 'description'>;
+
+/** A sticker is named (pack and number), never its image or any URL. */
+export type ExportedSticker = Pick<StickerContent, 'packId' | 'stickerId' | 'emoji'>;
+
+export type ExportedQuote = Pick<Quote, 'authorId' | 'sentAt' | 'text' | 'ranges'> & {
+  attachments?: QuotedAttachment[];
+};
+
+/**
+ * What an export keeps: the conversation as it was said (who, when, what, reactions, edits,
+ * polls). Built from this list of fields, never by spreading a message, so a field added to
+ * `Message` later stays out until it is added here on purpose. Left out: anything holding bytes
+ * or a URL (attachment ids and links, preview and sticker images, custom emoji images), and
+ * Snowdrop's own bookkeeping (storage order, history position, send and retry state, receipts,
+ * nonce, system-line buttons).
+ */
+export type ExportedMessage = Pick<
+  Message,
+  | 'id'
+  | 'conversationId'
+  | 'authorId'
+  | 'sentAt'
+  | 'receivedAt'
+  | 'body'
+  | 'ranges'
+  | 'reactions'
+  | 'edits'
+  | 'editedAt'
+  | 'deleted'
+  | 'deletedBy'
+  | 'status'
+  | 'kind'
+  | 'systemText'
+  | 'pinned'
+  | 'viewOnce'
+  | 'poll'
+> & {
+  attachments: ExportedAttachment[];
+  quote?: ExportedQuote;
+  previews?: ExportedPreview[];
+  sticker?: ExportedSticker;
+};
 
 export interface HistoryExport {
   format: 'snowdrop-history';
@@ -34,13 +85,66 @@ const PAGE = 500;
  */
 export function toExportedMessage(message: Message): ExportedMessage | null {
   if (message.expiresAt !== undefined || message.expiresAfterReadMs !== undefined) return null;
+  const { quote, sticker, previews } = message;
   return {
-    ...message,
+    id: message.id,
+    conversationId: message.conversationId,
+    authorId: message.authorId,
+    sentAt: message.sentAt,
+    receivedAt: message.receivedAt,
+    body: message.body,
+    ranges: message.ranges,
+    reactions: message.reactions,
+    status: message.status,
+    kind: message.kind,
     attachments: message.attachments.map((a) => ({
       contentType: a.contentType,
       ...(a.fileName !== undefined ? { fileName: a.fileName } : {}),
       ...(a.size !== undefined ? { size: a.size } : {}),
     })),
+    ...(message.edits !== undefined ? { edits: message.edits } : {}),
+    ...(message.editedAt !== undefined ? { editedAt: message.editedAt } : {}),
+    ...(message.deleted !== undefined ? { deleted: message.deleted } : {}),
+    ...(message.deletedBy !== undefined ? { deletedBy: message.deletedBy } : {}),
+    ...(message.systemText !== undefined ? { systemText: message.systemText } : {}),
+    ...(message.pinned !== undefined ? { pinned: message.pinned } : {}),
+    ...(message.viewOnce !== undefined ? { viewOnce: message.viewOnce } : {}),
+    ...(message.poll !== undefined ? { poll: message.poll } : {}),
+    ...(quote
+      ? {
+          quote: {
+            authorId: quote.authorId,
+            sentAt: quote.sentAt,
+            text: quote.text,
+            ...(quote.ranges ? { ranges: quote.ranges } : {}),
+            ...(quote.attachments
+              ? {
+                  attachments: quote.attachments.map((a) => ({
+                    contentType: a.contentType,
+                    ...(a.fileName !== undefined ? { fileName: a.fileName } : {}),
+                  })),
+                }
+              : {}),
+          },
+        }
+      : {}),
+    ...(previews
+      ? {
+          previews: previews.map((p) => ({
+            ...(p.title !== undefined ? { title: p.title } : {}),
+            ...(p.description !== undefined ? { description: p.description } : {}),
+          })),
+        }
+      : {}),
+    ...(sticker
+      ? {
+          sticker: {
+            packId: sticker.packId,
+            stickerId: sticker.stickerId,
+            ...(sticker.emoji !== undefined ? { emoji: sticker.emoji } : {}),
+          },
+        }
+      : {}),
   };
 }
 

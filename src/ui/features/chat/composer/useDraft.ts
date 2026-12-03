@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConversationView } from '@/core/domain';
 import { localSelectors } from '@/core/stores';
 import { useSnowdrop } from '@/ui/hooks';
-import { insertToken, pruneMentions, type MentionToken } from './mentionTokens';
+import {
+  pickMention,
+  reconcileMentions,
+  resolveEditRange,
+  type EditHint,
+  type MentionToken,
+  type StashedMention,
+} from './mentionTokens';
 
 /**
  * The composer's draft for one conversation: the text (persisted per conversation, and
@@ -19,7 +26,13 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
   const [tokens, setTokensState] = useState<MentionToken[]>(() => [
     ...(localSelectors.draftMentions(conversationId)(stores.local.getState()) ?? []),
   ]);
-  const live = useRef({ text, tokens });
+  // `stash`: mentions removed from the text, kept for this draft only so undo, paste or retyping
+  // brings them back.
+  const live = useRef<{ text: string; tokens: MentionToken[]; stash: readonly StashedMention[] }>({
+    text,
+    tokens,
+    stash: [],
+  });
   const setTokens = useCallback(
     (next: MentionToken[]) => {
       live.current.tokens = next;
@@ -29,19 +42,23 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
     [stores, conversationId],
   );
   const setText = useCallback(
-    (next: string) => {
+    (next: string, hint?: EditHint) => {
       const prev = live.current.text;
       live.current.text = next;
       setTextState(next);
       setError(null);
       stores.local.getState().setDraft(conversationId, next);
       // Nothing left to mention: a mention picked earlier must not turn a retyped name into one.
-      if (next === '') setTokens([]);
-      // A mention deleted or edited in the text loses its token, so a later pick of a person with
-      // the same name is that person's, not the one removed.
-      else {
-        const kept = pruneMentions(prev, next, live.current.tokens);
-        if (kept.length !== live.current.tokens.length) setTokens(kept);
+      if (next === '') {
+        live.current.stash = [];
+        setTokens([]);
+      } else {
+        // A mention deleted or edited in the text loses its token (kept aside in case the text
+        // comes back), so a later pick of a person with the same name is that person's.
+        const held = { tokens: live.current.tokens, stash: live.current.stash };
+        const kept = reconcileMentions(prev, next, held, resolveEditRange(prev, next, hint));
+        live.current.stash = kept.stash;
+        if (kept.tokens !== held.tokens) setTokens([...kept.tokens]);
       }
       void send.setTyping(conversationId, next.trim() !== '');
     },
@@ -76,7 +93,14 @@ export function useDraft(conversation: ConversationView, setError: (error: strin
     setTokens,
     /** `at`: where the label starts in the current text (the text already holds it). */
     addMention: (token: MentionToken, at: number) => {
-      setTokens(insertToken(live.current.tokens, token, live.current.text, at));
+      const picked = pickMention(
+        { tokens: live.current.tokens, stash: live.current.stash },
+        token,
+        live.current.text,
+        at,
+      );
+      live.current.stash = picked.stash;
+      setTokens([...picked.tokens]);
     },
     restoreDraft,
   };

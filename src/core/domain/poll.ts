@@ -36,13 +36,17 @@ function foldVote(votes: readonly PollVote[], vote: PollVote): PollVote[] {
 /**
  * Applies a vote. Votes for a poll that has ended or been deleted, with an
  * option the poll doesn't have, twice for one option, or for several options
- * of a single-choice poll are ignored, like Signal Desktop does. Votes can
+ * of a single-choice poll are ignored, like Signal Desktop does. A vote sent
+ * before the poll was ended (by `at`) still counts when it arrives after the
+ * end, as far as the end's time is known. Votes can
  * arrive out of order, so one that is not newer than the voter's current
  * answer is ignored too (see `supersedes`).
  */
 export function applyPollVote(message: Message, vote: PollVote): Message {
   const poll = message.poll;
-  if (!poll || message.deleted || poll.ended === true) return message;
+  if (!poll || message.deleted) return message;
+  if (poll.ended === true && !(poll.endedAt !== undefined && vote.at < poll.endedAt))
+    return message;
   if (!isValidPollVote(poll, vote.optionIndexes)) return message;
   const votes = foldVote(poll.votes, vote);
   const same = votes.length === poll.votes.length && votes.every((v, i) => v === poll.votes[i]);
@@ -68,18 +72,21 @@ export function restorePollVote(
   return { ...message, poll: { ...poll, votes } };
 }
 
-/** Ends a poll. Idempotent; a deleted message stays as it is. */
-export function applyPollTerminate(message: Message): Message {
+/** Ends a poll (`at`: when it was ended). Idempotent; a deleted message stays as it is. */
+export function applyPollTerminate(message: Message, at?: number): Message {
   const poll = message.poll;
   if (!poll || message.deleted || poll.ended === true) return message;
-  return { ...message, poll: { ...poll, ended: true } };
+  return {
+    ...message,
+    poll: { ...poll, ended: true, ...(at !== undefined ? { endedAt: at } : {}) },
+  };
 }
 
 /** Puts a poll's open state back (the end failed to send). */
 export function reopenPoll(message: Message): Message {
   const poll = message.poll;
   if (poll?.ended !== true) return message;
-  const { ended: _ended, ...rest } = poll;
+  const { ended: _ended, endedAt: _endedAt, ...rest } = poll;
   return { ...message, poll: rest };
 }
 
@@ -90,8 +97,14 @@ export function mergePolls(existing: PollContent, incoming: PollContent): PollCo
     existing.votes,
   );
   const ended = existing.ended === true || incoming.ended === true;
-  const { ended: _ended, ...rest } = existing;
-  return { ...rest, votes: [...votes], ...(ended ? { ended: true } : {}) };
+  const { ended: _ended, endedAt: _endedAt, ...rest } = existing;
+  const times = [existing.endedAt, incoming.endedAt].filter((t) => t !== undefined);
+  return {
+    ...rest,
+    votes: [...votes],
+    ...(ended ? { ended: true } : {}),
+    ...(ended && times.length > 0 ? { endedAt: Math.min(...times) } : {}),
+  };
 }
 
 /** The voter's current answer, if they have voted (possibly retracted: an empty selection). */

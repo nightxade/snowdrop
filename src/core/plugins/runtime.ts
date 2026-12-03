@@ -59,8 +59,8 @@ interface Slot {
   ctx?: PluginContext;
   /** Serialises start/stop per plugin. */
   chain: Promise<void>;
-  /** A start or stop hook that ran past its bound and has not settled yet (it keeps running). */
-  pendingHook?: Promise<void>;
+  /** Start and stop hooks that ran past their bound and have not settled yet (they keep running). */
+  pendingHooks: Set<Promise<void>>;
 }
 
 export class PluginHookTimeoutError extends Error {
@@ -97,7 +97,12 @@ export class PluginRuntime {
     for (const definition of plugins) {
       if (this.slots.has(definition.id))
         throw new DuplicatePluginError(`Duplicate plugin id "${definition.id}"`);
-      this.slots.set(definition.id, { definition, status: 'stopped', chain: Promise.resolve() });
+      this.slots.set(definition.id, {
+        definition,
+        status: 'stopped',
+        chain: Promise.resolve(),
+        pendingHooks: new Set(),
+      });
     }
     this.rebuildSnapshot();
   }
@@ -152,8 +157,34 @@ export class PluginRuntime {
     });
   }
 
-  private hookPending(slot: Slot): boolean {
-    return slot.pendingHook !== undefined;
+  /**
+   * Waits for the start and stop hooks that timed out earlier to settle, for no more than one more
+   * hook bound. False when some are still running: a second instance must not run beside them.
+   */
+  private async settleHooks(slot: Slot): Promise<boolean> {
+    if (slot.pendingHooks.size === 0) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gaveUp = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('timeout');
+      }, this.hookTimeoutMs);
+    });
+    try {
+      // A hook started meanwhile joins the set, so look again after each round.
+      while (slot.pendingHooks.size > 0) {
+        const outcome = await Promise.race([Promise.all([...slot.pendingHooks]), gaveUp]);
+        if (outcome === 'timeout') return false;
+      }
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private hookStillRunning(slot: Slot): PluginHookTimeoutError {
+    return new PluginHookTimeoutError(
+      `${slot.definition.name}'s previous start or stop has not finished yet`,
+    );
   }
 
   /** A method, so the check after an await isn't narrowed away by the one before it. */
@@ -189,28 +220,14 @@ export class PluginRuntime {
     // A start or stop that timed out is still running: a second instance would run beside it, so
     // Retry waits for it to settle (outside the queue, which a disable must still be able to use),
     // but for no more than one more hook bound. After that it starts nothing and the card says why.
+    // (Every other start waits the same way, in `startSlot`.)
     const waiting = this.slots.get(id);
-    if (waiting?.pendingHook) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const gaveUp = new Promise<'timeout'>((resolve) => {
-        timer = setTimeout(() => {
-          resolve('timeout');
-        }, this.hookTimeoutMs);
-      });
-      // A method, so the check after each await is not narrowed away by the one before it.
-      while (this.hookPending(waiting)) {
-        const outcome = await Promise.race([waiting.pendingHook, gaveUp]);
-        if (outcome === 'timeout') {
-          const error = new PluginHookTimeoutError(
-            `${waiting.definition.name}'s previous start or stop has not finished yet`,
-          );
-          if (waiting.status === 'failed') waiting.error = error;
-          this.report(error, id, 'retry');
-          this.changed();
-          return;
-        }
-      }
-      clearTimeout(timer);
+    if (waiting && !(await this.settleHooks(waiting))) {
+      const error = this.hookStillRunning(waiting);
+      if (waiting.status === 'failed') waiting.error = error;
+      this.report(error, id, 'retry');
+      this.changed();
+      return;
     }
     await this.enqueue(id, async (slot) => {
       if (!this.isEnabled(id)) return;
@@ -265,6 +282,15 @@ export class PluginRuntime {
     const id = slot.definition.id;
     // Start/stop are serialised per plugin, so 'starting' is never observed here.
     if (this.safeMode || this.stopped || slot.status === 'running') return;
+    // Whatever the way in (enable, Retry, reload), no second instance beside a hung hook.
+    if (!(await this.settleHooks(slot))) {
+      const error = this.hookStillRunning(slot);
+      slot.status = 'failed';
+      slot.error = error;
+      this.report(error, id, 'start');
+      this.changed();
+      return;
+    }
     const disposables = new DisposableStore((error) => {
       this.report(error, id, 'dispose');
     });
@@ -348,9 +374,9 @@ export class PluginRuntime {
         () => undefined,
         ignored('a plugin hook that ran past its bound; the bound already reported it'),
       );
-      slot.pendingHook = settled;
+      slot.pendingHooks.add(settled);
       void settled.then(() => {
-        if (slot.pendingHook === settled) delete slot.pendingHook;
+        slot.pendingHooks.delete(settled);
       });
       await Promise.race([hook, timeout]);
     } finally {

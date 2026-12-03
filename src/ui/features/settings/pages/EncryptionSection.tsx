@@ -294,7 +294,8 @@ function RecoverySection({
           open
           size="md"
           // This key is shown once and only written when confirmed (the old one stays valid
-          // until then): only the explicit confirm below ends the reveal.
+          // until then): only the explicit confirm below ends the reveal, or Discard, which
+          // appears once a confirm has failed.
           dismissible={false}
           onDismissAttempt={() => {
             setRevealNudge((n) => n + 1);
@@ -321,6 +322,12 @@ function RecoverySection({
               } catch (e) {
                 throw new Error(describeError(e), { cause: e });
               }
+              setRevealNudge(0);
+              setFlow({ kind: 'idle' });
+            }}
+            // Only offered after a failed confirm: the staged key was never written, and the
+            // key that was there (if any) is unchanged.
+            onDiscard={() => {
               setRevealNudge(0);
               setFlow({ kind: 'idle' });
             }}

@@ -110,7 +110,7 @@ export function resolveKeybinds(
 ): Map<string, Keybind> {
   const out = new Map<string, Keybind>();
   for (const c of commands) {
-    const source = c.id in overrides ? overrides[c.id] : c.keybind;
+    const source = Object.hasOwn(overrides, c.id) ? overrides[c.id] : c.keybind;
     if (!source) continue;
     const kb = parseKeybind(source);
     if (kb) out.set(c.id, kb);

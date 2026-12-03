@@ -2387,6 +2387,70 @@ describe('HistoryService', () => {
     expect(purgePastDue).toHaveBeenCalled();
   });
 
+  it('never shows a backfilled message already past its expiry, and has it purged', async () => {
+    const { backend, repository, stores, scheduler, conv, memberOf, list, onError } = await setup({
+      noServerHistory: true,
+    });
+    const id = conv('crux');
+    const author = memberOf(id);
+    const due = incoming(id, author, 500, {
+      expiresAt: scheduler.now() - 1000,
+      historyCursor: 'c1',
+    });
+    const live = incoming(id, author, 600, {
+      expiresAt: scheduler.now() + 60_000,
+      historyCursor: 'c2',
+    });
+    Object.assign(backend, {
+      fetchHistory: vi.fn().mockResolvedValue({ messages: [due, live], hasMoreBefore: false }),
+    });
+    backend.capabilities.setFeature('history', true);
+    const purgePastDue = vi.fn();
+    const history = new HistoryService({
+      backend,
+      repository,
+      stores,
+      clock: scheduler,
+      purgePastDue,
+      pageSize: 20,
+      onError,
+    });
+    await history.open(id);
+    expect(list(id).map((m) => m.id)).toEqual([live.id]);
+    expect(purgePastDue).toHaveBeenCalled();
+  });
+
+  it('a load that resolves after its conversation was closed and reopened is not current', async () => {
+    const { repository, stores, history, conv } = await setup({
+      maxOpenConversations: 1,
+      noServerHistory: true,
+    });
+    const a = conv('crux');
+    const b = conv('dm-ines');
+    const page = repository.page.bind(repository);
+    const gates: (() => void)[] = [];
+    vi.spyOn(repository, 'page').mockImplementation(async (target, query) => {
+      if (target === a && gates.length < 2)
+        await new Promise<void>((resolve) => gates.push(resolve));
+      return page(target, query);
+    });
+    const first = history.open(a);
+    await flush();
+    await history.open(b); // evicts a while its load is in flight
+    const second = history.open(a);
+    await flush();
+    expect(gates).toHaveLength(2);
+    gates[0]?.();
+    await first;
+    await flush();
+    const w = stores.messages.getState().windows[a];
+    expect(w?.loaded).toBeFalsy();
+    expect(w?.loading).toBe(true);
+    gates[1]?.();
+    await second;
+    expect(stores.messages.getState().windows[a]?.loaded).toBe(true);
+  });
+
   describe('legacy history stickers', () => {
     const legacy = (id: ConversationId, authorId: string, sentAt: number): Message =>
       incoming(id, authorId, sentAt, {

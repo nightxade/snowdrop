@@ -101,11 +101,16 @@ accessibility.
 
 - **Rule**: The background history import pauses while catching up and never touches notifications or
   the sidebar. "Clear history" during an import ends that run (it writes and saves nothing more) and
-  the next start begins from scratch.
+  the next start begins from scratch. A conversation whose page does not move back (the same oldest
+  cursor again while more is claimed) ends at once with a reported failure, never a loop; one that
+  keeps failing (3 tries in a run) is skipped and the rest go on; the run then ends as failed, saying
+  how many chats could not be imported, and `retry()` tries only what is not done.
 - **Why**: The import must not cause sidebar churn or notifications for old messages.
 - **Pinned by**: core/services/historyImport.test.ts :: pauses while catching up and resumes once it
   clears; does not touch stores other than session (no notifications, no sidebar churn); describe
-  "reset() while a page is being fetched" (both).
+  "reset() while a page is being fetched" (both); ends a conversation whose pages stop advancing with
+  a reported failure, without looping; skips a conversation that keeps failing, imports the rest, and
+  retries it on retry().
 
 ### S4. Combined Home list by default
 
@@ -877,7 +882,10 @@ accessibility.
   beat of the periodic purge (30 s): the purge is also scheduled for the earliest `expiresAt` of any
   stored message, re-armed after each purge and whenever an earlier one appears; the beat stays as a
   backstop. History never shows a message that is already past its expiry (after a restart, before
-  the first purge ran): a page read leaves it out and has it purged. The countdown on a row follows
+  the first purge ran): a page read, and a page backfilled from the archive, leaves it out and has it
+  purged. The periodic purge handles every due message (500 at a time, yielding between batches),
+  like startup; a message whose delete fails is skipped for that beat and does not stop the others,
+  and the ones purged are always remembered (so the archive never brings them back). The countdown on a row follows
   the minute clock (a read-timer one does not). Stopping the sync (sign-out, account switch) ends a
   purge in flight too: it re-arms no timer and purges nothing more.
 - **Why**: Signal parity; a user bug.
@@ -889,7 +897,10 @@ accessibility.
   a purge; purges nothing once stopped, whatever was in flight; arms the next expiry found in the repository
   after a purge; core/persistence/MessageRepository.test.ts :: reports the earliest expiry of any
   stored message; core/services/services.test.ts :: never shows a message already past its expiry,
-  and has it purged; journeys/test_expiry.py :: a_message_with_a_long_timer_goes_when_its_time_is_up
+  and has it purged; never shows a backfilled message already past its expiry, and has it purged;
+  core/services/ExpiryService.test.ts :: tombstones the messages purged before one whose delete
+  fails, and skips that one this beat; purges every due message on a beat, in batches;
+  journeys/test_expiry.py :: a_message_with_a_long_timer_goes_when_its_time_is_up
   (slow tier); ui/features/chat/message/MessageMeta.test.tsx :: a disappearing
   countdown follows the clock, a read-timer one does not.
 
@@ -898,7 +909,8 @@ accessibility.
 - **Rule**: Reactions and poll votes from others on your messages are tracked as unread news, never
   as a message; reading the chat sends a sync-only read for each target. A reaction that beat its
   message (an own message synced from the phone, or one of your sends not yet acknowledged) counts
-  as news when the message turns up, the same either way.
+  as news when the message turns up, the same either way; a poll vote or end that beat its poll
+  does the same.
 - **Why**: Signal parity.
 - **Pinned by**: core/services/activity.test.ts :: reads a reaction at once while the chat is on
   screen, and syncs it as a read of the target; sends the reaction sync next to the receipts for
@@ -1652,9 +1664,14 @@ accessibility.
   skips it. A live message is checked against the per-message entries of the record only (a replay after a
   restart of a message deleted for me or expired does not come back, and an edit or a reaction naming
   one stays dropped); a chat's cleared time is not applied to it, as that time is the sent time of
-  one sender's message and another sender's clock can sit below it, so every live message after a
-  chat delete shows (the archive paths, which only replay history, keep the cleared time). Sign-out and erasing local
-  data remove the record with the rest.
+  one sender's message and another sender's clock can sit below it, so a live message is compared with
+  it only by the time the Signal server received it (`serverReceivedTimestamp`, never the sender's
+  clock): one the server received at or before the mark is a replay and is dropped, a new message
+  with an old sent time but a new server time shows; with no server time only the per-message entries
+  apply. A chat delete (from the phone, or a deleted request here) also records the ids of the
+  messages it removed (the newest 1 000 per delete, through the same bounded list), so a replay of
+  exactly those after a restart stays gone. The archive paths, which only replay history, keep the
+  cleared time. Sign-out and erasing local data remove the record with the rest.
   Deleting a single attachment on the phone is applied too: the attachment goes from the message here
   (matched by its client uuid, else the digest of its encrypted blob; no match changes nothing) and
   the message stays. A message left with no text, attachment, sticker, poll, preview, custom emoji
@@ -1691,7 +1708,9 @@ accessibility.
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
   a message after a chat delete still shows; a live message is checked by id only); core/services/syncReplay.test.ts :: describe "a replay
-  after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message);
+  after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message),
+  describe "a chat deleted on the phone" (a replay of a removed message after a restart stays gone; a
+  slow sender clock keeps a new message, a server time at or below the mark drops a replay);
   app/dataScope.test.ts :: includes the record of
   deleted messages; core/services/deletedMessages.test.ts :: stays small once sealed at its bound, so
   it cannot crowd out the other stored keys (both lists full, under 750 KB); keeps expired ids apart:
@@ -2028,7 +2047,11 @@ accessibility.
   sends. A vote clicked while another is on its way is never dropped: it shows at once and sends are
   serialised, the newest waiting answer replacing older waiting ones (a vote carries the whole set of
   choices); a failure puts the answer back to what the server last accepted, with the one toast. The
-  end question closes when the poll was ended elsewhere (M15).
+  end question closes when the poll was ended elsewhere (M15). An end carries its time: a vote sent
+  before the end (by its sent time) still counts when it arrives after it, one sent later never does.
+  A vote is news (notification, unread) only when that voter's set of choices changes: the same set
+  re-sent with a higher count is not. Votes are applied from whoever signal-cli delivers them for,
+  with no membership check of our own (a removed member's earlier vote can arrive late).
 - **Why**: Signal Desktop parity.
 - **Pinned by**: ui/features/chat/composer/PollCreateDialog.test.tsx (all); ui/features/chat/
   composer/pollDraft.test.ts (all); core/domain/poll.test.ts (all); core/services/polls.test.ts (all);
@@ -2036,7 +2059,8 @@ accessibility.
   (:: applies votes clicked while one is on its way at once, and sends the newest after it; puts the
   answer back to what the server last accepted when a later vote fails; closes the end question when
   the poll was ended elsewhere); ui/features/chat/composer/Composer.test.tsx :: keeps a half-written
-  poll per chat across a chat switch, and forgets it once sent (P12).
+  poll per chat across a chat switch, and forgets it once sent (P12); core/services/polls.test.ts ::
+  describe "votes and ends that beat their poll".
 
 ### P13. Voice notes
 
@@ -2104,9 +2128,16 @@ accessibility.
   "@Name" is plain text. The picked mentions are saved with the draft (not worked out again from its
   text), so a restored draft has exactly the mentions it had; emptying the field forgets them, and deleting or editing a mention in the text forgets that one (the
   people still mentioned keep theirs, a person picked afterwards is not mistaken for the one removed).
-  Tokens are one per occurrence (the same person mentioned twice has two), and a new pick is placed
-  among the same-label tokens by the number of occurrences before it, so a pick inserted earlier in
-  the text keeps its own person; a label typed or pasted without a pick reuses the last token's id).
+  The edit is read from the textarea's real range (selection before the change, caret after it; a
+  programmatic replace passes its own range), and only guessed by diffing the texts when no range is
+  known. A removed token is stashed (at most 20 per draft or per message edit, with its label and
+  where it stood) and comes back in place of a plain occurrence when the same label text returns
+  (undo, paste, cut and paste, a typo taken back, retyping); a new pick never takes a stashed token.
+  Tokens are one per occurrence (the same person mentioned twice has two), and a label typed or
+  pasted without a pick holds its place in that list as a "no token" entry (sent as text), so it
+  never shifts the pairing of later picks; a new pick is placed among the same-label entries by the
+  number of occurrences before it, so a pick inserted earlier in the text keeps its own person.
+  Occurrences past the end of the list (text that never went through the draft) reuse the last id.
   **Round trip** (edit seed, forward, Copy as Markdown): ranges → markdown → ranges keeps the text,
   every mention and every style on non-space characters (code exactly, spaces and backticks
   inside it too). Two people with one name keep their own ids (the n-th "@Name" takes the n-th
@@ -2122,7 +2153,10 @@ accessibility.
 - **Why**: Plan; security audit; bug report (an edit published a hidden spoiler, broke links and
   pinged the wrong person).
 - **Pinned by**: core/domain/markdown.test.ts (all); core/domain/segments.test.ts (all);
-  ui/features/chat/lib/toMarkdown.roundtrip.test.ts (all); ui/features/chat/lib/lib.test.ts ::
+  ui/features/chat/lib/toMarkdown.roundtrip.test.ts (all); ui/features/chat/lib/mentionEdits.test.ts (all);
+  ui/features/chat/message/MessageEditor.test.tsx :: keeps a picked mention through a delete that is undone while editing;
+  ui/features/chat/composer/Composer.test.tsx :: keeps the mention through a delete that is undone, and through cut and paste;
+  ui/features/chat/lib/lib.test.ts ::
   keeps each person their own id when two share a label; keeps the person picked last when the earlier same-named pick was deleted; tags a pick inserted before an earlier same-named pick with its own person; keeps one token per occurrence…; prunes the token of the deleted occurrence and keeps the others; core/domain/searchText.test.ts ::
   names the person once; core/services/services.test.ts :: attaches mentions after markdown parsing; honours the draft
   format regardless of the markdown setting; ui/features/chat/composer/Composer.test.tsx :: sends a typed @Name as plain text, and a
@@ -2203,12 +2237,16 @@ accessibility.
 ### N3. Notification dating
 
 - **Rule**: A replayed envelope is dated by when the server received it (memory only), falling back to
-  the sender's clock; the same for reactions and poll activity. Notifications arriving before the
+  the time it reached this device (never the sender's clock, which can be wrong); the same for
+  reactions and poll activity. A notification waiting for the platform is dropped if the service was
+  stopped and started meanwhile. Notifications arriving before the
   notification plugin has loaded wait for it.
 - **Why**: Bug: old messages notified after a backlog.
 - **Pinned by**: core/services/NotificationService.test.ts :: dates a message by when the server got
   it, not by the sender’s clock; dates a reaction and a poll vote by when the server got it; silences
-  initial sync and old envelopes delivered after sync finishes; app/desktopNotifications.test.ts ::
+  initial sync and old envelopes delivered after sync finishes; dates a message that comes with no
+  server time by when it arrived here, not by the sender’s clock; describe "a stop and start while
+  the platform loads"; app/desktopNotifications.test.ts ::
   holds a notification shown before the plugin has loaded and delivers it once it has.
 
 ### N4. Who gets notified
@@ -2648,7 +2686,9 @@ accessibility.
   runtime is stopped (the app is being disposed) nothing starts again and settings changes are no
   longer followed; a retry never starts a plugin that was switched off meanwhile, and never beside a start or stop that
   timed out and is still running (it waits for that hook for at most one more bound; if it is still pending the plugin stays failed, its
-  card saying the previous start or stop has not finished yet); an error reported
+  card saying the previous start or stop has not finished yet). The same holds for every way a
+  plugin starts (switching it off and on, Retry, a reload): all the hooks that timed out are
+  tracked, not only the latest; an error reported
   after a plugin stopped is ignored. A plugin whose `stop` hangs shows as failed while it is
   disabled (until it is switched on or off again): the card reports what happened, and it can still
   be switched off. `ctx.stores` is read-only by type only: plugins are trusted, compiled-in code (no
@@ -2659,9 +2699,10 @@ accessibility.
   registry rejects a second entry with an id the same plugin already used there (like commands and
   slash commands), which fails that plugin's `start` ("… is already registered"). A plugin keybind
   that a core command already holds still loses, and is reported once per start in the plugin's card
-  (each collision in the log).
+  (each collision in the log). A command id that is also an Object.prototype member ("toString",
+  "**proto**") is an ordinary id: keybind overrides are looked up by own property.
 - **Why**: Plan (plugin platform); bug reports.
-- **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all); core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
+- **Pinned by**: core/plugins/runtime.lifecycle.test.ts (all, including: starts no second instance beside a pending start when the plugin is switched off and on; ... beside a pending stop when the plugin is switched back on); core/commands/commands.test.ts :: treats ids named like Object.prototype members as ordinary ids; core/plugins/plugins.test.ts; core/plugins/api.p6.test.ts :: reports a typing guard,
   booster or transform that keeps throwing once, until Retry, rejects a duplicate id within one
   plugin in every registry, reports a plugin keybind that collides with a core one;
   core/plugins/plugins.test.ts :: skips a transform that never settles; core/commands/commands.test.ts ::
@@ -2790,9 +2831,13 @@ accessibility.
   sent before the first read on connect (receipts held, typing and previews wait). With read receipts
   off, others' read marks are hidden. A receipt that waited for the settings is decided as the chat
   is when they arrive: one blocked or no longer accepted meanwhile gets no receipt (only the sync to
-  your own devices).
-- **Why**: Signal Desktop parity.
-- **Pinned by**: core/services/phonePrivacy.test.ts (all, incl. the blocked-while-held case); core/stores/privacy.test.ts (all five);
+  your own devices). A change made here wins over a read that began before it (the read is dropped),
+  and a change that fails puts a value back only when it is still the latest word on that setting
+  (an earlier failing change never undoes a later one that went through). A retry of a failed read is
+  cancelled once a fresh read succeeds.
+- **Why**: Signal Desktop parity; bugs: a toggle snapped back though saved, a late read undid a change.
+- **Pinned by**: core/services/phonePrivacy.test.ts (all, incl. the blocked-while-held case and the
+  describe "overlapping changes and reads"); core/stores/privacy.test.ts (all five);
   ui/features/settings/pages/PrivacyPage.test.tsx.
 
 ### V2. Reading in Snowdrop marks messages read on the phone
@@ -2824,10 +2869,17 @@ accessibility.
   Block; Unblock when blocked) replaces the composer. Accepting shares the profile and sends receipts
   for what was already read; it never un-accepts; delete keeps the chat from coming back unless a new
   message arrives. If the stored messages of a deleted request could not be removed at the time, they
-  are removed on the next connect (the chat stays marked deleted until then).
+  are removed on the next connect (the chat stays marked deleted until then). The ids of the messages
+  a deleted request removed are remembered (the newest 1 000, through the bounded record of M18), so a
+  replay of exactly those after a restart does not bring the chat back. The user's answers to one
+  chat (accept, delete, block, unblock) run one at a time in the order given and the last one is the
+  final state; a second Accept while one is on its way joins it (one backend call). A failed read of
+  the repository while noting a synced spam report is reported, never thrown.
 - **Why**: Signal Desktop parity.
 - **Pinned by**: core/domain/messageRequests.test.ts (all); core/services/messageRequests.test.ts
-  (all, incl. a delete whose stored messages could not be removed is finished later); ui/features/chat/message/messageRequestMedia.test.tsx.
+  (all, incl. a delete whose stored messages could not be removed is finished later);
+  core/services/syncedAnswers.test.ts :: describe "overlapping calls on one request or safety number"
+  (accept joins, answers in order, spam note), describe "a request deleted here"; ui/features/chat/message/messageRequestMedia.test.tsx.
 
 ### V4. Block and unblock
 
@@ -2894,7 +2946,9 @@ accessibility.
   and its hint follow the live trust state, so they go once the number is marked verified, and the
   Mark as verified button keeps focus while it works. Only a changed-number line that is new makes
   the key untrusted (decided before the line is stored, so a storage error after a real change still
-  flips it): the same line delivered again (a replay) does not undo a verification made since.
+  flips it): the same line delivered again (a replay) does not undo a verification made since. A
+  safety number read that began before a verify, a clear, an approve or a newer read does not
+  overwrite the trust that came after it.
 - **Why**: Signal Desktop parity; bug: the dialog opened asynchronously and took focus mid-typing.
 - **Pinned by**: ui/features/safety/safety.test.tsx (all); ui/features/chat/message/
   MessageNotes.safety.test.tsx; app/userInput.test.ts; app/createSnowdrop.test.ts :: a send refused
@@ -2904,7 +2958,8 @@ accessibility.
   stops saying the key is not approved once it is marked verified; ui/features/chat/list/SystemRow.test.tsx :: shows View Safety Number;
   core/services/syncReplay.test.ts :: does not flip a verified key to untrusted for a safety-number
   line already seen; flips a verified key to untrusted even when storing the line fails; src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
-  trust_takes_one_person_and_one_selector.
+  trust_takes_one_person_and_one_selector; core/services/syncedAnswers.test.ts :: a safety number
+  read that began before a verify does not overwrite it.
 
 ### V8. Recycled numbers
 
@@ -2920,7 +2975,9 @@ accessibility.
 
 - **Rule**: Reactions, edits, deletes and poll votes for messages not stored yet are held for 24 hours
   (capped overall and per author) and applied when history paging or import brings the message in; a
-  failed store puts them back.
+  failed store puts them back. A poll vote or end that beat its poll is also parked (bounded like a
+  reaction, 24 hours) and, when the poll arrives, counts as news and writes its "ended the poll" line
+  as one that came after would (P12).
 - **Why**: Bug: deletes and reactions were lost on import.
 - **Pinned by**: core/services/PendingOpsBuffer.test.ts (all); core/services/services.test.ts ::
   applies a delete and a reaction held for a message that backfill brings in much later; keeps held
@@ -2932,7 +2989,9 @@ accessibility.
 - **Rule**: Settings > Profile edits first and last name, about (with emoji) and photo within Signal's
   limits (name 26 characters or 128 bytes, about 140 or 512, centre square, at most 512 px JPEG). It
   saves through `updateProfile` and refreshes at once; a local edit survives a stale storage sync
-  until uploaded.
+  until uploaded. Saves run one after another, so a text-only save never drops the photo the save
+  before it just set (core/services/profile.test.ts :: keeps a photo just set when a text-only save
+  that started earlier finishes later).
 - **Why**: User request.
 - **Pinned by**: ui/features/settings/pages/ProfilePage.test.tsx (all); ui/features/settings/lib/
   profileFields.test.ts (all); core/services/profile.test.ts (all five).
@@ -2960,9 +3019,18 @@ accessibility.
   and says we are no longer a member (removed on the phone, or left there), the group is marked left
   as if we had left it (remembered, announced to the chat list, read-only with history) and the
   line "You are no longer a member of this group." is added; an update for a group we never joined (an
-  invite) is not listed and says nothing.
+  invite) is not listed and says nothing. Edit group sends only the fields the user changed from what
+  the group held when the dialog opened, never a title or description someone else changed since.
+  The service sends the normalised title and description it validated, refuses removing or demoting
+  yourself (leave is the way out: it names a successor), and runs a leave on the same per-group
+  queue as edits, so an edit queued behind a leave is refused as not allowed instead of being sent.
+  A group that was left stays left when a later update of it does not say so (the demo backend
+  remembers it, as the real one does). A create that timed out after succeeding and is retried can
+  make a second group: like other mutating calls it is maybe-sent, with no idempotency key.
 - **Why**: Signal Desktop parity; bug: a removed-from group stayed writable until the next listing.
-- **Pinned by**: ui/features/groups/groups.test.tsx (all); test/groupService.test.ts (all);
+- **Pinned by**: ui/features/groups/groups.test.tsx (all, incl. Edit group sends only what was
+  changed); core/services/groupService.test.ts (all three); core/backend/mock/MockBackend.test.ts ::
+  keeps a left group left when a later update does not say so; test/groupService.test.ts (all);
   core/domain/groups.test.ts (all six); core/backend/signal-cli/SignalCliBackend.test.ts :: a group
   update that says we are no longer a member (both).
 
@@ -2995,7 +3063,10 @@ accessibility.
 ### V14. The recovery key is never lost
 
 - **Rule**: The recovery-key reveal stays open until you confirm you saved it (Esc and an outside click
-  don't dismiss it) and says why. The last unlock method cannot be removed. Passphrase fields clear
+  don't dismiss it) and says why. If confirming fails (the key cannot be written), the reveal offers
+  "Discard this key" ("This key was never saved, so nothing changed."): it closes the reveal without
+  confirming and the staged key is never written (Settings: the key that was there stays; first-run
+  setup: back to the offer, which can create a key again or skip, since a recovery key is optional). The last unlock method cannot be removed. Passphrase fields clear
   after saving. One passphrase rule (8 or more characters, space-only allowed) applies to setup and
   settings. On the unlock screen, switching between the recovery key and the passphrase clears what
   was typed: a passphrase never shows in the clear in the recovery-key field. A recovery key is only
@@ -3010,7 +3081,8 @@ accessibility.
   stops working, then creates a new one; platform/tauri/desktop.test.ts :: storageConfirmRecovery;
   ui/features/onboarding/StorageSetup.test.tsx :: offers Continue, then a recovery key that can be
   created, confirmed and continued; does not go on, and says so, when the recovery key could not be
-  written; src-tauri/src/storage.rs tests :: a_created_recovery_key_is_only_staged_until_it_is_confirmed,
+  written; lets the user discard a recovery key that could not be written, and go back to the offer;
+  ui/features/settings/pages/EncryptionSection.test.tsx :: lets the user discard a new key that could not be written, leaving the old one; src-tauri/src/storage.rs tests :: a_created_recovery_key_is_only_staged_until_it_is_confirmed,
   a_replacement_recovery_key_leaves_the_old_one_valid_until_it_is_confirmed,
   a_second_create_drops_the_first_staged_key, confirming_with_nothing_staged_is_refused,
   a_staged_recovery_key_is_gone_after_the_process_ends,
@@ -3025,10 +3097,17 @@ accessibility.
 
 - **Rule**: Export warns that the file is readable by anyone and not a restore point, and defaults to
   an encrypted export on desktop (Argon2id and XChaCha20-Poly1305); plain export is behind the
-  warning. Disappearing messages are left out. It is not called a backup.
+  warning. Disappearing messages are left out. It is not called a backup. Each message is built from a
+  fixed list of fields (who, when, text and styles, reactions, edits, deleted, status, system text,
+  pinned, view-once, poll, a quote's text, a link preview's title and description, a sticker's pack
+  and number, attachments as type, name and size); no bytes and no URLs of any kind (attachment,
+  preview, sticker or custom emoji images, links of previews), and none of Snowdrop's own bookkeeping
+  (storage order, history position, send and retry state, receipts, nonce, system-line buttons). A
+  field added to a message later stays out until it is added to the list.
 - **Why**: Security audit.
 - **Pinned by**: ui/features/settings/pages/DataPage.test.tsx (export cases); core/services/
-  historyExport.test.ts; src-tauri/src/export_crypto.rs (unit tests).
+  historyExport.test.ts (incl. exports a message with every field set without bytes, URLs or internal
+  fields); src-tauri/src/export_crypto.rs (unit tests).
 
 ### V16. Local storage is encrypted
 
@@ -3540,11 +3619,12 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 
 - **Rule**: History keeps at most 8 conversations' windows in memory; avatars and attachments stay
   within their budgets; typing no longer triggers a vault sync. A load that ends on a window nothing
-  was ever loaded into (its chat was closed meanwhile) leaves no window behind.
+  was ever loaded into (its chat was closed meanwhile) leaves no window behind, and one that resolves
+  after its chat was closed and opened again is discarded too (load generations only go up).
 - **Why**: Performance.
 - **Pinned by**: core/services/services.test.ts :: closes the least-recently-opened conversation past
-  the cap; core/stores/messages.test.ts :: leaves no stub window behind once the load that was in
-  flight ends.
+  the cap; a load that resolves after its conversation was closed and reopened is not current;
+  core/stores/messages.test.ts :: leaves no stub window behind once the load that was in flight ends.
   The attachment budget as shipped is pinned (D8).
 - **Not pinned**: the avatar budget as shipped (D6) and "typing never triggers a vault sync"; a Rust
   test counting syncs per typing event would pin the second.

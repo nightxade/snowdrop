@@ -1043,10 +1043,29 @@ export class MockBackend implements ChatBackend {
 
   /** Emits an arbitrary backend event (tests). */
   emit<E extends keyof BackendEvents>(event: E, payload: BackendEvents[E]): void {
-    this.emitter.emit(event, payload);
+    this.emitter.emit(event, this.remembered(event, payload));
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────
+
+  /** Like the real backend, which remembers a group we left: a later update of it that does not say so is still left. */
+  private remembered<E extends keyof BackendEvents>(
+    event: E,
+    payload: BackendEvents[E],
+  ): BackendEvents[E] {
+    if (event !== 'conversationUpdated') return payload;
+    const update = payload as BackendEvents['conversationUpdated'];
+    if (update.kind !== 'group' || update.left === true) return payload;
+    if (this.world.conversations.get(update.id)?.left !== true) return payload;
+    const selfId = this.world.self.id;
+    const left: Conversation = {
+      ...update,
+      memberIds: update.memberIds.filter((m) => m !== selfId),
+      adminIds: update.adminIds.filter((m) => m !== selfId),
+      left: true,
+    };
+    return left as BackendEvents[E];
+  }
 
   private setStatus(status: ConnectionStatus): void {
     if (this.status === status) return;
