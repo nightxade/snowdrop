@@ -271,6 +271,29 @@ describe('DeletedMessages', () => {
     expect(fixed.clearedUpTo(CONV)).toBe(9_000);
   });
 
+  it('a local clock more than a day behind at load never lowers a mark either', () => {
+    const storage = createMemoryStorage();
+    const REAL = Date.UTC(2026, 11, 1);
+    new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => REAL,
+    ).clearUpTo(CONV, REAL - 5_000);
+    // A dead clock battery or a resumed VM: this device thinks it is days earlier.
+    const behind = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => REAL - 5 * 24 * 60 * 60 * 1000,
+    );
+    expect(behind.clearedUpTo(CONV)).toBe(REAL - 5_000);
+    const fixed = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => REAL + 60_000,
+    );
+    expect(fixed.clearedUpTo(CONV)).toBe(REAL - 5_000);
+  });
+
   it('a synced delete keeps the server time when the local clock is behind it', () => {
     const { deleted } = storageAndDeleted();
     const slow = new DeletedMessages(

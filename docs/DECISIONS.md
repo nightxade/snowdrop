@@ -1729,9 +1729,11 @@ accessibility.
   this device's now), is stored with that write time, and is clamped again on load to its write time
   (an older record without one gets one); a sender dated an hour or a century
   ahead can never hide a message that reaches the server after the delete. This device's clock never
-  lowers a mark once written: a slow clock at write (with a server time) or at load keeps it, and
-  only a mark more than a day past this clock, which no real delete leaves, is clamped to now (marks
-  an earlier version already clamped stay as stored). Recorded, not changed: the anchor message of a
+  lowers a mark once written: a slow clock at write (with a server time) or at load keeps it, even
+  days behind (a dead clock battery, a resumed VM), because a mark with a write time is only ever
+  clamped to that write time. Only an older record without a write time falls back to this clock: a
+  mark more than a day past it, which no real delete leaves, is clamped to now and gets a write time,
+  so it is never re-clamped (marks an earlier version already clamped stay as stored). Recorded, not changed: the anchor message of a
   synced clear whose sender's clock ran fast has a sent time above the mark, so the archive cannot
   tell it from a later message; it is covered by its own tombstone (the ids of what the delete
   removed), not by the mark. Every reader of the mark
@@ -1774,7 +1776,8 @@ accessibility.
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
   a message after a chat delete still shows; a live message is checked by id only; a slow local
-  clock never lowers a mark, at write or at load, and a mark far past it is still clamped);
+  clock never lowers a mark, at write or at load, also a clock more than a day behind, and a mark far
+  past it is still clamped);
   core/services/messageRequests.test.ts :: the ids of a deleted request go to the chat-delete budget;
   core/services/syncReplay.test.ts :: describe "a replay
   after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message),

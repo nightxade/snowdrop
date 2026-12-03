@@ -149,20 +149,21 @@ export class DeletedMessages {
 
   /**
    * A mark is a sent time (a sender's clock), so it is never trusted past when it was written:
-   * clamped to its write time (a record that has none gets one). This device's clock never lowers
-   * a mark: it may be slow or wrong at this load. Only a mark more than a day past it, which no
-   * real delete leaves, is clamped to it. Returns whether anything changed.
+   * clamped to its write time. This device's clock never lowers a mark that has one: it may be
+   * slow or wrong at this load (a dead clock battery, a resumed VM), and a mark at or below its
+   * write time was already checked when it was written. Only a record without a write time falls
+   * back to this clock: a mark more than a day past it, which no real delete leaves, is clamped to
+   * it, and the record gets a write time so it is never re-clamped. Returns whether anything changed.
    */
   private normaliseMarks(data: DeletedData): boolean {
     const now = this.now();
     let changed = false;
     for (const [key, mark] of Object.entries(data.cleared)) {
       const wrote = Object.hasOwn(data.clearedAt, key) ? data.clearedAt[key] : undefined;
-      const bogus = mark > now + MARK_FUTURE_SLACK_MS;
-      const limit = bogus ? Math.min(wrote ?? now, now) : (wrote ?? mark);
+      const limit = wrote ?? (mark > now + MARK_FUTURE_SLACK_MS ? now : mark);
       const kept = Math.min(mark, limit);
-      if (wrote === undefined || (bogus && wrote !== limit)) {
-        data.clearedAt = { ...data.clearedAt, [key]: bogus ? limit : kept };
+      if (wrote === undefined) {
+        data.clearedAt = { ...data.clearedAt, [key]: kept };
         changed = true;
       }
       if (mark !== kept) {
