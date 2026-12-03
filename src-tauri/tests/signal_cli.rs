@@ -1372,6 +1372,7 @@ fn bash_signal_cli(dir: &Path, before_loop: &str) -> PathBuf {
     let path = dir.join("bin").join("signal-cli");
     let script = format!(
         r#"#!/bin/bash
+[ -n "$STAND_IN_PROBE" ] && exit 0
 echo started >> "{dir}/spawns"
 {before_loop}
 while IFS= read -r line; do
@@ -1389,7 +1390,44 @@ done
     );
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_executable(&path);
     path
+}
+
+/// Another test's `fork` can briefly hold a copy of the descriptor this file
+/// was written through, and executing it then fails with "Text file busy"
+/// (ETXTBSY) until that child has exec'd. Runs the script once in a mode where
+/// it exits at once, retrying while that is the error, so the service's own
+/// spawn never meets it.
+fn wait_until_executable(path: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        match std::process::Command::new(path).env("STAND_IN_PROBE", "1").output() {
+            Err(e) if e.raw_os_error() == Some(26) && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            Err(e) => panic!("the signal-cli stand-in can't be run: {e}"),
+            Ok(_) => return,
+        }
+    }
+}
+
+/// Startup limits with plenty of slack, for tests that spawn a bash stand-in
+/// while the rest of the suite is loading the machine.
+fn slack_timeouts() -> Timeouts {
+    Timeouts {
+        start: Duration::from_secs(60),
+        first_answer: Duration::from_secs(120),
+        backoff: fast_backoff(),
+        grace: Duration::from_secs(5),
+    }
+}
+
+fn service_with(dir: &Path, timeouts: Timeouts) -> Arc<Service> {
+    Service::with_timeouts(
+        Paths { app_data_dir: dir.to_path_buf(), data_dir: dir.to_path_buf(), bundled: None },
+        Arc::new(Recorder::default()),
+        timeouts,
+        VaultBridge::disabled(),
+    )
 }
 
 fn config_for(program: &Path) -> ConnectConfig {
@@ -1409,7 +1447,7 @@ async fn a_signal_cli_that_exits_while_starting_says_so_with_its_last_stderr_lin
 echo "ERROR Config file is in use by another instance +15551230000" >&2
 exit 1"#,
     );
-    let svc = service(&dir, Arc::new(Recorder::default()));
+    let svc = service_with(&dir, slack_timeouts());
     let error = svc.connect(config_for(&program)).await.unwrap_err();
     // A local child that exited is not a network problem: `internal` is the
     // kind whose copy is "signal-cli ran into an internal problem" and whose
@@ -1469,7 +1507,7 @@ fn service_with_dirty_marks(dir: &Path) -> (Arc<Service>, tokio::sync::mpsc::Unb
     let svc = Service::with_timeouts(
         Paths { app_data_dir: dir.to_path_buf(), data_dir: dir.to_path_buf(), bundled: None },
         Arc::new(Recorder::default()),
-        Timeouts { backoff: fast_backoff(), grace: Duration::from_secs(2), ..Timeouts::default() },
+        slack_timeouts(),
         vault,
     );
     (svc, rx)
