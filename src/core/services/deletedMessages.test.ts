@@ -185,6 +185,16 @@ describe('DeletedMessages', () => {
     expect(deleted.clearedUpTo(CONV)).toBeUndefined();
   });
 
+  it('checks a live message by id only, never against the cleared mark', () => {
+    const { deleted } = storageAndDeleted();
+    deleted.addMessages([messageId('alice', 4)]);
+    deleted.addExpired([messageId('alice', 7)]);
+    deleted.clearUpTo(CONV, 100);
+    expect(deleted.isTombstoned(messageId('alice', 4))).toBe(true);
+    expect(deleted.isTombstoned(messageId('alice', 7))).toBe(true);
+    expect(deleted.isTombstoned(messageId('alice', 50))).toBe(false);
+  });
+
   it('keeps one mark per conversation (the newest) and ignores nonsense', () => {
     const { deleted } = storageAndDeleted();
     deleted.clearUpTo(CONV, 5);

@@ -415,6 +415,7 @@ pub fn run() {
             commands::storage_setup,
             commands::storage_unlock,
             commands::storage_create_recovery,
+            commands::storage_confirm_recovery,
             commands::storage_remove_recovery,
             commands::storage_set_passphrase,
             commands::storage_enroll_keyring,

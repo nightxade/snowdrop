@@ -3,6 +3,7 @@ import { createIdentitiesStore, type IdentitiesStore } from './identities';
 import { createLocalStore, type LocalData, type LocalStore } from './local';
 import { createConversationsStore, type ConversationsStore } from './conversations';
 import { createMessagesStore, type MessagesStore } from './messages';
+import { createRemovalsStore, type RemovalsStore } from './removals';
 import { createSessionStore, type SessionStore } from './session';
 import { createSettingsStore, type Settings, type SettingsStore } from './settings';
 import { createSpacesStore, type SpacesData, type SpacesStore } from './spaces';
@@ -17,6 +18,7 @@ export * from './privacy';
 export * from './views';
 export * from './conversations';
 export * from './messages';
+export * from './removals';
 export * from './session';
 export * from './settings';
 export * from './spaces';
@@ -31,6 +33,8 @@ export interface Stores {
   /** Device-local conversation state (pin/mute/archive/draft) and contact notes. */
   local: LocalStore;
   messages: MessagesStore;
+  /** Ids of messages removed from storage, for readers of messages that are not in memory. */
+  removals: RemovalsStore;
   /** Trust level of people's keys, as last read (the verified badge). */
   identities: IdentitiesStore;
   typing: TypingStore;
@@ -48,12 +52,16 @@ export interface StoresInit {
 }
 
 export function createStores(init: StoresInit = {}): Stores {
+  const removals = createRemovalsStore();
   return {
     session: createSessionStore(),
     contacts: createContactsStore(),
     conversations: createConversationsStore(),
     local: createLocalStore(init.local),
-    messages: createMessagesStore(init.windowCap),
+    messages: createMessagesStore(init.windowCap, (ids) => {
+      removals.getState().note(ids);
+    }),
+    removals,
     identities: createIdentitiesStore(),
     typing: createTypingStore(),
     spaces: createSpacesStore(init.spaces),

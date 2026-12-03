@@ -148,6 +148,13 @@ ctx.settings.subscribe((values) => {
   on without it; it can still be switched off. A plugin whose `stop` hangs
   therefore shows as failed even while it is switched off, until it is toggled
   again. Don't leave a hook waiting on something that may never happen.
+- A hook that timed out keeps running in the background. **Retry** does not
+  start a second instance beside it: it waits for that hook to settle, for at
+  most one more hook bound, and then starts the plugin again. If the hook is
+  still pending after that, Retry starts nothing: the plugin stays failed and
+  its card says the previous start or stop has not finished yet (switching the
+  plugin off still works). Timers or network a plugin
+  made itself are not undone by the timeout.
 - After the app shuts the runtime down nothing starts again, and a plugin
   that was switched off while a Retry was queued stays off.
 

@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createDesktopAdmin,
+  storageConfirmRecovery,
   storageCreateRecovery,
   storageEnrollKeyring,
   storageEraseAll,
@@ -124,6 +125,14 @@ describe('storageCreateRecovery', () => {
     await expect(storageCreateRecovery(fakeIpc({ status: okStatus }))).rejects.toMatchObject({
       kind: 'invalid-response',
     });
+  });
+});
+
+describe('storageConfirmRecovery', () => {
+  it('asks the shell to write the staged key and decodes the status', async () => {
+    const invoke = vi.fn().mockResolvedValue(okStatus);
+    await expect(storageConfirmRecovery(fakeIpcWithInvoke(invoke))).resolves.toEqual(okStatus);
+    expect(invoke).toHaveBeenCalledWith('storage_confirm_recovery');
   });
 });
 

@@ -223,4 +223,23 @@ describe('applyIncoming', () => {
     store.getState().applyIncoming(one, SELF);
     expect(store.getState().unread[conv]?.count).toBe(1);
   });
+  it('takes a removal off the badge once, however often it is applied', () => {
+    const store = createConversationsStore();
+    const a = makeMessage({ conversationId: conv, authorId: 'a', sentAt: 1, seq: 1 });
+    const b = makeMessage({ conversationId: conv, authorId: 'a', sentAt: 2, seq: 2 });
+    store.getState().applyIncoming(a, SELF);
+    store.getState().applyIncoming(b, SELF);
+    store.getState().applyRemoval(a, SELF);
+    store.getState().applyRemoval(a, SELF);
+    expect(store.getState().unread[conv]?.count).toBe(1);
+  });
+
+  it('takes off a message counted by a recount (before this session), once', () => {
+    const store = createConversationsStore();
+    const a = makeMessage({ conversationId: conv, authorId: 'a', sentAt: 1, seq: 1 });
+    store.getState().setUnread(conv, { count: 2, mentions: 0 });
+    store.getState().applyRemoval(a, SELF);
+    store.getState().applyRemoval(a, SELF);
+    expect(store.getState().unread[conv]?.count).toBe(1);
+  });
 });

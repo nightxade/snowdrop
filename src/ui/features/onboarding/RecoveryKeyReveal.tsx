@@ -15,8 +15,11 @@ import styles from './Storage.module.css';
 export interface RecoveryKeyRevealProps {
   /** The plaintext code, shown once. Never log it. */
   code: string;
-  /** The last group matched what was typed. */
-  onConfirmed: () => void;
+  /**
+   * The last group matched what was typed. May be async (it commits the key): the form waits for
+   * it, and shows what went wrong when it rejects, so the user can try again.
+   */
+  onConfirmed: () => void | Promise<void>;
 }
 
 export function downloadRecoveryKey(code: string): void {
@@ -37,6 +40,8 @@ export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps)
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const groups = groupRecoveryCode(code);
   const lastGroup = groups[groups.length - 1] ?? '';
   const grouped = groups.join('-');
@@ -103,7 +108,20 @@ export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps)
             setError("That doesn't match the last group.");
             return;
           }
-          onConfirmed();
+          setBusy(true);
+          setSaveError(null);
+          void Promise.resolve()
+            .then(onConfirmed)
+            .catch((e: unknown) => {
+              setSaveError(
+                e instanceof Error && e.message !== ''
+                  ? e.message
+                  : 'Couldn’t save the recovery key. Try again.',
+              );
+            })
+            .finally(() => {
+              setBusy(false);
+            });
         }}
       >
         <TextInput
@@ -119,10 +137,15 @@ export function RecoveryKeyReveal({ code, onConfirmed }: RecoveryKeyRevealProps)
             setError(null);
           }}
         />
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={busy}>
           Confirm
         </Button>
       </form>
+      {saveError !== null && (
+        <p className={styles.error} role="alert">
+          {saveError}
+        </p>
+      )}
     </>
   );
 }

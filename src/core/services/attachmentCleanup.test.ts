@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/core/backend/mock';
+import { SignalCliError } from '@/core/backend/signal-cli/errors';
 import { messageId, type Attachment, type ConversationId, type Message } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
 import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence';
@@ -429,6 +430,49 @@ describe('a cleanup that meets a bad id or a failing call', () => {
     expect(t.backend.attachmentDeletes).toEqual([]);
     // Three failures and the report that the id was given up on.
     expect(t.onError).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not spend an attempt while signal-cli cannot be reached', async () => {
+    const t = await setup();
+    const down = () => new SignalCliError('unreachable', 'Cannot reach signal-cli');
+    t.backend.attachmentDeleteFailures.push(down(), down(), down(), down());
+
+    t.cleanup.release([holding(t, NOW + 1, ['first.jpg'])]);
+    await t.cleanup.idle();
+    t.cleanup.release([holding(t, NOW + 2, ['second.jpg'])]);
+    await t.cleanup.idle();
+    t.cleanup.release([holding(t, NOW + 3, ['third.jpg'])]);
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([]);
+
+    // Back up: connect retries all of them, nothing was given up on.
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes.flat().sort()).toEqual([
+      'first.jpg',
+      'second.jpg',
+      'third.jpg',
+    ]);
+  });
+
+  it('spends an attempt only for an error signal-cli answered with', async () => {
+    const t = await setup();
+    const refused = () => new SignalCliError('internal', 'refused', { code: -32603 });
+    t.backend.attachmentDeleteFailures.push(refused(), refused(), refused());
+
+    t.cleanup.release([holding(t, NOW + 1, ['a.jpg'])]);
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    // Three answered failures: given up on, and said so.
+    expect(t.onError).toHaveBeenCalledTimes(4);
+    t.cleanup.retry();
+    await t.cleanup.idle();
+    expect(t.backend.attachmentDeletes).toEqual([]);
   });
 
   it('keeps only a bounded number of failed ids', async () => {

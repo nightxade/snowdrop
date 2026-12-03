@@ -74,9 +74,9 @@ function parse(data: unknown): DeletedData | null {
  * messages the user deleted by their id (author and sent time, the key the
  * archive and the sync use), the ids of messages that expired (a separate,
  * smaller list, so neither can evict the other), and a per-conversation "cleared up to sent time T" mark for a
- * chat delete. Archive writes consult it (`keep`) and so do live messages (`isDeleted`), so a
- * replay after a restart cannot bring a deleted message back; a message sent after a chat delete is
- * new and is never held back.
+ * chat delete. Archive writes consult all of it (`keep`); live messages only the per-id entries
+ * (`isTombstoned`), so a replay after a restart cannot bring a deleted message back, while a live
+ * message is never held back by a chat's cleared mark (a sender's clock can sit below it).
  *
  * Removed with the rest of the account's data (`app/dataScope.ts`).
  */
@@ -135,6 +135,16 @@ export class DeletedMessages {
     // Memory stays what was decided even if storage refused the write.
     entry.raw = this.storage.getItem(schema.key);
     this.cache = entry;
+  }
+
+  /**
+   * Whether this very message was deleted or expired (by id only). What a live message is checked
+   * against: the cleared mark is the sent time of a message of the sender the phone named, so
+   * another sender's clock can sit below it while the message is new.
+   */
+  isTombstoned(id: MessageId): boolean {
+    const entry = this.load();
+    return entry.ids.has(id) || entry.expired.has(id);
   }
 
   /** Whether an archived message was deleted (by id, or at or below its chat's cleared mark). */

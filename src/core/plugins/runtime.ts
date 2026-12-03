@@ -5,7 +5,13 @@
  */
 import { resolveKeybinds, serializeKeybind, type Command } from '@/core/commands';
 import { parseConversationId } from '@/core/domain';
-import { createLogger, DisposableStore, type Disposer, type Unsubscribe } from '@/core/lib';
+import {
+  createLogger,
+  DisposableStore,
+  ignored,
+  type Disposer,
+  type Unsubscribe,
+} from '@/core/lib';
 import type { Registries } from './registries';
 import {
   coerceSetting,
@@ -53,6 +59,8 @@ interface Slot {
   ctx?: PluginContext;
   /** Serialises start/stop per plugin. */
   chain: Promise<void>;
+  /** A start or stop hook that ran past its bound and has not settled yet (it keeps running). */
+  pendingHook?: Promise<void>;
 }
 
 export class PluginHookTimeoutError extends Error {
@@ -144,6 +152,10 @@ export class PluginRuntime {
     });
   }
 
+  private hookPending(slot: Slot): boolean {
+    return slot.pendingHook !== undefined;
+  }
+
   /** A method, so the check after an await isn't narrowed away by the one before it. */
   private hasStopped(): boolean {
     return this.stopped;
@@ -174,6 +186,32 @@ export class PluginRuntime {
    * restarts a running one that has reported a runtime error.
    */
   async retry(id: string): Promise<void> {
+    // A start or stop that timed out is still running: a second instance would run beside it, so
+    // Retry waits for it to settle (outside the queue, which a disable must still be able to use),
+    // but for no more than one more hook bound. After that it starts nothing and the card says why.
+    const waiting = this.slots.get(id);
+    if (waiting?.pendingHook) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const gaveUp = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => {
+          resolve('timeout');
+        }, this.hookTimeoutMs);
+      });
+      // A method, so the check after each await is not narrowed away by the one before it.
+      while (this.hookPending(waiting)) {
+        const outcome = await Promise.race([waiting.pendingHook, gaveUp]);
+        if (outcome === 'timeout') {
+          const error = new PluginHookTimeoutError(
+            `${waiting.definition.name}'s previous start or stop has not finished yet`,
+          );
+          if (waiting.status === 'failed') waiting.error = error;
+          this.report(error, id, 'retry');
+          this.changed();
+          return;
+        }
+      }
+      clearTimeout(timer);
+    }
     await this.enqueue(id, async (slot) => {
       if (!this.isEnabled(id)) return;
       if (slot.status === 'running') await this.stopSlot(slot);
@@ -239,6 +277,7 @@ export class PluginRuntime {
     this.changed();
     try {
       await this.bounded(
+        slot,
         () => slot.definition.start(ctx),
         `${slot.definition.name} didn't start in time`,
       );
@@ -270,6 +309,7 @@ export class PluginRuntime {
       const { ctx } = slot;
       if (ctx)
         await this.bounded(
+          slot,
           () => slot.definition.stop?.(ctx),
           `${slot.definition.name} didn't stop in time`,
         );
@@ -291,7 +331,7 @@ export class PluginRuntime {
   }
 
   /** Runs a plugin hook, giving up (rejecting) when it hasn't settled within the bound. */
-  private async bounded(run: () => unknown, message: string): Promise<void> {
+  private async bounded(slot: Slot, run: () => unknown, message: string): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -301,6 +341,16 @@ export class PluginRuntime {
     try {
       const hook = new Promise<unknown>((resolve) => {
         resolve(run());
+      });
+      // Remembered while it has not settled, so a Retry after the bound does not start another
+      // instance beside it.
+      const settled = hook.then(
+        () => undefined,
+        ignored('a plugin hook that ran past its bound; the bound already reported it'),
+      );
+      slot.pendingHook = settled;
+      void settled.then(() => {
+        if (slot.pendingHook === settled) delete slot.pendingHook;
       });
       await Promise.race([hook, timeout]);
     } finally {

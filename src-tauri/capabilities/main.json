@@ -33,6 +33,7 @@
     "allow-storage-setup",
     "allow-storage-unlock",
     "allow-storage-create-recovery",
+    "allow-storage-confirm-recovery",
     "allow-storage-remove-recovery",
     "allow-storage-set-passphrase",
     "allow-storage-enroll-keyring",

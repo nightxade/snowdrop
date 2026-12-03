@@ -13,10 +13,12 @@
  * Robust against a bad id or a failing call: an id the desktop shell would refuse (it refuses a
  * whole request for one) is dropped and reported, never sent; one batch failing does not stop the
  * next; and ids that failed are tried again on the next release or on the next connect (`retry`),
- * a few times at most and for a bounded number of ids.
+ * a few times at most and for a bounded number of ids. A try counts only when signal-cli answered
+ * with an error: while it cannot be reached (offline, restarting, not connected) nothing is spent.
  */
 import { attachmentIdsOf, isDeletableAttachmentId, type Message } from '@/core/domain';
 import type { ChatBackend } from '@/core/backend';
+import { AppError, type ErrorKind } from '@/core/lib/errors';
 import type { MessageRepository } from '@/core/persistence';
 import { consoleReporter, type ErrorReporter } from './types';
 
@@ -32,6 +34,27 @@ const BATCH = 200;
 const MAX_RETRY_IDS = 2000;
 /** How often one id is tried in all, before it is given up on. */
 const MAX_ATTEMPTS = 3;
+
+/** Failures where signal-cli gave no answer to the request: no try was spent. */
+const UNANSWERED: ReadonlySet<ErrorKind> = new Set([
+  'unreachable',
+  'connection-lost',
+  'timeout',
+  'cancelled',
+  'storage-locked',
+  'aborted',
+  'not-installed',
+  'config',
+  'no-account',
+  'account-unavailable',
+  'account-required',
+  'vault-corrupt',
+  'vault-blob-corrupt',
+  'no-ram-dir',
+]);
+
+const wasAnswered = (error: unknown): boolean =>
+  !(error instanceof AppError && UNANSWERED.has(error.kind));
 
 export class AttachmentCleanup {
   private readonly onError: ErrorReporter;
@@ -105,12 +128,14 @@ export class AttachmentCleanup {
       free = usable.filter((id) => !inUse.has(id));
     } catch (error) {
       this.onError(error, 'removing the attachments of deleted messages failed');
-      this.requeue(usable);
+      // A storage failure, not an answer of signal-cli: no try is spent.
+      this.requeue(usable, false);
       return;
     }
     const freeIds = new Set(free);
     for (const id of usable) if (!freeIds.has(id)) this.failed.delete(id);
     const lost: string[] = [];
+    const unanswered: string[] = [];
     for (let i = 0; i < free.length; i += BATCH) {
       const batch = free.slice(i, i + BATCH);
       try {
@@ -118,17 +143,18 @@ export class AttachmentCleanup {
         for (const id of batch) this.failed.delete(id);
       } catch (error) {
         this.onError(error, 'removing the attachments of deleted messages failed');
-        lost.push(...batch);
+        (wasAnswered(error) ? lost : unanswered).push(...batch);
       }
     }
-    this.requeue(lost);
+    this.requeue(lost, true);
+    this.requeue(unanswered, false);
   }
 
   /** Remembers ids for another try, a bounded number of them and each a bounded number of times. */
-  private requeue(ids: readonly string[]): void {
+  private requeue(ids: readonly string[], spend: boolean): void {
     let dropped = 0;
     for (const id of ids) {
-      const attempts = (this.failed.get(id) ?? 0) + 1;
+      const attempts = (this.failed.get(id) ?? 0) + (spend ? 1 : 0);
       if (attempts >= MAX_ATTEMPTS) {
         this.failed.delete(id);
         dropped++;

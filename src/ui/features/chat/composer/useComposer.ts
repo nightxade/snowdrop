@@ -47,7 +47,7 @@ export interface ComposerState {
   text: string;
   setText: (text: string) => void;
   tokens: MentionToken[];
-  addMention: (token: MentionToken) => void;
+  addMention: (token: MentionToken, at: number) => void;
   attachments: PendingAttachment[];
   addFiles: (files: readonly File[]) => void;
   /** Keeps a recorded voice note in the composer to be listened to, then sent or dropped. */

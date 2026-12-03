@@ -186,7 +186,10 @@ export interface StorageStatus {
   restartRequired: boolean;
 }
 
-/** `storage_create_recovery`'s reply: the plaintext code, shown once. */
+/**
+ * `storage_create_recovery`'s reply: the plaintext code, shown once. The key is only staged (in
+ * memory, never written) until `confirmRecovery`; `status` still shows the stored state.
+ */
 export interface CreateRecoveryResult {
   code: string;
   status: StorageStatus;
@@ -209,8 +212,14 @@ export interface StorageAdmin {
   keyringStatus(): Promise<KeyringStatus>;
   setup(mode: StorageSetupMode, passphrase: string | null): Promise<StorageStatus>;
   unlock(method: StorageUnlockMethod, secret: string, remember: boolean): Promise<StorageStatus>;
-  /** The plaintext code, shown once. Never log it. */
+  /**
+   * Makes a recovery key and returns the plaintext code, shown once. Never log it. Nothing is
+   * written yet (a key already in place stays valid): `confirmRecovery` commits it once the user
+   * has saved the code, and a staged key that is never confirmed is dropped.
+   */
   createRecovery(): Promise<CreateRecoveryResult>;
+  /** The user saved the code `createRecovery` returned: writes it, replacing any earlier key. */
+  confirmRecovery(): Promise<StorageStatus>;
   /** Removes the recovery slot, if any (Settings → Privacy & security). */
   removeRecovery(): Promise<StorageStatus>;
   /** `null` removes the passphrase slot; a string adds or replaces it. */

@@ -31,7 +31,7 @@ The webview is the one part that handles decrypted content, so Snowdrop treats i
 - **Fetch the web cache key** (`storage_webcache_key`). That's by design: the key has to reach the page to decrypt the cache, and the page already holds the decrypted cache.
 - **Erase local data** (`storage_erase_all`). The `"ERASE"` argument guards against accidents, not script. Erasing is recoverable by re-linking (see "What a fresh start loses"), but it does lose Snowdrop's own local data.
 - **Read recent log lines** (`log_recent`). The log is written redacted (phone numbers, ids, keys, your home directory and long base64 are scrubbed), and a call returns a bounded amount. Redaction is pattern-based and a safety net, not a guarantee; call sites aren't supposed to log message content in the first place. Error text that reaches the UI (a command's error, the stream's `failed`/`waiting` reasons, erase's failure list) has your home directory replaced by `~` the same way, since OS errors name paths.
-- **Change the passphrase or recovery code** while unlocked. These need the unlocked session, not your old secret.
+- **Change the passphrase or recovery code** while unlocked (a recovery key in two steps, create then confirm). These need the unlocked session, not your old secret.
 
 If the keys are ever compromised, remove the device in your phone's Signal (Settings → Linked devices). That invalidates the stolen copy.
 
@@ -72,6 +72,7 @@ You get here by losing the keyring secret with no recovery key and no passphrase
 - **Recovery slot (optional, recommended):**
   - A random recovery key with 160 bits of entropy, displayed as 8 groups of 4 Crockford-base32 characters, plus one checksum group of 4 that catches typos before any KDF runs.
   - It's the escape hatch for a keyring change.
+  - **Two phases, so a key nobody saw is never stored.** `storage_create_recovery` makes the key and returns the code once, but only _stages_ the slot: it is held in memory (the Argon2id-wrapped DEK, never the code), nothing is written to `keys.json`, and a recovery key already in place stays valid. `storage_confirm_recovery`, called once the user has typed the last group to say they saved it, writes the staged slot, replacing the earlier recovery slot only then. A staged slot is dropped by a second create, by an unlock, an erase or a sign-out, and when the process ends; closing the window before confirming therefore leaves no recovery slot nobody has the code for. A confirm that fails to save keeps the staged slot, so confirming can be tried again. The plaintext code is never persisted.
   - Setup suggests creating one and explains why: "If you ever switch keyrings or reinstall, this lets Snowdrop unlock your data. Without it you'd have to re-link and would lose this computer's message history and your Snowdrop settings." It can be skipped and created later in Settings.
   - KDF: Argon2id, m = 19 MiB, t = 2, p = 1. That's the OWASP minimum, plenty for 160-bit input.
 - **Passphrase slot (optional):**
@@ -206,7 +207,7 @@ The message cache (IndexedDB) and the key-value store (localStorage) are encrypt
 1. **First run:** a "Protect your data" step before linking.
    - It shows the detected keyring ("Protected by GNOME Keyring" / "KWallet" / …). With no keyring, it explains the options: install one, or use a passphrase.
    - It **suggests** a recovery key, with one sentence on why (see _Recovery slot_).
-     - **Create recovery key** shows the key with Copy and Save to file buttons. You confirm by typing its last group.
+     - **Create recovery key** shows the key with Copy and Save to file buttons. You confirm by typing its last group; only that writes the key (`storage_confirm_recovery`), so closing the window first stores nothing.
      - **Skip for now** continues, and leaves a dismissible reminder in Settings.
    - An advanced toggle lets you use a passphrase instead of the keyring.
 2. **Normal launch:** unlocking is silent. If the keyring is locked, the OS keyring's own prompt appears.
@@ -217,7 +218,7 @@ The message cache (IndexedDB) and the key-value store (localStorage) are encrypt
    - When there's no recovery key or passphrase to offer, the only action is **Start fresh**, with the _What a fresh start loses_ list.
 4. **Settings → Privacy & security** (desktop only):
    - **Status:** "Encrypted on this computer", with the key location (the keyring's friendly name, or "a passphrase"). If `vaultDisabled` (an external daemon, or `SNOWDROP_SIGNAL_CLI_DATA`), a clear warning that signal-cli's data is managed outside Snowdrop and isn't encrypted by it.
-   - **Recovery key:** create it, or replace it (a confirm step notes the old key stops working immediately), or remove it (confirm). The reveal-and-confirm step is the same component the first-run flow uses. With no recovery key, a gentle, dismissible reminder explains why one helps.
+   - **Recovery key:** create it, or replace it (a confirm step notes the old key keeps working until you confirm you saved the new one, and stops only then), or remove it (confirm). The reveal-and-confirm step is the same component the first-run flow uses. With no recovery key, a gentle, dismissible reminder explains why one helps.
    - **Passphrase:** add, change or remove, with the same validation and strength hint as first run.
    - **Keyring:** "Re-save key to this keyring" (`storage_enroll_keyring`), for after switching providers; the result (saved, or why not) shows inline.
    - **Erase all local data:** a danger-zone button opens a modal listing exactly what's deleted (the encrypted vault, recovery key, passphrase, keyring entry, and Snowdrop's own settings, spaces and drafts) and what isn't (your Signal account — remove this computer in your phone's Signal → Settings → Linked devices). Typing `ERASE` enables the confirm button.

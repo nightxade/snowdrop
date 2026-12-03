@@ -31,6 +31,7 @@ fn main() {
             "storage_setup",
             "storage_unlock",
             "storage_create_recovery",
+            "storage_confirm_recovery",
             "storage_remove_recovery",
             "storage_set_passphrase",
             "storage_enroll_keyring",

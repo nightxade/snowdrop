@@ -129,6 +129,73 @@ describe('plugin runtime lifecycle', () => {
     expect(runtime.get('hung')?.status).toBe('stopped');
   });
 
+  it('does not retry a timed-out start while that start is still pending', async () => {
+    let running = 0;
+    let overlapped = false;
+    const releases: (() => void)[] = [];
+    const slow = defineExtension({
+      ...base,
+      id: 'slow',
+      enabledByDefault: true,
+      start: () => {
+        running += 1;
+        if (running > 1) overlapped = true;
+        // The first start outlives the bound; later ones are quick.
+        if (releases.length > 0) {
+          running -= 1;
+          return undefined;
+        }
+        return new Promise<void>((resolve) => {
+          releases.push(() => {
+            running -= 1;
+            resolve();
+          });
+        });
+      },
+    });
+    const { runtime } = setup([slow], { hookTimeoutMs: 20 });
+    await runtime.startAll();
+    expect(runtime.get('slow')?.status).toBe('failed');
+    const retried = runtime.retry('slow');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Still waiting for the first start to settle: no second instance yet.
+    expect(running).toBe(1);
+    expect(overlapped).toBe(false);
+    releases[0]?.();
+    await retried;
+    expect(overlapped).toBe(false);
+    expect(runtime.get('slow')?.status).toBe('running');
+  });
+
+  it('does not wait forever for a start that never settles: Retry gives up after one more bound', async () => {
+    vi.useFakeTimers();
+    try {
+      const start = vi.fn(() => new Promise<void>(() => undefined));
+      const stuck = defineExtension({ ...base, id: 'stuck', enabledByDefault: true, start });
+      const { runtime, onError } = setup([stuck], { hookTimeoutMs: 20 });
+      const started = runtime.startAll();
+      await vi.advanceTimersByTimeAsync(20);
+      await started;
+      expect(runtime.get('stuck')?.status).toBe('failed');
+
+      let settled = false;
+      const retried = runtime.retry('stuck').then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(19);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      await retried;
+      // Nothing was started beside the pending hook; the card says why.
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(runtime.get('stuck')?.status).toBe('failed');
+      expect(String(runtime.get('stuck')?.error)).toMatch(/has not finished yet/);
+      expect(onError).toHaveBeenCalledWith(expect.anything(), 'stuck', 'retry');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ignores a runtime error reported after the plugin stopped', async () => {
     const p = defineExtension({ ...base, id: 'r', enabledByDefault: true, start: () => undefined });
     const { runtime } = setup([p]);

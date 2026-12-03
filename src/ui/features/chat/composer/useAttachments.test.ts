@@ -82,6 +82,23 @@ describe('useAttachments', () => {
     );
   });
 
+  it('keeps what is staged for a placeholder conversation that is only dropped from the list', () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:preview-1');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const stores = createStores();
+    const held = stagedFilesOf(stores);
+    stores.conversations.getState().upsertMany([makeConversation({ id: chat })]);
+    const view = renderHook(() => useAttachments(chat, held, () => undefined));
+    act(() => {
+      view.result.current.addFiles([new File(['x'], 'cat.png', { type: 'image/png' })]);
+    });
+    view.unmount();
+    // Not a delete by the user: the list drops the empty chat, which may come back with a message.
+    stores.conversations.getState().dropPlaceholders([chat]);
+    expect(held.get(chat)).toHaveLength(1);
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
   it('drops what is staged for a conversation when it is deleted, releasing the previews', () => {
     let n = 0;
     vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:preview-${++n}`);
@@ -105,6 +122,8 @@ describe('useAttachments', () => {
     const url = first.result.current.attachments[0]?.previewUrl;
     first.unmount();
     expect(held.get(chat)).toHaveLength(1);
+    // A user's delete of the chat (the request is hidden first).
+    stores.local.getState().markDeleted(chat, 1);
     stores.conversations.getState().removeMany([chat]);
     expect(held.get(chat)).toBeUndefined();
     expect(revoke).toHaveBeenCalledWith(url);

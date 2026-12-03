@@ -297,9 +297,19 @@ function RecoveryKeyStep({
         </p>
         <RecoveryKeyReveal
           code={step.code}
-          onConfirmed={() => {
+          onConfirmed={async () => {
+            // The key is only written now, once the user says they saved it.
+            let confirmed: StorageStatus;
+            try {
+              confirmed = await admin.confirmRecovery();
+            } catch (e) {
+              throw new Error(
+                friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)),
+                { cause: e },
+              );
+            }
             setStep({ step: 'offer' });
-            onDone(status);
+            onDone(confirmed);
           }}
         />
       </section>

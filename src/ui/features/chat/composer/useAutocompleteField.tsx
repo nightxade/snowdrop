@@ -49,7 +49,8 @@ export interface AutocompleteFieldOptions {
   memberIds: readonly string[];
   /** Passed on to the suggestions' avatars. */
   conversationId?: ConversationId;
-  onMention: (token: MentionToken) => void;
+  /** Called after the label went into the text, which holds it from `at`. */
+  onMention: (token: MentionToken, at: number) => void;
   /** Slash commands only make sense in the composer, not the inline editor. */
   slash: boolean;
   /** False suspends suggestions (Vim mode outside Insert mode); default true. */
@@ -123,11 +124,12 @@ export function useAutocompleteField(o: AutocompleteFieldOptions): AutocompleteF
     const s = auto.suggestions[index];
     const t = auto.trigger;
     if (!s || !t) return;
-    if (s.kind === 'mention') o.onMention(s.token);
     // Slash commands keep whatever arguments were typed after the name.
     const space = o.text.search(/\s/u);
     const end = s.kind === 'slash' ? (space === -1 ? o.text.length : space + 1) : t.end;
     replace(t.start, end, s.insert);
+    // After the text change, so the token is placed by where the label now stands.
+    if (s.kind === 'mention') o.onMention(s.token, t.start);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {

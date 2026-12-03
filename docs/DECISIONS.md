@@ -164,7 +164,9 @@ accessibility.
   core/stores/views.test.ts :: nextMuteEnd.
 - **Also**: A message is counted into the badge once, however often it is applied (a replayed
   event), until it is removed (core/stores/conversations.test.ts :: counts the same message once,
-  however often it is applied; counts a message again once it was removed and comes back). Typing a
+  however often it is applied; counts a message again once it was removed and comes back). A removal takes it off once too (a replayed removal takes
+  nothing more; takes a removal off the badge once, however often it is applied; takes off a message
+  counted by a recount (before this session), once). Typing a
   draft changes no view: views carry no draft (read it with `localSelectors.draft`), a chat whose own
   state did not change keeps its view, and the sidebar model is not recomputed per keystroke
   (ui/features/sidebar/useSidebarModel.drafts.test.tsx; was one recompute per keystroke).
@@ -740,14 +742,15 @@ accessibility.
   edited one updates its snippet, a new match joins in sent-time order, cut to 50) from the
   messages the stores hold, with no new scan of storage (one scan per query; a result the stores do
   not hold stays as found unless it was deleted or expired: a message removed outside every loaded
-  window of its chat still reaches `gone` (a chat with no window is left alone), so its result leaves; a dropped result is not replaced by a 51st match
+  window of its chat still reaches `gone`, and a removal in a chat nobody has open (no window, so the
+  messages store is left alone) is noted in the `removals` store, so its result leaves too; a dropped result is not replaced by a 51st match
   until the query changes), and the highlighted result moves to the next, else the previous, when it
   leaves. Retyping the same query after clearing keeps its earlier results on screen while the scan
   runs again (no blank flash; the scan's partial results do not replace them, only the final list
   does). A snippet never cuts a surrogate pair at either end. A long
   unbroken query wraps inside the "No results for" line. Pinned by ui/features/search/
-  GlobalSearch.test.tsx (archived, live changes with no second search; retyping the same query
-  keeps the results); ui/features/search/model.test.ts :: followMemory, never cuts a surrogate pair
+  GlobalSearch.test.tsx (archived, live changes with no second search; a result deleted or expired in a
+  chat never opened leaves; retyping the same query keeps the results); ui/features/search/model.test.ts :: followMemory, never cuts a surrogate pair
   in half; core/stores/messages.test.ts :: remembers an id removed outside every loaded window as
   gone; ui/features/switcher/model.test.ts ::
   searchConversations; core/persistence/MessageRepository.test.ts :: orders matches across
@@ -1646,9 +1649,11 @@ accessibility.
   disappearing-messages chat cannot push the user's own deletes out; a chat delete as one "cleared up to" sent time per conversation), and neither the
   older-history paging, the background import nor the first-sight seed writes a message it names. A
   delete from the phone for a message or chat not imported yet is kept too, so the later import
-  skips it. A live message is checked against the same record (a replay after a restart of a message deleted for
-  me, expired, or sent at or before its chat's cleared time does not come back, and an edit or a
-  reaction naming one stays dropped); a message sent after a chat delete is new and shows. Sign-out and erasing local
+  skips it. A live message is checked against the per-message entries of the record only (a replay after a
+  restart of a message deleted for me or expired does not come back, and an edit or a reaction naming
+  one stays dropped); a chat's cleared time is not applied to it, as that time is the sent time of
+  one sender's message and another sender's clock can sit below it, so every live message after a
+  chat delete shows (the archive paths, which only replay history, keep the cleared time). Sign-out and erasing local
   data remove the record with the rest.
   Deleting a single attachment on the phone is applied too: the attachment goes from the message here
   (matched by its client uuid, else the digest of its encrypted blob; no match changes nothing) and
@@ -1667,7 +1672,9 @@ accessibility.
   desktop shell would refuse (a path, `..`, a control character, over 512 bytes) is dropped and
   reported, never sent, so it cannot stop the rest; a batch that fails does not stop the next, and
   its ids are tried again on the next release or connect (a few times, a bounded number of ids,
-  kept in memory only). signal-cli deletes a file stored under any plain name, including ones an
+  kept in memory only). A try is spent only when signal-cli answered with an error for the batch:
+  while it cannot be reached (offline, restarting, not connected, a timeout) nothing is spent, so
+  ids are never given up on just because the backend was down. signal-cli deletes a file stored under any plain name, including ones an
   older build made from a sender's raw file extension, and counts an id as deleted only when its
   file went (or it had none and its pointer went); a removal and a download or backfill answer for
   the same id never interleave, and a late backfill answer for one of several requested attachments
@@ -1683,8 +1690,8 @@ accessibility.
   core/services/deletedMessages.test.ts (the record, its bound and erase; a deleted oldest message
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
-  a message after a chat delete still shows); core/services/syncReplay.test.ts :: describe "a replay
-  after a restart" (deleted for me, expired, cleared chat, edit of a deleted message);
+  a message after a chat delete still shows; a live message is checked by id only); core/services/syncReplay.test.ts :: describe "a replay
+  after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message);
   app/dataScope.test.ts :: includes the record of
   deleted messages; core/services/deletedMessages.test.ts :: stays small once sealed at its bound, so
   it cannot crowd out the other stored keys (both lists full, under 750 KB); keeps expired ids apart:
@@ -1694,7 +1701,7 @@ accessibility.
   backend event); core/backend/signal-cli/normalise/normalise.test.ts :: describe "normaliseReceive:
   delete for me synced from the phone"; core/backend/signal-cli/capabilities.test.ts :: describe
   "supportsDeleteSync"; core/services/attachmentCleanup.test.ts (a synced attachment delete by client
-  uuid or digest, no match, an emptied message, text kept; the files dropped after a delete for me
+  uuid or digest, no match, an emptied message, text kept; no try spent while signal-cli is unreachable, a try spent for an answered error; the files dropped after a delete for me
   and a delete for everyone, an attachment another message shows left alone, no feature, a failure
   reported); core/persistence/MessageRepository.attachmentsInUse.test.ts; SignalCliBackend.test.ts ::
   describe "SignalCliBackend: deleteAttachments"; normalise.test.ts (attachment deletes and the
@@ -1909,7 +1916,10 @@ accessibility.
   returns when the URL leaves the text and is pasted again. The draft of a chat the user deletes (a
   message request) or leaves (Leave group, or Block, which leaves a group) is dropped at that moment,
   and only once the action went through; absence from a list that is still loading never prunes one.
-  The staged files of a chat that is deleted or left go with it, their previews released.
+  The staged files of a chat that is deleted or left go with it, their previews released. An empty
+  placeholder chat the list drops because nothing was ever written in it (opened from a contact, then
+  left) is not a delete: its staged files and its unread count and read position stay with the id,
+  for the chat that appears under it when a message arrives.
 - **Why**: Plan; bug report.
 - **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: persists the draft per conversation;
   ui/features/chat/composer/chatSmallFixes.test.tsx :: forgets a dismissed link once it is out of the
@@ -1921,7 +1931,7 @@ accessibility.
   successful leave does; ui/features/chat/composer/Composer.test.tsx :: keeps staged files when the user leaves the chat
   and comes back; puts focus in the composer when a staged file is removed; ui/features/chat/composer/
   useAttachments.test.ts :: keeps what is staged for the chat while it is away, previews still valid;
-  drops what is staged for a conversation when it is deleted, releasing the previews;
+  drops what is staged for a conversation when it is deleted, releasing the previews; keeps what is staged for a placeholder conversation that is only dropped from the list; core/services/ConversationDirectory.test.ts :: keeps the unread count of a dropped placeholder for the conversation that comes back;
   journeys/test_composer.py :: staged_file_survives_a_chat_switch,
   staged_image_keeps_its_preview_across_a_chat_switch, a_staged_file_is_sent_once_and_not_staged_again,
   removing_a_staged_file_puts_focus_in_the_composer.
@@ -2092,7 +2102,11 @@ accessibility.
   after them (with "Convert markdown" off it stays literal) and keep their own formatting (the
   faces, `/me`'s italics, `/spoiler`'s range). Only a member picked from the "@" list is a mention: a typed
   "@Name" is plain text. The picked mentions are saved with the draft (not worked out again from its
-  text), so a restored draft has exactly the mentions it had; emptying the field forgets them.
+  text), so a restored draft has exactly the mentions it had; emptying the field forgets them, and deleting or editing a mention in the text forgets that one (the
+  people still mentioned keep theirs, a person picked afterwards is not mistaken for the one removed).
+  Tokens are one per occurrence (the same person mentioned twice has two), and a new pick is placed
+  among the same-label tokens by the number of occurrences before it, so a pick inserted earlier in
+  the text keeps its own person; a label typed or pasted without a pick reuses the last token's id).
   **Round trip** (edit seed, forward, Copy as Markdown): ranges → markdown → ranges keeps the text,
   every mention and every style on non-space characters (code exactly, spaces and backticks
   inside it too). Two people with one name keep their own ids (the n-th "@Name" takes the n-th
@@ -2109,11 +2123,11 @@ accessibility.
   pinged the wrong person).
 - **Pinned by**: core/domain/markdown.test.ts (all); core/domain/segments.test.ts (all);
   ui/features/chat/lib/toMarkdown.roundtrip.test.ts (all); ui/features/chat/lib/lib.test.ts ::
-  keeps each person their own id when two share a label; core/domain/searchText.test.ts ::
+  keeps each person their own id when two share a label; keeps the person picked last when the earlier same-named pick was deleted; tags a pick inserted before an earlier same-named pick with its own person; keeps one token per occurrence…; prunes the token of the deleted occurrence and keeps the others; core/domain/searchText.test.ts ::
   names the person once; core/services/services.test.ts :: attaches mentions after markdown parsing; honours the draft
   format regardless of the markdown setting; ui/features/chat/composer/Composer.test.tsx :: sends a typed @Name as plain text, and a
   restored draft as it was; keeps the mentions picked from the list with the draft; forgets the picked
-  mentions when the draft is emptied; core/stores/local.test.ts :: keeps the mentions picked for a
+  mentions when the draft is emptied; forgets the token of a mention deleted from the text; core/stores/local.test.ts :: keeps the mentions picked for a
   draft, and drops them with it; round-trips a draft with its picked mentions, and ignores malformed
   ones; journeys/test_composer.py :: picked_mention_stays_a_mention_when_the_draft_comes_back,
   typed_name_stays_plain_text_even_when_the_draft_comes_back; core/plugins/plugins.test.ts :: Slash
@@ -2632,7 +2646,9 @@ accessibility.
   settled after 3 s marks the plugin failed ("didn't start/stop in time") and tears its
   registrations down, so it can never block quitting; it can still be switched off. Once the
   runtime is stopped (the app is being disposed) nothing starts again and settings changes are no
-  longer followed; a retry never starts a plugin that was switched off meanwhile; an error reported
+  longer followed; a retry never starts a plugin that was switched off meanwhile, and never beside a start or stop that
+  timed out and is still running (it waits for that hook for at most one more bound; if it is still pending the plugin stays failed, its
+  card saying the previous start or stop has not finished yet); an error reported
   after a plugin stopped is ignored. A plugin whose `stop` hangs shows as failed while it is
   disabled (until it is switched on or off again): the card reports what happened, and it can still
   be switched off. `ctx.stores` is read-only by type only: plugins are trusted, compiled-in code (no
@@ -2877,8 +2893,8 @@ accessibility.
   meanwhile: nothing is sent into it, so both go and an open dialog closes, M1). The viewer's "Not approved yet"
   and its hint follow the live trust state, so they go once the number is marked verified, and the
   Mark as verified button keeps focus while it works. Only a changed-number line that is new makes
-  the key untrusted: the same line delivered again (a replay) does not undo a verification made
-  since.
+  the key untrusted (decided before the line is stored, so a storage error after a real change still
+  flips it): the same line delivered again (a replay) does not undo a verification made since.
 - **Why**: Signal Desktop parity; bug: the dialog opened asynchronously and took focus mid-typing.
 - **Pinned by**: ui/features/safety/safety.test.tsx (all); ui/features/chat/message/
   MessageNotes.safety.test.tsx; app/userInput.test.ts; app/createSnowdrop.test.ts :: a send refused
@@ -2887,7 +2903,7 @@ accessibility.
   a_failed_send_does_not_take_focus_from_typing; ui/features/safety/safety.test.tsx ::
   stops saying the key is not approved once it is marked verified; ui/features/chat/list/SystemRow.test.tsx :: shows View Safety Number;
   core/services/syncReplay.test.ts :: does not flip a verified key to untrusted for a safety-number
-  line already seen; src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
+  line already seen; flips a verified key to untrusted even when storing the line fails; src-tauri/src/rpc_guard.rs :: list_identities_takes_exactly_one_person;
   trust_takes_one_person_and_one_selector.
 
 ### V8. Recycled numbers
@@ -2982,9 +2998,24 @@ accessibility.
   don't dismiss it) and says why. The last unlock method cannot be removed. Passphrase fields clear
   after saving. One passphrase rule (8 or more characters, space-only allowed) applies to setup and
   settings. On the unlock screen, switching between the recovery key and the passphrase clears what
-  was typed: a passphrase never shows in the clear in the recovery-key field.
+  was typed: a passphrase never shows in the clear in the recovery-key field. A recovery key is only
+  stored once confirmed: creating one stages it in memory (a key already in place stays valid, and a
+  staged one is dropped on quit, unlock, erase, sign-out or a new create), and typing the last group
+  commits it, so closing the window first can never leave a key nobody has the code for (Replace
+  warns the old key stops working only after the new one is confirmed). The code itself is never
+  written.
 - **Why**: User bug: the key could be lost.
-- **Pinned by**: ui/features/settings/pages/EncryptionSection.test.tsx :: keeps the new key on screen
+- **Pinned by**: ui/features/settings/pages/EncryptionSection.test.tsx :: creates a recovery key and
+  requires the last group to confirm (nothing is committed before it); replace warns the old key
+  stops working, then creates a new one; platform/tauri/desktop.test.ts :: storageConfirmRecovery;
+  ui/features/onboarding/StorageSetup.test.tsx :: offers Continue, then a recovery key that can be
+  created, confirmed and continued; does not go on, and says so, when the recovery key could not be
+  written; src-tauri/src/storage.rs tests :: a_created_recovery_key_is_only_staged_until_it_is_confirmed,
+  a_replacement_recovery_key_leaves_the_old_one_valid_until_it_is_confirmed,
+  a_second_create_drops_the_first_staged_key, confirming_with_nothing_staged_is_refused,
+  a_staged_recovery_key_is_gone_after_the_process_ends,
+  a_failed_confirm_save_keeps_the_staged_key_for_another_try; keyslots.rs ::
+  a_staged_recovery_slot_changes_nothing_until_committed; ui/features/settings/pages/EncryptionSection.test.tsx :: keeps the new key on screen
   through Escape and outside clicks, and says why; disables removing the recovery key when it is the
   only unlock method; ui/features/onboarding/StorageSetup.test.tsx; ui/features/onboarding/
   UnlockScreen.test.tsx :: lets a passphrase made of spaces be submitted, as setup allows one; clears

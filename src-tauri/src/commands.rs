@@ -489,6 +489,8 @@ pub struct CreateRecoveryResult {
     pub status: StorageStatus,
 }
 
+/// Phase one of making a recovery key: returns the code once and stages the
+/// slot in memory only; `storage_confirm_recovery` writes it.
 #[tauri::command]
 pub async fn storage_create_recovery(app: AppHandle) -> Result<CreateRecoveryResult, Error> {
     let _t = CommandTimer::start("storage_create_recovery");
@@ -501,6 +503,23 @@ pub async fn storage_create_recovery(app: AppHandle) -> Result<CreateRecoveryRes
     })
     .await
     .expect("storage_create_recovery: blocking task panicked")
+}
+
+/// Phase two of making a recovery key: the user saved the code
+/// `storage_create_recovery` showed, so the staged key is written (see
+/// `StorageService::confirm_recovery`).
+#[tauri::command]
+pub async fn storage_confirm_recovery(app: AppHandle) -> Result<StorageStatus, Error> {
+    let _t = CommandTimer::start("storage_confirm_recovery");
+    tauri::async_runtime::spawn_blocking(move || {
+        let storage = app.state::<Mutex<StorageService>>();
+        let service = app.state::<Arc<Service>>();
+        let mut storage = storage.lock().expect("storage lock");
+        let status = storage.confirm_recovery()?;
+        Ok(with_live_vault_disabled(status, &service))
+    })
+    .await
+    .expect("storage_confirm_recovery: blocking task panicked")
 }
 
 #[tauri::command]

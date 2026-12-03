@@ -80,12 +80,21 @@ export async function storageUnlock(
   return validateStorageStatus('storage_unlock', raw);
 }
 
-/** Creates a recovery code, returned in plaintext exactly once. Never log it. */
+/**
+ * Makes a recovery code, returned in plaintext exactly once. Never log it. Only staged in memory
+ * until `storageConfirmRecovery`.
+ */
 export async function storageCreateRecovery(
   ipc: TauriIpc = tauriIpc,
 ): Promise<CreateRecoveryResult> {
   const raw = await ipc.invoke<unknown>('storage_create_recovery');
   return validateCreateRecoveryResult('storage_create_recovery', raw);
+}
+
+/** Writes the staged recovery key, once the user has saved its code. */
+export async function storageConfirmRecovery(ipc: TauriIpc = tauriIpc): Promise<StorageStatus> {
+  const raw = await ipc.invoke<unknown>('storage_confirm_recovery');
+  return validateStorageStatus('storage_confirm_recovery', raw);
 }
 
 export async function storageRemoveRecovery(ipc: TauriIpc = tauriIpc): Promise<StorageStatus> {
@@ -206,6 +215,7 @@ export function createStorageAdmin(ipc: TauriIpc = tauriIpc): StorageAdmin {
     setup: (mode, passphrase) => storageSetup(mode, passphrase, ipc),
     unlock: (method, secret, remember) => storageUnlock(method, secret, remember, ipc),
     createRecovery: () => storageCreateRecovery(ipc),
+    confirmRecovery: () => storageConfirmRecovery(ipc),
     removeRecovery: () => storageRemoveRecovery(ipc),
     setPassphrase: (passphrase) => storageSetPassphrase(passphrase, ipc),
     enrollKeyring: () => storageEnrollKeyring(ipc),

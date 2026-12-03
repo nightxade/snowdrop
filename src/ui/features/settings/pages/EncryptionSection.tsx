@@ -153,8 +153,9 @@ function RecoverySection({
     setBusy(true);
     setError(null);
     try {
+      // Only staged: the row still shows the stored state, and a key already in place stays
+      // valid, until the user confirms below that they saved this one.
       const result = await admin.createRecovery();
-      onStatusChange(result.status);
       setFlow({ kind: 'reveal', code: result.code });
     } catch (e) {
       setError(describeError(e));
@@ -262,7 +263,7 @@ function RecoverySection({
             if (!open && !busy) setFlow({ kind: 'idle' });
           }}
           title="Replace recovery key?"
-          description="Creating a new one immediately stops the old key working — anyone who saved it won't be able to use it any more."
+          description="The old key keeps working until you confirm you've saved the new one. Then it stops: anyone who saved the old key won't be able to use it any more."
           footer={
             <>
               <Button
@@ -292,8 +293,8 @@ function RecoverySection({
         <Modal
           open
           size="md"
-          // The old key already stopped working and this one is shown once:
-          // only the explicit confirm below ends the reveal.
+          // This key is shown once and only written when confirmed (the old one stays valid
+          // until then): only the explicit confirm below ends the reveal.
           dismissible={false}
           onDismissAttempt={() => {
             setRevealNudge((n) => n + 1);
@@ -313,7 +314,13 @@ function RecoverySection({
           )}
           <RecoveryKeyReveal
             code={flow.code}
-            onConfirmed={() => {
+            onConfirmed={async () => {
+              // Writes the staged key (replacing the old one) only now.
+              try {
+                onStatusChange(await admin.confirmRecovery());
+              } catch (e) {
+                throw new Error(describeError(e), { cause: e });
+              }
               setRevealNudge(0);
               setFlow({ kind: 'idle' });
             }}

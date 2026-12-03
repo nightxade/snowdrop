@@ -34,6 +34,7 @@ function fakeStorageAdmin(): StorageAdmin {
     setup: () => Promise.resolve(status),
     unlock: () => Promise.resolve(status),
     createRecovery: () => Promise.resolve({ code: 'AAAA', status }),
+    confirmRecovery: () => Promise.resolve(status),
     removeRecovery: () => Promise.resolve(status),
     setPassphrase: () => Promise.resolve(status),
     enrollKeyring: () => Promise.resolve(status),

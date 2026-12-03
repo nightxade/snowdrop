@@ -124,7 +124,7 @@ export class ConversationDirectory {
     for (const { conv, hasRealMessage } of seeded) {
       if (hasRealMessage) this.confirmedReal.add(conv.id);
     }
-    if (stale.length > 0) this.deps.stores.conversations.getState().removeMany(stale);
+    if (stale.length > 0) this.deps.stores.conversations.getState().dropPlaceholders(stale);
     if (!this.staleDropLogged) {
       // Counts only (never names or ids), same discipline as the backend's
       // own "conversations listed" log.
@@ -222,7 +222,7 @@ export class ConversationDirectory {
           // same drop every refresh, or a stale entry excluded at initial
           // sync would reappear the moment anything else re-lists.
           const stale = await this.dropStaleDirects(conversations);
-          if (stale.length > 0) this.deps.stores.conversations.getState().removeMany(stale);
+          if (stale.length > 0) this.deps.stores.conversations.getState().dropPlaceholders(stale);
           this.checkHistoryOutgoing();
         } catch (error) {
           this.onError(error, 'conversation refresh failed');

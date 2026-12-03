@@ -74,7 +74,10 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
   // The stores' in-memory messages. A live change (a message arriving, edited, deleted) updates the
   // results from these, with no search of storage: see `followMemory`.
   const windows = useStore(stores.messages, (s) => s.windows);
-  const gone = useStore(stores.messages, (s) => s.gone);
+  const goneInWindows = useStore(stores.messages, (s) => s.gone);
+  // Also what was removed in a chat nobody has open (no window holds it, so `gone` never says).
+  const removed = useStore(stores.removals, (s) => s.ids);
+  const gone = useMemo(() => ({ ...goneInWindows, ...removed }), [goneInWindows, removed]);
   const lastMessages = useStore(stores.conversations, (s) => s.lastMessage);
   const shownSearch = useRef(search);
   /** The messages already accounted for in the results (found by the scan, or followed since). */

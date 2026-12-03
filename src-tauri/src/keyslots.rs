@@ -375,6 +375,11 @@ impl Locked {
     }
 }
 
+/// A recovery slot made for a code that was shown but not yet confirmed
+/// saved: held in memory only, never part of `keys.json` until committed.
+#[derive(Debug, Clone)]
+pub struct StagedRecovery(Slot);
+
 /// An unlocked `keys.json`: the DEK is in memory, zeroized on drop
 /// ([`Key32`]), and never part of [`Unlocked::save`]'s output.
 pub struct Unlocked {
@@ -442,13 +447,29 @@ impl Unlocked {
     /// slot, and returns it — this is the only time it's ever available;
     /// only its Argon2id-wrapped DEK is kept.
     pub fn add_recovery(&mut self) -> Result<RecoveryCode, Error> {
+        let (code, staged) = self.stage_recovery()?;
+        self.commit_recovery(&staged);
+        Ok(code)
+    }
+
+    /// Generates a fresh recovery code and the slot that opens with it, and
+    /// changes nothing: the slot is only held in memory until
+    /// [`commit_recovery`](Self::commit_recovery) puts it in place (and a save
+    /// writes it). The code is never kept; the slot holds only the
+    /// Argon2id-wrapped DEK.
+    pub fn stage_recovery(&self) -> Result<(RecoveryCode, StagedRecovery), Error> {
         let code = RecoveryCode::generate()?;
         let kdf = new_kdf_params(RECOVERY_KDF)?;
         let kek = derive_kek(&code.0, &kdf)?;
         let vault_id = self.file.vault_id_bytes()?;
         let slot = wrap_dek(&self.dek, &kek, &vault_id, SlotKind::Recovery, Some(kdf), None)?;
-        self.file.set_slot(slot);
-        Ok(code)
+        Ok((code, StagedRecovery(slot)))
+    }
+
+    /// Replaces any existing recovery slot with a staged one (in memory; save
+    /// to write it).
+    pub fn commit_recovery(&mut self, staged: &StagedRecovery) {
+        self.file.set_slot(staged.0.clone());
     }
 
     /// Refuses with [`ErrorKind::LastUnlockMethod`] if the recovery slot is
@@ -811,6 +832,22 @@ mod tests {
         let locked = load(&path).unwrap().unwrap();
         let reopened = locked.unlock_passphrase("correct horse battery staple").unwrap();
         assert_eq!(reopened.vault_key().as_bytes(), vault_key.as_bytes());
+    }
+
+    #[test]
+    fn a_staged_recovery_slot_changes_nothing_until_committed() {
+        let _dir = temp_dir("recovery-staged");
+        let path = _dir.path().join("keys.json");
+        let slot = keyring_slot();
+        let mut unlocked = init_with_keyring(&path, &slot).unwrap();
+        let (code, staged) = unlocked.stage_recovery().unwrap();
+        assert!(!unlocked.has_recovery());
+        unlocked.save().unwrap();
+        assert!(load(&path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_err());
+        unlocked.commit_recovery(&staged);
+        assert!(unlocked.has_recovery());
+        unlocked.save().unwrap();
+        assert!(load(&path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_ok());
     }
 
     #[test]

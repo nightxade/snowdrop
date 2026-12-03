@@ -67,6 +67,7 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
     setup: () => Promise.resolve(unlocked),
     unlock: () => Promise.resolve(unlocked),
     createRecovery: () => Promise.resolve({ code: 'AAAA', status: unlocked }),
+    confirmRecovery: () => Promise.resolve(unlocked),
     removeRecovery: () => Promise.resolve(unlocked),
     setPassphrase: () => Promise.resolve(unlocked),
     enrollKeyring: () => Promise.resolve(unlocked),

@@ -97,13 +97,14 @@ describe('a replay after a restart', () => {
     expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeUndefined();
   });
 
-  it('does not bring back a message from a chat that was cleared', async () => {
+  it('does not hold back a live message because of its chat cleared mark', async () => {
     const t = await setup();
     t.deleted.clearUpTo(t.conv, NOW + 10);
+    // The mark is the sender's clock for the message the phone named; another sender's clock can be
+    // behind it, and a live message is new whatever its sent time says.
     t.backend.deliver(message(t.conv, t.peer, NOW + 5));
     await t.sync.idle();
-    expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeUndefined();
-    // Something sent after the clear is new.
+    expect(await t.repository.get(messageId(t.peer, NOW + 5))).toBeDefined();
     t.backend.deliver(message(t.conv, t.peer, NOW + 11));
     await t.sync.idle();
     expect(await t.repository.get(messageId(t.peer, NOW + 11))).toBeDefined();
@@ -146,6 +147,20 @@ describe('a replay after a restart', () => {
     expect(t.stores.identities.getState().trustById[t.peer]).toBe('verified');
     // A genuinely new key change still flips it.
     t.backend.deliver(line(NOW + 9));
+    await t.sync.idle();
+    expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
+  });
+  it('flips a verified key to untrusted even when storing the line fails', async () => {
+    const t = await setup();
+    const line = message(t.conv, t.peer, NOW + 5, {
+      id: systemMessageId(t.peer, NOW + 5, 'safety-number'),
+      kind: 'system',
+      body: 'Safety number changed',
+      systemAction: { kind: 'safety-number', contactId: t.peer },
+    });
+    t.stores.identities.getState().setTrust(t.peer, 'verified');
+    vi.spyOn(t.repository, 'upsert').mockRejectedValueOnce(new Error('disk full'));
+    t.backend.deliver(line);
     await t.sync.idle();
     expect(t.stores.identities.getState().trustById[t.peer]).toBe('untrusted');
   });

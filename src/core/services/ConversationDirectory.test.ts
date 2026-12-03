@@ -56,6 +56,18 @@ describe('ConversationDirectory', () => {
     expect(stores.conversations.getState().byId[real.id]).toBeDefined();
   });
 
+  it('keeps the unread count of a dropped placeholder for the conversation that comes back', () => {
+    const { stores, directory, direct } = setup();
+    const stale = direct('+15550002');
+    stores.conversations.getState().upsertMany([stale]);
+    stores.conversations.getState().setUnread(stale.id, { count: 2, mentions: 1 });
+    stores.conversations.getState().setReadCursors({ [stale.id]: 4 });
+    directory.settleSeeded([{ conv: stale, hasRealMessage: false }]);
+    expect(stores.conversations.getState().byId[stale.id]).toBeUndefined();
+    expect(stores.conversations.getState().unread[stale.id]).toEqual({ count: 2, mentions: 1 });
+    expect(stores.conversations.getState().readCursors[stale.id]).toBe(4);
+  });
+
   it('coalesces refreshes requested while one is running into one follow-up', async () => {
     const { backend, directory } = setup();
     const list = vi.spyOn(backend, 'listConversations');

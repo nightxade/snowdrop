@@ -1186,9 +1186,10 @@ export class SyncService {
       // A re-delivered (replayed) disappearing message must not come back
       // after it has been purged, nor flash in if it is already due.
       if (this.expiry.hasPurged(incoming.id)) return;
-      // The same after a restart: what the user deleted for themselves (or that expired, or was
-      // cleared with its chat) is remembered for good, and a replay must not bring it back.
-      if (this.deps.deleted?.isDeleted(incoming)) return;
+      // The same after a restart: what the user deleted for themselves (or that expired) is
+      // remembered by id, and a replay must not bring it back. A chat's cleared mark is not
+      // checked here: it is a sent time on another sender's clock.
+      if (this.deps.deleted?.isTombstoned(incoming.id)) return;
       if (incoming.expiresAt !== undefined && incoming.expiresAt <= this.deps.clock.now()) {
         this.expiry.rememberPurged(incoming.id);
         return;
@@ -1208,12 +1209,14 @@ export class SyncService {
         incoming.systemAction?.kind === 'safety-number'
           ? incoming.systemAction.contactId
           : undefined;
-      if (changedKey !== undefined && this.repeatsLastLine(incoming)) {
-        // The key behind a verified badge changed, unless this is a replay of a line already seen.
-        if (!(await repository.get(incoming.id)))
-          stores.identities.getState().setTrust(changedKey, 'untrusted');
-        return;
-      }
+      // The key behind a verified badge changed, unless this is a replay of a line already stored.
+      // Decided before the write, so a storage error after a real change still flips the badge
+      // (and a replay after the user verified the key again does not).
+      const newKeyChange =
+        changedKey !== undefined && !(await repository.get(incoming.id)) ? changedKey : undefined;
+      if (newKeyChange !== undefined)
+        stores.identities.getState().setTrust(newKeyChange, 'untrusted');
+      if (changedKey !== undefined && this.repeatsLastLine(incoming)) return;
       const queued = this.pendingOps.take(incoming.id, this.deps.clock.now());
       let toStore = queued.reduce((m, op) => op(m), incoming);
       // A delivery/read receipt that beat the phone's copy of its own message (a send made on the
@@ -1230,9 +1233,6 @@ export class SyncService {
         }
       }
       const { message, created } = await repository.upsert(toStore, mergeDuplicate);
-      // Only a line that is new flips trust: a replay after the user verified the key again must not.
-      if (created && changedKey !== undefined)
-        stores.identities.getState().setTrust(changedKey, 'untrusted');
       const id = message.conversationId;
       // Our own message, including one sent from the phone, accepts the chat.
       acceptForOutgoing(stores, [message]);

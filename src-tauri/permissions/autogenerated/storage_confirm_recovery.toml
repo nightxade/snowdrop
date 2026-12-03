@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-confirm-recovery"
+description = "Enables the storage_confirm_recovery command without any pre-configured scope."
+commands.allow = ["storage_confirm_recovery"]
+
+[[permission]]
+identifier = "deny-storage-confirm-recovery"
+description = "Denies the storage_confirm_recovery command without any pre-configured scope."
+commands.deny = ["storage_confirm_recovery"]

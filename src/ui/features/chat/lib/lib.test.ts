@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MENTION_PLACEHOLDER, parseMarkdownToRanges } from '@/core/domain';
-import { encodeMentions } from '../composer/mentionTokens';
+import { encodeMentions, insertToken, pruneMentions } from '../composer/mentionTokens';
 import { findTrigger } from '../composer/triggers';
 import { formattingMarker } from '../composer/formatting';
 import { typingText } from '../composer/TypingLine';
@@ -82,6 +82,65 @@ describe('mention tokens', () => {
     expect(encodeMentions('@Alex and @Alex', tokens).mentionIds).toEqual(['u1', 'u2']);
     // A third occurrence (one person mentioned twice) reuses the last id.
     expect(encodeMentions('@Alex @Alex @Alex', tokens).mentionIds).toEqual(['u1', 'u2', 'u2']);
+  });
+
+  it('keeps the person picked last when the earlier same-named pick was deleted', () => {
+    const sam1 = { id: 'sam-1', label: '@Sam' };
+    const sam2 = { id: 'sam-2', label: '@Sam' };
+    const afterDelete = pruneMentions('hi @Sam', 'hi ', [sam1]);
+    expect(afterDelete).toEqual([]);
+    const picked = [...afterDelete, sam2];
+    expect(encodeMentions('hi @Sam', picked).mentionIds).toEqual(['sam-2']);
+  });
+
+  it('prunes the token of the deleted occurrence and keeps the others', () => {
+    const tokens = [
+      { id: 'sam-1', label: '@Sam' },
+      { id: 'sam-2', label: '@Sam' },
+    ];
+    // The first occurrence is deleted: the second person keeps their own mention.
+    expect(pruneMentions('@Sam and @Sam', ' and @Sam', tokens)).toEqual([tokens[1]]);
+    // The second is deleted.
+    expect(pruneMentions('@Sam and @Sam', '@Sam and ', tokens)).toEqual([tokens[0]]);
+    // Both stay through an edit elsewhere.
+    expect(pruneMentions('@Sam and @Sam', '@Sam and also @Sam', tokens)).toEqual(tokens);
+    // A space typed after a label does not unmake it; a letter does.
+    expect(pruneMentions('@Sam', '@Sam ', tokens.slice(0, 1))).toEqual(tokens.slice(0, 1));
+    expect(pruneMentions('@Sam', '@Sama', tokens.slice(0, 1))).toEqual([]);
+    // An edit inside the label unmakes it.
+    expect(pruneMentions('@Sam', '@Sm', tokens.slice(0, 1))).toEqual([]);
+  });
+
+  it('tags a pick inserted before an earlier same-named pick with its own person', () => {
+    const sam1 = { id: 'sam-1', label: '@Sam' };
+    const sam2 = { id: 'sam-2', label: '@Sam' };
+    // "hi @Sam" holds Sam #1; Sam #2 is picked at the start of the text.
+    const text = '@Sam hi @Sam';
+    const tokens = insertToken([sam1], sam2, text, 0);
+    expect(tokens).toEqual([sam2, sam1]);
+    expect(encodeMentions(text, tokens).mentionIds).toEqual(['sam-2', 'sam-1']);
+  });
+
+  it('keeps one token per occurrence, so a person mentioned twice and another after stay apart', () => {
+    const sam1 = { id: 'sam-1', label: '@Sam' };
+    const sam2 = { id: 'sam-2', label: '@Sam' };
+    let tokens = insertToken([], sam1, '@Sam', 0);
+    tokens = insertToken(tokens, sam1, '@Sam @Sam', 5);
+    tokens = insertToken(tokens, sam2, '@Sam @Sam @Sam', 10);
+    expect(tokens).toEqual([sam1, sam1, sam2]);
+    expect(encodeMentions('@Sam @Sam @Sam', tokens).mentionIds).toEqual([
+      'sam-1',
+      'sam-1',
+      'sam-2',
+    ]);
+  });
+
+  it('deleting one of two mentions of the same person leaves the other', () => {
+    const sam1 = { id: 'sam-1', label: '@Sam' };
+    const sam2 = { id: 'sam-2', label: '@Sam' };
+    const tokens = [sam1, sam1, sam2];
+    expect(pruneMentions('@Sam @Sam @Sam', '@Sam  @Sam', tokens)).toEqual([sam1, sam2]);
+    expect(pruneMentions('@Sam @Sam @Sam', '@Sam @Sam ', tokens)).toEqual([sam1, sam1]);
   });
 
   it('sends an edited label as plain text', () => {

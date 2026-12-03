@@ -279,6 +279,11 @@ pub struct StorageService<S: SecretStore = KeyringStore> {
     lock: Option<InstanceLock>,
     state: StorageState,
     on_erase: Vec<EraseHook>,
+    /// A recovery slot whose code was shown but not confirmed saved
+    /// ([`create_recovery`](StorageService::create_recovery)): memory only,
+    /// never written, dropped by a new create, an unlock, an erase and a
+    /// sign-out, and gone when the process ends.
+    staged_recovery: Option<keyslots::StagedRecovery>,
 }
 
 impl<S: SecretStore> StorageService<S> {
@@ -291,6 +296,7 @@ impl<S: SecretStore> StorageService<S> {
             lock: None,
             state: StorageState::NeedsSetup,
             on_erase: Vec::new(),
+            staged_recovery: None,
         }
     }
 
@@ -502,15 +508,44 @@ impl<S: SecretStore> StorageService<S> {
         Ok(self.build_status())
     }
 
-    /// `storage_create_recovery`: returns the plaintext code exactly once.
-    /// Never logged — callers must not log it either.
+    /// `storage_create_recovery`, phase one: makes a recovery key and returns
+    /// its plaintext code exactly once, but writes nothing — the slot is only
+    /// staged in memory until [`confirm_recovery`](Self::confirm_recovery), so
+    /// a window closed before the user saved the code leaves no slot nobody
+    /// can open (and a recovery key already in place stays valid). A second
+    /// create drops the first staged slot. Never logged — callers must not
+    /// log it either.
     pub fn create_recovery(&mut self) -> Result<(RecoveryCode, StorageStatus), Error> {
         self.refuse_if_erased()?;
-        let StorageState::Unlocked { unlocked } = &mut self.state else {
+        let StorageState::Unlocked { unlocked } = &self.state else {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked to create a recovery code."));
         };
-        let code = unlocked.change_and_save(|u| u.add_recovery())?;
+        self.staged_recovery = None;
+        let (code, staged) = unlocked.stage_recovery()?;
+        self.staged_recovery = Some(staged);
         Ok((code, self.build_status()))
+    }
+
+    /// `storage_confirm_recovery`, phase two: the user has saved the code, so
+    /// the staged slot is written (replacing any earlier recovery slot only
+    /// now). Refuses when nothing is staged. A failed save changes nothing and
+    /// keeps the staged slot, so confirming can be tried again.
+    pub fn confirm_recovery(&mut self) -> Result<StorageStatus, Error> {
+        self.refuse_if_erased()?;
+        let StorageState::Unlocked { unlocked } = &mut self.state else {
+            return Err(Error::new(ErrorKind::Config, "Storage must be unlocked to confirm a recovery code."));
+        };
+        let Some(staged) = self.staged_recovery.take() else {
+            return Err(Error::new(ErrorKind::Config, "There is no new recovery key waiting to be confirmed."));
+        };
+        if let Err(e) = unlocked.change_and_save(|u| {
+            u.commit_recovery(&staged);
+            Ok(())
+        }) {
+            self.staged_recovery = Some(staged);
+            return Err(e);
+        }
+        Ok(self.build_status())
     }
 
     pub fn remove_recovery(&mut self) -> Result<StorageStatus, Error> {
@@ -639,6 +674,7 @@ impl<S: SecretStore> StorageService<S> {
         // other may have finished first: an erase still wins over sign-out
         // (it deleted strictly more), and a terminal state is never undone.
         self.state = StorageState::Erased;
+        self.staged_recovery = None;
         Ok((self.build_status(), failures))
     }
 
@@ -700,6 +736,7 @@ impl<S: SecretStore> StorageService<S> {
         if !matches!(self.state, StorageState::Erased) {
             self.state = StorageState::SignedOut;
         }
+        self.staged_recovery = None;
         Ok(self.build_status())
     }
 
@@ -723,6 +760,7 @@ impl<S: SecretStore> StorageService<S> {
     /// then migrates a legacy plaintext signal-cli dir if one is waiting.
     fn finish_unlock(&mut self, unlocked: keyslots::Unlocked) -> Result<(), Error> {
         self.state = StorageState::Unlocked { unlocked };
+        self.staged_recovery = None;
         self.migrate_legacy_if_needed()
     }
 
@@ -1056,6 +1094,7 @@ mod tests {
         first.setup().unwrap();
         first.setup_new(SetupMode::Keyring, None).unwrap();
         let (code, _) = first.create_recovery().unwrap();
+        first.confirm_recovery().unwrap();
         drop(first); // the previous "process" exits, releasing the instance lock
 
         // The keyring secret disappears (a wiped keyring, or a fresh
@@ -1078,6 +1117,110 @@ mod tests {
         let mut third = fx.service_with(fresh_store);
         third.setup().unwrap();
         assert_eq!(third.status().state, "unlocked");
+    }
+
+    #[test]
+    fn a_created_recovery_key_is_only_staged_until_it_is_confirmed() {
+        let fx = Fixture::new("recovery-staged");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        let on_disk = fs::read(&paths.keys_path).unwrap();
+
+        let (code, status) = svc.create_recovery().unwrap();
+        // Nothing is written: closing the window now leaves no slot nobody can open.
+        assert!(!status.has_recovery);
+        assert!(!svc.status().has_recovery);
+        assert_eq!(fs::read(&paths.keys_path).unwrap(), on_disk);
+        assert!(keyslots::load(&paths.keys_path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_err());
+
+        let status = svc.confirm_recovery().unwrap();
+        assert!(status.has_recovery);
+        assert!(keyslots::load(&paths.keys_path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_ok());
+        // Confirmed once: a second confirm has nothing waiting.
+        assert_eq!(svc.confirm_recovery().unwrap_err().kind, ErrorKind::Config);
+    }
+
+    #[test]
+    fn a_replacement_recovery_key_leaves_the_old_one_valid_until_it_is_confirmed() {
+        let fx = Fixture::new("recovery-replace");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        let (old, _) = svc.create_recovery().unwrap();
+        svc.confirm_recovery().unwrap();
+
+        let (new, _) = svc.create_recovery().unwrap();
+        let before_confirm = keyslots::load(&paths.keys_path).unwrap().unwrap();
+        assert!(before_confirm.unlock_recovery(&old.to_string()).is_ok(), "the old key still works");
+        assert!(before_confirm.unlock_recovery(&new.to_string()).is_err());
+        assert!(svc.status().has_recovery);
+
+        svc.confirm_recovery().unwrap();
+        let after = keyslots::load(&paths.keys_path).unwrap().unwrap();
+        assert!(after.unlock_recovery(&new.to_string()).is_ok());
+        assert!(after.unlock_recovery(&old.to_string()).is_err(), "the old key is replaced only now");
+    }
+
+    #[test]
+    fn a_second_create_drops_the_first_staged_key() {
+        let fx = Fixture::new("recovery-restaged");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        let (first, _) = svc.create_recovery().unwrap();
+        let (second, _) = svc.create_recovery().unwrap();
+        svc.confirm_recovery().unwrap();
+        let locked = keyslots::load(&paths.keys_path).unwrap().unwrap();
+        assert!(locked.unlock_recovery(&second.to_string()).is_ok());
+        assert!(locked.unlock_recovery(&first.to_string()).is_err());
+    }
+
+    #[test]
+    fn confirming_with_nothing_staged_is_refused() {
+        let fx = Fixture::new("recovery-nothing-staged");
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        assert_eq!(svc.confirm_recovery().unwrap_err().kind, ErrorKind::Config);
+        assert!(!svc.status().has_recovery);
+    }
+
+    #[test]
+    fn a_staged_recovery_key_is_gone_after_the_process_ends() {
+        let fx = Fixture::new("recovery-restart");
+        let paths = fx.paths();
+        let store = Arc::new(FakeStore::new());
+        let mut first = fx.service_with(store.clone());
+        first.setup().unwrap();
+        first.setup_new(SetupMode::Keyring, None).unwrap();
+        let (code, _) = first.create_recovery().unwrap();
+        drop(first);
+        let mut second = fx.service_with(store);
+        second.setup().unwrap();
+        assert!(!second.status().has_recovery);
+        assert_eq!(second.confirm_recovery().unwrap_err().kind, ErrorKind::Config);
+        assert!(keyslots::load(&paths.keys_path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_confirm_save_keeps_the_staged_key_for_another_try() {
+        let fx = Fixture::new("recovery-confirm-fails");
+        let paths = fx.paths();
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        let (code, _) = svc.create_recovery().unwrap();
+        let ro = ReadOnlyDir::new(&paths.app_data_dir);
+        assert!(svc.confirm_recovery().is_err());
+        assert!(!svc.status().has_recovery);
+        ro.lift();
+        svc.confirm_recovery().unwrap();
+        assert!(keyslots::load(&paths.keys_path).unwrap().unwrap().unlock_recovery(&code.to_string()).is_ok());
     }
 
     #[test]
@@ -1376,6 +1519,8 @@ mod tests {
         svc.setup().unwrap();
         svc.setup_new(SetupMode::Keyring, None).unwrap();
         svc.create_recovery().unwrap();
+        assert!(!svc.status().has_recovery, "staged only: nothing is written until confirmed");
+        svc.confirm_recovery().unwrap();
         assert!(svc.status().has_recovery);
         svc.remove_recovery().unwrap();
         assert!(!svc.status().has_recovery);
@@ -1699,7 +1844,8 @@ mod tests {
 
         let ro = ReadOnlyDir::new(&paths.app_data_dir);
         assert!(svc.set_passphrase(Some("new-passphrase-2")).is_err());
-        assert!(svc.create_recovery().is_err());
+        svc.create_recovery().unwrap();
+        assert!(svc.confirm_recovery().is_err());
         assert!(svc.enroll_keyring().is_err());
         assert!(svc.set_passphrase(None).is_err());
         let after = svc.status();
@@ -1709,6 +1855,7 @@ mod tests {
 
         // An unrelated change that does save must not carry the failed ones along.
         svc.create_recovery().unwrap();
+        svc.confirm_recovery().unwrap();
         let locked = keyslots::load(&paths.keys_path).unwrap().unwrap();
         assert!(locked.unlock_passphrase("old-passphrase-1").is_ok(), "the old passphrase still unlocks");
         assert!(locked.unlock_passphrase("new-passphrase-2").is_err(), "the failed new passphrase was never persisted");
@@ -1725,6 +1872,7 @@ mod tests {
         svc.setup().unwrap();
         svc.setup_new(SetupMode::Keyring, None).unwrap();
         svc.create_recovery().unwrap();
+        svc.confirm_recovery().unwrap();
 
         let ro = ReadOnlyDir::new(&paths.app_data_dir);
         assert!(svc.remove_recovery().is_err());
@@ -1754,6 +1902,7 @@ mod tests {
         assert!(!status.has_keyring, "the keyring slot was never saved");
         ro.lift();
         second.create_recovery().unwrap();
+        second.confirm_recovery().unwrap();
         assert!(!keyslots::load(&paths.keys_path).unwrap().unwrap().has_keyring());
     }
 
@@ -1853,6 +2002,7 @@ mod tests {
         svc2.setup().unwrap();
         svc2.setup_new(SetupMode::Passphrase, Some("a passphrase")).unwrap();
         svc2.create_recovery().unwrap();
+        svc2.confirm_recovery().unwrap();
         svc2.remove_recovery().unwrap();
         assert!(!svc2.status().has_recovery);
         assert!(svc2.status().has_passphrase);

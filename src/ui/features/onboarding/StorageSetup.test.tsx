@@ -37,6 +37,7 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
         code: 'AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIII',
         status: { ...unlocked, hasRecovery: true },
       }),
+    confirmRecovery: () => Promise.resolve({ ...unlocked, hasRecovery: true }),
     removeRecovery: () => Promise.resolve(unlocked),
     setPassphrase: () => Promise.resolve(unlocked),
     enrollKeyring: () => Promise.resolve(unlocked),
@@ -84,13 +85,14 @@ describe('StorageSetup: keyring detected', () => {
     const onDone = vi.fn();
     const createRecovery = vi.fn().mockResolvedValue({
       code: 'AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIII',
-      status: { ...unlocked, hasRecovery: true },
+      status: unlocked,
     });
+    const confirmRecovery = vi.fn().mockResolvedValue({ ...unlocked, hasRecovery: true });
     const setup = vi.fn().mockResolvedValue(unlocked);
     render(
       <StorageSetup
         status={needsSetup}
-        admin={fakeAdmin({ setup, createRecovery })}
+        admin={fakeAdmin({ setup, createRecovery, confirmRecovery })}
         onDone={onDone}
       />,
     );
@@ -122,10 +124,44 @@ describe('StorageSetup: keyring detected', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onDone).not.toHaveBeenCalled();
     expect(screen.getByText("That doesn't match the last group.")).toBeTruthy();
+    // Nothing is written until the user says the key is saved.
+    expect(confirmRecovery).not.toHaveBeenCalled();
 
     fireEvent.change(confirm, { target: { value: 'iiii' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ state: 'unlocked' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      await Promise.resolve();
+    });
+    expect(confirmRecovery).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'unlocked', hasRecovery: true }),
+    );
+  });
+
+  it('does not go on, and says so, when the recovery key could not be written', async () => {
+    const onDone = vi.fn();
+    const confirmRecovery = vi.fn().mockRejectedValue(new Error('disk full'));
+    render(
+      <StorageSetup status={needsSetup} admin={fakeAdmin({ confirmRecovery })} onDone={onDone} />,
+    );
+    await screen.findByText(/The key is kept in/u);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Create recovery key' }));
+      await Promise.resolve();
+    });
+    fireEvent.change(await screen.findByLabelText('Type the last group to confirm'), {
+      target: { value: 'iiii' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      await Promise.resolve();
+    });
+    expect(onDone).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
   it('can skip the recovery key', async () => {

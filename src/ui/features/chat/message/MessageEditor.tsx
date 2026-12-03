@@ -3,7 +3,12 @@ import { useStore } from 'zustand';
 import { editRefusal, type Message } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { useEffectivePrivacy, useSnowdrop } from '@/ui/hooks';
-import { addToken, encodeMentions, type MentionToken } from '../composer/mentionTokens';
+import {
+  encodeMentions,
+  insertToken,
+  pruneMentions,
+  type MentionToken,
+} from '../composer/mentionTokens';
 import { useAutocompleteField } from '../composer/useAutocompleteField';
 import { ComposerLinkPreview } from '../composer/ComposerLinkPreview';
 import { useAutoGrow } from '../composer/useAutoGrow';
@@ -65,7 +70,11 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   useAutoGrow(ref, text, 'calc(40 * var(--snowdrop-vh))');
   const setText = (next: string) => {
-    stores.ui.getState().setEditDraft(next);
+    const ui = stores.ui.getState();
+    const before = ui.editing?.draft ?? initial.text;
+    const kept = pruneMentions(before, next, ui.editing?.mentions ?? initial.mentions);
+    ui.setEditDraft(next);
+    if (kept.length !== (ui.editing?.mentions ?? initial.mentions).length) ui.setEditMentions(kept);
   };
   const ac = useAutocompleteField({
     textarea: ref,
@@ -74,9 +83,11 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
     setText,
     memberIds,
     conversationId: message.conversationId,
-    onMention: (token) => {
+    onMention: (token, at) => {
       const ui = stores.ui.getState();
-      ui.setEditMentions(addToken(ui.editing?.mentions ?? initial.mentions, token));
+      ui.setEditMentions(
+        insertToken(ui.editing?.mentions ?? initial.mentions, token, ui.editing?.draft ?? text, at),
+      );
     },
     slash: false,
   });

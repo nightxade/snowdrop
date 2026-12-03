@@ -48,9 +48,11 @@ function makeSpies(overrides: Partial<StorageAdmin> = {}) {
     createRecovery: vi.fn(() =>
       Promise.resolve({
         code: 'AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJ',
-        status: { ...baseStatus, hasRecovery: true },
+        // What the shell says after staging: nothing is written yet.
+        status: baseStatus,
       }),
     ),
+    confirmRecovery: vi.fn(() => Promise.resolve({ ...baseStatus, hasRecovery: true })),
     removeRecovery: vi.fn(() => Promise.resolve({ ...baseStatus, hasRecovery: false })),
     setPassphrase: vi.fn((p: string | null) =>
       Promise.resolve({ ...baseStatus, hasPassphrase: p !== null }),
@@ -147,6 +149,8 @@ describe('EncryptionSection: recovery key', () => {
       expect(spies.createRecovery.mock.calls.length).toBeGreaterThan(0);
     });
     expect(await screen.findByText('Your recovery key')).toBeTruthy();
+    // Shown, but not written: nothing is committed until the user confirms they saved it.
+    expect(spies.confirmRecovery).not.toHaveBeenCalled();
 
     const confirmField = screen.getByLabelText('Type the last group to confirm');
     act(() => {
@@ -154,12 +158,16 @@ describe('EncryptionSection: recovery key', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     });
     expect(await screen.findByText("That doesn't match the last group.")).toBeTruthy();
+    expect(spies.confirmRecovery).not.toHaveBeenCalled();
 
     act(() => {
       fireEvent.change(confirmField, { target: { value: 'JJJJ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     });
     // Reveal modal closes and the row now offers "Replace…" (status refreshed).
+    await waitFor(() => {
+      expect(spies.confirmRecovery).toHaveBeenCalledTimes(1);
+    });
     await waitFor(() => {
       expect(screen.queryByText('Your recovery key')).toBeNull();
     });
@@ -242,7 +250,7 @@ describe('EncryptionSection: recovery key', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Replace…' }));
     });
     expect(await screen.findByText('Replace recovery key?')).toBeTruthy();
-    expect(screen.getByText(/stops the old key working/u)).toBeTruthy();
+    expect(screen.getByText(/old key keeps working until you confirm/u)).toBeTruthy();
 
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Create new key' }));

@@ -15,6 +15,7 @@ export {
   appSetUnread,
   createDesktopAdmin,
   createStorageAdmin,
+  storageConfirmRecovery,
   storageCreateRecovery,
   storageEnrollKeyring,
   storageEraseAll,

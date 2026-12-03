@@ -207,6 +207,30 @@ describe('Search all chats', () => {
     expect(search.mock.calls.length).toBe(scans);
   });
 
+  it('drops a result deleted or expired in a chat that was never opened', async () => {
+    const snowdrop = await bootDemo();
+    const [keep, gone] = await seed(snowdrop, ['kept zebrafish', 'gone zebrafish']);
+    // No window of either chat is loaded: nothing in memory holds the results.
+    expect(Object.keys(snowdrop.stores.messages.getState().windows)).toHaveLength(0);
+    const { input, dialog } = await open();
+    type(input, 'zebrafish');
+    await within(dialog).findByText('gone');
+    act(() => {
+      snowdrop.stores.messages.getState().remove(gone!.conversationId, gone!.id);
+    });
+    await waitFor(() => {
+      expect(within(dialog).queryByText('gone')).toBeNull();
+    });
+    expect(within(dialog).getByText('kept')).toBeTruthy();
+    // The same for a batch (a chat delete synced from the phone, a burst of expiries).
+    act(() => {
+      snowdrop.stores.messages.getState().removeMany(keep!.conversationId, [keep!.id]);
+    });
+    await waitFor(() => {
+      expect(within(dialog).queryByText('kept')).toBeNull();
+    });
+  });
+
   it('opens a chat found by name the way every other opener does, so the focus policy is told', async () => {
     const snowdrop = await bootDemo();
     const { input, dialog } = await open();

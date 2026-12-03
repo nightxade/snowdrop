@@ -1056,6 +1056,17 @@ describe('<Composer />', () => {
       expect(send.mock.calls[0]?.[0].mentionIds).toHaveLength(1);
     });
 
+    it('forgets the token of a mention deleted from the text', async () => {
+      const t = await setup();
+      t.typeText('hey @');
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(t.input, { key: 'Tab' });
+      t.typeText('hey ');
+      expect(
+        t.snowdrop.stores.local.getState().conversations[t.conv.id]?.draftMentions ?? [],
+      ).toHaveLength(0);
+    });
+
     it('forgets the picked mentions when the draft is emptied', async () => {
       const t = await setup();
       t.typeText('hey @');

@@ -33,8 +33,17 @@ export interface ConversationsState {
   upsertMany(conversations: readonly Conversation[]): void;
   /** Replaces protocol fields, keeping the newest local activity time. */
   upsert(conversation: Conversation): void;
-  /** Drops conversations that turned out not to belong (see SyncService's stale-peer filter). */
+  /**
+   * Removes conversations for good (the user deleted them): the rows and everything counted for
+   * them, unread and read cursors included.
+   */
   removeMany(ids: readonly ConversationId[]): void;
+  /**
+   * Drops empty placeholder rows that turned out not to belong yet (see the stale-peer pass of
+   * `ConversationDirectory`). Only the row and its preview go: the unread count and read cursor
+   * stay with the id, for the real conversation that appears under it when a message arrives.
+   */
+  dropPlaceholders(ids: readonly ConversationId[]): void;
   /** Moves lastActivityAt forward (never backward: late events must not reorder the list). */
   bumpActivity(id: ConversationId, at: number): void;
   setReadCursors(cursors: Record<ConversationId, number>): void;
@@ -110,6 +119,11 @@ export function createConversationsStore(): ConversationsStore {
     // replayed event) counts once. A message at or below the read cursor is dropped from it: the
     // cursor already keeps that one from counting.
     const counted = new Map<ConversationId, Map<Message['id'], number>>();
+    // Removals already taken off a badge, so a replayed removal takes nothing more. A message
+    // counted in an earlier session (a recount of the stored messages) has no entry in `counted`,
+    // so its first removal is the one that counts.
+    const removed = new Map<ConversationId, Set<Message['id']>>();
+    const REMOVED_KEPT = 500;
     const adjustUnread = (message: Message, selfId: string, delta: 1 | -1): void => {
       const id = message.conversationId;
       if (!countsAsUnread(message, selfId, get().readCursors[id])) return;
@@ -118,8 +132,14 @@ export function createConversationsStore(): ConversationsStore {
         if (ids.has(message.id)) return;
         ids.set(message.id, message.seq ?? 0);
         counted.set(id, ids);
+        removed.get(id)?.delete(message.id);
       } else {
+        const gone = removed.get(id) ?? new Set<Message['id']>();
+        if (gone.has(message.id)) return;
         ids.delete(message.id);
+        gone.add(message.id);
+        if (gone.size > REMOVED_KEPT) gone.delete(gone.values().next().value as Message['id']);
+        removed.set(id, gone);
       }
       const current = get().unread[id] ?? NO_UNREAD;
       get().setUnread(id, {
@@ -153,7 +173,10 @@ export function createConversationsStore(): ConversationsStore {
       removeMany: (ids) => {
         if (ids.length === 0) return;
         const drop = new Set<ConversationId>(ids);
-        for (const id of drop) counted.delete(id);
+        for (const id of drop) {
+          counted.delete(id);
+          removed.delete(id);
+        }
         set((s) => ({
           byId: Object.fromEntries(
             Object.entries(s.byId).filter(([id]) => !drop.has(id as ConversationId)),
@@ -166,6 +189,18 @@ export function createConversationsStore(): ConversationsStore {
           ),
           readCursors: Object.fromEntries(
             Object.entries(s.readCursors).filter(([id]) => !drop.has(id as ConversationId)),
+          ),
+        }));
+      },
+      dropPlaceholders: (ids) => {
+        if (ids.length === 0) return;
+        const drop = new Set<ConversationId>(ids);
+        set((s) => ({
+          byId: Object.fromEntries(
+            Object.entries(s.byId).filter(([id]) => !drop.has(id as ConversationId)),
+          ),
+          lastMessage: Object.fromEntries(
+            Object.entries(s.lastMessage).filter(([id]) => !drop.has(id as ConversationId)),
           ),
         }));
       },

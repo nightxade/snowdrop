@@ -171,7 +171,14 @@ function evict(
     : { ...window, ids, byId, hasMoreAfter: true, anchoredToPresent: false };
 }
 
-export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
+/**
+ * `onRemoved` hears every removal, also one in a chat with no loaded window (which changes nothing
+ * in this store).
+ */
+export function createMessagesStore(
+  cap = WINDOW_CAP,
+  onRemoved?: (ids: readonly MessageId[]) => void,
+): MessagesStore {
   return createStore<MessagesState>()((set, get) => {
     const windowOf = (id: ConversationId): ConversationWindow => get().windows[id] ?? EMPTY_WINDOW;
     const put = (id: ConversationId, window: ConversationWindow): void => {
@@ -256,6 +263,7 @@ export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
         put(conversationId, mergeInto(w, [next]));
       },
       remove: (conversationId, id) => {
+        onRemoved?.([id]);
         const w = windowOf(conversationId);
         if (!(id in w.byId)) {
           // Outside a loaded window the message is still gone (search drops it); a chat with no
@@ -267,6 +275,7 @@ export function createMessagesStore(cap = WINDOW_CAP): MessagesStore {
       },
       removeMany: (conversationId, ids) => {
         if (ids.length === 0) return;
+        onRemoved?.(ids);
         const w = windowOf(conversationId);
         const inWindow = new Set(ids.filter((id) => id in w.byId));
         if (inWindow.size === 0) {
