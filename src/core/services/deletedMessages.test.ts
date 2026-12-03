@@ -250,6 +250,65 @@ describe('DeletedMessages', () => {
     expect(again.clearedUpTo(CONV)).toBe(900);
   });
 
+  it('a slow local clock at load never lowers a mark, and a later load does not either', () => {
+    const storage = createMemoryStorage();
+    new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => 10_000,
+    ).clearUpTo(CONV, 9_000);
+    const slow = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => 500,
+    );
+    expect(slow.clearedUpTo(CONV)).toBe(9_000);
+    const fixed = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => 20_000,
+    );
+    expect(fixed.clearedUpTo(CONV)).toBe(9_000);
+  });
+
+  it('a synced delete keeps the server time when the local clock is behind it', () => {
+    const { deleted } = storageAndDeleted();
+    const slow = new DeletedMessages(
+      createMemoryStorage(),
+      () => SCOPE,
+      () => 1_000_000,
+    );
+    slow.clearUpTo(CONV, 1_500_000, 2_000_000);
+    expect(slow.clearedUpTo(CONV)).toBe(1_500_000);
+    slow.clearUpTo('other' as ConversationId, 3_000_000, 2_000_000);
+    expect(slow.clearedUpTo('other' as ConversationId)).toBe(2_000_000);
+    expect(deleted.clearedUpTo(CONV)).toBeUndefined();
+  });
+
+  it('still clamps a mark far past the local clock, and one past its write time', () => {
+    const storage = createMemoryStorage();
+    const key = `${DELETED_MESSAGES_KEY_PREFIX}:${SCOPE}`;
+    storage.setItem(
+      key,
+      JSON.stringify({
+        v: 2,
+        data: {
+          ids: [],
+          expired: [],
+          cleared: { [CONV]: Date.UTC(2100, 0, 1), other: 5_000 },
+          clearedAt: { other: 4_000 },
+        },
+      }),
+    );
+    const deleted = new DeletedMessages(
+      storage,
+      () => SCOPE,
+      () => 1_000,
+    );
+    expect(deleted.clearedUpTo(CONV)).toBe(1_000);
+    expect(deleted.clearedUpTo('other' as ConversationId)).toBe(4_000);
+  });
+
   it('keeps chat-delete tombstones in a budget of their own', () => {
     const { storage, deleted } = storageAndDeleted();
     const single = messageId('s', 1);

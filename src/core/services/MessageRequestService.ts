@@ -155,7 +155,7 @@ export class MessageRequestService {
     }
     if (doomed.length > 0) this.deps.releaseAttachments?.(doomed);
     try {
-      this.deps.deleted?.addMessages(chatTombstones(doomed));
+      this.deps.deleted?.addChatMessages(chatTombstones(doomed));
     } catch (error) {
       this.onError(error, 'remembering a deleted message request failed');
     }

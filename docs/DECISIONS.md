@@ -446,7 +446,9 @@ accessibility.
   Next unread, notifications, the switcher and the rail. A chat's local entry is kept even when
   set back to defaults: its existence means the user decided, and sync never lets the phone's archive
   flag override it. Folding one scope's local data into another merges per field (the scope's own
-  `archived`, even false, wins; a pin or mute it left off is filled from the incoming side);
+  `archived`, even false, wins; a pin or mute it left off is filled from the incoming side, so an
+  explicit unmute loses to an incoming mute, unlike archive, which the incoming side never
+  overrides; recorded, not changed);
   deleting a message request forgets the chat's organisation and unread reactions.
 - **Pinned by (muted space and local data)**: ui/features/sidebar/ConversationRow.mutedSpace.test.tsx;
   core/stores/local.test.ts :: local organisation upkeep.
@@ -1078,6 +1080,12 @@ accessibility.
   is dropped, as there is nothing to react to. Pinned by core/services/services.test.ts :: changes
   queued on a message whose send then fails (all three); journeys/test_delete.py ::
   deleting_a_message_that_is_sending_discards_it_when_the_send_fails.
+- **A change queued on a message that is still sending** (a reaction, an edit, a delete) joins, when
+  the message gets its real id, the same order and the same follow-up of overlapping edits and
+  deletes (M19) as the changes made on the real id afterwards: a reaction queued before goes out
+  before one made after, and a failing queued edit never undoes a later edit that went through.
+  Pinned by core/services/sendRaces.test.ts :: describe "changes made on a message that was still
+  sending" (both).
 - **A send that never reached the outbox** (the repository refused the write): the optimistic row
   goes, the error is reported and thrown (the composer puts the draft back, P5), and the preview
   moves off it. Discarding an unsent message, or its chat being deleted, while it is being written
@@ -1093,7 +1101,10 @@ accessibility.
 - **A send cut off by a crash**: the stored row is marked when the backend call starts
   (`Message.sendStarted`, removed when the send ends), so a row found marked after a restart comes
   back as "May have sent" (`sendUnconfirmed`, with "Send again"), not as a plain failure. A row
-  that never reached the backend comes back as a plain failure.
+  that never reached the backend comes back as a plain failure. A send the backend had acknowledged
+  (a sent marker) is finished as sent, and its row no longer carries the mark either (pinned by
+  core/services/sendRaces.test.ts :: describe "a send acknowledged but not recorded, finished after
+  a restart").
 - **A chat deleted or blocked mid-send**: a send whose chat was deleted never reports a
   safety-number stop, is released, and leaves nothing in the stores or the repository at any
   step, including while its commit runs. The block and group-left checks are made again right
@@ -1710,13 +1721,20 @@ accessibility.
   clock): one the server received at or before the mark is a replay and is dropped, a new message
   with an old sent time but a new server time shows; with no server time only the per-message entries
   apply. A chat delete (from the phone, or a deleted request here) also records the ids of the
-  messages it removed (the newest 1 000 per delete, in their own list of the newest 2 500), so a
+  messages it removed (the newest 1 000 per delete, in their own list of the newest 2 500; a deleted
+  request here uses that list too, not the per-message one), so a
   replay of exactly those after a restart stays gone. The cleared time is never trusted past when the
   delete happened: it is the sent time of a message on a sender's clock, so it is recorded as the
-  smaller of that and the time the delete happened (the delete sync's server receive time, else its
-  arrival here), is stored with that write time, and is clamped again on load to its write time (or
-  to now for an older record without one, which then gets one); a sender dated an hour or a century
-  ahead can never hide a message that reaches the server after the delete. Every reader of the mark
+  smaller of that and the time the delete happened (the delete sync's server receive time; with none,
+  this device's now), is stored with that write time, and is clamped again on load to its write time
+  (an older record without one gets one); a sender dated an hour or a century
+  ahead can never hide a message that reaches the server after the delete. This device's clock never
+  lowers a mark once written: a slow clock at write (with a server time) or at load keeps it, and
+  only a mark more than a day past this clock, which no real delete leaves, is clamped to now (marks
+  an earlier version already clamped stay as stored). Recorded, not changed: the anchor message of a
+  synced clear whose sender's clock ran fast has a sent time above the mark, so the archive cannot
+  tell it from a later message; it is covered by its own tombstone (the ids of what the delete
+  removed), not by the mark. Every reader of the mark
   goes through the clamped value: the live comparison above, `keep` and `isDeleted` (the archive,
   the background import, the first-sight seed) and the older-history paging in `HistoryService`. The
   archive paths, which only replay history, keep the cleared time. Sign-out and erasing local data remove the record with the rest.
@@ -1755,7 +1773,10 @@ accessibility.
   core/services/deletedMessages.test.ts (the record, its bound and erase; a deleted oldest message
   stays gone when paging older, also after a restart; the import, the first-sight seed and a purged
   message skip what is deleted; a synced delete or chat delete for what is not imported yet is kept;
-  a message after a chat delete still shows; a live message is checked by id only); core/services/syncReplay.test.ts :: describe "a replay
+  a message after a chat delete still shows; a live message is checked by id only; a slow local
+  clock never lowers a mark, at write or at load, and a mark far past it is still clamped);
+  core/services/messageRequests.test.ts :: the ids of a deleted request go to the chat-delete budget;
+  core/services/syncReplay.test.ts :: describe "a replay
   after a restart" (deleted for me, expired, a live message under a chat's cleared mark still shows, edit of a deleted message),
   describe "a chat deleted on the phone" (a replay of a removed message after a restart stays gone; a
   slow sender clock keeps a new message, a server time at or below the mark drops a replay; a named
@@ -1800,7 +1821,11 @@ accessibility.
   click that went through), that stays; the failed one restores what it replaced.
 - **Reactions to one message go out in order**: each is shown at once, but they reach the backend
   one after the other in the order they were made, so adding then removing one ends with it removed
-  for everyone, not only on screen.
+  for everyone, not only on screen. When a call gets no answer at all (the daemon is unreachable,
+  the connection is lost or it stays silent), the reactions queued behind it for that message fail
+  at once and are taken back, instead of each waiting its own timeout; a call the daemon answered
+  with a refusal does not fail the ones behind it. Pinned by core/services/sendRaces.test.ts ::
+  describe "reactions to one message during an outage" (both).
 - **Overlapping edits and deletes of one message**: a failed earlier edit or delete never undoes a
   later one that went through; only the newest unfinished one may undo itself, and it goes back to
   what the backend last accepted, not to a change that was still unconfirmed.
@@ -2190,7 +2215,9 @@ accessibility.
   text), so a restored draft has exactly the mentions it had; emptying the field forgets them, and deleting or editing a mention in the text forgets that one (the
   people still mentioned keep theirs, a person picked afterwards is not mistaken for the one removed).
   The edit is read from the textarea's real range (selection before the change, caret after it; a
-  programmatic replace passes its own range), and only guessed by diffing the texts when no range is
+  programmatic replace passes its own range; the range noted before a browser edit is dropped once
+  its input event is done, or by the next task when none followed because the browser event was
+  cancelled, so it never applies to a later change made from code), and only guessed by diffing the texts when no range is
   known (for two adjacent identical mentions the guess is the later one: the text is the same either
   way, and every real edit has a range; recorded, not changed). A removed token is stashed (at most 20 per draft or per message edit, with its label and
   where it stood) and comes back in place of a plain occurrence when the same label text returns
@@ -2216,6 +2243,7 @@ accessibility.
   pinged the wrong person).
 - **Pinned by**: core/domain/markdown.test.ts (all); core/domain/segments.test.ts (all);
   ui/features/chat/lib/toMarkdown.roundtrip.test.ts (all); ui/features/chat/lib/mentionEdits.test.ts (all);
+  ui/features/chat/composer/useEditHint.test.tsx (both);
   ui/features/chat/message/MessageEditor.test.tsx :: keeps a picked mention through a delete that is undone while editing;
   ui/features/chat/composer/Composer.test.tsx :: keeps the mention through a delete that is undone, and through cut and paste;
   ui/features/chat/lib/lib.test.ts ::
@@ -2903,12 +2931,17 @@ accessibility.
   and a change that fails puts a value back only when it is still the latest word on that setting
   (an earlier failing change never undoes a later one that went through); it goes back to the last
   value the server confirmed (a read, or a change it accepted), never to another change that is
-  still unconfirmed, so two failing changes on one key end on the confirmed value. A retry of a failed read is
-  cancelled once a fresh read succeeds.
+  still unconfirmed, so two failing changes on one key end on the confirmed value. The confirmed
+  value only moves forward: an older change that succeeds after a newer one was confirmed never
+  overwrites it (a fresh read counts as newer than every change sent before it), and when an older
+  change succeeds after the newest failed and went back, the setting shows what the phone now has.
+  A retry of a failed read is cancelled once a fresh read succeeds.
 - **Why**: Signal Desktop parity; bugs: a toggle snapped back though saved, a late read undid a change.
 - **Pinned by**: core/services/phonePrivacy.test.ts (all, incl. the blocked-while-held case and the
   describe "overlapping changes and reads", incl. goes back to what the server confirmed when two
-  changes on one key both fail); core/stores/privacy.test.ts (all five);
+  changes on one key both fail, shows what the phone has when the newest change fails before an
+  older one succeeds, an older change that succeeds after a newer one did never overwrites what that
+  one confirmed); core/stores/privacy.test.ts (all five);
   ui/features/settings/pages/PrivacyPage.test.tsx.
 
 ### V2. Reading in Snowdrop marks messages read on the phone

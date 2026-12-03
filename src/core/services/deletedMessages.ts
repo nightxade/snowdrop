@@ -99,6 +99,9 @@ function parse(data: unknown): DeletedData | null {
  *
  * Removed with the rest of the account's data (`app/dataScope.ts`).
  */
+/** How far past this device's clock a stored mark may be before it counts as nonsense (clock skew is not). */
+const MARK_FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
+
 export class DeletedMessages {
   private cache: {
     key: string;
@@ -146,21 +149,24 @@ export class DeletedMessages {
 
   /**
    * A mark is a sent time (a sender's clock), so it is never trusted past when it was written:
-   * clamped to its write time, or to now for a record that has none (which then gets one).
-   * Returns whether anything changed.
+   * clamped to its write time (a record that has none gets one). This device's clock never lowers
+   * a mark: it may be slow or wrong at this load. Only a mark more than a day past it, which no
+   * real delete leaves, is clamped to it. Returns whether anything changed.
    */
   private normaliseMarks(data: DeletedData): boolean {
     const now = this.now();
     let changed = false;
     for (const [key, mark] of Object.entries(data.cleared)) {
       const wrote = Object.hasOwn(data.clearedAt, key) ? data.clearedAt[key] : undefined;
-      const limit = Math.min(wrote ?? now, now);
-      if (wrote !== limit) {
-        data.clearedAt = { ...data.clearedAt, [key]: limit };
+      const bogus = mark > now + MARK_FUTURE_SLACK_MS;
+      const limit = bogus ? Math.min(wrote ?? now, now) : (wrote ?? mark);
+      const kept = Math.min(mark, limit);
+      if (wrote === undefined || (bogus && wrote !== limit)) {
+        data.clearedAt = { ...data.clearedAt, [key]: bogus ? limit : kept };
         changed = true;
       }
-      if (mark > limit) {
-        data.cleared = { ...data.cleared, [key]: limit };
+      if (mark !== kept) {
+        data.cleared = { ...data.cleared, [key]: kept };
         changed = true;
       }
     }
@@ -287,14 +293,12 @@ export class DeletedMessages {
   /**
    * Records a chat delete: everything in the conversation sent at or before `sentAt` is gone.
    * The mark is a sender's clock, so it is clamped to `at`, when the delete happened (the delete
-   * sync's server receive time, else its arrival here; default now): never later than that.
+   * sync's server receive time, else this clock's now): never later than that.
    */
   clearUpTo(conversationId: ConversationId, sentAt: number, at?: number): void {
     if (!Number.isFinite(sentAt) || sentAt <= 0) return;
-    const wrote = Math.min(
-      at !== undefined && Number.isFinite(at) && at > 0 ? at : Infinity,
-      this.now(),
-    );
+    // The server's time is the true one: this clock, if slow, must not pull the mark below it.
+    const wrote = at !== undefined && Number.isFinite(at) && at > 0 ? at : this.now();
     const mark = Math.min(sentAt, wrote);
     const entry = this.load();
     const current = this.clearedUpTo(conversationId);

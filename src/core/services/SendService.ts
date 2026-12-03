@@ -190,6 +190,12 @@ function untrustedRecipients(error: unknown): string[] {
   return [...ids];
 }
 
+/** Whether a failed call got no answer at all: the daemon is unreachable, the connection dropped, or it stayed silent. */
+function isUnanswered(error: unknown): boolean {
+  const kind = toAppError(error).kind;
+  return kind === 'unreachable' || kind === 'connection-lost' || kind === 'timeout';
+}
+
 /**
  * Whether a send's outcome is unknown: it timed out with no answer, or the
  * request was written and the reply then failed (`requestSent`). The daemon
@@ -256,6 +262,8 @@ export class SendService {
   private readonly landing = new Set<Outgoing>();
   /** Reactions on their way, per target message: the next one is sent when the one before has finished. */
   private readonly reactionTails = new Map<MessageId, Promise<void>>();
+  /** Reaction calls that ended without an answer (see `inOrder`), by their place in the order. */
+  private readonly unanswered = new WeakMap<Promise<void>, unknown>();
   private readonly sequences = new Map<string, Sequence>();
   private readonly typingSentAt = new Map<ConversationId, number>();
   private readonly pipeline: DraftPipeline;
@@ -682,8 +690,9 @@ export class SendService {
     const markRestored = (m: Message): Message => {
       if (isAcknowledged(m)) return m;
       if (marker) {
+        const { sendStarted: _started, ...rest } = m;
         return {
-          ...m,
+          ...rest,
           status: 'sent',
           sentAt: marker.sentAt,
           ...(marker.expiresAt === undefined ? {} : { expiresAt: marker.expiresAt }),
@@ -779,6 +788,7 @@ export class SendService {
     const { repository } = this.deps;
     this.outgoing.delete(nonce);
     this.sequences.delete(pendingMessageId(nonce));
+    if (stored) this.sequences.delete(stored.id);
     releasePreviewUrls(out.input);
     this.deps.stores.messages.getState().remove(out.conversationId, pendingMessageId(nonce));
     if (stored) await repository.delete(stored.id).catch(ignored('the chat is gone with its rows'));
@@ -1063,6 +1073,8 @@ export class SendService {
     // Show the queued operations' effects straight away; commit them next.
     // The stored copy holds no local URL; this session still shows the ones it made.
     const shown = out.queue.reduce((m, op) => op.apply(m), withSessionUrls(stored, built.final));
+    // The message is known by its real id from here (see `moveToRealId`; no await until the reconcile).
+    const ordered = this.moveToRealId(pendingMessageId(nonce), stored, out);
     stores.messages.getState().reconcile(out.conversationId, nonce, shown);
     stores.conversations.getState().noteLatest(shown);
     this.deps.onSent?.(shown);
@@ -1093,7 +1105,7 @@ export class SendService {
         await this.dropAbandoned(nonce, out, stored);
         return;
       }
-      await this.commitQueued(out.conversationId, stored, op);
+      await this.commitQueued(out.conversationId, stored, op, ordered.get(op));
     }
   }
 
@@ -1278,6 +1290,9 @@ export class SendService {
       ...(receipts ? { receipts } : {}),
     };
     const shown = out.queue.reduce((m, op) => op.apply(m), settled);
+    // From here the message is known by its real id: what was followed under the pending one
+    // joins the same order as what is made on the real one (no await until the reconcile below).
+    const ordered = this.moveToRealId(pendingId, settled, out);
     stores.messages.getState().reconcile(out.conversationId, nonce, shown);
     stores.conversations.getState().noteLatest(shown);
     await settlePreviewAfterSend(stores.conversations, repository, shown).catch(
@@ -1285,18 +1300,56 @@ export class SendService {
     );
     if (final.expiresAt !== undefined) this.deps.onExpiry?.(final.expiresAt);
     // Queued edits and deletes go out against the real id now.
-    for (const op of out.queue) await this.commitQueued(out.conversationId, settled, op);
+    for (const op of out.queue) {
+      await this.commitQueued(out.conversationId, settled, op, ordered.get(op));
+    }
+  }
+
+  /**
+   * A message that was sending has its real id: the edits and deletes followed under the pending id
+   * move to the real one, and its queued reactions join the reaction order of the real id now (so
+   * one made on the real id meanwhile goes after them). Returns the started reactions.
+   */
+  private moveToRealId(
+    pendingId: MessageId,
+    settled: Message,
+    out: Outgoing,
+  ): Map<QueuedOp, Promise<void>> {
+    const { queue } = out;
+    const sequence = this.sequences.get(pendingId);
+    if (sequence) {
+      this.sequences.delete(pendingId);
+      this.sequences.set(settled.id, sequence);
+    }
+    for (const op of queue) if (op.tracked?.key === pendingId) op.tracked.key = settled.id;
+    const started = new Map<QueuedOp, Promise<void>>();
+    for (const op of queue) {
+      if (op.kind !== 'react') continue;
+      const run = this.inOrder(settled.id, () => {
+        if (this.isAbandoned(out)) throw new Error('its chat was deleted');
+        // A change queued on a message that was still sending goes out only where the chat still allows it.
+        this.requireSendable(settled.conversationId);
+        return op.commit(settled);
+      });
+      run.catch(ignored('reported when its turn in the queue comes'));
+      started.set(op, run);
+    }
+    return started;
   }
 
   private async commitQueued(
     conversationId: ConversationId,
     target: Message,
     op: QueuedOp,
+    started?: Promise<void>,
   ): Promise<void> {
     try {
-      // A change queued on a message that was still sending goes out only where the chat still allows it.
-      this.requireSendable(conversationId);
-      await op.commit(target);
+      if (started) await started;
+      else {
+        // A change queued on a message that was still sending goes out only where the chat still allows it.
+        this.requireSendable(conversationId);
+        await op.commit(target);
+      }
       await this.deps.repository.update(target.id, op.apply);
       this.finish(op, true);
     } catch (error) {
@@ -1343,8 +1396,17 @@ export class SendService {
 
   /** Runs `run` after every earlier reaction to the same message has finished, whatever came of it. */
   private inOrder(id: MessageId, run: () => Promise<void>): Promise<void> {
-    const result = (this.reactionTails.get(id) ?? Promise.resolve()).then(run);
-    const tail = result.catch(ignored('a failed reaction is reported by the call that made it'));
+    const before = this.reactionTails.get(id);
+    // When the call before got no answer (the daemon is unreachable or silent), the ones behind it
+    // would only wait their own turn at the same wall: they fail now, each with that error.
+    const result = (before ?? Promise.resolve()).then(async () => {
+      if (before && this.unanswered.has(before)) throw this.unanswered.get(before);
+      return run();
+    });
+    const tail = result.catch((error: unknown) => {
+      if (isUnanswered(error)) this.unanswered.set(tail, error);
+      ignore(error, 'a failed reaction is reported by the call that made it');
+    });
     this.reactionTails.set(id, tail);
     void tail.then(() => {
       if (this.reactionTails.get(id) === tail) this.reactionTails.delete(id);

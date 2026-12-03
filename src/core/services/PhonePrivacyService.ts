@@ -48,6 +48,10 @@ export class PhonePrivacyService {
    * goes back to this, never to another change that was not confirmed.
    */
   private readonly confirmed = new Map<keyof PhonePrivacyPatch, boolean | null>();
+  /** Per key: the change (or, for a read, the change count when it landed) `confirmed` comes from; it only moves forward. */
+  private readonly confirmedSeq = new Map<keyof PhonePrivacyPatch, number>();
+  /** Per key: the changes sent and not yet answered. */
+  private readonly inFlight = new Map<keyof PhonePrivacyPatch, Set<number>>();
   /** Whether the current run of failed reads has been reported (once per outage). */
   private failureReported = false;
 
@@ -79,8 +83,11 @@ export class PhonePrivacyService {
       if (seq !== this.readSeq) return;
       this.retries = 0;
       this.failureReported = false;
-      for (const key of ['readReceipts', 'typingIndicators', 'linkPreviews'] as const)
+      for (const key of ['readReceipts', 'typingIndicators', 'linkPreviews'] as const) {
         this.confirmed.set(key, values[key]);
+        // A fresh read is newer than every change sent so far.
+        this.confirmedSeq.set(key, this.changeSeq);
+      }
       // A fresh read made the pending retry pointless.
       this.cancelRetry();
       stores.session.getState().setPhonePrivacy({ status: 'ready', values });
@@ -117,8 +124,13 @@ export class PhonePrivacyService {
       return false;
     const previous = current.values;
     const mine = ++this.changeSeq;
-    for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[]) {
+    const keys = Object.keys(patch) as (keyof PhonePrivacyPatch)[];
+    const answered = (): void => {
+      for (const key of keys) this.inFlight.get(key)?.delete(mine);
+    };
+    for (const key of keys) {
       this.lastChange.set(key, mine);
+      this.inFlight.set(key, (this.inFlight.get(key) ?? new Set()).add(mine));
       // With no change on this key yet, what is shown is what the server last said.
       if (!this.confirmed.has(key)) this.confirmed.set(key, previous[key]);
     }
@@ -130,10 +142,30 @@ export class PhonePrivacyService {
     });
     try {
       await backend.updatePhonePrivacy(patch);
-      for (const key of Object.keys(patch) as (keyof PhonePrivacyPatch)[])
-        this.confirmed.set(key, patch[key] ?? null);
+      answered();
+      const settled: Partial<Record<keyof PhonePrivacyPatch, boolean | null>> = {};
+      for (const key of keys) {
+        // An older change answered after a newer one was confirmed leaves that one standing.
+        if (mine > (this.confirmedSeq.get(key) ?? 0)) {
+          this.confirmed.set(key, patch[key] ?? null);
+          this.confirmedSeq.set(key, mine);
+        }
+        // With nothing else on its way, what is shown is what the phone has (a newer change may
+        // have failed and gone back before this older one was answered).
+        if (!this.inFlight.get(key)?.size) settled[key] = this.confirmed.get(key) ?? null;
+      }
+      const now = stores.session.getState().phonePrivacy;
+      if (
+        now.status === 'ready' &&
+        keys.some((key) => key in settled && now.values[key] !== settled[key])
+      ) {
+        const values = { ...now.values };
+        for (const key of keys) if (key in settled) values[key] = settled[key] ?? null;
+        stores.session.getState().setPhonePrivacy({ status: 'ready', values });
+      }
       return true;
     } catch (error) {
+      answered();
       this.onError(error, 'privacy setting update failed');
       // Put back only what this change touched and is still the latest word on, unless a newer read replaced it.
       const now = stores.session.getState().phonePrivacy;

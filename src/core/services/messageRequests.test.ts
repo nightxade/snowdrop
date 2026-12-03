@@ -9,7 +9,7 @@ import {
   type Message,
 } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
-import { MemoryMessageRepository } from '@/core/persistence';
+import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence';
 import {
   createLocalStore,
   createStores,
@@ -18,6 +18,7 @@ import {
   spacesSelectors,
   type Stores,
 } from '@/core/stores';
+import { DeletedMessages } from './deletedMessages';
 import { MessageRequestService } from './MessageRequestService';
 import { ReceiptBuffer } from './ReceiptBuffer';
 import { SendService } from './SendService';
@@ -300,6 +301,25 @@ describe('answering a request', () => {
     remove.mockClear();
     await requests.finishDeletes();
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('the ids of a deleted request go to the chat-delete budget, not the per-message one', async () => {
+    const { backend, repository, stores, sync, scheduler, onError, dm } = await setup();
+    const deleted = new DeletedMessages(createMemoryStorage(), () => 'scope');
+    const own = vi.spyOn(deleted, 'addChatMessages');
+    const shared = vi.spyOn(deleted, 'addMessages');
+    const requests = new MessageRequestService({
+      backend,
+      repository,
+      stores,
+      sync,
+      clock: scheduler,
+      onError,
+      deleted,
+    });
+    expect(await requests.remove(dm)).toBe(true);
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(shared).not.toHaveBeenCalled();
   });
 
   it('delete drops the draft that was typed for the chat', async () => {

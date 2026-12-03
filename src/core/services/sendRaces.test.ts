@@ -5,7 +5,13 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/core/backend/mock';
-import { pendingMessageId, type ConversationId, type Message } from '@/core/domain';
+import {
+  isPendingMessageId,
+  messageId,
+  pendingMessageId,
+  type ConversationId,
+  type Message,
+} from '@/core/domain';
 import { AppError, ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { createStores, messagesSelectors } from '@/core/stores';
@@ -424,5 +430,142 @@ describe('overlapping edits and deletes of one message', () => {
     expect(await s.send.deleteForEveryone(id, mine)).toBe(false);
     expect(s.list(id).find((m) => m.id === mine.id)).toMatchObject({ body: 'orig' });
     expect(s.list(id).find((m) => m.id === mine.id)?.deleted).toBeUndefined();
+  });
+});
+
+describe('a send acknowledged but not recorded, finished after a restart', () => {
+  it('the finished row no longer carries the send-started mark', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    vi.spyOn(s.backend, 'send').mockImplementation(() => new Promise(() => undefined));
+    void s.send.send(draft(id, 'hi'));
+    await flush();
+    await flush();
+    const restarted = new SendService({
+      backend: s.backend,
+      repository: s.repository,
+      stores: s.stores,
+      clock: s.scheduler,
+      onError: vi.fn(),
+      sentMarkers: {
+        get: () => ({ sentAt: NOW + 5 }),
+        set: () => undefined,
+        clear: () => undefined,
+      },
+    } as unknown as ConstructorParameters<typeof SendService>[0]);
+    await restarted.restoreOutbox();
+    const row = await s.repository.get(messageId(s.selfId, NOW + 5));
+    expect(row).toMatchObject({ status: 'sent' });
+    expect(row).not.toHaveProperty('sendStarted');
+  });
+});
+
+describe('changes made on a message that was still sending', () => {
+  /** A send held at the backend until `release` is called; the message is pending until then. */
+  const heldSend = async (s: Setup, text: string) => {
+    const id = s.conv('books');
+    await s.history.open(id);
+    const hold = gate<never>();
+    const realSend = s.backend.send.bind(s.backend);
+    vi.spyOn(s.backend, 'send').mockImplementationOnce(async (i) => {
+      await hold.promise.catch(() => undefined);
+      return realSend(i);
+    });
+    void s.send.send(draft(id, text));
+    await flush();
+    const pending = s.list(id).at(-1)!;
+    const release = async () => {
+      hold.resolve(undefined as never);
+      for (let i = 0; i < 20; i++) await flush();
+      return s
+        .list(id)
+        .filter((m) => m.authorId === s.selfId && !isPendingMessageId(m.id))
+        .at(-1)!;
+    };
+    return { id, pending, release };
+  };
+
+  it('a reaction queued on it and one made on the real id keep their order', async () => {
+    const s = await setup();
+    const { id, pending, release } = await heldSend(s, 'hi');
+    const log: string[] = [];
+    const slow = gate();
+    vi.spyOn(s.backend, 'react').mockImplementation(async (r) => {
+      log.push(`${r.emoji}:start`);
+      if (r.emoji === 'A') await slow.promise;
+      log.push(`${r.emoji}:end`);
+    });
+    const first = s.send.react(id, pending, 'A');
+    await flush();
+    const real = await release();
+    const second = s.send.react(id, real, 'B');
+    for (let i = 0; i < 5; i++) await flush();
+    slow.resolve();
+    await Promise.all([first, second]);
+    expect(log).toEqual(['A:start', 'A:end', 'B:start', 'B:end']);
+  });
+
+  it('a failed edit queued on it does not undo a later edit made on the real id', async () => {
+    const s = await setup();
+    const { id, pending, release } = await heldSend(s, 'orig');
+    const e1 = gate<never>();
+    vi.spyOn(s.backend, 'edit').mockImplementationOnce(() => e1.promise);
+    void s.send.edit(id, pending.id, 'one');
+    await flush();
+    const real = await release();
+    s.scheduler.advance(10);
+    expect(await s.send.edit(id, real.id, 'two')).toBe(true);
+    e1.reject(new Error('rejected'));
+    for (let i = 0; i < 10; i++) await flush();
+    expect(s.list(id).find((m) => m.id === real.id)?.body).toBe('two');
+    expect((await s.repository.get(real.id))?.body).toBe('two');
+    expect((s.send as unknown as { sequences: Map<string, unknown> }).sequences.size).toBe(0);
+  });
+});
+
+describe('reactions to one message during an outage', () => {
+  it('the ones queued behind a call that got no answer fail at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = await setup();
+      const id = s.conv('books');
+      await s.history.open(id);
+      const target = s.list(id).at(-1)!;
+      const calls: string[] = [];
+      const first = gate<never>();
+      vi.spyOn(s.backend, 'react').mockImplementation((r) => {
+        calls.push(r.emoji);
+        return first.promise;
+      });
+      const a = s.send.react(id, target, 'A');
+      const b = s.send.react(id, target, 'B');
+      const c = s.send.react(id, target, 'C');
+      await vi.advanceTimersByTimeAsync(1);
+      first.reject(new AppError('timeout', 'no answer'));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await Promise.all([a, b, c])).toEqual([false, false, false]);
+      expect(calls).toEqual(['A']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a call that was answered with a refusal does not fail the ones behind it', async () => {
+    const s = await setup();
+    const id = s.conv('books');
+    await s.history.open(id);
+    const target = s.list(id).at(-1)!;
+    const calls: string[] = [];
+    vi.spyOn(s.backend, 'react').mockImplementation((r) => {
+      calls.push(r.emoji);
+      return r.emoji === 'A'
+        ? Promise.reject(new AppError('protocol', 'refused', { outcome: 'not-sent' }))
+        : Promise.resolve();
+    });
+    const a = s.send.react(id, target, 'A');
+    const b = s.send.react(id, target, 'B');
+    expect(await Promise.all([a, b])).toEqual([false, true]);
+    expect(calls).toEqual(['A', 'B']);
   });
 });

@@ -446,6 +446,43 @@ describe('phone privacy: overlapping changes and reads', () => {
     expect(phoneState(stores).values.readReceipts).toBe(false);
   });
 
+  it('shows what the phone has when the newest change fails before an older one succeeds', async () => {
+    const { stores, sync, updates, state } = await setup({ start: false });
+    state.values = { ...UNKNOWN, readReceipts: false };
+    await sync.start();
+    const first = deferred<undefined>();
+    const second = deferred<undefined>();
+    updates.mockImplementationOnce(() => first.promise);
+    updates.mockImplementationOnce(() => second.promise);
+    const a = sync.updatePhonePrivacy({ readReceipts: true });
+    const b = sync.updatePhonePrivacy({ readReceipts: false });
+    second.reject(new Error('nope'));
+    await b;
+    first.resolve(undefined);
+    await a;
+    expect(phoneState(stores).values.readReceipts).toBe(true);
+  });
+
+  it('an older change that succeeds after a newer one did never overwrites what that one confirmed', async () => {
+    const { stores, sync, updates, state } = await setup({ start: false });
+    state.values = { ...UNKNOWN, readReceipts: null };
+    await sync.start();
+    const first = deferred<undefined>();
+    const second = deferred<undefined>();
+    updates.mockImplementationOnce(() => first.promise);
+    updates.mockImplementationOnce(() => second.promise);
+    const a = sync.updatePhonePrivacy({ readReceipts: true });
+    const b = sync.updatePhonePrivacy({ readReceipts: false });
+    second.resolve(undefined);
+    await b;
+    first.resolve(undefined);
+    await a;
+    expect(phoneState(stores).values.readReceipts).toBe(false);
+    updates.mockRejectedValueOnce(new Error('nope'));
+    await sync.updatePhonePrivacy({ readReceipts: true });
+    expect(phoneState(stores).values.readReceipts).toBe(false);
+  });
+
   it('cancels the retry when a fresh read succeeds', async () => {
     let failing = true;
     const { scheduler, reads, backend } = await setup({

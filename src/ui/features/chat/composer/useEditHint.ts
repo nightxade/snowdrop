@@ -12,6 +12,7 @@ export function useEditHint(
   const before = useRef<{ start: number; end: number; inputType?: string } | null>(null);
   useEffect(() => {
     if (!el) return;
+    let forget: ReturnType<typeof setTimeout> | undefined;
     const remember = (e: Event) => {
       const inputType = (e as InputEvent).inputType;
       before.current = {
@@ -19,9 +20,16 @@ export function useEditHint(
         end: el.selectionEnd,
         ...(typeof inputType === 'string' && inputType !== '' ? { inputType } : {}),
       };
+      // The input event follows in the same task, and `take` clears the hint there. One that never
+      // comes (the browser event was cancelled) must not apply to a later change made from code.
+      clearTimeout(forget);
+      forget = setTimeout(() => {
+        before.current = null;
+      }, 0);
     };
     el.addEventListener('beforeinput', remember);
     return () => {
+      clearTimeout(forget);
       el.removeEventListener('beforeinput', remember);
     };
   }, [el]);
