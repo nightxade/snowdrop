@@ -101,7 +101,7 @@ def pump_until(predicate, timeout_ms):
 JOURNEYS = []
 
 
-def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False):
+def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False, backend='mock', receive='on-connection', open_page=None):
     """Registers a journey: `def name(page)`. `query` is added to the app's URL
     (for example `journeyCatchUp=held`, a demo that acts like a patched signal-cli).
 
@@ -126,9 +126,21 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
     Journeys run with the app's own "Reduce motion" setting on (`BASE_SETTINGS`), so animations and
     smooth scrolling cost no waiting. `motion=True` runs the journey with it off, as most users have it:
     for the journeys about scrolling, jumps and anything that animates.
+
+    `backend='daemon'` is the daemon tier (journeys/daemon_world.py): the journey is `def name(page, world)`, and the
+    web build runs with `connection.backend = 'signal-cli'` against the real snowdrop-daemon, which talks to a fake
+    Signal; `world` drives the cast (`world.contact('Ada').says('hi')`). Such a journey runs only with
+    `run.py --backend daemon`, never in the default tier. There is no `window.__journey` (it belongs to the mock),
+    and the page's clock is the real one. `receive` is the daemon's `--receive-mode`. A daemon journey starts with
+    the page closed and opens it with `page.open()` itself (`open_page=True` has the runner do it first): the app
+    reads its contacts when it connects and does not see one the account accepts later, so the cast comes first.
     """
     if callable(query):
         raise TypeError('write @journey() with parentheses: a bare @journey registers nothing')
+    if backend not in ('mock', 'daemon'):
+        raise ValueError(f'unknown backend {backend!r}: mock or daemon')
+    if open_page is None:
+        open_page = backend == 'mock'
     if known_bug is not None and not fails_at:
         raise ValueError('a known_bug journey must say where it fails (fails_at=...)')
 
@@ -148,6 +160,9 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
                 'notifications': notifications,
                 'microphone': microphone,
                 'slow': slow,
+                'backend': backend,
+                'receive': receive,
+                'open_page': open_page,
             }
         )
         return fn
@@ -175,7 +190,9 @@ window.__started = { local: null, session: null, cookie: null, idb: null, naviga
 (function () {
   // A fixed clock: the demo world is built from the current time, so without this the chats hold
   // different messages at different hours and dates. Every run starts at the same local moment
-  // (Wednesday 10 June 2026, 15:00) and time then runs normally, across reloads too.
+  // (Wednesday 10 June 2026, 15:00) and time then runs normally, across reloads too. Not in the daemon tier:
+  // the daemon and the fake Signal stamp messages with the real time, which the page must agree with.
+  if (__DAEMON__) return;
   var Real = Date;
   var offset;
   try { offset = Number(sessionStorage.getItem('__journey_clock')); } catch (e) { offset = 0; }
@@ -203,16 +220,45 @@ window.__inputSeen = 0;
   }, true);
 });
 // The app is up once the driver is installed (`window.__journey`) and the conversation list shows a row: the
-// page tells the runner (with what it started with) instead of the runner polling for it.
+// page tells the runner (with what it started with) instead of the runner polling for it. The daemon tier has
+// no driver (it is the mock's), and a new account has no conversation yet: there the sidebar is what counts.
 (function () {
   var driver, posted = false;
   function check() {
-    if (posted || !driver || !document.querySelector('[data-snowdrop=conversation-row]')) return;
+    if (posted) return;
+    if (__DAEMON__ ? !document.querySelector('[data-snowdrop=sidebar]') : (!driver || !document.querySelector('[data-snowdrop=conversation-row]'))) return;
     posted = true;
     try { window.webkit.messageHandlers.pageready.postMessage(JSON.stringify(window.__started)); } catch (e) { /* the runner falls back to polling */ }
   }
   Object.defineProperty(window, '__journey', { configurable: true, get: function () { return driver; }, set: function (v) { driver = v; check(); } });
   new MutationObserver(function (_m, obs) { check(); if (posted) obs.disconnect(); }).observe(document, { childList: true, subtree: true });
+})();
+// The daemon tier, while the daemon still lacks a read the app makes on connect (it answers "not implemented yet"):
+// the answer is replaced by an empty one, and the method is listed in `window.__unimplemented` for the runner to
+// report. Once the daemon implements the method its own answer passes through untouched.
+// Every RPC the daemon refuses is also listed in `window.__rpcErrors` (method, code, message), which the runner
+// prints when a journey fails.
+window.__unimplemented = [];
+window.__rpcErrors = [];
+if (__DAEMON__) (function () {
+  var real = window.fetch;
+  var empty = { listGroups: [] };
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : String((input && input.url) || '');
+    var request = null;
+    try { request = url.indexOf('/api/v1/rpc') >= 0 && init && typeof init.body === 'string' ? JSON.parse(init.body) : null; } catch (e) { request = null; }
+    var pending = real.apply(this, arguments);
+    if (!request) return pending;
+    return pending.then(function (res) {
+      return res.clone().json().then(function (body) {
+        if (!(body && body.error)) return res;
+        window.__rpcErrors.push([request.method, body.error.code, String(body.error.message), JSON.stringify(body.error.data || null).slice(0, 160)]);
+        if (!(request.method in empty && String(body.error.message).indexOf('not implemented yet') === 0)) return res;
+        if (window.__unimplemented.indexOf(request.method) < 0) window.__unimplemented.push(request.method);
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: empty[request.method] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }, function () { return res; });
+    });
+  };
 })();
 window.__errors = [];
 window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });
@@ -270,10 +316,11 @@ def _merged(base, extra):
     return out
 
 
-def preload_js(settings=None, notifications=False, microphone=None):
+def preload_js(settings=None, notifications=False, microphone=None, daemon=False):
     """The script run in every page before the app: frozen prototype, error capture, seeded settings."""
     return (
         PRELOAD_JS.replace('__SETTINGS__', json.dumps(_merged(BASE_SETTINGS, settings)))
+        .replace('__DAEMON__', 'true' if daemon else 'false')
         .replace('__NOTIFICATIONS__', 'true' if notifications else 'false')
         .replace('__MIC_DENIED__', 'true' if microphone == 'denied' else 'false')
     )
@@ -378,7 +425,7 @@ _SHELL = {}
 class Page:
     """One webview showing the app. Everything a journey does goes through here."""
 
-    def __init__(self, base_url, query='', stored_settings=None, notifications=False, microphone=None):
+    def __init__(self, base_url, query='', stored_settings=None, notifications=False, microphone=None, daemon=False):
         t_init = time.monotonic()
         self.phases = {}  # seconds spent opening the webview ('init'), loading ('load'), booting ('ready') and closing ('close')
         self.base_url = base_url
@@ -395,7 +442,7 @@ class Page:
 
         self._page_ready = False  # the page said the app is up (`pageready`, see PRELOAD_JS)
         script = WebKit2.UserScript.new(
-            preload_js(stored_settings, notifications, microphone),
+            preload_js(stored_settings, notifications, microphone, daemon),
             WebKit2.UserContentInjectedFrames.ALL_FRAMES,
             WebKit2.UserScriptInjectionTime.START,
             [f'{urlsplit(base_url).scheme}://{urlsplit(base_url).hostname}/*'],  # the app only, not the blank page between journeys

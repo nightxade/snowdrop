@@ -10,6 +10,14 @@ Naming journeys runs exactly those, whatever their tier.
 Each journey gets a fresh page load and empty storage (the webview itself is reused, see harness.py). One line per journey; a failure prints the
 journeys/ line that failed and saves a screenshot under journeys/shots/.
 `--jobs N` (default 4) runs N journeys at once, each worker its own WebKit.
+
+The daemon tier (`--backend daemon`, `@journey(backend='daemon')`, journeys/test_daemon.py) runs the same build against the
+real snowdrop-daemon and a fake Signal, and is not part of the default run. Build what it needs first (in the daemon repo,
+$SNOWDROP_DAEMON_REPO, default ../snowdrop-daemon):
+    cargo build -p snowdrop-daemon --features test-seams --target-dir target/scenario-daemon
+    cargo build -p sd-scenario --bin fake-signal
+(or point $SNOWDROP_DAEMON_BIN / $SNOWDROP_FAKE_SIGNAL_BIN at the binaries), then `npm run journeys -- --backend daemon`.
+It serves the bundle itself (journeys/forwarder.py, one per worker) instead of using `--url`; see journeys/daemon_world.py.
 Exit status is non-zero if any journey failed.
 """
 import argparse
@@ -18,6 +26,7 @@ import json
 import os
 import random
 import selectors
+import signal
 import subprocess
 import sys
 import time
@@ -82,11 +91,33 @@ def is_the_known_failure(entry, exc, where):
 def run_one(entry, base_url, shots, phases=None):
     """Runs one journey on a fresh page load; returns its failure, or None. `phases`, if given, is filled with
     where the time went (see harness.Page.phases)."""
-    page = harness.Page(base_url, entry['query'], entry.get('settings'), entry.get('notifications', False), entry.get('microphone'))
+    daemon = entry.get('backend') == 'daemon'
+    world = None
+    t_world = time.monotonic()
+    settings = entry.get('settings')
+    if daemon:
+        import daemon_world
+
+        settings = harness._merged(settings or {}, {'connection': {'backend': 'signal-cli', 'daemonUrl': '/signal-cli'}})
+        try:
+            world = daemon_world.World(entry.get('receive', 'on-connection'))
+        except daemon_world.WorldError as exc:
+            return (failing_line(exc), str(exc), exc, None)
+        base_url = world.url
+    page = harness.Page(base_url, entry['query'], settings, entry.get('notifications', False), entry.get('microphone'), daemon)
+    if phases is not None and daemon:
+        phases['world'] = time.monotonic() - t_world
     failure = None
     try:
-        page.open()
-        entry['fn'](page)
+        if entry.get('open_page', True):
+            page.open()
+        if daemon:
+            entry['fn'](page, world)
+            missing = page.eval('window.__unimplemented')
+            if missing:
+                print(f'      note: {entry["name"]}: the daemon does not implement {", ".join(missing)} yet; the harness answered it empty', flush=True)
+        else:
+            entry['fn'](page)
         errors = page.page_errors()
         if errors:
             raise harness.JourneyFailure(f'the page reported errors: {errors[:3]}')
@@ -95,8 +126,18 @@ def run_one(entry, base_url, shots, phases=None):
         shots.mkdir(parents=True, exist_ok=True)
         shot = shots / f'{entry["name"]}.png'
         failure += (shot if page.shot(shot) else None,)
+        if world is not None:
+            tail = world.log_tail()
+            try:
+                refused = page.eval('window.__rpcErrors')
+            except harness.JourneyFailure:
+                refused = []
+            extra = (f'\n      daemon log: {tail}' if tail else '') + (f'\n      rpc errors: {refused[-5:]}' if refused else '')
+            failure = failure[:1] + (failure[1] + extra,) + failure[2:]
     finally:
         page.close()
+        if world is not None:
+            world.stop()
         if phases is not None:
             phases.update(page.phases)
     return failure
@@ -180,7 +221,7 @@ def run_parallel(selected, base_url, jobs, keep_order=False):
     times = {}
     for _ in range(jobs):
         proc = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), '--url', base_url, '--worker'],
+            [sys.executable, str(Path(__file__).resolve()), *(['--url', base_url] if base_url else []), '--worker'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         )
         workers.append(proc)
@@ -319,8 +360,12 @@ def run_fuzz(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--url', required=True)
+    ap.add_argument('--url', help='the served journey build (the mock tier; the daemon tier starts its own previews)')
     ap.add_argument('names', nargs='*')
+    ap.add_argument('--backend', choices=('mock', 'daemon'), default='mock',
+                    help='mock (default): the journeys on the built-in mock backend, the commit gate. daemon: the journeys '
+                         'marked backend="daemon", on the real snowdrop-daemon against fake-signal (journeys/daemon_world.py; '
+                         'needs the two daemon binaries built, see its docstring). Names given on the command line run as they are marked.')
     ap.add_argument('--fuzz', action='store_true', help='run the random walk (journeys/fuzz.py) instead of the journeys')
     ap.add_argument('--seed', type=int, action='append', help='fuzz: a seed (repeat for several); with --shuffle: the order\'s seed')
     ap.add_argument('--shuffle', action='store_true', help='run the journeys in a random order (not slowest first), to show none depends on the one before it; prints its seed')
@@ -337,8 +382,12 @@ def main():
     args = ap.parse_args()
 
     harness.require_display()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # runs the cleanup that stops the daemon tier's children
     if args.worker:
         return worker(args.url)
+    if args.backend == 'mock' and not args.url:
+        print('--url is required for the mock backend')
+        return 2
     if args.fuzz:
         if args.names:
             print(f'--fuzz runs random walks, not journeys; journey names were given: {", ".join(args.names)}')
@@ -361,7 +410,7 @@ def main():
         selected = [j for j in journeys if j['name'] in args.names]
         skipped = 0
     else:
-        in_scope = [j for j in journeys if not areas or j['area'] in areas]
+        in_scope = [j for j in journeys if j['backend'] == args.backend and (not areas or j['area'] in areas)]
         selected = [j for j in in_scope if args.full or not j['slow']]
         skipped = len(in_scope) - len(selected)
         if areas:
