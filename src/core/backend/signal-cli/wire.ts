@@ -160,7 +160,6 @@ export const wireDataMessage = object({
   isExpirationUpdate: optBool,
   viewOnce: optBool,
   groupCallUpdate: opt(unknownValue),
-  isEndSession: optBool,
   isProfileKeyUpdate: optBool,
   reaction: maybe(wireReaction),
   quote: maybe(wireQuote),

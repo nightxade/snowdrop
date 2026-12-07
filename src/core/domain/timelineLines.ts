@@ -23,8 +23,6 @@ export function profileChangeText(
     : `${change.oldName} changed their profile name to ${change.newName}.`;
 }
 
-export const SESSION_RESET_TEXT = 'Secure session reset';
-
 export type RequestAnswer = 'accepted' | 'blocked' | 'unblocked' | 'reported';
 
 /** Desktop's `MessageRequestResponseNotification` lines for the user's own answers. */

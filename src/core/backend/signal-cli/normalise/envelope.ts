@@ -11,7 +11,6 @@ import {
   directConversationId,
   groupConversationId,
   isSentTime,
-  SESSION_RESET_TEXT,
   type ConversationId,
   type MessageStatus,
 } from '@/core/domain';
@@ -659,15 +658,6 @@ function fromData(
   if (data.groupCallUpdate !== undefined) {
     const text = `${nameOf(authorId, origin.actorName)} started a group call.`;
     events.push({ kind: 'message', payload: systemMessage(meta, data.timestamp, text, 'call') });
-    return events;
-  }
-
-  // A reset of the secure session with this person: Desktop's "Secure session reset" line.
-  if (data.isEndSession === true && !data.groupInfo) {
-    events.push({
-      kind: 'message',
-      payload: systemMessage(meta, data.timestamp, SESSION_RESET_TEXT, 'end-session'),
-    });
     return events;
   }
 

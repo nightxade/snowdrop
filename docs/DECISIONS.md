@@ -3035,7 +3035,9 @@ accessibility.
 
 - **Rule**: "You pinned a message", "{name} pinned a message", "{name} changed their profile name to
   {new}" (only for a known contact whose name really changed; a name first learned writes nothing),
-  "You accepted the message request", "You blocked this person", "Secure session reset". Each has a
+  "You accepted the message request", "You blocked this person". (No live "Secure session reset":
+  signal-cli always reports `isEndSession: false`, so the branch for it was removed; archived
+  history still shows its end-session update.) Each has a
   stable id so replays never duplicate; none notifies or counts as unread, and writing one never
   changes what is unread or where the chat is read up to (`appendLocalSystemLine`, for every caller:
   marking a safety number verified or clearing it, a pin, an ended poll, an answer to a request). A
