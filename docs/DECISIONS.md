@@ -2590,8 +2590,9 @@ accessibility.
   message/useAttachmentUrl.local.test.tsx :: opens from the copy kept on this device; ui/features/chat/
   message/useAttachmentUrl.test.tsx :: retains on mount and releases on unmount, once each,
   regardless of retries; aborts the download when the tile unmounts; params.test.ts :: ships with a
-  200-entry and a 64 MB budget (D8) (a resolver with no budget options: the 201st entry evicts the
-  oldest, exactly 64 MB stays and one byte more evicts); params.test.ts :: AttachmentResolver:
+  200-entry and a 64 MB budget (D8) (the exported shipped defaults are 200 and 64 MB; a resolver with
+  no budget options evicts the oldest on the 201st entry; at a small injected byte budget exactly the
+  budget stays and one byte more evicts); params.test.ts :: AttachmentResolver:
   overlapping downloads, clear() and bad data (all three).
 
 ### D9. Link preview fetching (Rust)

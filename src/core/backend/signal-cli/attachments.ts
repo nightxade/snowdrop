@@ -305,6 +305,11 @@ interface CacheEntry {
   bytes: number;
 }
 
+/** The cache budget as shipped (D8): entries kept alive at once. */
+export const DEFAULT_MAX_ENTRIES = 200;
+/** The cache budget as shipped (D8): total decoded bytes kept across entries. */
+export const DEFAULT_MAX_CACHE_BYTES = 64 * 1024 * 1024;
+
 export class AttachmentResolver {
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inFlight = new Map<string, Promise<string>>();
@@ -332,9 +337,9 @@ export class AttachmentResolver {
   private generation = 0;
 
   constructor(private readonly options: AttachmentResolverOptions) {
-    this.maxEntries = options.maxEntries ?? 200;
+    this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     this.maxBytes = options.maxBytes ?? MAX_ATTACHMENT_BYTES;
-    this.maxCacheBytes = options.maxCacheBytes ?? 64 * 1024 * 1024;
+    this.maxCacheBytes = options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES;
     this.createObjectUrl = options.createObjectUrl ?? ((blob) => URL.createObjectURL(blob));
     this.revokeObjectUrl =
       options.revokeObjectUrl ??
