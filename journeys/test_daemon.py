@@ -81,6 +81,28 @@ def a_contacts_message_arrives_in_the_sidebar_and_the_chat(page, world):
 
 
 @journey(backend='daemon')
+def a_group_message_arrives_under_the_groups_name_and_our_reply_reaches_the_members(page, world):
+    """A member writes to a group we are in: the chat appears in the sidebar under the group's name, with their message. We answer in it, and every member's inbox at the fake Signal has the reply."""
+    ada = world.contact('Ada')
+    bo = world.contact('Bo')
+    club = world.group('Book club', ada, [bo])
+    page.open()
+    club.says(ada, 'welcome to the club')
+    page.wait_for(f'[...document.querySelectorAll({ROW!r})].some((b) => (b.getAttribute("aria-label") || "").includes("Book club"))', ARRIVAL_MS)
+    page.eval(
+        'for (const e of document.querySelectorAll("[data-journey-pick]")) e.removeAttribute("data-journey-pick");'
+        f' ([...document.querySelectorAll({ROW!r})].find((b) => (b.getAttribute("aria-label") || "").includes("Book club"))).setAttribute("data-journey-pick", ""); return 1;'
+    )
+    page.click('[data-journey-pick]')
+    page.wait_for(f'!!document.querySelector({COMPOSER!r})')
+    page.wait_for(chat_shows('welcome to the club'))
+    send(page, 'glad to be here')
+    until(page, contact_has_received(ada, 'glad to be here'), 'the creator to receive the reply')
+    until(page, contact_has_received(bo, 'glad to be here'), 'the other member to receive the reply')
+    page.expect(chat_shows('glad to be here'))
+
+
+@journey(backend='daemon')
 def a_strangers_message_is_a_message_request(page, world):
     """Someone we have not accepted writes: the chat is a message request, and its preview does not show what they wrote."""
     stranger = world.contact('Stranger', accepted=False)

@@ -225,6 +225,7 @@ class World:
         self.fake = None
         self.daemon = None
         self._contacts = []
+        self._groups = []
         try:
             problem = check_prerequisites()
             if problem:
@@ -285,6 +286,15 @@ class World:
                 raise WorldError(f'accepting {name}: {answer["error"].get("message")}')
         return contact
 
+    def group(self, title, creator, members=()):
+        """A group on the fake groups server: `creator` makes it and adds us and `members`. We learn of it when
+        someone writes to it (`Group.says`)."""
+        n = len(self._groups) + 1
+        self.fake.call('group', n=n, creator=creator.n, title=title, members=[m.n for m in members])
+        group = Group(self, title, n)
+        self._groups.append(group)
+        return group
+
     def drop_connections(self):
         """The server closes the daemon's chat connection; the daemon reconnects by itself."""
         self.fake.call('drop_connections')
@@ -306,6 +316,17 @@ class World:
         if self.fake is not None:
             self.fake.quit()
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class Group:
+    """A group made by `World.group`."""
+
+    def __init__(self, world, title, n):
+        self.world, self.title, self.n = world, title, n
+
+    def says(self, contact, text):
+        """`contact` writes to the group; returns the timestamp."""
+        return self.world.fake.call('group_says', group=self.n, contact=contact.n, text=text)['timestamp']
 
 
 class Contact:

@@ -233,16 +233,16 @@ window.__inputSeen = 0;
   Object.defineProperty(window, '__journey', { configurable: true, get: function () { return driver; }, set: function (v) { driver = v; check(); } });
   new MutationObserver(function (_m, obs) { check(); if (posted) obs.disconnect(); }).observe(document, { childList: true, subtree: true });
 })();
-// The daemon tier, while the daemon still lacks a read the app makes on connect (it answers "not implemented yet"):
-// the answer is replaced by an empty one, and the method is listed in `window.__unimplemented` for the runner to
-// report. Once the daemon implements the method its own answer passes through untouched.
+// The daemon tier, should the daemon lack a read the app makes on connect (it answers "not implemented yet"): name
+// the method in `empty` with the answer to use instead, and it is listed in `window.__unimplemented` for the runner
+// to report. Nothing is listed now: the daemon answers every read the app makes.
 // Every RPC the daemon refuses is also listed in `window.__rpcErrors` (method, code, message), which the runner
 // prints when a journey fails.
 window.__unimplemented = [];
 window.__rpcErrors = [];
 if (__DAEMON__) (function () {
   var real = window.fetch;
-  var empty = { listGroups: [] };
+  var empty = {};
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : String((input && input.url) || '');
     var request = null;
