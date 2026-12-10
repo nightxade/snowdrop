@@ -171,7 +171,7 @@ export function vimHelp(leader: string): KeyHelpGroup[] {
         ['yy', 'Copy text'],
         ['Y', 'Copy as Markdown'],
         ['dd', 'Delete (asks first)'],
-        ['p', 'Pin / unpin'],
+        ['p', 'Pin / unpin (asks first)'],
       ]),
     },
     {

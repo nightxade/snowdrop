@@ -32,6 +32,8 @@ export interface MenuCallbacks {
   openDetails: () => void;
   /** Asks to end this poll (confirmed first; only offered on the user's own open polls). */
   requestEndPoll: () => void;
+  /** Asks to pin (true) or unpin (false) this message for everyone. */
+  requestPin: (pin: boolean) => void;
   /** Opens the pack dialog for this message's sticker. */
   openStickerPack: () => void;
   /** Opens the "add to my emoji" dialog for one emoji this message delivered. */
@@ -58,6 +60,7 @@ export function buildMessageMenu(
     requestDelete: cb.requestDelete,
     openDetails: cb.openDetails,
     requestEndPoll: cb.requestEndPoll,
+    requestPin: cb.requestPin,
     open: () => false,
   };
   const offers = (id: MessageActionId) => messageActionEnabled(id, p, m);

@@ -55,6 +55,7 @@ async function offered(patch: Partial<Message>, prepare?: (s: Snowdrop) => void)
     requestDelete: () => undefined,
     openDetails: () => undefined,
     requestEndPoll: () => undefined,
+    requestPin: () => undefined,
     openStickerPack: () => undefined,
     openCustomEmoji: () => undefined,
   });
@@ -114,6 +115,7 @@ describe('Forward in a message’s menu', () => {
       requestDelete: () => undefined,
       openDetails: () => undefined,
       requestEndPoll: () => undefined,
+      requestPin: () => undefined,
       openStickerPack: () => undefined,
       openCustomEmoji: () => undefined,
     });

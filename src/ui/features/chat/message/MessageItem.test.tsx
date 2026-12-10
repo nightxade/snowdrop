@@ -13,6 +13,7 @@ import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
 import { quoteOf } from '../composer/useComposer';
+import { RowState, RowStateProvider } from '../list/rowState';
 import { MessageItem } from './MessageItem';
 
 const snowdrops: Snowdrop[] = [];
@@ -48,22 +49,25 @@ async function withOwnMessage(options: { fail?: boolean } = {}) {
     .list(conv.id)(snowdrop.stores.messages.getState())
     .findLast((m) => m.authorId === selfId)!;
   const chat = new ChatController();
+  const rows = new RowState();
   renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={chat}>
-      <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={conv.id}
-          id={own.id}
-          continuation={false}
-          compact={false}
-          compactAvatars={false}
-        />
-      </div>
+      <RowStateProvider value={rows}>
+        <div data-snowdrop="message-log">
+          <MessageItem
+            conversationId={conv.id}
+            id={own.id}
+            continuation={false}
+            compact={false}
+            compactAvatars={false}
+          />
+        </div>
+      </RowStateProvider>
     </ChatControllerProvider>,
   );
   const row = screen.getByRole('article');
-  return { snowdrop, conv: conv.id, own, row, chat };
+  return { snowdrop, conv: conv.id, own, row, chat, rows };
 }
 
 const current = (snowdrop: Snowdrop, conv: ConversationId, id: MessageId) =>
@@ -252,14 +256,195 @@ describe('<MessageItem /> keyboard', () => {
     expect(screen.queryByRole('dialog', { name: 'Message details' })).toBeNull();
   });
 
-  it('Shift+Delete on a focused row deletes without asking, though no hover bar is listening for Shift', async () => {
+  it('Ctrl+Shift+Delete on a focused row deletes without asking, though no hover bar is listening for the keys', async () => {
     const { snowdrop, conv, own, row } = await withOwnMessage();
     row.focus();
     expect(screen.queryByRole('button', { name: 'Delete for everyone' })).toBeNull();
-    fireEvent.keyDown(row, { key: 'Delete', shiftKey: true });
+    fireEvent.keyDown(row, { key: 'Delete', ctrlKey: true, shiftKey: true });
     await settle(snowdrop);
     expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
     expect(current(snowdrop, conv, own.id)?.deleted).toBe(true);
+  });
+
+  it('Cmd+Shift+Delete deletes without asking too', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Delete', metaKey: true, shiftKey: true });
+    await settle(snowdrop);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(current(snowdrop, conv, own.id)?.deleted).toBe(true);
+  });
+
+  it('Shift+Delete alone asks first, and deletes nothing until confirmed', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Delete', shiftKey: true });
+    await settle(snowdrop);
+    expect(screen.getByRole('alertdialog', { name: 'Delete for everyone' })).toBeTruthy();
+    expect(current(snowdrop, conv, own.id)?.deleted).not.toBe(true);
+  });
+
+  it('Ctrl+Delete and Alt+Ctrl+Shift+Delete do nothing', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Delete', ctrlKey: true });
+    fireEvent.keyDown(row, { key: 'Delete', ctrlKey: true, shiftKey: true, altKey: true });
+    await settle(snowdrop);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(current(snowdrop, conv, own.id)?.deleted).not.toBe(true);
+  });
+
+  it("Backspace no longer deletes, and is still the row's: it is consumed, never typed", async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    row.focus();
+    const left = fireEvent.keyDown(row, { key: 'Backspace' });
+    fireEvent.keyDown(row, { key: 'Backspace', shiftKey: true });
+    await settle(snowdrop);
+    expect(left).toBe(false);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(current(snowdrop, conv, own.id)?.deleted).not.toBe(true);
+  });
+
+  it("lists Delete and Control+Shift+Delete, not Backspace, as the row's shortcuts", async () => {
+    const { row } = await withOwnMessage();
+    const shortcuts = row.getAttribute('aria-keyshortcuts') ?? '';
+    expect(shortcuts).toContain('Delete');
+    expect(shortcuts).toContain('Control+Shift+Delete');
+    expect(shortcuts).not.toContain('Backspace');
+  });
+
+  it('the delete question tells you Ctrl+Shift skips it, not Shift', async () => {
+    const { row } = await withOwnMessage();
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Delete' });
+    await settle();
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete for everyone' });
+    const keys = [...dialog.querySelectorAll('kbd')].map((k) => k.textContent);
+    expect(keys).toEqual(['Ctrl', 'Shift']);
+    expect(dialog.textContent).toMatch(/while deleting to skip this/iu);
+  });
+});
+
+describe('<MessageItem /> hover bar quick delete', () => {
+  const press = (init: KeyboardEventInit) => {
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', init));
+    });
+  };
+  const release = () => {
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }));
+    });
+  };
+
+  it('shows the trash button only while Ctrl+Shift is held, never for Shift alone', async () => {
+    const { row } = await withOwnMessage();
+    fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+    const more = () => within(row).queryByRole('button', { name: /^More/u });
+    expect(more()).toBeTruthy();
+    press({ key: 'Shift', shiftKey: true });
+    expect(more()).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Delete for everyone' })).toBeNull();
+    press({ key: 'Control', ctrlKey: true, shiftKey: true });
+    expect(within(row).getByRole('button', { name: 'Delete for everyone' })).toBeTruthy();
+    expect(more()).toBeNull();
+    release();
+    expect(more()).toBeTruthy();
+  });
+
+  it('the trash button deletes at once', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+    press({ key: 'Control', ctrlKey: true, shiftKey: true });
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete for everyone' }));
+    await settle(snowdrop);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(current(snowdrop, conv, own.id)?.deleted).toBe(true);
+    release();
+  });
+});
+
+describe('<MessageItem /> pin and unpin', () => {
+  const pinned = (snowdrop: Snowdrop, conv: ConversationId, id: MessageId) =>
+    current(snowdrop, conv, id)?.pinned === true;
+
+  it('the menu asks first, shows the message, and pins only on confirm', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin message' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Pin message' });
+    expect(within(dialog).getByText('from the keyboard')).toBeTruthy();
+    expect(dialog.textContent).toMatch(/everyone in the chat will see/iu);
+    const confirm = within(dialog).getByRole('button', { name: 'Pin' });
+    expect(document.activeElement).toBe(confirm);
+    await settle(snowdrop);
+    expect(pinned(snowdrop, conv, own.id)).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await settle(snowdrop);
+    expect(screen.queryByRole('alertdialog', { name: 'Pin message' })).toBeNull();
+    expect(pinned(snowdrop, conv, own.id)).toBe(false);
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin message' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Pin message' })).getByRole('button', {
+        name: 'Pin',
+      }),
+    );
+    await settle(snowdrop);
+    expect(pinned(snowdrop, conv, own.id)).toBe(true);
+  });
+
+  it('unpinning asks first too', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    act(() => {
+      snowdrop.stores.messages.getState().update(conv, own.id, (m) => ({ ...m, pinned: true }));
+    });
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpin message' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Unpin message' });
+    expect(pinned(snowdrop, conv, own.id)).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unpin' }));
+    await settle(snowdrop);
+    expect(pinned(snowdrop, conv, own.id)).toBe(false);
+  });
+
+  it("the row action behind the pin command and Vim's p asks first", async () => {
+    const { snowdrop, conv, own, rows } = await withOwnMessage();
+    act(() => {
+      expect(rows.runAction(own.id, 'pin')).toBe(true);
+    });
+    await settle(snowdrop);
+    expect(screen.getByRole('alertdialog', { name: 'Pin message' })).toBeTruthy();
+    expect(pinned(snowdrop, conv, own.id)).toBe(false);
+  });
+
+  it('closes the question when the message is deleted for everyone meanwhile', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin message' }));
+    await screen.findByRole('alertdialog', { name: 'Pin message' });
+    act(() => {
+      snowdrop.stores.messages.getState().update(conv, own.id, (m) => applyDelete(m));
+    });
+    await settle();
+    expect(screen.queryByRole('alertdialog', { name: 'Pin message' })).toBeNull();
+  });
+
+  it('closes the question when the message was pinned elsewhere meanwhile, and does not come back', async () => {
+    const { snowdrop, conv, own, row } = await withOwnMessage();
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin message' }));
+    await screen.findByRole('alertdialog', { name: 'Pin message' });
+    act(() => {
+      snowdrop.stores.messages.getState().update(conv, own.id, (m) => ({ ...m, pinned: true }));
+    });
+    await settle();
+    expect(screen.queryByRole('alertdialog', { name: 'Pin message' })).toBeNull();
+    act(() => {
+      snowdrop.stores.messages.getState().update(conv, own.id, (m) => ({ ...m, pinned: false }));
+    });
+    await settle();
+    expect(screen.queryByRole('alertdialog', { name: 'Pin message' })).toBeNull();
   });
 });
 

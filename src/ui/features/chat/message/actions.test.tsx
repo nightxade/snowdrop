@@ -67,6 +67,7 @@ const menuIds = (app: AppServices, m: Message) =>
     requestDelete: noop,
     openDetails: noop,
     requestEndPoll: noop,
+    requestPin: noop,
     openStickerPack: noop,
     openCustomEmoji: noop,
   }).map((e) => e.id);
@@ -155,6 +156,7 @@ describe('the message action table', () => {
         requestDelete: noop,
         openDetails: noop,
         requestEndPoll: noop,
+        requestPin: noop,
         openStickerPack: noop,
         openCustomEmoji: noop,
       });
@@ -167,12 +169,57 @@ describe('the message action table', () => {
     }
   });
 
+  it('the menu entries for pin and unpin (also what the touch sheet lists) ask, not send', () => {
+    const app = setup(true);
+    const pin = vi.fn(() => Promise.resolve(true));
+    Object.assign(app.send, { pin });
+    const requestPin = vi.fn();
+    const select = (m: Message, id: string) => {
+      const entry = buildMessageMenu(app, new ChatController(), m, {
+        openPicker: noop,
+        requestDelete: noop,
+        openDetails: noop,
+        requestEndPoll: noop,
+        requestPin,
+        openStickerPack: noop,
+        openCustomEmoji: noop,
+      }).find((e) => e.id === id);
+      if (entry?.kind === 'item') entry.onSelect();
+    };
+    select(base, 'pin');
+    expect(requestPin).toHaveBeenLastCalledWith(true);
+    select({ ...base, pinned: true }, 'unpin');
+    expect(requestPin).toHaveBeenLastCalledWith(false);
+    expect(pin).not.toHaveBeenCalled();
+  });
+
   it('swaps pin for unpin on a pinned message', () => {
     const app = setup(true);
     expect(menuIds(app, base)).toContain('pin');
     const pinned = { ...base, pinned: true };
     expect(menuIds(app, pinned)).toContain('unpin');
     expect(menuIds(app, pinned)).not.toContain('pin');
+  });
+
+  it('pin and unpin only ask: the action sends nothing until the question is confirmed', () => {
+    const app = setup(true);
+    const pin = vi.fn(() => Promise.resolve(true));
+    Object.assign(app.send, { pin });
+    const requestPin = vi.fn();
+    const ctx = (m: Message) =>
+      ({
+        app,
+        chat: new ChatController(),
+        m,
+        p: permissionsFor(app, m),
+        requestPin,
+      }) as unknown as ActionContext;
+    expect(runMessageAction('pin', ctx(base))).toBe(true);
+    expect(requestPin).toHaveBeenLastCalledWith(true);
+    const pinned = { ...base, pinned: true };
+    expect(runMessageAction('pin', ctx(pinned), 'command')).toBe(true);
+    expect(requestPin).toHaveBeenLastCalledWith(false);
+    expect(pin).not.toHaveBeenCalled();
   });
 
   it('lets the command path try an own message that can no longer be edited', () => {

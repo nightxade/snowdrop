@@ -276,6 +276,26 @@ describe('Vim mode: navigation', () => {
     await settle();
     expect(screen.getByRole('alertdialog', { name: /Delete for/u })).toBeTruthy();
   });
+
+  it('p asks before pinning, and sends nothing until confirmed', async () => {
+    const { snowdrop } = await bootVim();
+    const pin = vi.spyOn(snowdrop.send, 'pin');
+    blur();
+    press('j');
+    press('p');
+    await settle();
+    expect(screen.getByRole('alertdialog', { name: 'Pin message' })).toBeTruthy();
+    expect(pin).not.toHaveBeenCalled();
+  });
+
+  it('lists dd and p as asking first in the shortcut sheet', async () => {
+    await bootVim();
+    blur();
+    press('?');
+    await settle();
+    expect(screen.getByText('Delete (asks first)')).toBeTruthy();
+    expect(screen.getByText('Pin / unpin (asks first)')).toBeTruthy();
+  });
 });
 
 describe('Vim mode: focus-composer keys from anywhere', () => {

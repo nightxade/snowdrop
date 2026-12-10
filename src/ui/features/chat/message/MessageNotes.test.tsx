@@ -66,6 +66,7 @@ async function failedSend(error?: Error) {
         requestDelete: () => undefined,
         openDetails: () => undefined,
         requestEndPoll: () => undefined,
+        requestPin: () => undefined,
         openStickerPack: () => undefined,
         openCustomEmoji: () => undefined,
       },

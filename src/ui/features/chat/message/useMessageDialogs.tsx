@@ -7,26 +7,29 @@ import { useRowState } from '../list/rowState';
 import * as act from './actions';
 import { ConfirmDelete } from './ConfirmDelete';
 import { ConfirmEndPoll } from './ConfirmEndPoll';
+import { ConfirmPin } from './ConfirmPin';
 import { CustomEmojiDialog } from './CustomEmojiPopover';
 import { MessageDetails } from './MessageDetails';
 import { PollVotesDialog } from './PollCard';
 import { StickerPackDialog } from './StickerPackDialog';
 
 export interface MessageDialogCallbacks {
-  /** Asks first; a surface that skips the question (Shift) calls `runDelete` instead. */
+  /** Asks first; a surface that skips the question (Ctrl+Shift) calls `runDelete` instead. */
   confirmDelete: (kind: act.DeleteKind) => void;
   /** Deletes now, then settles keyboard focus. */
   runDelete: (kind: act.DeleteKind) => void;
   openDetails: () => void;
   requestEndPoll: () => void;
+  /** Asks first, always: pin (true) or unpin (false) is seen by everyone in the chat. */
+  requestPin: (pin: boolean) => void;
   openStickerPack: () => void;
   openCustomEmoji: (name: string) => void;
   openPollVotes: () => void;
 }
 
 /**
- * The dialogs one message row can open (delete confirm, details, poll votes, end poll, sticker
- * pack, custom emoji), their open state, and the callbacks that open them. `dialogs` renders
+ * The dialogs one message row can open (delete confirm, pin confirm, details, poll votes, end poll,
+ * sticker pack, custom emoji), their open state, and the callbacks that open them. `dialogs` renders
  * only the ones that are open.
  */
 export function useMessageDialogs(
@@ -42,6 +45,8 @@ export function useMessageDialogs(
   const [packOpen, setPackOpen] = useState(false);
   const [votesOpen, setVotesOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
+  /** What confirming the pin question would do (true: pin, false: unpin); null: not asking. */
+  const [pinAsk, setPinAsk] = useState<boolean | null>(null);
   const [emojiDialog, setEmojiDialog] = useState<string | null>(null);
 
   /**
@@ -85,6 +90,7 @@ export function useMessageDialogs(
     requestEndPoll: () => {
       setEndOpen(true);
     },
+    requestPin: setPinAsk,
     openStickerPack: () => {
       setPackOpen(true);
     },
@@ -97,7 +103,7 @@ export function useMessageDialogs(
   // A message deleted for everyone (here or on another device) leaves nothing to delete for
   // everyone or to give details of: those dialogs close, as any dialog whose subject goes does.
   const gone = m?.deleted === true;
-  // The questions that send something into the chat (delete for everyone, end the poll) go with the
+  // The questions that send something into the chat (delete for everyone, pin, end the poll) go with the
   // permission when the chat is blocked (or left) meanwhile, and are not left to confirm into it.
   const canSend = useCanSendInto(m?.conversationId ?? null);
   // (State adjusted while rendering, not in an effect: the answer is known from the render itself.)
@@ -107,11 +113,14 @@ export function useMessageDialogs(
     if (!canSend) {
       setConfirm((open) => (open === 'me' ? open : null));
       setEndOpen(false);
+      setPinAsk(null);
     }
   }
   // The end-poll question also closes when the poll was ended meanwhile (on another device, by
   // another member), and does not come back: there is nothing left to end.
   if (endOpen && m?.poll?.ended === true) setEndOpen(false);
+  // Likewise the pin question when the message is already pinned (or unpinned) as asked, or deleted.
+  if (pinAsk !== null && (gone || (m?.pinned === true) === pinAsk)) setPinAsk(null);
   const dialogs = m && (
     <>
       {confirm && !((gone || !canSend) && confirm !== 'me') && (
@@ -124,6 +133,19 @@ export function useMessageDialogs(
           }}
           onCancel={() => {
             setConfirm(null);
+          }}
+        />
+      )}
+      {pinAsk !== null && canSend && !gone && (
+        <ConfirmPin
+          pin={pinAsk}
+          message={m}
+          onConfirm={() => {
+            setPinAsk(null);
+            act.setPinned(app, m, pinAsk);
+          }}
+          onCancel={() => {
+            setPinAsk(null);
           }}
         />
       )}

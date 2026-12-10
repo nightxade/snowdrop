@@ -917,7 +917,8 @@ class Fuzzer:
             self.skip('no message fully in view to hover')
             return
         target = self.rng.choice(snap['inView'])
-        self.say('hold Shift, hover a message, click Delete in the hover bar (no question), release Shift')
+        self.say('hold Ctrl+Shift, hover a message, click Delete in the hover bar (no question), release both')
+        self.page.key_down('Control')
         self.page.key_down('Shift')
         try:
             self.page.hover(f'[data-message-id="{target}"]')
@@ -931,11 +932,12 @@ class Fuzzer:
             self.page.click(delete)
             self.settle(400)
             if self.snap()['dialogs']:
-                self.fail('Shift+click on Delete still asked for confirmation')
+                self.fail('Ctrl+Shift+click on Delete still asked for confirmation')
             if not self.deleted_or_gone(target):
-                self.fail('Shift+click on Delete left the message as it was (neither gone nor "You deleted this message")')
+                self.fail('Ctrl+Shift+click on Delete left the message as it was (neither gone nor "You deleted this message")')
         finally:
             self.page.key_up('Shift')
+            self.page.key_up('Control')
 
     def list_arrows(self):
         keys = [self.rng.choice(['ArrowUp', 'ArrowDown', 'Home', 'End']) for _ in range(self.rng.choice([1, 2, 3]))]

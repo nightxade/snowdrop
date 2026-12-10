@@ -72,7 +72,7 @@ export function ConfirmDelete({
         <span className={styles.text}>{text || 'Attachment'}</span>
       </blockquote>
       <p className={styles.tip}>
-        Tip: hold <Kbd combo="Shift" /> while deleting to skip this.
+        Tip: hold <Kbd combo="Ctrl+Shift" /> while deleting to skip this.
       </p>
     </Modal>
   );

@@ -88,25 +88,29 @@ category) and goes to a neighbour when it leaves (a category deleted).
 
 The list is one tab stop (the newest message by default).
 
-| Keys                       | Action                                                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| ↑ / ↓                      | Previous / next message (↑ at the top loads older history)                                            |
-| Enter                      | Step into the message: Tab then reaches its controls (hover bar first)                                |
-| Esc                        | Step back out of the message                                                                          |
-| R                          | Reply                                                                                                 |
-| E                          | Edit (your own message)                                                                               |
-| + (or =)                   | Add a reaction                                                                                        |
-| Delete / Backspace         | Delete: for everyone on your own messages, for you on others' (asks first; with **Shift** it doesn't) |
-| Mod+Shift+S                | Forward (Signal Desktop's shortcut): pick up to five chats, edit, send                                |
-| Mod+↑ / Mod+↓              | Reply to the previous / next message (see Composer)                                                   |
-| Mod+Shift+↑ / Mod+Shift+↓  | Edit your previous / next message (see Composer)                                                      |
-| Shift+F10, Menu, Mod+Enter | Message menu (copy, copy as Markdown, pin, …)                                                         |
+| Keys                       | Action                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| ↑ / ↓                      | Previous / next message (↑ at the top loads older history)                      |
+| Enter                      | Step into the message: Tab then reaches its controls (hover bar first)          |
+| Esc                        | Step back out of the message                                                    |
+| R                          | Reply                                                                           |
+| E                          | Edit (your own message)                                                         |
+| + (or =)                   | Add a reaction                                                                  |
+| Delete                     | Delete: for everyone on your own messages, for you on others' (asks first)      |
+| Mod+Shift+Delete           | The same delete without asking (Shift alone still asks; Backspace does nothing) |
+| Mod+Shift+S                | Forward (Signal Desktop's shortcut): pick up to five chats, edit, send          |
+| Mod+↑ / Mod+↓              | Reply to the previous / next message (see Composer)                             |
+| Mod+Shift+↑ / Mod+Shift+↓  | Edit your previous / next message (see Composer)                                |
+| Shift+F10, Menu, Mod+Enter | Message menu (copy, copy as Markdown, pin, …)                                   |
 
 R, E, +, = and Delete are always the message's keys: when one is refused (E past the 24 hour
 window says why; R or + in a chat you cannot write in; Delete on a failed message) nothing is typed
 into the composer. In a chat that cannot send (a group you left, a blocked chat, an announcement
 group) React, Edit, Pin and Delete for everyone are not offered on the bar, the menu or the keys.
-Picking an emoji you already reacted with removes your reaction.
+Picking an emoji you already reacted with removes your reaction. Backspace on a message is still
+the message's key (nothing is typed into the composer) but deletes nothing. Pin and Unpin always
+ask first, from the menu, the touch sheet, the command and Vim's `p`: everyone in the chat sees a
+pin at once.
 
 Clicking a quoted message (or Enter on it) jumps to the original and focuses it.
 
@@ -244,7 +248,7 @@ The keys typed so far show in the composer's mode pill, like Vim's showcmd.
 | `yy` | Copy text                                                                 |
 | `Y`  | Copy as Markdown                                                          |
 | `dd` | Delete (always through the confirm dialog)                                |
-| `p`  | Pin / unpin (when the connection supports pins)                           |
+| `p`  | Pin / unpin (asks first; when the connection supports pins)               |
 
 ### App
 

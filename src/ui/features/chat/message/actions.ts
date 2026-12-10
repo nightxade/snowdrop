@@ -185,10 +185,12 @@ export interface ActionContext {
   m: Message;
   p: MessagePermissions;
   openPicker: () => void;
-  /** Asks before deleting, or deletes at once on the surfaces where Shift skips the question. */
+  /** Asks before deleting, or deletes at once on the surfaces where Ctrl+Shift skips the question. */
   requestDelete: (kind: DeleteKind) => void;
   openDetails: () => void;
   requestEndPoll: () => void;
+  /** Asks before pinning (true) or unpinning (false) the message for everyone; no surface skips it. */
+  requestPin: (pin: boolean) => void;
   /** Opens the row's attachment or jumps to its quote; false when it has neither. */
   open: () => boolean;
 }
@@ -247,9 +249,9 @@ export const MESSAGE_ACTIONS: Record<MessageActionId, ActionDef> = {
   },
   pin: {
     enabled: (p) => p.canPin,
-    run: ({ app, m }) =>
+    run: ({ m, requestPin }) =>
       done(() => {
-        setPinned(app, m, !m.pinned);
+        requestPin(!m.pinned);
       }),
   },
   endPoll: { enabled: (p) => p.canEndPoll, run: ({ requestEndPoll }) => done(requestEndPoll) },

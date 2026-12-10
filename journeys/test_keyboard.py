@@ -720,7 +720,19 @@ def pinned_list_drops_a_message_deleted_for_everyone(page):
     open_menu(page, row)
     page.wait_for('[...document.querySelectorAll("[role^=menuitem]")].some((e) => e.textContent.includes("Pin message"))')
     click_menu_item(page, 'Pin message')
-    page.wait_for('[...document.querySelectorAll("[data-snowdrop=system-message]")].some((e) => e.textContent.includes("pinned a message"))')
+    # Pinning asks first (everyone in the chat sees it): Esc cancels and pins nothing, Enter on the focused Pin button pins.
+    ask = 'document.querySelector("[role=alertdialog]")?.textContent.includes("Everyone in the chat will see this message pinned") === true'
+    pinned = '[...document.querySelectorAll("[data-snowdrop=system-message]")].some((e) => e.textContent.includes("pinned a message"))'
+    page.wait_for(ask)
+    page.expect(f'!({pinned})', 'the message was pinned before the question was answered')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=alertdialog]")')
+    page.expect(f'!({pinned})', 'Esc on the pin question still pinned the message')
+    open_menu(page, row)
+    click_menu_item(page, 'Pin message')
+    page.wait_for(ask)
+    page.key('Enter')
+    page.wait_for(pinned)
     page.click('[data-snowdrop=chat-header] button[aria-label="Pinned messages"]')
     listed = 'document.querySelector("[role=dialog]")?.textContent.includes("pinned and then deleted") === true'
     page.wait_for(listed)

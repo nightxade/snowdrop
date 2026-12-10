@@ -18,12 +18,12 @@ import {
   type ActionContext,
   type MessageActionId,
 } from './actions';
-import { useShiftHeld } from './useShiftHeld';
+import { useQuickDeleteHeld } from './useQuickDeleteHeld';
 import styles from './HoverBar.module.css';
 
 export interface HoverBarProps {
   message: Message;
-  /** What the table's actions run with; its `requestDelete` is the immediate (Shift) delete. */
+  /** What the table's actions run with; its `requestDelete` is the immediate (Ctrl+Shift) delete. */
   actions: ActionContext;
   pickerOpen: boolean;
   onPickerOpenChange: (open: boolean) => void;
@@ -45,7 +45,7 @@ export function HoverBar(props: HoverBarProps) {
   };
   const { stores, registries } = useSnowdrop();
   const quick = useStore(stores.local, localSelectors.quickReactions);
-  const shift = useShiftHeld();
+  const quickDelete = useQuickDeleteHeld();
   const plugins = useObservableList(registries.hoverActions).filter((a) =>
     registries.isVisible(a, m, 'hover action'),
   );
@@ -109,7 +109,7 @@ export function HoverBar(props: HoverBarProps) {
           </PluginBoundary>
         );
       })}
-      {shift && offers('delete') ? (
+      {quickDelete && offers('delete') ? (
         <IconButton
           label={p.canDeleteForEveryone ? 'Delete for everyone' : 'Delete for me'}
           icon={<Trash2 />}

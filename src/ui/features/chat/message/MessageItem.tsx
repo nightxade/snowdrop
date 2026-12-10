@@ -48,6 +48,7 @@ import { MessageActionSheet } from './MessageActionSheet';
 import { deletedText, MessageContent } from './MessageContent';
 import { buildMessageMenu } from './messageMenu';
 import { useMessageDialogs } from './useMessageDialogs';
+import { isQuickDelete } from './useQuickDeleteHeld';
 import { QuoteHeader } from './QuoteHeader';
 import { firstControl, useInertUntilEntered, useLongPress, useMessageNames } from './rowHooks';
 import { useRenderProbe } from '../lib/useRenderProbe';
@@ -63,14 +64,13 @@ export interface MessageItemProps {
   compactAvatars: boolean;
 }
 
-/** Row key bindings (Enter and Control+Shift+S are handled apart). */
+/** Row key bindings (Enter, Control+Shift+S and Control+Shift+Delete are handled apart). */
 const KEY_ACTIONS: Partial<Record<string, act.MessageActionId>> = {
   r: 'reply',
   e: 'edit',
   '+': 'react',
   '=': 'react',
   delete: 'delete',
-  backspace: 'delete',
 };
 
 const HOVER_BAR = '[data-snowdrop="hover-bar"]';
@@ -160,6 +160,7 @@ export const MessageItem = memo(function MessageItem({
     requestDelete: dialog.confirmDelete,
     openDetails: dialog.openDetails,
     requestEndPoll: dialog.requestEndPoll,
+    requestPin: dialog.requestPin,
     open: () => false,
     ...over,
   });
@@ -196,7 +197,7 @@ export const MessageItem = memo(function MessageItem({
       if (!msg) return false;
       const p = act.permissionsFor(app, msg);
       const ctx = actionContext(msg, p, {
-        // Always through the confirm dialog (like the Delete key without Shift).
+        // Always through the confirm dialog (like the Delete key without Ctrl+Shift).
         requestDelete: dialog.confirmDelete,
         open: () => {
           const media = row.current?.querySelector<HTMLElement>('[data-open-attachment]');
@@ -316,6 +317,7 @@ export const MessageItem = memo(function MessageItem({
       requestDelete: dialog.confirmDelete,
       openDetails: dialog.openDetails,
       requestEndPoll: dialog.requestEndPoll,
+      requestPin: dialog.requestPin,
       openStickerPack: dialog.openStickerPack,
       openCustomEmoji: dialog.openCustomEmoji,
     });
@@ -347,24 +349,36 @@ export const MessageItem = memo(function MessageItem({
     if (e.defaultPrevented) return;
     // Decided now, not when the row last rendered: an edit window may have closed since.
     const live = act.permissionsFor(app, m);
-    // Shift on this very key press skips the question (the key event is the one reliable source
-    // of the modifier: no listener runs for a row whose bar is not showing).
+    // Ctrl+Shift (or Meta+Shift) on this very key press skips the delete question; Shift alone
+    // does not (the key event is the one reliable source of the modifiers: no listener runs for a
+    // row whose bar is not showing).
+    const quick = isQuickDelete(e);
     const ctx = actionContext(m, live, {
-      requestDelete: e.shiftKey ? dialog.runDelete : dialog.confirmDelete,
+      requestDelete: quick ? dialog.runDelete : dialog.confirmDelete,
     });
     const run = (action: act.MessageActionId) => act.runMessageAction(action, ctx, 'command');
+    const key = e.key.toLowerCase();
     // Signal Desktop's shortcut for forwarding the focused message.
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+    if (quick && key === 's') {
       if (!act.messageActionEnabled('forward', live, m)) return;
       run('forward');
       e.preventDefault();
       return;
     }
+    if (quick && key === 'delete') {
+      e.preventDefault();
+      run('delete');
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const key = e.key.toLowerCase();
     if (key === 'enter' && !editing) {
       rows.enter(id);
       setFocused(true);
+      e.preventDefault();
+      return;
+    }
+    // Backspace deletes nothing (only Delete does) but stays the row's, as it always was.
+    if (key === 'backspace') {
       e.preventDefault();
       return;
     }
@@ -389,7 +403,7 @@ export const MessageItem = memo(function MessageItem({
       role="article"
       aria-labelledby={labelId}
       aria-describedby={bodyId}
-      aria-keyshortcuts="Enter R E Plus Delete Control+Shift+S"
+      aria-keyshortcuts="Enter R E Plus Delete Control+Shift+Delete Control+Shift+S"
       data-snowdrop="message"
       data-compact={compact ? '' : undefined}
       data-continuation={continuation && !compact ? '' : undefined}

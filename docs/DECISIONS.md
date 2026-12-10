@@ -1040,21 +1040,25 @@ accessibility.
 
 ### M3. Delete
 
-- **Rule**: Delete for everyone is offered only within 24 hours (never in note-to-self). Delete or
-  Backspace on your own message deletes for everyone, on someone else's deletes for you; it asks
-  first with the destructive button focused. Shift skips the question on the key (Shift+Delete, read
-  from that key press, so it works on a clicked row too) and on the hover bar, which shows the quick
-  delete while Shift is held and keeps it across messages after a delete. The message menu's Delete
-  always asks. A message you
+- **Rule**: Delete for everyone is offered only within 24 hours (never in note-to-self). Delete on
+  your own message deletes for everyone, on someone else's deletes for you; it asks first with the
+  destructive button focused. Ctrl+Shift (or Cmd+Shift) skips the question on the key
+  (Ctrl+Shift+Delete, read from that key press, so it works on a clicked row too) and on the hover
+  bar, which shows the quick delete while Ctrl+Shift is held and keeps it across messages after a
+  delete. Shift alone never skips it, and Backspace no longer deletes (it stays the row's key, so
+  nothing is typed). The message menu's Delete always asks. A message you
   delete for yourself that nobody has read also leaves the chat's unread count.
-- **Why**: Signal parity; bug report: Shift reset after each delete.
+- **Why**: Signal parity; bug report: Shift reset after each delete. Later (2026-12-09) a message
+  was deleted for everyone by accident, so one modifier and a key that is also used for editing
+  text were too easy to hit.
 - **Pinned by**: ui/features/chat/message/MessageItem.test.tsx :: Delete asks first, with the
   destructive button focused so Enter confirms; ui/features/chat/message/MessageItem.rules.test.tsx ::
   offers delete for everyone only for 24 hours, where recipients still accept it; ui/features/chat/
-  message/useShiftHeld.test.tsx (both); MessageItem.test.tsx :: Shift+Delete on a focused row deletes
-  without asking, though no hover bar is listening for Shift; journeys/test_delete.py ::
-  shift_delete_across_messages (three messages deleted in a row with Shift held, no dialog),
-  shift_delete_on_a_message_focused_by_click; core/services/deleteSync.test.ts :: takes a
+  message/useQuickDeleteHeld.test.tsx (both); MessageItem.test.tsx :: Ctrl+Shift+Delete on a focused
+  row deletes without asking, though no hover bar is listening for the keys; Shift+Delete alone asks
+  first; Backspace no longer deletes; shows the trash button only while Ctrl+Shift is held;
+  journeys/test_delete.py :: quick_delete_across_messages (three messages deleted in a row with
+  Ctrl+Shift held, no dialog), quick_delete_on_a_message_focused_by_click, shift_delete_asks_first; core/services/deleteSync.test.ts :: takes a
   deleted unread message off the unread count, so reading the chat leaves none behind.
 - **A deleted message stays deleted**: a message deleted for everyone takes no reaction and no pin
   that arrives afterwards (edits and poll votes were already refused). Pinned by core/services/
@@ -1180,7 +1184,11 @@ accessibility.
 
 ### M7. Pins
 
-- **Rule**: Pin and Unpin are in the message menu. The timeline says "You pinned a message" or "{name}
+- **Rule**: Pin and Unpin are in the message menu, and always ask first (a "Pin message" / "Unpin
+  message" question with the message shown and "Everyone in the chat will see this message
+  pinned/unpinned"), from the menu, the touch sheet, the `chat.message.pin` command and Vim's `p`;
+  no modifier skips it. The question closes when the chat can no longer be sent into, the message is
+  deleted, or it was already pinned (unpinned) as asked. The timeline says "You pinned a message" or "{name}
   pinned a message" with a "Go to message" button; unpinning writes nothing. When the pinned message
   is gone (expired, deleted for me or for everyone) the button says "Message no longer available"
   (`aria-disabled`, so focus on it stays) and does nothing.
@@ -1188,7 +1196,10 @@ accessibility.
 - **Pinned by**: core/services/timelineLines.test.ts (pin cases); ui/features/chat/list/
   SystemRow.test.tsx :: has a keyboard-reachable Go to message button that reveals the pinned message;
   says the message is no longer available, and goes nowhere, when it has been purged; says so when
-  the pinned message in view is deleted for everyone.
+  the pinned message in view is deleted for everyone; ui/features/chat/message/MessageItem.test.tsx ::
+  <MessageItem /> pin and unpin (asks first, closes when the message is deleted or pinned
+  elsewhere); actions.test.tsx :: pin and unpin only ask; ui/plugins/vim/vim.integration.test.tsx ::
+  p asks before pinning.
 
 ### M8. Default shortcuts
 
@@ -1228,7 +1239,7 @@ accessibility.
   "This message was deleted" toast (P4). When the focused message scrolls out of the
   rendered range (PageUp, the wheel), the list's scroller takes focus, unless focus went somewhere
   else, and the arrows continue from that message. A message row is an article labelled by author
-  and time. The row's own keys (R, E, +, =, Delete, Backspace) are always the row's: when the action
+  and time. The row's own keys (R, E, +, =, Delete, Backspace; Backspace deletes nothing) are always the row's: when the action
   is refused (a reply in a chat you cannot write in, a delete of a failed message, an edit past the
   window, which says why) the key is still consumed and never falls through to the composer as typed
   text. Picking the emoji you already reacted with (the picker, a quick reaction, the menu) removes
@@ -3927,7 +3938,7 @@ test across the implementations.
    the `core/stores/views.ts` counts (badge, rail, tray), the sidebar model's collapsed visibility
    and keyboard walking. The tests compare them pairwise.
 5. **Message actions**: `MESSAGE_ACTIONS` covers key, command, menu and hover bar, but some
-   differences are intentional (Shift-delete, command-path edit re-check, Discard for failed
+   differences are intentional (Ctrl+Shift-delete, command-path edit re-check, Discard for failed
    sends). `SendService` re-checks the edit and delete windows after the UI gate.
 6. **Edit and delete limits**: the window constants live in `domain/editing.ts`, but the 48 h
    incoming-edit drop is in `SyncService` and the delete window in `SendService` and
