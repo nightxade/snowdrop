@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DesktopInfo } from '@/core/backend';
+import { THEME_CREDITS } from '@/core/themes';
 import { useSnowdrop } from '@/ui/hooks';
 import { SnowdropMark } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
@@ -12,6 +13,12 @@ import styles from './about.module.css';
 function sourceUrl(source: string | null): string | null {
   const match = /^Exact source:\s+(https:\/\/\S+)$/mu.exec(source ?? '');
   return match?.[1] ?? null;
+}
+
+/** A short link text for a palette source: its file name, or the host for a bare page. */
+function linkLabel(url: string): string {
+  const parsed = new URL(url);
+  return parsed.pathname.split('/').filter(Boolean).pop() ?? parsed.host;
 }
 
 function useDesktopInfo(): DesktopInfo | null {
@@ -100,6 +107,51 @@ export function AboutPage() {
                   </td>
                   <td className={styles.version}>{l.version}</td>
                   <td>{l.license}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </SettingRow>
+      </SettingsSection>
+      <SettingsSection
+        title="Colour themes"
+        description="The built-in colour themes use the palettes of these projects (some colours are nudged lighter or darker so text stays readable). Their full licence notices are in THIRD_PARTY_NOTICES.md in the source."
+      >
+        <SettingRow id="about.themeCredits" label="Palettes" stacked>
+          <table className={styles.table} aria-label="Colour theme palettes">
+            <thead>
+              <tr>
+                <th scope="col">Palette</th>
+                <th scope="col">Licence</th>
+                <th scope="col">Copyright</th>
+                <th scope="col">Links</th>
+              </tr>
+            </thead>
+            <tbody>
+              {THEME_CREDITS.map((c) => (
+                <tr key={c.family}>
+                  <td>{c.family}</td>
+                  <td>{c.licence}</td>
+                  <td>{c.copyright ?? 'No copyright line published'}</td>
+                  <td>
+                    <span className={styles.links}>
+                      {[
+                        ...c.sources.map((url) => [url, linkLabel(url)] as const),
+                        [c.licenceUrl, 'Licence'] as const,
+                      ].map(([url, text]) => (
+                        <a
+                          key={url}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.link}
+                        >
+                          {text}
+                          <ExternalLink size={12} aria-label="(opens in a new tab)" />
+                        </a>
+                      ))}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>

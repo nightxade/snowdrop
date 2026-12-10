@@ -1,7 +1,7 @@
 import { Download, Trash2 } from 'lucide-react';
 import { useId, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
-import { BUILTIN_THEMES, toTheme, type Theme } from '@/core/themes';
+import { BUILTIN_THEMES, groupThemesByFamily, toTheme, type Theme } from '@/core/themes';
 import { useStores } from '@/ui/hooks';
 import { IconButton } from '@/ui/primitives';
 import styles from './themes.module.css';
@@ -76,7 +76,11 @@ export interface ThemeCardsProps {
   label: string;
 }
 
-/** Theme picker: native radios (arrow keys move between themes) styled as preview cards. */
+/**
+ * Theme picker: native radios (arrow keys move between themes, across families) styled as
+ * preview cards. The cards are grouped by family under a heading: Snowdrop's own themes first,
+ * then each palette family with its variants side by side, then any imported themes.
+ */
 export function ThemeCards({ manage, onExport, label }: ThemeCardsProps) {
   const stores = useStores();
   // One radio group per instance: Appearance and Themes both show cards, and
@@ -84,54 +88,66 @@ export function ThemeCards({ manage, onExport, label }: ThemeCardsProps) {
   const group = useId();
   const themeId = useStore(stores.settings, (s) => s.appearance.themeId);
   const { builtin, custom } = useAllThemes();
-  const all = [...builtin, ...custom];
   // An unknown id falls back to Dusk in the engine; reflect that here.
-  const active = all.some((t) => t.id === themeId) ? themeId : 'dusk';
+  const active = [...builtin, ...custom].some((t) => t.id === themeId) ? themeId : 'dusk';
+  const groups = [
+    ...groupThemesByFamily(builtin).map((g) => ({ ...g, imported: false })),
+    ...(custom.length > 0 ? [{ family: 'Imported', themes: custom, imported: true }] : []),
+  ];
   return (
-    <div className={styles.cards} role="radiogroup" aria-label={label}>
-      {all.map((theme) => {
-        const isCustom = custom.includes(theme);
+    <div className={styles.groups} role="radiogroup" aria-label={label}>
+      {groups.map((g) => {
+        const headingId = `${group}-${g.family.replace(/[^a-z0-9]+/giu, '-')}`;
         return (
-          <div key={theme.id} className={styles.cardWrap}>
-            <label className={styles.card} data-theme-card={theme.id}>
-              <input
-                type="radio"
-                name={group}
-                className={styles.radio}
-                value={theme.id}
-                checked={active === theme.id}
-                onChange={() => {
-                  stores.settings.getState().update('appearance', { themeId: theme.id });
-                }}
-              />
-              <ThemePreview theme={theme} />
-              <span className={styles.cardText}>
-                <span className={styles.cardName}>{theme.name}</span>
-                <span className={styles.cardKind}>
-                  {isCustom ? 'Imported' : theme.kind === 'light' ? 'Light' : 'Dark'}
-                </span>
-              </span>
-            </label>
-            {manage && (
-              <span className={styles.cardActions}>
-                <IconButton
-                  size="sm"
-                  label={`Export ${theme.name}`}
-                  icon={<Download />}
-                  onClick={() => onExport?.(theme)}
-                />
-                {isCustom && (
-                  <IconButton
-                    size="sm"
-                    label={`Delete ${theme.name}`}
-                    icon={<Trash2 />}
-                    onClick={() => {
-                      stores.settings.getState().removeCustomTheme(theme.id);
-                    }}
-                  />
-                )}
-              </span>
-            )}
+          <div key={g.family} className={styles.group} role="group" aria-labelledby={headingId}>
+            <span id={headingId} className={styles.groupName}>
+              {g.family}
+            </span>
+            <div className={styles.cards}>
+              {g.themes.map((theme) => (
+                <div key={theme.id} className={styles.cardWrap}>
+                  <label className={styles.card} data-theme-card={theme.id}>
+                    <input
+                      type="radio"
+                      name={group}
+                      className={styles.radio}
+                      value={theme.id}
+                      checked={active === theme.id}
+                      onChange={() => {
+                        stores.settings.getState().update('appearance', { themeId: theme.id });
+                      }}
+                    />
+                    <ThemePreview theme={theme} />
+                    <span className={styles.cardText}>
+                      <span className={styles.cardName}>{theme.name}</span>
+                      <span className={styles.cardKind}>
+                        {g.imported ? 'Imported' : theme.kind === 'light' ? 'Light' : 'Dark'}
+                      </span>
+                    </span>
+                  </label>
+                  {manage && (
+                    <span className={styles.cardActions}>
+                      <IconButton
+                        size="sm"
+                        label={`Export ${theme.name}`}
+                        icon={<Download />}
+                        onClick={() => onExport?.(theme)}
+                      />
+                      {g.imported && (
+                        <IconButton
+                          size="sm"
+                          label={`Delete ${theme.name}`}
+                          icon={<Trash2 />}
+                          onClick={() => {
+                            stores.settings.getState().removeCustomTheme(theme.id);
+                          }}
+                        />
+                      )}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         );
       })}

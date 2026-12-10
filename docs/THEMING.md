@@ -247,6 +247,22 @@ reach 4.5:1 on every surface in every built-in theme, and white initials reach
 | `linen`         | Linen         | light | A warm paper-toned light theme (deep evergreen accent).                                            | `#2e7a5e` |
 | `high-contrast` | High Contrast | dark  | Black surfaces, bright text, strong outlines (its `css` replaces shadows with 2px white outlines). | `#7fd6b0` |
 
+Beyond these four, 19 themes are ported from popular palettes, defined in
+`src/core/themes/palettes.ts` (`PALETTE_THEMES`, after Snowdrop's own in
+`BUILTIN_THEMES`): Rosé Pine (`rose-pine`, `rose-pine-moon`, `rose-pine-dawn`),
+Catppuccin (`catppuccin-mocha`, `-macchiato`, `-frappe`, `-latte`), Gruvbox
+(`gruvbox-dark`, `gruvbox-light`), `nord`, Everforest (`everforest-dark`,
+`everforest-light`), Tokyo Night (`tokyo-night`, `tokyo-night-storm`,
+`tokyo-night-day`), `dracula` and Kanagawa (`kanagawa-wave`, `kanagawa-dragon`,
+`kanagawa-lotus`). The palette values are the upstream ones; each theme's
+tokens are either a palette colour, derived from palette colours (alpha tints,
+a step between two surfaces, accent hover/active), or moved along OKLCH
+lightness by the least amount that reaches 4.5:1. `PALETTE_META` records which
+is which, with the before and after of every adjusted token, and
+`palettes.test.ts` enforces it. Sources, licences and copyright lines are in
+`THIRD_PARTY_NOTICES.md` and Settings → About. The picker groups the cards by
+family (`Theme.family`, `groupThemesByFamily`).
+
 Every built-in theme is also a command: type `>theme` in the quick switcher.
 
 ## Accent colour

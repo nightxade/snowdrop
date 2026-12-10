@@ -3,11 +3,12 @@
  * by a fake DesktopAdmin injected the way the app does it — isTauri() true,
  * @/platform/tauri mocked — not by mocking globals the component reads.
  */
-import { act, cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopAdmin, DesktopInfo, DesktopProbeResult, LocateResult } from '@/core/backend';
 import { createSnowdrop, type Snowdrop } from '@/app/createSnowdrop';
 import { createMemoryStorage } from '@/core/persistence';
+import { THEME_CREDITS } from '@/core/themes';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { AboutPage } from './AboutPage';
 
@@ -148,5 +149,28 @@ describe('About, browser build', () => {
       screen.getByText(/which runs as a separate program on your computer; none of its code/u),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'THIRD_PARTY_NOTICES-rust.txt' })).toBeNull();
+  });
+});
+
+describe('About: colour theme credits', () => {
+  it('credits each palette family with its licence, copyright line and source links', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop(snowdrop, <AboutPage />);
+
+    const table = screen.getByRole('table', { name: 'Colour theme palettes' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(THEME_CREDITS.length);
+    for (const [i, credit] of THEME_CREDITS.entries()) {
+      const row = within(rows[i] as HTMLElement);
+      expect(row.getByText(credit.family)).toBeTruthy();
+      expect(row.getByText(credit.licence)).toBeTruthy();
+      if (credit.copyright) expect(row.getByText(credit.copyright)).toBeTruthy();
+      const links = row.getAllByRole('link');
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        ...credit.sources,
+        credit.licenceUrl,
+      ]);
+    }
+    expect(screen.getByText(/THIRD_PARTY_NOTICES\.md/u)).toBeTruthy();
   });
 });

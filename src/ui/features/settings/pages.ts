@@ -461,6 +461,11 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
       { id: 'about.version', label: 'Version' },
       { id: 'about.licences', label: 'Open-source licences', keywords: ['mit', 'dependencies'] },
       {
+        id: 'about.themeCredits',
+        label: 'Colour theme palettes',
+        keywords: ['credits', 'licence', 'license', 'catppuccin', 'rose pine', 'gruvbox', 'nord'],
+      },
+      {
         id: 'about.signalCli',
         label: 'signal-cli',
         keywords: ['gpl', 'source', 'licence', 'license', 'bundled'],

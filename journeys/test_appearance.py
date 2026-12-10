@@ -1,5 +1,6 @@
 """Themes and the TUI layout (DECISIONS T4, T5): what is really painted and where it sits, in real WebKitGTK."""
 import re
+from pathlib import Path
 
 from common import (
     JUMP_PILL,
@@ -20,6 +21,7 @@ from harness import journey
 
 THEME_TAGS = ('snowdrop-theme', 'snowdrop-plugins', 'snowdrop-custom-css')
 BG_CHAT = colour_of('var(--snowdrop-bg-chat)')
+SHOTS = Path(__file__).parent / 'shots'
 
 
 def rgb(text):
@@ -37,6 +39,9 @@ def choose_theme(page, theme_id):
     # stylesheet (a dialog's, the composer's popover) lands after them; the app then moves them back on its next
     # apply, as designed. Only a switch with nothing displaced must leave them alone.
     page.eval('(window.__inPlace = %s.every((id, i, ids) => document.head.children[document.head.children.length - ids.length + i]?.id === id), window.__moves = 0, true)' % (list(THEME_TAGS),))
+    # 23 cards in family groups run past one screen: bring the card into view first, as a scroll would.
+    page.eval(f'(document.querySelector("[data-theme-card={theme_id}]").scrollIntoView({{ block: "center" }}), true)')
+    settle(page, 100)
     page.click(f'[data-theme-card="{theme_id}"]')
     page.wait_for(f'document.documentElement.getAttribute("data-theme") === {theme_id!r}')
     page.key('Escape')
@@ -86,6 +91,42 @@ def theme_switch_keeps_style_tags_and_repaints(page):
         assert painted == wanted, f'{theme_id}: painted {painted}, the theme says {wanted}'
     page.expect(f'{BG_CHAT} === {before!r}')
     assert undisplaced >= 2, f'only {undisplaced} switches found the tags in place: the no-move check hardly ran'
+
+
+FAMILIES = ['Snowdrop', 'Rosé Pine', 'Catppuccin', 'Gruvbox', 'Nord', 'Everforest', 'Tokyo Night', 'Dracula', 'Kanagawa']
+GROUP_NAMES = (
+    '[...document.querySelectorAll("[role=radiogroup] [role=group]")]'
+    '.map((g) => document.getElementById(g.getAttribute("aria-labelledby")).textContent)'
+)
+
+
+@journey()
+def themes_are_grouped_by_family_and_every_new_family_repaints(page):
+    """Settings > Appearance shows the 23 themes in family groups (Snowdrop's four first, variants of a family side by side); choosing a theme from a palette family, dark or light, paints the chat with that theme's own background and sets its accent, and Dusk comes back."""
+    open_conversation(page, 'dm-priya')
+    page.key(',', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    click_text(page, '[role=dialog] button', 'Appearance')
+    page.wait_for('!!document.querySelector("[data-theme-card=dusk]")')
+    settle(page, 200)
+    page.expect('document.querySelectorAll("[data-theme-card]").length === 23', 'not all 23 built-in themes are offered')
+    assert page.eval(GROUP_NAMES) == FAMILIES, page.eval(GROUP_NAMES)
+    first, second = page.rect('[data-theme-card=rose-pine]'), page.rect('[data-theme-card=rose-pine-moon]')
+    assert abs(first['y'] - second['y']) < 2 and second['x'] > first['x'], 'the variants of a family are not side by side'
+    SHOTS.mkdir(exist_ok=True)
+    page.shot(SHOTS / 'themes-picker.png')
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+
+    for theme_id in ('rose-pine', 'catppuccin-latte', 'gruvbox-dark', 'kanagawa-lotus', 'tokyo-night-day', 'nord', 'dusk'):
+        choose_theme(page, theme_id)
+        quiet(page)
+        painted, wanted = chat_paint(page)
+        assert painted == wanted, f'{theme_id}: painted {painted}, the theme says {wanted}'
+        page.expect(f'document.documentElement.getAttribute("data-theme") === {theme_id!r}')
+        if theme_id in ('rose-pine', 'catppuccin-latte'):
+            page.shot(SHOTS / f'themes-{theme_id}.png')
+    page.expect('document.documentElement.getAttribute("data-theme") === "dusk"')
 
 
 # ------------------------------------------------------------------ T5

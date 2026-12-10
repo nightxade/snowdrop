@@ -2,6 +2,7 @@
  * Built-in themes as token overrides on top of tokens.css (which *is* Dusk).
  * Raw colour values are allowed here and in tokens.css only (PLAN §7).
  */
+import { PALETTE_THEMES } from './palettes';
 import type { TokenOverrides } from './tokens';
 
 export type ThemeKind = 'dark' | 'light';
@@ -10,6 +11,8 @@ export interface Theme {
   id: string;
   name: string;
   description: string;
+  /** The family the picker groups it under ("Rosé Pine", "Catppuccin"…); absent means Snowdrop's own. */
+  family?: string | undefined;
   kind: ThemeKind;
   tokens: TokenOverrides;
   /** Extra CSS appended after the token block (for effects tokens can't express). */
@@ -158,7 +161,30 @@ export const HIGH_CONTRAST: Theme = {
   preview: ['#000000', '#111111', '#ffffff', '#7fd6b0'],
 };
 
-export const BUILTIN_THEMES: readonly Theme[] = [DUSK, MIDNIGHT, LINEN, HIGH_CONTRAST];
+/** Snowdrop's own four first, then the palette families (src/core/themes/palettes.ts). */
+export const BUILTIN_THEMES: readonly Theme[] = [
+  DUSK,
+  MIDNIGHT,
+  LINEN,
+  HIGH_CONTRAST,
+  ...PALETTE_THEMES,
+];
+
+export const SNOWDROP_FAMILY = 'Snowdrop';
+
+/** Themes grouped by family, in first-appearance order; a theme with no family is Snowdrop's own. */
+export function groupThemesByFamily(
+  themes: readonly Theme[],
+): { family: string; themes: Theme[] }[] {
+  const groups: { family: string; themes: Theme[] }[] = [];
+  for (const theme of themes) {
+    const family = theme.family ?? SNOWDROP_FAMILY;
+    const group = groups.find((g) => g.family === family);
+    if (group) group.themes.push(theme);
+    else groups.push({ family, themes: [theme] });
+  }
+  return groups;
+}
 
 export const DEFAULT_THEME_ID = DUSK.id;
 
