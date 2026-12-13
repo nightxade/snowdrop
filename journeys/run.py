@@ -100,7 +100,7 @@ def run_one(entry, base_url, shots, phases=None):
 
         settings = harness._merged(settings or {}, {'connection': {'backend': 'signal-cli', 'daemonUrl': '/signal-cli'}})
         try:
-            world = daemon_world.World(entry.get('receive', 'on-connection'))
+            world = daemon_world.World(entry.get('receive', 'on-connection'), entry.get('linked', True))
         except daemon_world.WorldError as exc:
             return (failing_line(exc), str(exc), exc, None)
         base_url = world.url

@@ -101,7 +101,7 @@ def pump_until(predicate, timeout_ms):
 JOURNEYS = []
 
 
-def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False, backend='mock', receive='on-connection', open_page=None):
+def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False, backend='mock', receive='on-connection', open_page=None, linked=True):
     """Registers a journey: `def name(page)`. `query` is added to the app's URL
     (for example `journeyCatchUp=held`, a demo that acts like a patched signal-cli).
 
@@ -134,6 +134,8 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
     and the page's clock is the real one. `receive` is the daemon's `--receive-mode`. A daemon journey starts with
     the page closed and opens it with `page.open()` itself (`open_page=True` has the runner do it first): the app
     reads its contacts when it connects and does not see one the account accepts later, so the cast comes first.
+    `linked=False` starts the daemon with no account: the journey links it, with `world.phone()` as the phone that
+    scans the code (`world.approve_link(page)`).
     """
     if callable(query):
         raise TypeError('write @journey() with parentheses: a bare @journey registers nothing')
@@ -163,6 +165,7 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
                 'backend': backend,
                 'receive': receive,
                 'open_page': open_page,
+                'linked': linked,
             }
         )
         return fn
@@ -251,6 +254,8 @@ if (__DAEMON__) (function () {
     if (!request) return pending;
     return pending.then(function (res) {
       return res.clone().json().then(function (body) {
+        // The link code the app shows as a QR code, for a journey in which a fake phone scans it (`__linkUri`).
+        if (request.method === 'startLink' && body && body.result) window.__linkUri = body.result.deviceLinkUri;
         if (!(body && body.error)) return res;
         window.__rpcErrors.push([request.method, body.error.code, String(body.error.message), JSON.stringify(body.error.data || null).slice(0, 160)]);
         if (!(request.method in empty && String(body.error.message).indexOf('not implemented yet') === 0)) return res;

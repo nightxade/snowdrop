@@ -95,7 +95,12 @@ def a_sticker_from_a_contact_is_drawn_in_the_chat(page, world):
     open_chat(page, ada)
     page.wait_for(chat_shows('look'))
     ada.sends_sticker(pack)
-    page.wait_for('!!document.querySelector("[data-snowdrop=message] img")', ARRIVAL_MS)
+    sticker = '[data-snowdrop=message] img[data-snowdrop=sticker]'
+    # The image is that sticker: a loaded image (not the "Sticker" fallback chip) fetched through the daemon, and its pack opens by title.
+    page.wait_for(f'document.querySelector({sticker!r})?.src.startsWith("blob:") && document.querySelector({sticker!r}).naturalWidth > 0', ARRIVAL_MS)
+    page.click(sticker)
+    page.wait_for('document.querySelector("[data-snowdrop=sticker-pack]")?.closest("[role=dialog]")?.textContent.includes("Journey pack")', ARRIVAL_MS)
+    page.wait_for('document.querySelector("[data-snowdrop=sticker-pack]")?.closest("[role=dialog]")?.textContent.includes("1 sticker")', ARRIVAL_MS)
 
 
 @journey(backend='daemon')

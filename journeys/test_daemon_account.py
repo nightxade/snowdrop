@@ -3,7 +3,7 @@ The daemon tier, our own account: the profile (name, about, photo), the privacy 
 and linking.
 """
 from common import click_text, quiet
-from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, solid_png, until
+from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, solid_png, until, wait_for_row
 from harness import journey
 
 DIALOG = '[role=dialog]'
@@ -79,3 +79,41 @@ def choosing_a_profile_photo_writes_an_avatar_and_shows_it(page, world):
     page.key('Escape')
     page.wait_for(f'!document.querySelector("{DIALOG}")')
     page.wait_for(f'!!document.querySelector("{USER_PANEL} img")', ARRIVAL_MS)
+
+
+# The daemon implements `updateConfiguration` but its `version` string carries no `snowdrop-history.N`
+# (crates/daemon/src/dispatch.rs `version_string`), so Snowdrop's `phonePrivacy` feature is off: Settings keeps the choice
+# on this device and the phone is never told. Remove the marker when the daemon advertises the level.
+@journey(
+    backend='daemon',
+    known_bug='turning off read receipts in Settings never reaches our phone: Snowdrop does not call updateConfiguration as the daemon\'s version string does not advertise it',
+    fails_at='our phone to be sent the configuration with read receipts off',
+)
+def turning_off_read_receipts_in_settings_is_synced_to_our_phone(page, world):
+    """Settings > Privacy & security: we turn off Send read receipts: the setting flips, and our phone is sent the configuration with read receipts off (the daemon stores it and syncs it)."""
+    world.phone()
+    start(page, world)
+    open_settings_page(page, 'Privacy & security')
+    page.eval(
+        f'(() => {{ const l = [...document.querySelectorAll("{DIALOG} label")].find((l) => l.textContent.trim().startsWith("Send read receipts"));'
+        ' document.getElementById(l.htmlFor).click(); return 1; })()'
+    )
+    page.wait_for(f'document.querySelector("{DIALOG} [role=switch][aria-checked=false]") !== null', ARRIVAL_MS)
+    told = lambda: any(k.get('kind') == 'configuration' and k.get('read_receipts') is False for m in world.phone_sent('sync_kinds') for k in m['sync_kinds'] if isinstance(k, dict))
+    until(page, told, 'our phone to be sent the configuration with read receipts off', 4000)
+
+
+@journey(backend='daemon', linked=False)
+def linking_snowdrop_to_a_phone_shows_a_code_and_opens_the_account_once_scanned(page, world):
+    """A daemon with no account: the app asks to link, we name the device and show the code, our phone scans and approves it, and the app moves on to the account's chats (a contact's message arrives)."""
+    world.phone()
+    page.open()
+    page.wait_for('!!document.querySelector("[data-snowdrop=link-device]")', ARRIVAL_MS)
+    click_text(page, '[data-snowdrop=link-device] button', 'Show code')
+    page.wait_for('!!document.querySelector("[data-snowdrop=link-device] svg")', ARRIVAL_MS)
+    world.approve_link(page)
+    page.wait_for('/Linked as/.test(document.querySelector("[data-snowdrop=link-device]")?.textContent || "") || !document.querySelector("[data-snowdrop=link-device]")', 30000)
+    page.wait_for('!document.querySelector("[data-snowdrop=link-device]") && !!document.querySelector("[data-snowdrop=sidebar-header]")', 30000)
+    ada = world.contact('Ada')
+    ada.says('welcome aboard')
+    wait_for_row(page, ada)

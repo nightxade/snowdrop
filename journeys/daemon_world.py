@@ -220,7 +220,7 @@ class World:
     the page connects; `on-start` receives from the start, so the page misses what came before it.
     """
 
-    def __init__(self, receive='on-connection'):
+    def __init__(self, receive='on-connection', linked=True):
         self.dir = Path(tempfile.mkdtemp(prefix='snowdrop-journey-'))
         self.fake = None
         self.daemon = None
@@ -233,7 +233,8 @@ class World:
             self.preview = preview()
             self.url = self.preview.url
             self.fake = FakeSignal(self.dir)
-            self.account = self.fake.call('account', n=1)
+            # Unlinked: no account yet; `phone()` makes the phone that links it (see `approve_link`).
+            self.account = self.fake.call('account', n=1) if linked else None
             self.daemon = spawn(
                 [
                     str(daemon_binary()), '--config', str(self.dir),
@@ -295,13 +296,13 @@ class World:
         self._groups.append(group)
         return group
 
-    def sticker_pack(self, title='Journey pack', n=1, pack_id=None, pack_key=None):
+    def sticker_pack(self, title='Journey pack', n=1, pack_id=None, pack_key=None, installed=False):
         """A sticker pack on the fake CDN (`n` tiny stickers); returns what `Contact.sends_sticker` takes."""
         import base64
         pack = {'pack_id': pack_id or ('0a' * 16), 'pack_key': pack_key or ('bc' * 32)}
         webp = base64.b64encode(b'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00').decode()
         stickers = [{'id': i, 'emoji': '😀', 'data': webp} for i in range(n)]
-        self.fake.call('sticker_pack', title=title, stickers=stickers, **pack)
+        self.fake.call('sticker_pack', title=title, stickers=stickers, installed=installed, **pack)
         return pack
 
     def our_profile(self, given_name='Journey'):
@@ -324,6 +325,17 @@ class World:
         `phone_sent` shows. Call it before the page opens, so the daemon knows the device when it first sends."""
         self._phone_seen = []
         self.fake.call('phone')
+
+    def approve_link(self, page):
+        """The phone scans the link code the page shows and approves it (the daemon was started unlinked). Blocks
+        until the code is on the page; the page keeps running meanwhile."""
+        from harness import pump_until
+
+        if not pump_until(lambda: bool(page.eval('window.__linkUri || ""')), 15000):
+            raise WorldError('the page never asked the daemon for a link code')
+        # The page asks the daemon to finish the link as soon as it has the code; let it, as the fake waits for that.
+        pump_until(lambda: False, 500)
+        self.fake.call('approve_link', uri=page.eval('window.__linkUri'))
 
     def phone_sent(self, *keys):
         """What our phone was told (`sync_kinds`, `transcript`, ...) that carries all of `keys`, since `phone()`."""
