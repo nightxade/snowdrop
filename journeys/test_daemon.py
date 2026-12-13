@@ -7,65 +7,11 @@ Over HTTP neither signal-cli nor the daemon sends `receiveCatchingUp` / `receive
 build never holds its sidebar for a catch-up: what arrives shows as it arrives. The last journey pins that.
 """
 from common import COMPOSER, MESSAGE, PREVIEW, send
+from daemon_steps import (
+    PREVIEW_TEXTS, ROW, ROW_LABELS, TYPING_LINE, chat_shows, contact_has_received, open_chat, our_status, row_of, until, wait_for_row,
+)
 from daemon_world import ARRIVAL_MS
-from harness import ExpectationFailed, journey, pump_until
-
-ROW = '[data-snowdrop=conversation-row] [data-conversation-id]'
-TYPING_LINE = '[data-snowdrop=typing-line]'
-STATUS = '[data-snowdrop=message-status]'
-CONNECTION_BANNER = '[data-snowdrop=connection-banner]'
-PREVIEW_TEXTS = f'[...document.querySelectorAll({PREVIEW!r})].map((p) => p.textContent)'
-ROW_LABELS = f'[...document.querySelectorAll({ROW!r})].map((b) => b.getAttribute("aria-label"))'
-
-
-def row_of(contact):
-    """JS: the sidebar button of the chat with this contact (a contact the daemon has no name for is titled by number)."""
-    digits = ''.join(ch for ch in contact.number if ch.isdigit())
-    return (
-        f'[...document.querySelectorAll({ROW!r})].find((b) => (b.getAttribute("aria-label") || "").replace(/\\D/g, "").includes({digits!r}))'
-    )
-
-
-def wait_for_row(page, contact):
-    page.wait_for(f'!!({row_of(contact)})', ARRIVAL_MS)
-
-
-def open_chat(page, contact):
-    """Clicks the contact's chat in the sidebar, as a user would, and waits for the composer."""
-    wait_for_row(page, contact)
-    page.eval(
-        'for (const e of document.querySelectorAll("[data-journey-pick]")) e.removeAttribute("data-journey-pick");'
-        f' ({row_of(contact)}).setAttribute("data-journey-pick", ""); return 1;'
-    )
-    page.click('[data-journey-pick]')
-    page.wait_for(f'!!document.querySelector({COMPOSER!r})')
-
-
-def texts_in_chat(page):
-    return page.eval(f'[...document.querySelectorAll({MESSAGE!r})].map((m) => m.textContent)')
-
-
-def chat_shows(text, count=1):
-    """JS: exactly `count` messages of the open chat contain the text."""
-    return f'[...document.querySelectorAll({MESSAGE!r})].filter((m) => m.textContent.includes({text!r})).length === {count}'
-
-
-def until(page, predicate, what, timeout_ms=ARRIVAL_MS):
-    """Waits (the page keeps running) until a Python condition over the fake Signal holds."""
-    if not pump_until(predicate, timeout_ms):
-        raise ExpectationFailed(f'timed out after {timeout_ms} ms waiting for {what}')
-
-
-def contact_has_received(contact, text):
-    return lambda: text in contact.texts()
-
-
-def our_status(page, text):
-    """JS: the delivery state mark of our message with this text, or undefined."""
-    return (
-        f'[...document.querySelectorAll({MESSAGE!r})].find((m) => m.textContent.includes({text!r}))'
-        f'?.querySelector({STATUS!r})?.getAttribute("data-status")'
-    )
+from harness import journey
 
 
 @journey(backend='daemon')

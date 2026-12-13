@@ -1,0 +1,110 @@
+"""
+The daemon tier, receiving: each kind of message a contact can send, arriving through the fake Signal and the daemon, and
+what the user sees of it.
+"""
+from common import send
+from daemon_steps import ARRIVAL_MS, PNG, QUOTE, chat_shows, message_with, open_chat, until
+from harness import journey
+
+DELETED = 'document.body.textContent.includes("This message was deleted")'
+
+
+@journey(backend='daemon')
+def a_contact_quoting_our_message_shows_the_quote_above_their_reply(page, world):
+    """We send a message, the contact replies to it with a quote: their reply shows our message quoted above it."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('hello')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('hello'))
+    send(page, 'dinner at eight?')
+    until(page, lambda: 'dinner at eight?' in ada.texts(), 'the contact to receive the message')
+    ours = [m for m in ada.sent('text') if m['text'] == 'dinner at eight?'][0]
+    ada.replies_to('yes please', ours, quote_text='dinner at eight?')
+    page.wait_for(f'!!({message_with("yes please")})', ARRIVAL_MS)
+    page.wait_for(f'!!({message_with("yes please")}).querySelector({QUOTE!r})', ARRIVAL_MS)
+    page.expect(f'({message_with("yes please")}).querySelector({QUOTE!r}).textContent.includes("dinner at eight?")', 'the quote does not show our message')
+
+
+@journey(backend='daemon')
+def a_mention_of_us_shows_as_a_mention(page, world):
+    """A contact writes a message that mentions us: the message shows the mention as a mention (not the placeholder character). The cast's mention command writes to a direct chat."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('hello')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('hello'))
+    ada.mentions_us('￼ is here', 0)
+    open_chat(page, ada)
+    page.wait_for(f'!!({message_with("is here")})', ARRIVAL_MS)
+    page.wait_for(f'!!({message_with("is here")}).querySelector("[class*=_mention_]")', ARRIVAL_MS)
+    page.expect(f'!!({message_with("is here")}).querySelector("[class*=_mention_]")', 'the mention shows as plain text')
+    page.expect(f'!({message_with("is here")}).textContent.includes("\\ufffc")', 'the placeholder character shows')
+
+
+@journey(backend='daemon')
+def a_file_and_an_image_from_a_contact_show_in_the_chat(page, world):
+    """The contact sends a text file and then an image: the file shows by name, and the image loads and is drawn."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('files coming')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('files coming'))
+    ada.sends_file('minutes.txt', 'text/plain', text='the minutes')
+    page.wait_for(f'!!({message_with("the minutes")})', ARRIVAL_MS)
+    page.wait_for(f'({message_with("the minutes")}).textContent.includes("minutes.txt")', ARRIVAL_MS)
+    ada.sends_file('dot.png', 'image/png', text='a picture', data=PNG)
+    page.wait_for(f'!!({message_with("a picture")})', ARRIVAL_MS)
+    page.wait_for(f'(() => {{ const i = ({message_with("a picture")}).querySelector("img"); return !!i && i.complete && i.naturalWidth > 0; }})()', ARRIVAL_MS)
+
+
+@journey(backend='daemon')
+def a_contacts_edit_replaces_their_text_and_marks_it_edited(page, world):
+    """The contact edits a message they sent: the chat shows the new text marked edited, and the old text is gone."""
+    ada = world.contact('Ada')
+    page.open()
+    first = ada.says('meet at sevn')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('meet at sevn'))
+    ada.edits(first, 'meet at seven')
+    page.wait_for(chat_shows('meet at seven'), ARRIVAL_MS)
+    page.expect(f'({message_with("meet at seven")}).textContent.includes("(edited)")', 'the edited message is not marked edited')
+    page.expect(chat_shows('meet at sevn', 0), 'the old text is still shown')
+
+
+@journey(backend='daemon')
+def a_contact_deleting_their_message_leaves_a_deleted_line(page, world):
+    """The contact deletes a message for everyone: the chat shows that the message was deleted, not its text."""
+    ada = world.contact('Ada')
+    page.open()
+    first = ada.says('oops wrong chat')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('oops wrong chat'))
+    ada.deletes(first)
+    page.wait_for(DELETED, ARRIVAL_MS)
+    page.expect(chat_shows('oops wrong chat', 0), 'the deleted text is still shown')
+
+
+@journey(backend='daemon')
+def a_sticker_from_a_contact_is_drawn_in_the_chat(page, world):
+    """The contact sends a sticker of a pack: the chat draws it (the sticker image loads through the daemon)."""
+    ada = world.contact('Ada')
+    pack = world.sticker_pack()
+    page.open()
+    ada.says('look')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('look'))
+    ada.sends_sticker(pack)
+    page.wait_for('!!document.querySelector("[data-snowdrop=message] img")', ARRIVAL_MS)
+
+
+@journey(backend='daemon')
+def a_contact_setting_the_disappearing_timer_shows_a_line_in_the_chat(page, world):
+    """The contact turns on disappearing messages for the chat: a line in the chat says the timer changed."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('hi')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('hi'))
+    ada.sets_timer(3600)
+    page.wait_for('/disappearing/i.test(document.body.textContent) && /1 hour/i.test(document.body.textContent)', ARRIVAL_MS)

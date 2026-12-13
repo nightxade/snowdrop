@@ -295,6 +295,41 @@ class World:
         self._groups.append(group)
         return group
 
+    def sticker_pack(self, title='Journey pack', n=1, pack_id=None, pack_key=None):
+        """A sticker pack on the fake CDN (`n` tiny stickers); returns what `Contact.sends_sticker` takes."""
+        import base64
+        pack = {'pack_id': pack_id or ('0a' * 16), 'pack_key': pack_key or ('bc' * 32)}
+        webp = base64.b64encode(b'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00').decode()
+        stickers = [{'id': i, 'emoji': '😀', 'data': webp} for i in range(n)]
+        self.fake.call('sticker_pack', title=title, stickers=stickers, **pack)
+        return pack
+
+    def our_profile(self, given_name='Journey'):
+        """Our own profile exists (at the fake's profile server, and as our phone's storage holds it), as it does for a
+        real linked account. Needed before anything that uses our profile key: making a group, editing our profile.
+        Call it after the contacts are made and before the page opens."""
+        self.fake.call('our_profile', given_name=given_name)
+
+    def profile_writes(self):
+        """How many times our profile was written to the server, and the body of the last write (`(count, last)`)."""
+        reply = self.fake.call('profile_writes')
+        return reply['count'], reply['last']
+
+    def accepts_uploads(self):
+        """The fake Signal takes the attachments we send (it hands out upload forms and the fake CDN takes the bytes)."""
+        self.fake.call('accept_uploads')
+
+    def phone(self):
+        """Our phone, the account's primary device: it is told what we do on this device (sync messages), which
+        `phone_sent` shows. Call it before the page opens, so the daemon knows the device when it first sends."""
+        self._phone_seen = []
+        self.fake.call('phone')
+
+    def phone_sent(self, *keys):
+        """What our phone was told (`sync_kinds`, `transcript`, ...) that carries all of `keys`, since `phone()`."""
+        self._phone_seen += self.fake.call('inbox', who='phone')['messages']
+        return [m for m in self._phone_seen if all(k in m for k in keys)]
+
     def drop_connections(self):
         """The server closes the daemon's chat connection; the daemon reconnects by itself."""
         self.fake.call('drop_connections')
@@ -352,6 +387,50 @@ class Contact:
         if author is not None:
             fields['target_author'] = author
         return self._call('reacts', **fields)['timestamp']
+
+    def replies_to(self, text, to, quote_text='', author=None):
+        """Writes `text` quoting the message sent at `to` (a timestamp or an inbox dict). The quoted message is ours
+        unless `author` (an ACI) says otherwise; for their own message, pass `author=ada.aci`."""
+        stamp = to['timestamp'] if isinstance(to, dict) else to
+        fields = {'text': text, 'quote_timestamp': stamp, 'quote_text': quote_text}
+        if author is not None:
+            fields['quote_author'] = author
+        return self._call('quotes', **fields)['timestamp']
+
+    def mentions_us(self, text, start, length=1):
+        """Writes `text` with a mention of us over `start`..`start + length` (UTF-16 units; the placeholder is U+FFFC)."""
+        return self._call('mentions', text=text, start=start, length=length)['timestamp']
+
+    def sends_file(self, name, content_type, text=None, size=64, data=None):
+        """Sends a message with one attachment (`data` is base64, else `size` filler bytes) and an optional caption."""
+        fields = {'name': name, 'content_type': content_type, 'size': size}
+        if text is not None:
+            fields['text'] = text
+        if data is not None:
+            fields['data'] = data
+        return self._call('attaches', **fields)['timestamp']
+
+    def deletes(self, target):
+        """Deletes their own message sent at `target` for everyone."""
+        return self._call('deletes', target_timestamp=target['timestamp'] if isinstance(target, dict) else target)['timestamp']
+
+    def edits(self, target, text):
+        """Edits their own message sent at `target`."""
+        return self._call('edits', target_timestamp=target, text=text)['timestamp']
+
+    def sends_sticker(self, pack, sticker_id=0, emoji='😀'):
+        """Sends a sticker of a pack made by `World.sticker_pack`."""
+        return self._call('sticks', pack_id=pack['pack_id'], pack_key=pack['pack_key'], sticker_id=sticker_id, emoji=emoji)['timestamp']
+
+    def sets_timer(self, seconds):
+        """Sets the chat's disappearing-messages timer (0: off)."""
+        return self._call('timer', seconds=seconds)['timestamp']
+
+    def sent(self, *keys):
+        """Every message this person has been sent so far that carries all of `keys` (`quote`, `reaction`, `delete`, `edit`,
+        `attachments`, `typing`, `timer_update`, ...), oldest first."""
+        self.inbox()
+        return [m for m in self._received if all(k in m for k in keys)]
 
     def _stamps(self, which):
         if not which:
