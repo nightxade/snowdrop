@@ -63,6 +63,9 @@ def choosing_a_profile_photo_writes_an_avatar_and_shows_it(page, world):
     start(page, world)
     count_before, _ = world.profile_writes()
     open_settings_page(page, 'My profile')
+    # Our own name reaches the page some time after it opens (and, under load, not within the wait): with no first name
+    # the editor says one is required and keeps Save off. The photo is what this journey is about, so the name is typed.
+    field(page, 'First name', 'Old')
     page.eval(
         f"(() => {{ const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob('{solid_png()}'), (c) => c.charCodeAt(0))], 'me.png', {{ type: 'image/png' }}));"
         f" const i = document.querySelector('{DIALOG} input[type=file]'); i.files = dt.files;"

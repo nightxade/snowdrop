@@ -77,6 +77,9 @@ def blocking_a_contact_and_unblocking_them_reaches_our_phone_both_times(page, wo
     page.wait_for(f'document.querySelector({REQUEST_BAR!r})?.getAttribute("data-state") === "blocked"', ARRIVAL_MS)
     until(page, lambda: any(ada.aci in item.get('acis', []) or item.get('blocked_acis', 0) for m in world.phone_sent('sync_kinds') for item in m['sync_kinds'] if isinstance(item, dict) and item.get('kind') == 'blocked'), 'our phone to be sent the block list with Ada')
     sent_so_far = len([1 for m in world.phone_sent('sync_kinds') for item in m['sync_kinds'] if isinstance(item, dict) and item.get('kind') == 'blocked'])
+    # The Block question is still closing when the bar already says blocked: until it has gone, the page behind it takes
+    # no clicks (the modal layer is up), and a click on Unblock would be swallowed.
+    page.wait_for('!document.querySelector("[role=dialog], [role=alertdialog]") && getComputedStyle(document.body).pointerEvents !== "none"', ARRIVAL_MS)
     click_text(page, f'{REQUEST_BAR} button', 'Unblock')
     confirm(page, 'Unblock')
     page.wait_for(f'!document.querySelector({REQUEST_BAR!r}) && !!document.querySelector({COMPOSER!r})', ARRIVAL_MS)

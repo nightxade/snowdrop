@@ -239,6 +239,7 @@ class World:
                 [
                     str(daemon_binary()), '--config', str(self.dir),
                     '--test-server', self.fake.hello['address'], '--test-ca', self.fake.hello['ca'],
+                    '--test-trust-root', self.fake.hello['trust_root'],
                     'daemon', '--http', f'127.0.0.1:{self.preview.daemon_port}', f'--receive-mode={receive}',
                 ],
                 stdout=subprocess.DEVNULL,
@@ -276,9 +277,10 @@ class World:
         """A person who can write to us. Known to the account (a profile is on file, nothing is fetched), and,
         unless `accepted=False`, someone we have accepted, so their chat is an ordinary one; otherwise they are
         a stranger, and the app shows their chat as a message request. They have no display name (the daemon
-        cannot set one yet): the app titles the chat by their number (`Contact.number`)."""
+        cannot set one yet): the app titles the chat by their number (`Contact.number`). Like a contact whose
+        profile key we hold, they take sealed sender (the daemon sends typing sealed only, as signal-cli does)."""
         n = len(self._contacts) + 1
-        reply = self.fake.call('contact', n=n, befriend=True)
+        reply = self.fake.call('contact', n=n, befriend=True, sealed=True)
         contact = Contact(self, name, n, reply)
         self._contacts.append(contact)
         if accepted:
