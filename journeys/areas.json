@@ -44,6 +44,17 @@
       "why": "tooling that is not part of the journey bundle or the runner (fuzz.py only runs with --fuzz; the daemon tier only with --backend daemon)"
     },
     {
+      "match": [
+        "src/app/configTier/**",
+        "src/app/journeyConfigTier.ts",
+        "src/core/configTier/**",
+        "src/core/stores/settingsTiers.ts",
+        "devserver/journeyConfig.ts"
+      ],
+      "run": ["config_tier", "appearance"],
+      "why": "the config tier and its journey bridge: the config_tier journeys, and appearance (what it paints)"
+    },
+    {
       "match": ["journeys/test_*.py"],
       "run": "self",
       "why": "a journey file runs its own journeys"

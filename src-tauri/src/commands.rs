@@ -732,6 +732,56 @@ pub fn app_set_close_to_tray(app: AppHandle, enabled: bool) {
     app.state::<Arc<tray::CloseToTray>>().set(enabled);
 }
 
+/// The plain config tier (`configdir.rs`): `None` when no config folder could be resolved or
+/// watched, in which case the window keeps every setting in encrypted storage.
+pub struct ConfigTier(pub Option<Arc<crate::configdir::ConfigService>>);
+
+fn config_service(tier: &State<'_, ConfigTier>) -> Result<Arc<crate::configdir::ConfigService>, Error> {
+    tier.0.clone().ok_or_else(|| Error::new(ErrorKind::Config, "Snowdrop's config folder is not available."))
+}
+
+/// Reads `config.json`, `themes/*.json` and `custom.css`. Readable without the vault key: the
+/// tier holds nothing that names a person, conversation or message, and the look is applied
+/// before the unlock screen.
+#[tauri::command]
+pub async fn config_tier_read(tier: State<'_, ConfigTier>) -> Result<crate::configdir::ConfigSnapshot, Error> {
+    let _t = CommandTimer::start("config_tier_read");
+    let service = config_service(&tier)?;
+    tauri::async_runtime::spawn_blocking(move || service.read())
+        .await
+        .map_err(|_| Error::new(ErrorKind::Internal, "config read panicked"))
+}
+
+/// Writes one config file atomically, unless it changed on disk since the window read it
+/// (`base` is what the window saw; the reply then carries what is there now).
+#[tauri::command]
+pub async fn config_tier_write(
+    tier: State<'_, ConfigTier>,
+    rel: String,
+    text: String,
+    base: Option<String>,
+) -> Result<crate::configdir::WriteOutcome, Error> {
+    let _t = CommandTimer::start("config_tier_write");
+    let service = config_service(&tier)?;
+    tauri::async_runtime::spawn_blocking(move || service.write(&rel, &text, base.as_deref()))
+        .await
+        .map_err(|_| Error::new(ErrorKind::Internal, "config write panicked"))?
+}
+
+/// Removes one config file (a symlink is unlinked, never its target), under the same guard.
+#[tauri::command]
+pub async fn config_tier_remove(
+    tier: State<'_, ConfigTier>,
+    rel: String,
+    base: Option<String>,
+) -> Result<crate::configdir::WriteOutcome, Error> {
+    let _t = CommandTimer::start("config_tier_remove");
+    let service = config_service(&tier)?;
+    tauri::async_runtime::spawn_blocking(move || service.remove(&rel, base.as_deref()))
+        .await
+        .map_err(|_| Error::new(ErrorKind::Internal, "config remove panicked"))?
+}
+
 /// Web links and `mailto:` links; judged exactly as given (no trimming), so
 /// what passes is what gets opened. A `mailto:` link with an `attach` or
 /// `attachment` parameter is refused: some mail clients attach the named

@@ -61,6 +61,9 @@ pub struct StoragePaths {
     /// only invite a race against whatever else in the process touches
     /// process-wide environment state (e.g. two tests running in parallel).
     pub external_override: bool,
+    /// Snowdrop's plain config folder (`configdir.rs`, `$XDG_CONFIG_HOME/snowdrop`). Erase
+    /// deletes it (a symlink is unlinked, never followed); sign-out keeps it.
+    pub config_dir: Option<PathBuf>,
 }
 
 impl StoragePaths {
@@ -71,7 +74,13 @@ impl StoragePaths {
             app_data_dir,
             log_file,
             external_override,
+            config_dir: None,
         }
+    }
+
+    pub fn with_config_dir(mut self, config_dir: PathBuf) -> Self {
+        self.config_dir = Some(config_dir);
+        self
     }
 }
 
@@ -668,6 +677,11 @@ impl<S: SecretStore> StorageService<S> {
         remove_dir_best_effort(&bin_dir(&self.paths.app_data_dir), &mut failures);
         if let Some(log_file) = self.paths.log_file.clone() {
             remove_log_files_best_effort(&log_file, &mut failures);
+        }
+        // The plain config folder too (docs/ENCRYPTION.md, "Two tiers"). A symlink to a dotfiles
+        // folder is only unlinked; sign-out leaves all of it.
+        if let Some(config_dir) = self.paths.config_dir.clone() {
+            failures.extend(crate::configdir::erase_config_dir(&config_dir));
         }
 
         // Erase and sign-out release the lock while their hooks run, so the
@@ -1712,6 +1726,70 @@ mod tests {
 
         svc.sign_out().unwrap();
         assert!(installed_binary.exists(), "sign-out must not remove the installed signal-cli binary");
+    }
+
+    fn service_with_config(fx: &Fixture, config: PathBuf) -> StorageService<Arc<FakeStore>> {
+        let runtime = fx.base.path().join("runtime");
+        StorageService::new(
+            fx.paths().with_config_dir(config),
+            Arc::new(FakeStore::new()),
+            fake_runtime_resolver(runtime),
+        )
+    }
+
+    #[test]
+    fn erase_removes_the_config_folder() {
+        let fx = Fixture::new("erase-config-dir");
+        let config = fx.base.path().join("xdg/snowdrop");
+        fs::create_dir_all(config.join("themes")).unwrap();
+        fs::write(config.join("config.json"), b"{}").unwrap();
+        fs::write(config.join("themes/t.json"), b"{}").unwrap();
+        fs::write(config.join("custom.css"), b"a{}").unwrap();
+
+        let mut svc = service_with_config(&fx, config.clone());
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+
+        let (_, failures) = svc.erase_all("ERASE").unwrap();
+        assert!(failures.is_empty(), "{failures:?}");
+        assert!(!config.exists(), "erase must remove Snowdrop's config folder");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn erase_unlinks_a_symlinked_config_folder_and_keeps_the_dotfiles_target() {
+        let fx = Fixture::new("erase-config-symlink");
+        let dots = fx.base.path().join("dotfiles/snowdrop");
+        fs::create_dir_all(dots.join("themes")).unwrap();
+        fs::write(dots.join("config.json"), b"{}").unwrap();
+        fs::write(dots.join("themes/t.json"), b"{}").unwrap();
+        let config = fx.base.path().join("xdg/snowdrop");
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&dots, &config).unwrap();
+
+        let mut svc = service_with_config(&fx, config.clone());
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+
+        svc.erase_all("ERASE").unwrap();
+        assert!(fs::symlink_metadata(&config).is_err(), "the link goes");
+        assert!(dots.join("config.json").exists(), "the target in the dotfiles stays");
+        assert!(dots.join("themes/t.json").exists());
+    }
+
+    #[test]
+    fn sign_out_keeps_the_config_folder() {
+        let fx = Fixture::new("sign-out-config-dir");
+        let config = fx.base.path().join("xdg/snowdrop");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("config.json"), b"{}").unwrap();
+
+        let mut svc = service_with_config(&fx, config.clone());
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+
+        svc.sign_out().unwrap();
+        assert!(config.join("config.json").exists(), "sign-out keeps the config, as it keeps settings");
     }
 
     #[test]

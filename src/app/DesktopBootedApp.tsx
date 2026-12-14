@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import type { HydratedKeyValue, MessageRepository } from '@/core/persistence';
 import type { ThemeDocument } from '@/core/themes';
 import { App } from './App';
-import { createSnowdrop, type Snowdrop } from './createSnowdrop';
+import { createSnowdrop, type Snowdrop, type SnowdropOptions } from './createSnowdrop';
 import { installBootHelpers } from './installBootHelpers';
 import { SnowdropProvider } from './SnowdropProvider';
 
@@ -23,6 +23,8 @@ export interface DesktopBootedAppProps {
    * function that flushes everything pending before the window closes.
    */
   registerFlusher?: (flusher: () => Promise<void>) => void;
+  /** The config folder, read and migrated by `StorageGate`; none if it is not usable. */
+  configTier?: SnowdropOptions['configTier'];
 }
 
 const log = createLogger('app');
@@ -39,6 +41,7 @@ export function DesktopBootedApp({
   repository,
   document,
   registerFlusher,
+  configTier,
 }: DesktopBootedAppProps) {
   const [{ snowdrop, safeMode }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -49,6 +52,7 @@ export function DesktopBootedApp({
         safeMode: safe,
         storage,
         repository,
+        ...(configTier ? { configTier } : {}),
       }),
       safeMode: safe,
     };
@@ -159,6 +163,8 @@ function BootedInstance({
       await snowdrop.abortInFlight();
       snowdrop.flush();
       await Promise.all([
+        // Settings changed in the last moments reach the config folder before the window closes.
+        snowdrop.flushConfig(),
         storage
           .flush()
           .catch(ignored('quitting: a write storage refused has nowhere left to be reported')),

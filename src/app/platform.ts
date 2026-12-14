@@ -12,6 +12,7 @@ import {
   ignore,
   ignored,
 } from '@/core/lib';
+import type { ConfigTierPort } from '@/core/configTier';
 import type { NotificationApi, ShownNotification } from '@/core/services';
 import { isTauri } from '@/platform/detect';
 import { deferredAsync } from './deferredRepository';
@@ -40,6 +41,21 @@ export function desktopStorageAdmin(): StorageAdmin {
     platform().then((m) => m.createStorageAdmin()),
     'StorageAdmin',
   );
+}
+
+/**
+ * The plain config tier (docs/ENCRYPTION.md, "Two tiers"): Snowdrop's config folder, read, written
+ * and watched by the Rust side. Lazy, like the other desktop services, so `StorageGate` can read it
+ * before anything else has loaded.
+ */
+export function desktopConfigTier(): ConfigTierPort {
+  const port = platform().then((m) => m.tauriConfigTier());
+  return {
+    read: async () => (await port).read(),
+    write: async (rel, text, base) => (await port).write(rel, text, base),
+    remove: async (rel, base) => (await port).remove(rel, base),
+    onChange: async (handler) => (await port).onChange(handler),
+  };
 }
 
 /**

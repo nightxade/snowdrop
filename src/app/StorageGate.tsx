@@ -25,9 +25,15 @@ import storageStyles from '@/ui/features/onboarding/Storage.module.css';
 import { StorageUnavailable } from '@/ui/features/onboarding/StorageUnavailable';
 import { UnlockScreen } from '@/ui/features/onboarding/UnlockScreen';
 import { Button } from '@/ui/primitives';
-import { applyBootAppearance } from './bootAppearance';
+import type { ConfigTierPort } from '@/core/configTier';
+import { applyBootAppearance, applyConfigBootAppearance } from './bootAppearance';
+import { prepareConfigTier } from './configTier/migrate';
+import type { SnowdropOptions } from './createSnowdrop';
 import { createPersistence, discardUnreadableWebCache, type Persistence } from './persistence';
-import { installFlushBeforeClose } from './platform';
+import { desktopConfigTier, installFlushBeforeClose, isTauri } from './platform';
+
+/** What `createSnowdrop` takes to run on the config tier (`SnowdropOptions.configTier`). */
+export type ConfigTierBoot = NonNullable<SnowdropOptions['configTier']>;
 
 /** A no-op until `DesktopBootedApp` registers the real one (nothing to flush yet). */
 const NOOP_FLUSHER = () => Promise.resolve();
@@ -45,17 +51,27 @@ export interface StorageGateProps {
   children: (
     persistence: Persistence,
     registerFlusher: (flusher: () => Promise<void>) => void,
+    configTier: ConfigTierBoot | undefined,
   ) => ReactNode;
+  /**
+   * Snowdrop's plain config folder (docs/ENCRYPTION.md, "Two tiers"): read before unlock to paint
+   * the unlock screen, and migrated into once unlocked. Defaults to the desktop app's own; none in
+   * the browser build.
+   */
+  configTier?: ConfigTierPort | null;
 }
 
 type Phase =
   | { kind: 'checking' }
   | { kind: 'blocked'; status: StorageStatus }
   | { kind: 'booting' }
-  | { kind: 'ready'; persistence: Persistence }
+  | { kind: 'ready'; persistence: Persistence; configTier: ConfigTierBoot | undefined }
   | { kind: 'failed'; message: string };
 
-export function StorageGate({ admin, document, children }: StorageGateProps) {
+export function StorageGate({ admin, document, children, configTier }: StorageGateProps) {
+  const [tierPort] = useState<ConfigTierPort | null>(() =>
+    configTier === undefined ? (isTauri() ? desktopConfigTier() : null) : configTier,
+  );
   const [phase, setPhase] = useState<Phase>({ kind: 'checking' });
   const booting = useRef(false);
   // Composable indirection (task: "the gate holds a ref to the current
@@ -86,9 +102,24 @@ export function StorageGate({ admin, document, children }: StorageGateProps) {
       .webcacheKey()
       .then((keyBase64) => webCryptoCipher(fromBase64(keyBase64)))
       .then((cipher) => createPersistence({ cipher }))
-      .then((persistence) => {
+      .then(async (persistence) => {
         markStartup('storage opened');
-        setPhase({ kind: 'ready', persistence });
+        // Moves the config-tier settings out of the encrypted store into the config folder
+        // (once; interrupted runs finish next time). If the folder cannot be used, the settings
+        // simply stay where they are.
+        let tier: ConfigTierBoot | undefined;
+        if (tierPort) {
+          try {
+            const { snapshot, notices } = await prepareConfigTier({
+              port: tierPort,
+              storage: persistence.storage,
+            });
+            tier = { port: tierPort, snapshot, notices };
+          } catch (error) {
+            log.error('the config folder is not usable; settings stay in encrypted storage', error);
+          }
+        }
+        setPhase({ kind: 'ready', persistence, configTier: tier });
       })
       .catch((error: unknown) => {
         booting.current = false;
@@ -131,7 +162,11 @@ export function StorageGate({ admin, document, children }: StorageGateProps) {
 
   useEffect(() => {
     markStartup('first render');
-    if (document) applyBootAppearance(document);
+    if (document) {
+      applyBootAppearance(document);
+      // The config folder needs no vault key: the unlock screen paints in the user's real look.
+      if (tierPort) void applyConfigBootAppearance(document, tierPort);
+    }
     void checkStatus();
     // Intentionally runs once: every later transition comes from a screen
     // calling `route` with a fresh status, not from re-polling here.
@@ -147,7 +182,8 @@ export function StorageGate({ admin, document, children }: StorageGateProps) {
     return installFlushBeforeClose(() => flusherRef.current());
   }, []);
 
-  if (phase.kind === 'ready') return <>{children(phase.persistence, registerFlusher)}</>;
+  if (phase.kind === 'ready')
+    return <>{children(phase.persistence, registerFlusher, phase.configTier)}</>;
 
   if (phase.kind === 'checking' || phase.kind === 'booting') {
     return (

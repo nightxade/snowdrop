@@ -30,6 +30,8 @@ import {
   type KeyValueStorage,
   type MessageRepository,
   type PersistenceBinding,
+  type Subscribable,
+  type VersionedSchema,
 } from '@/core/persistence';
 import { BUILTIN_PLUGINS, PluginRuntime, Registries } from '@/core/plugins';
 import {
@@ -60,18 +62,25 @@ import {
 import {
   createSettingsSchema,
   createStores,
+  defaultSettings,
   localSchema,
   mergeLocalData,
   nextMuteEnd,
   mergeSpacesData,
+  parseSettings,
   selectLocalData,
+  selectPrivateSettingsData,
   selectSettingsData,
   selectSpacesData,
+  settingsSchema as baseSettingsSchema,
   spacesSchema,
   totalUnread,
   uiSelectors,
+  type PrivateSettingsData,
+  type SettingsState,
   type Stores,
 } from '@/core/stores';
+import type { ConfigSnapshot, ConfigTierPort } from '@/core/configTier';
 import { applyAppearance, toTheme, type ThemeDocument } from '@/core/themes';
 import { focusConversation, signOutFlowFor, signOutLabel, type AppAdmin } from '@/ui/hooks';
 import { withUiPlugins } from '@/ui/plugins';
@@ -82,6 +91,7 @@ import {
   DEFAULT_BACKEND,
   type BackendRegistration,
 } from './backends';
+import { ConfigSync } from './configTier/ConfigSync';
 import { registerCoreCommands } from './coreCommands';
 import {
   accountDataKeys,
@@ -147,6 +157,18 @@ export interface SnowdropOptions {
   safeMode?: boolean;
   /** The transports to choose from (tests); defaults to `BUILTIN_BACKENDS`. */
   backends?: BackendRegistry;
+  /**
+   * The plain config tier (docs/ENCRYPTION.md, "Two tiers"): the desktop app passes the folder it
+   * has read, and the settings that cannot name a person, conversation or message then live in its
+   * files, not in `storage`. Omitted in the browser build, which keeps every setting in storage.
+   */
+  configTier?: {
+    port: ConfigTierPort;
+    /** What was read (and migrated) before this instance was built. */
+    snapshot: ConfigSnapshot;
+    /** One-time notices from the migration. */
+    notices?: readonly string[];
+  };
 }
 
 export interface Snowdrop {
@@ -204,6 +226,8 @@ export interface Snowdrop {
   start(): Promise<void>;
   /** Writes debounced persisted state now (call on page hide). */
   flush(): void;
+  /** Writes pending settings to the config folder and waits for it (the close handshake). */
+  flushConfig(): Promise<void>;
   /**
    * The app is quitting: stops waiting on in-flight sends, link steps, history
    * pages and downloads. A send that was aborted ends as "may have sent".
@@ -268,14 +292,41 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     });
   };
   if (isHydrated(storage)) cleanups.push(storage.onWriteError(reportSaveFailure));
-  const settingsBinding = bindPersistence(
-    stores.settings,
-    storage,
-    settingsSchema,
-    selectSettingsData,
-    undefined,
-    reportSaveFailure,
-  );
+  // The plain config tier (docs/ENCRYPTION.md, "Two tiers"): read before this point and applied now,
+  // before anything reads the settings. From here the settings that cannot name a person,
+  // conversation or message are written to the config folder, and `storage` holds only the rest.
+  let configSync: ConfigSync | null = null;
+  if (options.configTier) {
+    const tier = options.configTier;
+    const sync = new ConfigSync({
+      settings: stores.settings,
+      port: tier.port,
+      scheduler,
+      notify: (message) => {
+        stores.ui.getState().pushToast({ message, kind: 'error', source: 'core' });
+      },
+    });
+    configSync = sync;
+    sync.applyInitial(tier.snapshot);
+    for (const message of tier.notices ?? [])
+      stores.ui.getState().pushToast({ message, kind: 'info', source: 'core' });
+    cleanups.push(() => {
+      sync.dispose();
+    });
+    void sync.start().catch((error: unknown) => {
+      createLogger('app').error('the config folder is not being watched', error);
+    });
+  }
+  const settingsBinding = options.configTier
+    ? bindPrivateSettings(stores.settings, storage, reportSaveFailure)
+    : bindPersistence(
+        stores.settings,
+        storage,
+        settingsSchema,
+        selectSettingsData,
+        undefined,
+        reportSaveFailure,
+      );
   // Spaces and local state bindings have one owner: `rebindToAccount` below
   // replaces them when a signal-cli account becomes known after boot, and the
   // owner disposes the previous ones first, so flush/persist/stopPersistence
@@ -930,9 +981,11 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     },
     flush: () => {
       flushBindings();
+      void configSync?.flush();
     },
     persist: async () => {
       flushBindingsStrictly();
+      await configSync?.flush();
       // An encrypted (hydrated) store writes through asynchronously; moving
       // on before it finishes would lose exactly the change that needed it.
       if (hasPendingWrites(storage)) await storage.flush();
@@ -951,6 +1004,8 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       persistenceStopped = true;
       persistenceEnded = true;
       disposeBindings();
+      // Nor to the config folder, which erase is about to delete.
+      configSync?.dispose();
     },
     syncContactsAndGroups: async () => {
       // Backends without an equivalent (the mock) lack the `contactSync`
@@ -1018,6 +1073,11 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
 
     flush() {
       flushBindings();
+      void configSync?.flush();
+    },
+
+    flushConfig() {
+      return configSync?.flush() ?? Promise.resolve();
     },
 
     async abortInFlight() {
@@ -1053,6 +1113,39 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       await step('sync', () => sync.stop());
     },
   };
+}
+
+/**
+ * With the config tier in use, `storage` holds only the private settings (the connection and each
+ * plugin's own settings), under the same key and in the same envelope, so older code that reads it
+ * still parses it (the config keys are simply missing and take their defaults).
+ */
+const privateSettingsSchema: VersionedSchema<PrivateSettingsData> = {
+  key: baseSettingsSchema.key,
+  version: baseSettingsSchema.version,
+  defaults: () => selectPrivateSettingsData(defaultSettings()),
+  parse: (data) => selectPrivateSettingsData(parseSettings(data)),
+};
+
+function bindPrivateSettings(
+  store: Subscribable<SettingsState>,
+  storage: KeyValueStorage,
+  onError: (error: unknown) => void,
+): PersistenceBinding {
+  // `bindPersistence` writes when the selected value's identity changes: a plugin switched on or
+  // off (which is not private) rebuilds the selection but must not write, so an unchanged one
+  // keeps its identity.
+  let last = selectPrivateSettingsData(store.getState());
+  let lastJson = JSON.stringify(last);
+  const select = (state: SettingsState): PrivateSettingsData => {
+    const next = selectPrivateSettingsData(state);
+    const json = JSON.stringify(next);
+    if (json === lastJson) return last;
+    last = next;
+    lastJson = json;
+    return next;
+  };
+  return bindPersistence(store, storage, privateSettingsSchema, select, undefined, onError);
 }
 
 /** The registration for the stored choice; the default before the user has chosen. */

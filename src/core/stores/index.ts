@@ -21,6 +21,7 @@ export * from './messages';
 export * from './removals';
 export * from './session';
 export * from './settings';
+export * from './settingsTiers';
 export * from './spaces';
 export * from './typing';
 export * from './ui';

@@ -581,6 +581,16 @@ unknown (replay everything currently held/available).
   best-effort deletes any `.window-state.json` left in the app config dir
   by a previous build that still had the plugin.
 
+## Config folder
+
+Plain settings files live in `$XDG_CONFIG_HOME/snowdrop/` (falling back to `~/.config/snowdrop/`
+when `XDG_CONFIG_HOME` is unset or not absolute): `config.json` (versioned; unknown keys are kept,
+stale ones ignored), `themes/*.json` (the theme import format) and `custom.css`. Snowdrop writes
+them atomically and watches them, so edits from your editor or dotfiles tools apply live. A file
+that fails to parse keeps the last good values and shows a notice. If the folder or a file is a
+symlink (dotfiles), writes go to the target and "Erase all local data" only removes the link. See
+[ENCRYPTION.md](ENCRYPTION.md#two-tiers) for what is stored there and why.
+
 ## Logs and troubleshooting
 
 - Everything Snowdrop logs — its own Rust code (`log::warn!`/`info!`/…),

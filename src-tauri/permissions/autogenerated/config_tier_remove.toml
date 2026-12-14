@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-config-tier-remove"
+description = "Enables the config_tier_remove command without any pre-configured scope."
+commands.allow = ["config_tier_remove"]
+
+[[permission]]
+identifier = "deny-config-tier-remove"
+description = "Denies the config_tier_remove command without any pre-configured scope."
+commands.deny = ["config_tier_remove"]

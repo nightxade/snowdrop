@@ -10,6 +10,7 @@ pub mod cancel;
 pub mod clipboard;
 pub mod commands;
 pub mod config;
+pub mod configdir;
 pub mod error;
 pub mod export_crypto;
 pub mod events;
@@ -267,7 +268,29 @@ pub fn run() {
             // The storage state machine (docs/ENCRYPTION.md): its own lock,
             // its own keys.json, held behind a std Mutex since every command
             // that touches it is a brief, synchronous critical section.
-            let storage_paths = storage::StoragePaths::new(app_data_dir.clone(), log_file, signal_cli_data_override.is_some());
+            // The plain, watched config tier (`configdir.rs`): `$XDG_CONFIG_HOME/snowdrop`.
+            // Without a resolvable folder the window keeps everything in encrypted storage.
+            let config_root = configdir::config_root();
+            let config_service = config_root.clone().and_then(|root| {
+                let events = app.handle().clone();
+                let emit: configdir::Emit = Arc::new(move |snapshot| {
+                    if let Err(error) = events.emit_to("main", configdir::EVENT_CONFIG_CHANGED, &snapshot) {
+                        log::warn!("couldn't forward a config change: {error}");
+                    }
+                });
+                match configdir::ConfigService::start(root, configdir::DEBOUNCE, emit) {
+                    Ok(service) => Some(Arc::new(service)),
+                    Err(error) => {
+                        log::warn!("the config folder isn't being watched: {error}");
+                        None
+                    }
+                }
+            });
+            app.manage(commands::ConfigTier(config_service.clone()));
+            let mut storage_paths = storage::StoragePaths::new(app_data_dir.clone(), log_file, signal_cli_data_override.is_some());
+            if let Some(root) = config_root {
+                storage_paths = storage_paths.with_config_dir(root);
+            }
             let mut storage_service =
                 storage::StorageService::new(storage_paths, secrets::KeyringStore::new(), Box::new(vault::resolve_runtime_dir));
             storage_service.setup()?;
@@ -303,6 +326,10 @@ pub fn run() {
             let service_for_erase = service.clone();
             let vault_for_erase = vault.clone();
             storage_service.add_on_erase(move || {
+                // The config folder is deleted next: stop watching it first.
+                if let Some(config) = &config_service {
+                    config.stop();
+                }
                 service_for_erase.forget_last_connect();
                 tauri::async_runtime::block_on(service_for_erase.stop_backend());
                 vault_for_erase.discard();
@@ -431,6 +458,9 @@ pub fn run() {
             commands::log_set_verbose,
             commands::log_recent,
             commands::log_open_folder,
+            commands::config_tier_read,
+            commands::config_tier_write,
+            commands::config_tier_remove,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Snowdrop");

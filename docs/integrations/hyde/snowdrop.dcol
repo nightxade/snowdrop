@@ -1,0 +1,37 @@
+${XDG_CONFIG_HOME}/snowdrop/themes/wallbash.json
+{
+  "id": "wallbash",
+  "name": "Wallbash",
+  "kind": "<wallbash_mode>",
+  "tokens": {
+    "bg-rail": "#<wallbash_pry3>",
+    "bg-sidebar": "#<wallbash_pry2>",
+    "bg-chat": "#<wallbash_pry1>",
+    "bg-elevated": "#<wallbash_pry2>",
+    "bg-floating": "#<wallbash_pry4>",
+    "bg-input": "#<wallbash_pry2>",
+    "bg-hover": "#<wallbash_txt1>14",
+    "bg-active": "#<wallbash_txt1>20",
+    "bg-selected": "#<wallbash_txt1>26",
+    "border": "#<wallbash_txt1>1a",
+    "border-strong": "#<wallbash_txt1>33",
+    "text": "#<wallbash_txt1>",
+    "text-strong": "#<wallbash_txt1>",
+    "text-muted": "#<wallbash_txt1>cc",
+    "text-faint": "#<wallbash_txt1>a6",
+    "text-on-accent": "#<wallbash_pry1>",
+    "text-link": "#<wallbash_1xa6>",
+    "accent": "#<wallbash_1xa6>",
+    "accent-hover": "#<wallbash_1xa5>",
+    "accent-active": "#<wallbash_1xa7>",
+    "accent-soft": "#<wallbash_1xa6>29",
+    "mention-bg": "#<wallbash_1xa6>1a",
+    "mention-bar": "#<wallbash_1xa6>",
+    "mention-pill-bg": "#<wallbash_1xa6>38",
+    "mention-pill-text": "#<wallbash_txt1>",
+    "focus-ring": "#<wallbash_1xa6>",
+    "code-bg": "#<wallbash_pry4>",
+    "spoiler-bg": "#<wallbash_txt1>40",
+    "scrollbar-thumb": "#<wallbash_txt1>40"
+  }
+}

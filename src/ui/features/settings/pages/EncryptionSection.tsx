@@ -767,6 +767,13 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
                   entry, and Snowdrop&rsquo;s own settings, spaces and drafts on this computer.
                 </li>
                 <li>
+                  <strong>Also deleted:</strong> Snowdrop&rsquo;s config folder, the plain files
+                  holding your look and behaviour settings, themes and custom CSS (
+                  <code>$XDG_CONFIG_HOME/snowdrop</code>, usually <code>~/.config/snowdrop</code>).
+                  If that folder, or a file in it, is a symlink (into your dotfiles, say), only the
+                  link is removed: what it points to is left alone.
+                </li>
+                <li>
                   <strong>Not deleted:</strong> your Signal account. This computer stays listed as a
                   linked device until you remove it yourself — on your phone, Signal → Settings →
                   Linked devices.

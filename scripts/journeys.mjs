@@ -13,8 +13,9 @@
 //   npm run journeys -- esc_from_composer one or more, by name
 //   npm run journeys -- --no-build        reuse dist-journey/ as it is
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -150,6 +151,9 @@ async function waitForServer(url, child) {
   throw new Abort('vite preview did not start in time');
 }
 
+/** The temp config folder this run made, removed at the end. */
+let configDir = null;
+
 let interrupted = null;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
@@ -214,6 +218,10 @@ async function main() {
   if (existsSync(path.join(root, 'dist')) && bundleHas(path.join(root, 'dist'), DRIVER_MARKER))
     throw new Abort('dist/ contains the journey driver: the normal build must not');
 
+  // The journeys' stand-in for the config folder (devserver/journeyConfig.ts): a fresh temp
+  // directory, never the user's real ~/.config/snowdrop.
+  configDir = mkdtempSync(path.join(tmpdir(), 'snowdrop-journey-config-'));
+  process.env.SNOWDROP_JOURNEY_CONFIG_DIR = configDir;
   const port = await freePort();
   const url = `http://127.0.0.1:${port}/`;
   const preview = start(
@@ -254,5 +262,6 @@ try {
   status = 1;
 } finally {
   await stopAll();
+  if (configDir) rmSync(configDir, { recursive: true, force: true });
 }
 process.exit(interrupted ? 130 : status);

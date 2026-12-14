@@ -182,6 +182,22 @@ As defense in depth against a vault manifest left over from before this allowlis
 
 You own that data. The app shows a notice that it's unencrypted.
 
+## Two tiers
+
+Desktop settings live in two places. The rule: a setting is plain (`config`) only if its value
+cannot hold a conversation id, number, UUID, name, URL, path or message text; everything else, and
+anything unclassified, is `private` and stays in the encrypted store. One table
+(`src/core/stores/settingsTiers.ts`) classifies each key with a reason, and a test fails on an
+unclassified key.
+
+Plaintext now, in `$XDG_CONFIG_HOME/snowdrop/` (default `~/.config/snowdrop/`): `config.json`
+(appearance, notification and behaviour toggles, keybinds, plugin on/off), `themes/*.json`, and
+`custom.css`. Why: so dotfiles and tools like HyDE wallbash can manage the look, and so the unlock
+screen can paint in your real theme. Private: the connection (backend, account, URLs, program
+path), plugin settings (free text such as alert keywords), spaces, drafts and all other data.
+"Erase all local data" deletes the config folder (a symlink is unlinked, never followed); sign-out
+keeps it. The browser build has no files and keeps everything in its own storage.
+
 ## Web cache
 
 The message cache (IndexedDB) and the key-value store (localStorage) are encrypted with the web cache key, which is fetched once over IPC after unlock.

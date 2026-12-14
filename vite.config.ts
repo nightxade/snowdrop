@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Connect, type Plugin, type ProxyOptions } from 'vite';
 import { contentSecurityPolicy, isTauriBuild } from './devserver/csp.ts';
 import { emojibaseAssets } from './devserver/emojibase.ts';
+import { journeyConfig } from './devserver/journeyConfig.ts';
 import { rustCrateNotices, thirdPartyNotices } from './devserver/notices.ts';
 import { checkSignalCliRequest } from './devserver/signalCliGuard.ts';
 
@@ -69,6 +70,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       signalCliGuard(),
+      journeyConfig(),
       emojibaseAssets(),
       contentSecurityPolicy({ desktop }),
       thirdPartyNotices({ bundled }),

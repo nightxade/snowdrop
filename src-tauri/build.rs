@@ -47,6 +47,9 @@ fn main() {
             "log_set_verbose",
             "log_recent",
             "log_open_folder",
+            "config_tier_read",
+            "config_tier_write",
+            "config_tier_remove",
         ])),
     )
     .expect("failed to run tauri-build");

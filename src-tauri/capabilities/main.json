@@ -48,6 +48,9 @@
     "allow-frontend-log",
     "allow-log-set-verbose",
     "allow-log-recent",
-    "allow-log-open-folder"
+    "allow-log-open-folder",
+    "allow-config-tier-read",
+    "allow-config-tier-write",
+    "allow-config-tier-remove"
   ]
 }

@@ -3553,6 +3553,27 @@ accessibility.
   StorageSetup.test.tsx, StorageUnavailable.test.tsx and RestartRequiredScreen.test.tsx; ui/features/
   settings/pages/EncryptionSection.test.tsx (erase cases).
 
+### H17. Two storage tiers: config files and the encrypted store
+
+- **Rule**: Every settings key, and every other persisted datum, is classified `config` or `private`
+  in one table (`core/stores/settingsTiers.ts`; other data in `PERSISTED_DATA_TIERS`). A key is
+  `config` only if its value cannot hold a conversation id, phone number, UUID, name, URL, path or
+  message text: look, behaviour toggles, keybinds, plugin on/off, themes and custom CSS. Anything
+  else, and anything unknown, is `private`. A mixed key is split (`plugins.*.enabled` is config,
+  `plugins.*.settings` private). On the desktop, config lives as plain files in
+  `$XDG_CONFIG_HOME/snowdrop/` (`config.json`, `themes/*.json`, `custom.css`), written atomically
+  (a symlinked file or folder stays a symlink), watched, and untrusted on read (theme import
+  validation, CSS sanitiser). A bad file keeps the last good values and shows a notice naming it.
+  The first run moves config keys out of the encrypted store only after the files are written and
+  read back; an existing `config.json` wins. "Erase all local data" deletes the config folder
+  (unlinking, never following, a symlink); sign-out keeps it. The browser build keeps everything in
+  its storage.
+- **Why**: Dotfiles and tools such as HyDE wallbash need to manage Snowdrop's look, which cannot be
+  done through an encrypted store, and nothing in the config tier may leak who the user talks to.
+- **Pinned by**: core/stores/settingsTiers.test.ts; app/persistedDataTiers.test.ts;
+  app/configTier/*.test.ts; app/createSnowdrop.configTier.test.ts; src-tauri configdir.rs and
+  storage.rs tests; EncryptionSection.test.tsx (erase copy).
+
 ---
 
 ## G. signal-cli patches and their wire rules

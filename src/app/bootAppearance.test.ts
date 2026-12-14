@@ -6,8 +6,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { APPEARANCE_BOOT_KEY } from '@/core/persistence';
-import { clearAppearance } from '@/core/themes';
-import { applyBootAppearance } from './bootAppearance';
+import { clearAppearance, exportTheme, STYLE_IDS } from '@/core/themes';
+import { applyBootAppearance, applyConfigBootAppearance } from './bootAppearance';
+import { createMemoryConfigTier } from './configTier/memoryPort';
 
 afterEach(() => {
   localStorage.removeItem(APPEARANCE_BOOT_KEY);
@@ -43,5 +44,63 @@ describe('applyBootAppearance', () => {
     localStorage.setItem(APPEARANCE_BOOT_KEY, 'not json');
     applyBootAppearance(document);
     expect(document.documentElement.hasAttribute('data-shell')).toBe(false);
+  });
+});
+
+/** The config tier is plain files, readable before the vault is unlocked. */
+describe('applyConfigBootAppearance', () => {
+  const theme = exportTheme({
+    id: 'wallbash',
+    name: 'Wallbash',
+    kind: 'light',
+    tokens: { 'bg-chat': '#fafafa', text: '#101010', accent: '#336699' },
+    css: '',
+  });
+
+  it('paints the unlock screen from config.json, its theme file and custom.css', async () => {
+    const port = createMemoryConfigTier({
+      'config.json': JSON.stringify({
+        appearance: { themeId: 'wallbash', density: 'compact', accent: '#ff0066' },
+      }),
+      'themes/wallbash.json': theme,
+      'custom.css': '.marker { color: red; }',
+    });
+    await applyConfigBootAppearance(document, port);
+    const root = document.documentElement;
+    expect(root.getAttribute('data-theme')).toBe('wallbash');
+    expect(root.getAttribute('data-theme-kind')).toBe('light');
+    expect(root.getAttribute('data-density')).toBe('compact');
+    expect(document.getElementById(STYLE_IDS.theme)?.textContent).toContain('#ff0066');
+    expect(document.getElementById(STYLE_IDS.customCss)?.textContent).toContain('.marker');
+  });
+
+  it('uses Dusk when the named theme file is missing', async () => {
+    const port = createMemoryConfigTier({
+      'config.json': JSON.stringify({ appearance: { themeId: 'wallbash' } }),
+    });
+    await applyConfigBootAppearance(document, port);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dusk');
+  });
+
+  it('leaves the mirror’s appearance alone when there is no config.json yet', async () => {
+    localStorage.setItem(
+      APPEARANCE_BOOT_KEY,
+      JSON.stringify({ themeId: 'linen', density: 'compact', shell: 'standard' }),
+    );
+    applyBootAppearance(document);
+    await applyConfigBootAppearance(document, createMemoryConfigTier());
+    expect(document.documentElement.getAttribute('data-theme')).toBe('linen');
+  });
+
+  it('leaves it alone for a bad config.json, and when the files cannot be read', async () => {
+    applyBootAppearance(document);
+    await applyConfigBootAppearance(
+      document,
+      createMemoryConfigTier({ 'config.json': '{ broken' }),
+    );
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dusk');
+    const failing = createMemoryConfigTier();
+    failing.read = () => Promise.reject(new Error('no folder'));
+    await expect(applyConfigBootAppearance(document, failing)).resolves.toBeUndefined();
   });
 });

@@ -12,6 +12,7 @@ import {
   isTauri,
   SnowdropProvider,
   StorageGate,
+  type SnowdropOptions,
 } from '@/app';
 import { markStartup } from '@/core/lib';
 import '@/ui/styles/global.css';
@@ -43,12 +44,13 @@ if (isTauri()) {
     <StrictMode>
       <AppErrorBoundary report={report}>
         <StorageGate admin={desktopStorageAdmin()} document={document}>
-          {({ storage, repository }, registerFlusher) => (
+          {({ storage, repository }, registerFlusher, configTier) => (
             <DesktopBootedApp
               storage={storage}
               repository={repository}
               document={document}
               registerFlusher={registerFlusher}
+              {...(configTier ? { configTier } : {})}
             />
           )}
         </StorageGate>
@@ -56,7 +58,26 @@ if (isTauri()) {
     </StrictMode>,
   );
 } else {
-  bootBrowser(container);
+  const journeyConfig =
+    import.meta.env.MODE === 'journey'
+      ? new URLSearchParams(window.location.search).get('journeyConfig')
+      : null;
+  if (journeyConfig) {
+    // Journey build only: the config tier on a directory the journey edits (journeyConfigTier.ts).
+    void (async () => {
+      const [{ createJourneyConfigTier }, { prepareConfigTier }, { defaultStorage }] =
+        await Promise.all([
+          import('@/app/journeyConfigTier'),
+          import('@/app/configTier/migrate'),
+          import('@/core/persistence'),
+        ]);
+      const port = createJourneyConfigTier(journeyConfig);
+      const { snapshot, notices } = await prepareConfigTier({ port, storage: defaultStorage() });
+      bootBrowser(container, { port, snapshot, notices });
+    })();
+  } else {
+    bootBrowser(container);
+  }
 }
 
 /**
@@ -74,7 +95,7 @@ if (isTauri()) {
  * latency and a long local history so scrolling through thousands of
  * messages is reproducible without a real signal-cli account.
  */
-function bootBrowser(container: HTMLElement): void {
+function bootBrowser(container: HTMLElement, configTier?: SnowdropOptions['configTier']): void {
   const params = new URLSearchParams(window.location.search);
   const safeMode = params.get('safe') === '1';
   const mockLatencyMs = intParam(params, 'mockLatencyMs');
@@ -82,6 +103,7 @@ function bootBrowser(container: HTMLElement): void {
   const snowdrop = createSnowdrop({
     document,
     safeMode,
+    ...(configTier ? { configTier } : {}),
     ...(mockLatencyMs === undefined ? {} : { mockLatencyMs }),
     ...(mockBulkMessages === undefined ? {} : { mockBulkMessages }),
   });

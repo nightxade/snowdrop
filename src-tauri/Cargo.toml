@@ -92,6 +92,7 @@ rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 # around copying signal-cli's non-SQLite files — the same lock kind
 # `java.nio.channels.FileChannel.lock` takes on Linux, so the two interoperate.
 libc = "0.2"
+notify = "8"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already a transitive dependency of `keyring`'s Secret Service backend;

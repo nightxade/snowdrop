@@ -408,6 +408,18 @@ its surfaces:
 }
 ```
 
+### Themes from files and HyDE
+
+On the desktop, every `*.json` in `$XDG_CONFIG_HOME/snowdrop/themes/` is a theme in the format
+above, and `config.json` selects one by id (`appearance.themeId`). Changing the selected file
+repaints live; deleting it falls back to Dusk with a notice; a broken file keeps the current look
+and shows a notice naming it. Files are untrusted: they go through the same import validation.
+`custom.css` in the folder is the Custom CSS, through the same sanitiser (no `@import`, no `url()`).
+
+HyDE users can copy `docs/integrations/hyde/snowdrop.dcol` into `~/.config/hyde/wallbash/always/`
+so wallbash writes `themes/wallbash.json` from the wallpaper palette; see
+[the integration README](integrations/hyde/README.md).
+
 ## Custom CSS
 
 **Settings → Custom CSS** is a code editor (Tab indents two spaces,

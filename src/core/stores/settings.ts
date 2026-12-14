@@ -356,6 +356,67 @@ export interface SettingsParseOptions {
   isBackendKind?: (kind: string) => boolean;
 }
 
+const THEME_ID_SYNTAX = /^[a-z0-9][a-z0-9-]{0,47}$/u;
+
+/**
+ * The appearance section, field by field. `themeId` is only checked for its syntax here (a theme
+ * that is not known is the caller's business: `parseSettings` knows the custom themes, the config
+ * tier knows the theme files).
+ */
+export function parseAppearance(a: Record<string, unknown>): AppearanceSettings {
+  const d = defaultSettings().appearance;
+  return {
+    themeId:
+      typeof a.themeId === 'string' && THEME_ID_SYNTAX.test(a.themeId) ? a.themeId : d.themeId,
+    accent: typeof a.accent === 'string' && HEX.test(a.accent) ? a.accent : null,
+    density: oneOf(a.density, ['comfortable', 'compact'], d.density),
+    shell: oneOf(a.shell, ['standard', 'tui'], d.shell),
+    fontSize: Math.round(num(a.fontSize, d.fontSize, 12, 20)),
+    zoom: num(a.zoom, d.zoom, 0.8, 1.5),
+    saturation: num(a.saturation, d.saturation, 0, 1),
+    reducedMotion: oneOf(a.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
+    showAvatarsInCompact: bool(a.showAvatarsInCompact, d.showAvatarsInCompact),
+    clock24h: bool(a.clock24h, d.clock24h),
+    strongFocus: bool(a.strongFocus, d.strongFocus),
+    largeTargets: bool(a.largeTargets, d.largeTargets),
+    splitHomeByType: bool(a.splitHomeByType, d.splitHomeByType),
+  };
+}
+
+export function parseNotifications(n: Record<string, unknown>): NotificationSettings {
+  const d = defaultSettings().notifications;
+  return {
+    enabled: bool(n.enabled, d.enabled),
+    mode: oneOf(n.mode, ['all', 'mentions', 'none'], d.mode),
+    sound: bool(n.sound, d.sound),
+    showPreview: bool(n.showPreview, d.showPreview),
+  };
+}
+
+export function parseBehaviour(b: Record<string, unknown>): BehaviourSettings {
+  const d = defaultSettings().behaviour;
+  return {
+    enterToSend: bool(b.enterToSend, d.enterToSend),
+    sendTypingIndicators: bool(b.sendTypingIndicators, d.sendTypingIndicators),
+    sendReadReceipts: bool(b.sendReadReceipts, d.sendReadReceipts),
+    showReadReceipts: bool(b.showReadReceipts, d.showReadReceipts),
+    markdown: bool(b.markdown, d.markdown),
+    linkPreviews: bool(b.linkPreviews, d.linkPreviews),
+    focusComposerOnOpen: bool(b.focusComposerOnOpen, d.focusComposerOnOpen),
+    verboseLogging: bool(b.verboseLogging, d.verboseLogging),
+    closeToTray: bool(b.closeToTray, d.closeToTray),
+  };
+}
+
+/** commandId → keybind string; anything else in the record is dropped. */
+export function parseKeybinds(value: unknown): Record<string, string> {
+  const keybinds = emptyRecord<string>();
+  if (isRecord(value)) {
+    for (const [id, kb] of Object.entries(value)) if (typeof kb === 'string') keybinds[id] = kb;
+  }
+  return { ...keybinds };
+}
+
 export function parseSettings(data: unknown, options: SettingsParseOptions = {}): Settings {
   const d = defaultSettings();
   const root = isRecord(data) ? data : {};
@@ -375,11 +436,7 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
       };
     }
   }
-  const keybinds = emptyRecord<string>();
-  if (isRecord(root.keybinds)) {
-    for (const [id, kb] of Object.entries(root.keybinds))
-      if (typeof kb === 'string') keybinds[id] = kb;
-  }
+  const keybinds = parseKeybinds(root.keybinds);
 
   // Stored CSS is untrusted too (an older version, or edited outside the app): it passes the same
   // remote-reference guard as at import and edit.
@@ -397,38 +454,9 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
     : DEFAULT_THEME_ID;
 
   return {
-    appearance: {
-      themeId,
-      accent: typeof a.accent === 'string' && HEX.test(a.accent) ? a.accent : null,
-      density: oneOf(a.density, ['comfortable', 'compact'], d.appearance.density),
-      shell: oneOf(a.shell, ['standard', 'tui'], d.appearance.shell),
-      fontSize: Math.round(num(a.fontSize, d.appearance.fontSize, 12, 20)),
-      zoom: num(a.zoom, d.appearance.zoom, 0.8, 1.5),
-      saturation: num(a.saturation, d.appearance.saturation, 0, 1),
-      reducedMotion: oneOf(a.reducedMotion, ['system', 'on', 'off'], d.appearance.reducedMotion),
-      showAvatarsInCompact: bool(a.showAvatarsInCompact, d.appearance.showAvatarsInCompact),
-      clock24h: bool(a.clock24h, d.appearance.clock24h),
-      strongFocus: bool(a.strongFocus, d.appearance.strongFocus),
-      largeTargets: bool(a.largeTargets, d.appearance.largeTargets),
-      splitHomeByType: bool(a.splitHomeByType, d.appearance.splitHomeByType),
-    },
-    notifications: {
-      enabled: bool(n.enabled, d.notifications.enabled),
-      mode: oneOf(n.mode, ['all', 'mentions', 'none'], d.notifications.mode),
-      sound: bool(n.sound, d.notifications.sound),
-      showPreview: bool(n.showPreview, d.notifications.showPreview),
-    },
-    behaviour: {
-      enterToSend: bool(b.enterToSend, d.behaviour.enterToSend),
-      sendTypingIndicators: bool(b.sendTypingIndicators, d.behaviour.sendTypingIndicators),
-      sendReadReceipts: bool(b.sendReadReceipts, d.behaviour.sendReadReceipts),
-      showReadReceipts: bool(b.showReadReceipts, d.behaviour.showReadReceipts),
-      markdown: bool(b.markdown, d.behaviour.markdown),
-      linkPreviews: bool(b.linkPreviews, d.behaviour.linkPreviews),
-      focusComposerOnOpen: bool(b.focusComposerOnOpen, d.behaviour.focusComposerOnOpen),
-      verboseLogging: bool(b.verboseLogging, d.behaviour.verboseLogging),
-      closeToTray: bool(b.closeToTray, d.behaviour.closeToTray),
-    },
+    appearance: { ...parseAppearance(a), themeId },
+    notifications: parseNotifications(n),
+    behaviour: parseBehaviour(b),
     connection: {
       backend:
         typeof c.backend === 'string' &&
@@ -444,7 +472,7 @@ export function parseSettings(data: unknown, options: SettingsParseOptions = {})
       mockLiveliness: bool(c.mockLiveliness, d.connection.mockLiveliness),
       desktop: parseDesktopConnection(c.desktop),
     },
-    keybinds: { ...keybinds },
+    keybinds,
     plugins: { ...plugins },
     customCss: sanitizeUserCss(str(root.customCss, d.customCss)).css,
     customThemes,

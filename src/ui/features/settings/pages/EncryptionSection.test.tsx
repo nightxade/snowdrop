@@ -501,6 +501,20 @@ describe('EncryptionSection: keyring', () => {
 });
 
 describe('EncryptionSection: erase all local data', () => {
+  it('lists the config folder among what is deleted, and says a symlink to dotfiles keeps its target', async () => {
+    const { admin } = makeAdmin();
+    await mount(admin);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Erase…' }));
+    });
+    await screen.findByText('Erase all local data?');
+    const text = document.body.textContent;
+    expect(text).toContain('config folder');
+    expect(text).toContain('snowdrop');
+    expect(text).toMatch(/symlink/iu);
+    expect(text).toMatch(/dotfiles/iu);
+  });
+
   it('requires typing ERASE, then erases, stops persistence, and restarts, in order', async () => {
     const { admin, spies } = makeAdmin();
     await mount(admin);
