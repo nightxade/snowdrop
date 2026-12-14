@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-attachment-scratch-remove"
+description = "Enables the attachment_scratch_remove command without any pre-configured scope."
+commands.allow = ["attachment_scratch_remove"]
+
+[[permission]]
+identifier = "deny-attachment-scratch-remove"
+description = "Denies the attachment_scratch_remove command without any pre-configured scope."
+commands.deny = ["attachment_scratch_remove"]

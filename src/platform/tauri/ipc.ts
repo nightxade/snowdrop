@@ -40,7 +40,12 @@ export function getLastIpcCommand(): LastIpcCommand | null {
   return lastIpcCommand;
 }
 
-export const tauriIpc: TauriIpc = {
+/** `TauriIpc` plus commands whose whole request body is raw bytes (no JSON, no base64); `headers` carry the rest. */
+export interface TauriBytesIpc extends TauriIpc {
+  invokeBytes<T>(command: string, bytes: ArrayBuffer, headers: Record<string, string>): Promise<T>;
+}
+
+export const tauriIpc: TauriBytesIpc = {
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     const startedAt = performance.now();
     lastIpcCommand = { command, startedAt };
@@ -58,6 +63,10 @@ export const tauriIpc: TauriIpc = {
         throw error;
       },
     );
+  },
+  invokeBytes<T>(command: string, bytes: ArrayBuffer, headers: Record<string, string>): Promise<T> {
+    lastIpcCommand = { command, startedAt: performance.now() };
+    return invoke<T>(command, bytes, { headers });
   },
   listen: (event, handler) =>
     listen(event, (e) => {

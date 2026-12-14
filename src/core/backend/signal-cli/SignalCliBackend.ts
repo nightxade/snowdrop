@@ -88,6 +88,8 @@ import {
   AttachmentResolver,
   encodeOutgoing,
   encodeOutgoingPreview,
+  type AttachmentStager,
+  type OutgoingRoute,
   type Thumbnailer,
 } from './attachments';
 import { AvatarResolver } from './avatars';
@@ -156,6 +158,8 @@ export interface SignalCliBackendOptions {
   stream?: { initialDelayMs?: number; maxDelayMs?: number; idleTimeoutMs?: number };
   /** Makes previews of sent images (tests inject one; the default uses canvas). */
   thumbnailer?: Thumbnailer;
+  /** Where a big file waits to be sent by path (the desktop app's own signal-cli only); none sends every file inline. */
+  stager?: AttachmentStager;
 }
 
 /** Allow time to scan the code and transfer history after provisioning. */
@@ -1262,49 +1266,72 @@ export class SignalCliBackend implements ChatBackend {
         throw new SignalCliError('user', "This sticker can't be sent.");
       }
     }
-    // Each file is read whole and encoded: two at a time, so 32 large files are not all in memory.
-    const encoded = await mapLimit(input.attachments ?? [], 2, (file, i) =>
-      encodeOutgoing(file, `local:${stamp}:${i}`, this.options.thumbnailer),
-    );
-    const encodedPreview = input.preview
-      ? await encodeOutgoingPreview(input.preview, `local:${stamp}:preview`)
-      : undefined;
-    const params = {
-      ...target,
-      ...messageParams({
-        body: input.body,
-        ranges: input.ranges,
-        ...(input.quote ? { quote: input.quote } : {}),
-        ...(sticker ? { sticker } : {}),
-        attachments: encoded.map((e) => e.param),
-        ...((input.attachments ?? []).some((file) => file.voiceNote) ? { voiceNote: true } : {}),
-        ...(encodedPreview ? { preview: encodedPreview.param } : {}),
-        // Defensive: never forward customEmoji to a daemon that hasn't
-        // advertised support for it, even if the caller built one anyway.
-        ...(this.capabilities.features.has('customEmojiDelivery') && input.customEmoji
-          ? { customEmoji: input.customEmoji }
-          : {}),
-      }),
+    // A big file goes by path where this build can stage one (the desktop app); what was staged is removed when
+    // the send is over, whether it worked or not.
+    const staged: string[] = [];
+    const route: OutgoingRoute = {
+      staged,
+      longLines: this.capabilities.features.has('largeRequests'),
+      ...(this.options.stager ? { stager: this.options.stager } : {}),
     };
-    let result;
     try {
-      result = await this.rpc.call('send', params, wireSendResult, {
-        timeoutMs: encoded.length > 0 ? 180_000 : 60_000,
-        mutating: true,
-        ...(options?.signal ? { signal: options.signal } : {}),
-      });
-    } catch (error) {
-      throw enrichSendError(error);
+      // Each file is read whole and encoded: two at a time, so 32 large files are not all in memory.
+      const encoded = await mapLimit(input.attachments ?? [], 2, (file, i) =>
+        encodeOutgoing(file, `local:${stamp}:${i}`, this.options.thumbnailer, route),
+      );
+      const encodedPreview = input.preview
+        ? await encodeOutgoingPreview(input.preview, `local:${stamp}:preview`)
+        : undefined;
+      const params = {
+        ...target,
+        ...messageParams({
+          body: input.body,
+          ranges: input.ranges,
+          ...(input.quote ? { quote: input.quote } : {}),
+          ...(sticker ? { sticker } : {}),
+          attachments: encoded.map((e) => e.param),
+          ...((input.attachments ?? []).some((file) => file.voiceNote) ? { voiceNote: true } : {}),
+          ...(encodedPreview ? { preview: encodedPreview.param } : {}),
+          // Defensive: never forward customEmoji to a daemon that hasn't
+          // advertised support for it, even if the caller built one anyway.
+          ...(this.capabilities.features.has('customEmojiDelivery') && input.customEmoji
+            ? { customEmoji: input.customEmoji }
+            : {}),
+        }),
+      };
+      let result;
+      try {
+        result = await this.rpc.call('send', params, wireSendResult, {
+          timeoutMs: encoded.length > 0 ? 180_000 : 60_000,
+          mutating: true,
+          ...(options?.signal ? { signal: options.signal } : {}),
+        });
+      } catch (error) {
+        throw enrichSendError(error);
+      }
+      if (input.quote) this.rememberQuote(input.conversationId, result.timestamp, input.quote);
+      const failures = recipientFailures(result);
+      // The message's own sentAt (not "now"), consistent with every other notePeer call.
+      this.pump.notePeer(input.conversationId, result.timestamp);
+      const out: SendResult = { sentAt: result.timestamp };
+      if (encoded.length > 0) out.attachments = encoded.map((e) => e.attachment);
+      if (encodedPreview) out.preview = encodedPreview.preview;
+      if (failures.length > 0) out.recipientFailures = failures;
+      return out;
+    } finally {
+      await this.removeStaged(staged);
     }
-    if (input.quote) this.rememberQuote(input.conversationId, result.timestamp, input.quote);
-    const failures = recipientFailures(result);
-    // The message's own sentAt (not "now"), consistent with every other notePeer call.
-    this.pump.notePeer(input.conversationId, result.timestamp);
-    const out: SendResult = { sentAt: result.timestamp };
-    if (encoded.length > 0) out.attachments = encoded.map((e) => e.attachment);
-    if (encodedPreview) out.preview = encodedPreview.preview;
-    if (failures.length > 0) out.recipientFailures = failures;
-    return out;
+  }
+
+  /** Deletes what a send staged. Best effort: the shell sweeps whatever is left at the next start. */
+  private async removeStaged(paths: readonly string[]): Promise<void> {
+    const stager = this.options.stager;
+    if (!stager) return;
+    await Promise.all(
+      paths.map((path) =>
+        stager.remove(path).catch(ignored('the shell sweeps a staged file it could not remove')),
+      ),
+    );
   }
 
   /** A poll is its own RPC (`sendPollCreate`) with its own params; the reply is a send result like any other. */

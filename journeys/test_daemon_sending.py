@@ -92,6 +92,27 @@ def a_file_with_a_caption_reaches_the_contact_as_an_attachment(page, world):
 
 
 @journey(backend='daemon')
+def a_20_mb_video_reaches_the_contact_where_one_over_the_old_request_limit_used_to_crash_signal_cli(page, world):
+    """We stage a 20 MB video (about 27 MB as a data URI, over the 20,000,000 characters signal-cli used to refuse) and send it: the message goes through and the contact receives the file at its full size."""
+    ada = world.contact('Ada')
+    world.accepts_uploads()
+    page.open()
+    ada.says('send me the clip')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('send me the clip'))
+    page.click(COMPOSER)
+    stage_file(page, 'clip.mp4', megabytes=20)
+    page.click(COMPOSER)
+    page.type_fast('the clip')
+    page.key('Enter')
+    page.wait_for(f'!!({message_with("the clip")}) && ({message_with("the clip")}).hasAttribute("data-pending") === false', ARRIVAL_MS)
+    until(page, contact_has(ada, 'attachments'), 'the contact to receive the video')
+    got = ada.sent('attachments')[0]
+    assert [(a['file_name'], a['content_type']) for a in got['attachments']] == [('clip.mp4', 'video/mp4')], got
+    page.expect(f'!document.body.textContent.includes("too large")', 'the app refused the file')
+
+
+@journey(backend='daemon')
 def typing_in_the_composer_tells_the_contact_and_stops_when_the_draft_is_emptied(page, world):
     """We start typing in a chat: the contact is sent a typing indicator; when we empty the field, they are sent that we stopped."""
     ada = world.contact('Ada')

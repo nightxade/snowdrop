@@ -26,6 +26,8 @@ fn main() {
             "desktop_info",
             "open_external",
             "link_preview_fetch",
+            "attachment_scratch_write",
+            "attachment_scratch_remove",
             "storage_keyring_status",
             "storage_status",
             "storage_setup",

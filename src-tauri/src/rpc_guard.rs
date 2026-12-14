@@ -4,9 +4,12 @@
 //! unless they're `data:` URIs: `attachment`, `previewImage`, `avatar`
 //! (`updateGroup`), each `customEmoji[].attachment`, and the third segment of
 //! a `quoteAttachment` (`contentType:filename:previewFile`). Snowdrop's UI
-//! only ever sends data URIs there, so a request that carries anything else
-//! can only come from a misbehaving (or compromised) webview trying to make
-//! the daemon read a local file. Reject it here, before it reaches signal-cli.
+//! only ever sends data URIs there, with one exception: an `attachment` may be
+//! the path of a file the shell itself staged in its private scratch folder
+//! (`attachment_scratch.rs`, how a big file avoids one huge JSON line). A
+//! request that carries anything else can only come from a misbehaving (or
+//! compromised) webview trying to make the daemon read a local file. Reject it
+//! here, before it reaches signal-cli.
 //!
 //! signal-cli's JSON-RPC layer is lenient about how a parameter is spelled
 //! (`preview-image` and `previewImage` are the same, and list parameters also
@@ -20,6 +23,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 use std::sync::OnceLock;
 
+use crate::attachment_scratch::AttachmentScratch;
 use crate::error::{Error, ErrorKind};
 
 fn canonical(key: &str) -> String {
@@ -315,7 +319,18 @@ fn validate_delete_attachments_params(params: Option<&Map<String, Value>>) -> Re
 /// plus the strict key allow-lists for `updateConfiguration`, `updateProfile`,
 /// `getAvatar`, `listIdentities`, `trust` and `deleteAttachments`.
 pub fn validate_request(method: &str, params: Option<&Map<String, Value>>) -> Result<(), Error> {
-    validate_params(params)?;
+    validate_request_staged(method, params, None)
+}
+
+/// [`validate_request`], where an `attachment` may also be a file `staged` (`attachment_scratch`) wrote: a path the
+/// shell itself put in its private folder, which is how a big file reaches signal-cli without one huge JSON line.
+/// Nothing but an attachment takes a path, and only one that `owns` accepts.
+pub fn validate_request_staged(
+    method: &str,
+    params: Option<&Map<String, Value>>,
+    staged: Option<&AttachmentScratch>,
+) -> Result<(), Error> {
+    validate_params_staged(params, staged)?;
     match method {
         "updateConfiguration" => validate_configuration_params(params)?,
         "updateProfile" => validate_profile_params(params)?,
@@ -330,10 +345,16 @@ pub fn validate_request(method: &str, params: Option<&Map<String, Value>>) -> Re
 
 /// Rejects any request whose file-reference parameters aren't inline data.
 pub fn validate_params(params: Option<&Map<String, Value>>) -> Result<(), Error> {
+    validate_params_staged(params, None)
+}
+
+fn validate_params_staged(params: Option<&Map<String, Value>>, staged: Option<&AttachmentScratch>) -> Result<(), Error> {
     let Some(params) = params else { return Ok(()) };
     for (key, value) in params {
         match canonical(key).as_str() {
-            "attachment" | "attachments" => each_string(value, "an attachment", is_data_uri)?,
+            "attachment" | "attachments" => {
+                each_string(value, "an attachment", |s| is_data_uri(s) || staged.is_some_and(|scratch| scratch.owns(s)))?
+            }
             "previewimage" | "previewimages" => each_string(value, "a link preview image", is_data_uri)?,
             "avatar" | "avatars" => each_string(value, "an avatar", is_data_uri)?,
             "quoteattachment" | "quoteattachments" => {
@@ -746,5 +767,87 @@ mod tests {
         let err = check(json!({ "attachment": "/home/secret-user/key" })).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Config);
         assert!(!err.message.contains("secret-user"));
+    }
+
+    // ── a file staged by `attachment_scratch` is the one path an attachment may be ──
+
+    fn staged() -> (tempfile::TempDir, AttachmentScratch, String) {
+        let base = tempfile::tempdir().unwrap();
+        let scratch = AttachmentScratch::new(base.path().join("outgoing"));
+        scratch.prepare().unwrap();
+        let path = scratch.write("big file.zip", b"bytes").unwrap().to_str().unwrap().to_owned();
+        (base, scratch, path)
+    }
+
+    fn check_staged(scratch: Option<&AttachmentScratch>, v: Value) -> Result<(), Error> {
+        validate_request_staged("send", v.as_object(), scratch)
+    }
+
+    #[test]
+    fn an_attachment_may_be_a_staged_file_alone_or_among_data_uris() {
+        let (_base, scratch, path) = staged();
+        assert!(check_staged(Some(&scratch), json!({ "attachment": [path] })).is_ok());
+        assert!(check_staged(Some(&scratch), json!({ "attachment": path })).is_ok());
+        assert!(check_staged(Some(&scratch), json!({ "attachment": [URI, path, URI] })).is_ok());
+        // signal-cli's alternate spellings of the key are the same key.
+        for key in ["attachments", "Attachment", "attach-ment"] {
+            assert!(check_staged(Some(&scratch), json!({ key: [path.clone()] })).is_ok(), "{key}");
+        }
+    }
+
+    #[test]
+    fn without_a_scratch_folder_a_staged_looking_path_is_still_refused() {
+        let (_base, _scratch, path) = staged();
+        assert!(check_staged(None, json!({ "attachment": [path] })).is_err());
+        let other = AttachmentScratch::new(std::env::temp_dir().join("a-different-folder"));
+        assert!(check_staged(Some(&other), json!({ "attachment": [path] })).is_err());
+    }
+
+    #[test]
+    fn only_a_file_the_shell_staged_is_accepted_not_any_path_in_or_near_the_folder() {
+        let (base, scratch, path) = staged();
+        let folder = std::path::Path::new(&path).parent().unwrap().to_owned();
+        let outside = base.path().join("outside.txt");
+        std::fs::write(&outside, b"x").unwrap();
+        let sneaky = format!("{}/../../outside.txt", folder.display());
+        let missing = format!("{}/not-there.txt", folder.display());
+        for bad in [
+            outside.to_str().unwrap().to_owned(),
+            scratch.root().to_str().unwrap().to_owned(),
+            folder.to_str().unwrap().to_owned(),
+            sneaky,
+            missing,
+            "/etc/passwd".to_owned(),
+            "~/.ssh/id_rsa".to_owned(),
+            "../x".to_owned(),
+            format!("file://{path}"),
+        ] {
+            assert!(check_staged(Some(&scratch), json!({ "attachment": [bad.clone()] })).is_err(), "{bad}");
+            assert!(check_staged(Some(&scratch), json!({ "attachment": [path, bad.clone()] })).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_staged_file_is_an_attachment_only_never_a_photo_preview_image_emoji_or_quote_part() {
+        let (_base, scratch, path) = staged();
+        for value in [
+            json!({ "avatar": path }),
+            json!({ "avatar": [path] }),
+            json!({ "previewImage": path }),
+            json!({ "preview-image": [path] }),
+            json!({ "customEmoji": [{ "name": "x", "attachment": path }] }),
+            json!({ "quoteAttachment": [format!("image/png:a.png:{path}")] }),
+        ] {
+            assert!(check_staged(Some(&scratch), value.clone()).is_err(), "{value}");
+        }
+        assert!(validate_request_staged("updateGroup", json!({ "name": "Club", "avatar": path }).as_object(), Some(&scratch)).is_err());
+        assert!(validate_request_staged("updateProfile", json!({ "givenName": "A", "avatar": path }).as_object(), Some(&scratch)).is_err());
+    }
+
+    #[test]
+    fn the_plain_guard_has_no_staged_paths() {
+        let (_base, _scratch, path) = staged();
+        assert!(check(json!({ "attachment": [path] })).is_err());
+        assert!(validate_request("send", json!({ "attachment": [path] }).as_object()).is_err());
     }
 }

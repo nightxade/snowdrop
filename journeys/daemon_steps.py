@@ -122,11 +122,14 @@ def solid_png(side=96, rgb=(40, 140, 90)):
     return base64.b64encode(png).decode()
 
 
-def stage_file(page, name='notes.txt', image=False):
-    """Hands a file to the composer through its file input (the "Upload a file" route) and waits for the tray."""
+def stage_file(page, name='notes.txt', image=False, megabytes=0):
+    """Hands a file to the composer through its file input (the "Upload a file" route) and waits for the tray.
+    `megabytes` makes a file of that many MB of zeros (a video, by its name and type) instead of the small text one."""
     make = (
         f"new File([Uint8Array.from(atob('{PNG}'), (c) => c.charCodeAt(0))], {name!r}, {{ type: 'image/png' }})"
         if image
+        else f"new File([new Uint8Array({megabytes} * 1024 * 1024)], {name!r}, {{ type: 'video/mp4' }})"
+        if megabytes
         else f"new File(['some notes, a few bytes'], {name!r}, {{ type: 'text/plain' }})"
     )
     page.eval(

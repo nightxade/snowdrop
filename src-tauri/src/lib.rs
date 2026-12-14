@@ -6,6 +6,7 @@ pub mod aead;
 #[cfg(target_os = "linux")]
 mod appimage;
 pub mod applog;
+pub mod attachment_scratch;
 pub mod cancel;
 pub mod clipboard;
 pub mod commands;
@@ -335,6 +336,26 @@ pub fn run() {
                 vault_for_erase.discard();
             });
 
+            // Where a big file waits on its way to signal-cli (`attachment_scratch.rs`): in RAM, emptied now (a
+            // crash leaves files behind) and again at exit. Without a RAM-backed folder there is none, and the
+            // webview sends a file inline instead.
+            let scratch = match vault::resolve_outgoing_dir() {
+                Ok(root) => {
+                    let scratch = attachment_scratch::AttachmentScratch::new(root);
+                    match scratch.prepare() {
+                        Ok(()) => Some(Arc::new(scratch)),
+                        Err(error) => {
+                            log::warn!("attachment scratch: not available ({})", error.message);
+                            None
+                        }
+                    }
+                }
+                Err(error) => {
+                    log::info!("attachment scratch: not available ({})", error.message);
+                    None
+                }
+            };
+            app.manage(commands::ScratchState(scratch));
             app.manage(service);
             app.manage(std::sync::Mutex::new(storage_service));
             app.manage(Arc::new(InstallState::new(app_data_dir)));
@@ -437,6 +458,8 @@ pub fn run() {
             commands::desktop_info,
             commands::open_external,
             commands::link_preview_fetch,
+            commands::attachment_scratch_write,
+            commands::attachment_scratch_remove,
             commands::storage_keyring_status,
             commands::storage_status,
             commands::storage_setup,
@@ -467,6 +490,10 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            // Nothing staged outlives the app (a send in flight loses its file, and was being stopped anyway).
+            if let Some(scratch) = app.state::<commands::ScratchState>().0.as_ref() {
+                scratch.sweep();
+            }
             // Stop signal-cli with the app (closing stdin lets it save first).
             let service = app.state::<Arc<Service>>().inner().clone();
             // Bounded: the window is already gone, so a stuck shutdown would

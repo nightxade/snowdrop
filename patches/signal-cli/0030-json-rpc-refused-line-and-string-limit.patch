@@ -1,0 +1,258 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -10,7 +10,7 @@
+
+ allprojects {
+     group = "org.asamk"
+-    version = "0.14.8-snowdrop-history.29"
++    version = "0.14.8-snowdrop-history.30"
+
+     // Snowdrop: substitute a locally-built, patched signal-service-java
+     // (snowdrop/patches/signal-service-java) for the stock turasa jar, when
+diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
+--- a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
++++ b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
+@@ -1,6 +1,7 @@
+ package org.asamk.signal.jsonrpc;
+
+ import com.fasterxml.jackson.core.JsonParseException;
++import com.fasterxml.jackson.core.JsonProcessingException;
+ import com.fasterxml.jackson.databind.JsonMappingException;
+ import com.fasterxml.jackson.databind.JsonNode;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+@@ -38,6 +39,18 @@
+         this.objectMapper = Util.createJsonObjectMapper();
+     }
+
++    /** For tests: a mapper with its own stream limits. */
++    JsonRpcReader(
++            final JsonRpcSender jsonRpcSender,
++            final Supplier<String> lineSupplier,
++            final ObjectMapper objectMapper
++    ) {
++        this.jsonRpcSender = jsonRpcSender;
++        this.input = null;
++        this.lineSupplier = lineSupplier;
++        this.objectMapper = objectMapper;
++    }
++
+     public JsonRpcReader(final JsonRpcSender jsonRpcSender, final InputStream input) {
+         this.jsonRpcSender = jsonRpcSender;
+         this.input = input;
+@@ -191,13 +204,11 @@
+         final JsonNode jsonNode;
+         try {
+             jsonNode = objectMapper.readTree(input);
+-        } catch (JsonParseException e) {
+-            jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.PARSE_ERROR,
+-                    e.getMessage(),
+-                    null), null));
++        } catch (JsonProcessingException e) {
++            // Malformed, but also a line Jackson's stream limits refuse (too long a string, too deep):
++            // answered, and the next line is read. It must never end the process.
++            sendParseError(e);
+             return null;
+-        } catch (IOException e) {
+-            throw new AssertionError(e);
+         }
+
+         return parseJsonRpcMessage(jsonNode);
+@@ -207,10 +218,8 @@
+         final JsonNode jsonNode;
+         try {
+             jsonNode = objectMapper.readTree(input);
+-        } catch (JsonParseException e) {
+-            jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.PARSE_ERROR,
+-                    e.getMessage(),
+-                    null), null));
++        } catch (JsonProcessingException e) {
++            sendParseError(e);
+             return null;
+         } catch (IOException e) {
+             throw new AssertionError(e);
+@@ -219,6 +228,13 @@
+         return parseJsonRpcMessage(jsonNode);
+     }
+
++    /** The original message carries no location or source text, so nothing of the refused line is echoed. */
++    private void sendParseError(final JsonProcessingException e) {
++        jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.PARSE_ERROR,
++                e.getOriginalMessage(),
++                null), null));
++    }
++
+     private JsonRpcMessage parseJsonRpcMessage(final JsonNode jsonNode) {
+         if (jsonNode == null) {
+             jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.INVALID_REQUEST,
+diff --git a/src/main/java/org/asamk/signal/util/Util.java b/src/main/java/org/asamk/signal/util/Util.java
+--- a/src/main/java/org/asamk/signal/util/Util.java
++++ b/src/main/java/org/asamk/signal/util/Util.java
+@@ -2,7 +2,9 @@
+
+ import com.fasterxml.jackson.annotation.JsonAutoDetect;
+ import com.fasterxml.jackson.annotation.PropertyAccessor;
++import com.fasterxml.jackson.core.JsonFactory;
+ import com.fasterxml.jackson.core.JsonGenerator;
++import com.fasterxml.jackson.core.StreamReadConstraints;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+
+ import org.slf4j.Logger;
+@@ -66,8 +68,19 @@
+         return f.toString();
+     }
+
++    /**
++     * The longest string value the JSON reader accepts. Jackson's default is 20,000,000 characters, which a
++     * base64 data URI of a 15 MB attachment already exceeds. The base64 of Snowdrop's largest attachment
++     * (100 MiB) is 139,810,136 characters; this leaves about 10 MB for the rest of the request.
++     */
++    public static final int JSON_MAX_STRING_LENGTH = 150_000_000;
++
+     public static ObjectMapper createJsonObjectMapper() {
+-        var objectMapper = new ObjectMapper();
++        var objectMapper = new ObjectMapper(JsonFactory.builder()
++                .streamReadConstraints(StreamReadConstraints.builder()
++                        .maxStringLength(JSON_MAX_STRING_LENGTH)
++                        .build())
++                .build());
+         objectMapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.PUBLIC_ONLY);
+         objectMapper.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+         return objectMapper;
+diff --git a/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java b/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java
+new file mode 100644
+--- /dev/null
++++ b/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java
+@@ -0,0 +1,132 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.jsonrpc;
++
++import com.fasterxml.jackson.core.StreamReadConstraints;
++import com.fasterxml.jackson.databind.node.JsonNodeFactory;
++
++import org.asamk.signal.output.JsonWriter;
++import org.asamk.signal.util.Util;
++import org.junit.jupiter.api.Test;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.Iterator;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/**
++ * One request line that Jackson refuses (too long a string, too deep, malformed) is answered with a
++ * JSON-RPC error and the reader goes on with the next line (snowdrop-history patch 0030). It used to
++ * escape as an {@code AssertionError} that ended the whole process.
++ */
++class JsonRpcReaderTest {
++
++    private static class CapturingJsonWriter implements JsonWriter {
++
++        final List<Object> written = Collections.synchronizedList(new ArrayList<>());
++
++        @Override
++        public void write(final Object object) {
++            written.add(object);
++        }
++    }
++
++    private static final String VERSION_REQUEST = "{\"jsonrpc\":\"2.0\",\"method\":\"version\",\"id\":7}";
++
++    /** Feeds the lines, then end of input; returns what was written (and counts the requests handled). */
++    private static List<Object> feed(final List<String> lines, final AtomicInteger handled, final boolean smallLimit) {
++        final var writer = new CapturingJsonWriter();
++        final Iterator<String> it = lines.iterator();
++        final var mapper = Util.createJsonObjectMapper();
++        if (smallLimit) {
++            mapper.getFactory()
++                    .setStreamReadConstraints(StreamReadConstraints.builder().maxStringLength(1000).build());
++        }
++        final var reader = new JsonRpcReader(new JsonRpcSender(writer), () -> it.hasNext() ? it.next() : null, mapper);
++        reader.readMessages((method, params) -> {
++            handled.incrementAndGet();
++            return JsonNodeFactory.instance.textNode("ok");
++        }, response -> {});
++        return writer.written;
++    }
++
++    private static JsonRpcResponse.Error errorOf(final Object written) {
++        assertTrue(written instanceof JsonRpcResponse, "a response");
++        final var error = ((JsonRpcResponse) written).getError();
++        assertNotNull(error, "an error response");
++        return error;
++    }
++
++    @Test
++    void aStringOverTheLimitIsAParseErrorAndTheNextLineIsStillAnswered() {
++        final var handled = new AtomicInteger();
++        final var tooLong = "{\"jsonrpc\":\"2.0\",\"method\":\"send\",\"id\":1,\"params\":{\"message\":\"" + "A".repeat(2000)
++                + "\"}}";
++
++        final var written = feed(List.of(tooLong, VERSION_REQUEST), handled, true);
++
++        assertEquals(2, written.size());
++        assertEquals(JsonRpcResponse.Error.PARSE_ERROR, errorOf(written.get(0)).getCode());
++        assertEquals("ok", ((JsonRpcResponse) written.get(1)).getResult().asText());
++        assertEquals(1, handled.get());
++    }
++
++    @Test
++    void theRefusalDoesNotEchoTheContent() {
++        final var secret = "hunter2-" + "B".repeat(2000);
++        final var line = "{\"jsonrpc\":\"2.0\",\"method\":\"send\",\"id\":1,\"params\":{\"message\":\"" + secret + "\"}}";
++
++        final var written = feed(List.of(line), new AtomicInteger(), true);
++
++        assertEquals(1, written.size());
++        assertTrue(!errorOf(written.get(0)).getMessage().contains("hunter2"));
++    }
++
++    @Test
++    void aLineNestedTooDeepIsAParseErrorAndTheNextLineIsStillAnswered() {
++        final var handled = new AtomicInteger();
++        final var tooDeep = "[".repeat(5000) + "]".repeat(5000);
++
++        final var written = feed(List.of(tooDeep, VERSION_REQUEST), handled, false);
++
++        assertEquals(2, written.size());
++        assertEquals(JsonRpcResponse.Error.PARSE_ERROR, errorOf(written.get(0)).getCode());
++        assertEquals(1, handled.get());
++    }
++
++    @Test
++    void aMalformedLineIsAParseErrorAndTheNextLineIsStillAnswered() {
++        final var handled = new AtomicInteger();
++
++        final var written = feed(List.of("{\"jsonrpc\":", VERSION_REQUEST), handled, false);
++
++        assertEquals(2, written.size());
++        assertEquals(JsonRpcResponse.Error.PARSE_ERROR, errorOf(written.get(0)).getCode());
++        assertEquals(1, handled.get());
++    }
++
++    @Test
++    void theDefaultStringLimitCoversTheBase64OfTheLargestAttachmentSnowdropSends() {
++        final long base64OfOneHundredMiB = 4L * ((100L * 1024 * 1024 + 2) / 3);
++        final var limit = Util.createJsonObjectMapper().getFactory().streamReadConstraints().getMaxStringLength();
++        // The data URI's own header and the rest of the request ride on top; a margin of a few MB.
++        assertTrue(limit >= base64OfOneHundredMiB + 4L * 1024 * 1024, "limit " + limit);
++    }
++
++    @Test
++    void aStringAboveTheOldTwentyMillionLimitNowParses() {
++        final var handled = new AtomicInteger();
++        final var big = "{\"jsonrpc\":\"2.0\",\"method\":\"send\",\"id\":1,\"params\":{\"attachment\":\"data:a/b;base64,"
++                + "A".repeat(21_000_000) + "\"}}";
++
++        final var written = feed(List.of(big), handled, false);
++
++        assertEquals(1, written.size());
++        assertEquals("ok", ((JsonRpcResponse) written.get(0)).getResult().asText());
++        assertEquals(1, handled.get());
++    }
++}

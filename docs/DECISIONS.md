@@ -3599,6 +3599,30 @@ accessibility.
 
 ---
 
+### H19. Large attachments go to signal-cli by path (patch 0030)
+
+- **Decision**: On the desktop (spawn mode) a file over 8 MiB is sent by path, not as one base64
+  data URI. The shell stages it in `$XDG_RUNTIME_DIR/snowdrop/outgoing` (0700 and RAM-backed, the
+  same checks as the signal-cli runtime dir; one 0700 folder of 128 random bits per file; files
+  0600), the send carries that path, and the file is removed when the send answers, success or
+  failure; the folder is swept at start and exit. `rpc_guard` accepts a path only for
+  `attachment(s)`, and only a regular file the scratch module staged (`<root>/<32 hex>/<name>`, no
+  links, no `..`): the webview can name no other file. With no RAM-backed folder nothing is staged
+  and the file goes inline. The browser build, and an external daemon, keep data URIs and refuse a
+  file over 14,000,000 bytes with a plain message, unless the backend reports patch level 30 or
+  later (`largeRequests`), where the cap is the app's 100 MB. Patch 0030 makes signal-cli answer a
+  refused request line with a JSON-RPC parse error (-32700) and keep running, and raises its string
+  limit to 150,000,000.
+- **Why**: A ~15 MB attachment's data URI passed signal-cli's 20,000,000-character JSON string
+  limit; signal-cli treated the refusal as fatal and exited, so every send from ~15 MB to the
+  100 MB cap crashed the backend (seen on the user's machine, 2026-12-14). Rejected: a bigger inline
+  limit in the app alone (the crash is in signal-cli); temp files on disk (the RAM-only rule).
+- **Pinned by**: src-tauri `attachment_scratch` and `rpc_guard` tests; SignalCliBackend.test.ts
+  ("a big file"); attachmentScratch.test.ts; patch 0030's JsonRpcReaderTest; the daemon-tier
+  journey sending a ~20 MB video.
+
+---
+
 ## G. signal-cli patches and their wire rules
 
 Patch numbers have been squashed and renumbered over time; the numbers in code refer to the

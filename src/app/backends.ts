@@ -212,6 +212,10 @@ const signalCliBackend: BackendRegistration = {
         ...(desktop
           ? { transport: new desktop.TauriTransport({ desktop: env.connection.desktop }) }
           : {}),
+        // A big file goes by path to the signal-cli this app runs itself; an external daemon may be elsewhere.
+        ...(desktop && env.connection.desktop.mode !== 'external'
+          ? { stager: desktop.createAttachmentStager() }
+          : {}),
         account: env.connection.account,
         ...(env.overrides.fetch ? { fetch: env.overrides.fetch } : {}),
         clock: env.clock,

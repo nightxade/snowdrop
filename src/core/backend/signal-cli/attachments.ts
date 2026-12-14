@@ -8,7 +8,7 @@
  * requests, and keep a small LRU so scrolling back and forth doesn't
  * re-download or leak object URLs.
  */
-import { ignored } from '@/core/lib';
+import { createLogger, ignored } from '@/core/lib';
 import { MAX_ATTACHMENT_BYTES, type Attachment, type LinkPreview } from '@/core/domain';
 import type { OutgoingAttachment, OutgoingLinkPreview } from '../types';
 import { SignalCliError } from './errors';
@@ -188,6 +188,40 @@ export const canvasThumbnailer: Thumbnailer = async (image) => {
   }
 };
 
+/**
+ * Where a file waits on its way to signal-cli when it goes by path (the desktop app,
+ * src-tauri/src/attachment_scratch.rs): `stage` writes it and answers its path, `remove` deletes it again once
+ * the send has answered. Core knows nothing of how.
+ */
+export interface AttachmentStager {
+  stage(data: Blob, fileName: string): Promise<string>;
+  remove(path: string): Promise<void>;
+}
+
+/** How one send routes its files: by path (`stager`), or inline as data URIs, and what it must clean up. */
+export interface OutgoingRoute {
+  stager?: AttachmentStager;
+  /** Paths staged so far; the caller removes them when the send is over, however it ended. */
+  staged?: string[];
+  /** The daemon takes a request line long enough for any file we accept (`largeRequests`). */
+  longLines?: boolean;
+}
+
+/**
+ * Past this a file goes by path where it can (about 11 MB of base64 is already a heavy JSON line, and a path
+ * needs no copy in memory).
+ */
+export const STAGE_FROM_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The largest file sent inline as a data URI to a daemon without `largeRequests`: its base64 (4/3 of this, about
+ * 18.7 million characters) has to stay under the 20,000,000 characters a signal-cli JSON string may have, with
+ * room for the rest of the line.
+ */
+export const MAX_INLINE_BYTES = 14_000_000;
+
+const log = createLogger('attachments');
+
 export interface EncodedAttachment {
   /** What signal-cli's `attachment` param gets. */
   param: string;
@@ -205,18 +239,38 @@ export async function encodeOutgoing(
   file: OutgoingAttachment,
   id: string,
   thumbnailer: Thumbnailer = canvasThumbnailer,
+  route: OutgoingRoute = {},
 ): Promise<EncodedAttachment> {
   if (file.data.size === 0) throw new SignalCliError('user', `"${file.fileName}" is empty.`);
   if (file.data.size > MAX_ATTACHMENT_BYTES) {
     throw new SignalCliError('user', `"${file.fileName}" is larger than 100 MB.`);
   }
-  const bytes = new Uint8Array(await file.data.arrayBuffer());
-  const param = toDataUri(file.contentType, file.fileName, bytesToBase64(bytes));
+  let param: string | undefined;
+  if (route.stager && file.data.size > STAGE_FROM_BYTES) {
+    try {
+      param = await route.stager.stage(file.data, file.fileName);
+      route.staged?.push(param);
+    } catch (error) {
+      // No folder to stage in (or it failed): the file goes inline, if it is small enough for that.
+      log.warn('a big file could not be staged; sending it inline', error);
+    }
+  }
+  if (param === undefined && !route.longLines && file.data.size > MAX_INLINE_BYTES) {
+    throw new SignalCliError(
+      'user',
+      `"${file.fileName}" is too large to send from the browser (over ${MAX_INLINE_BYTES / 1_000_000} MB). The desktop app sends files of up to 100 MB.`,
+    );
+  }
+  param ??= toDataUri(
+    file.contentType,
+    file.fileName,
+    bytesToBase64(new Uint8Array(await file.data.arrayBuffer())),
+  );
   const attachment: Attachment = {
     id,
     contentType: file.contentType || 'application/octet-stream',
     fileName: file.fileName,
-    size: bytes.length,
+    size: file.data.size,
   };
   if (file.voiceNote) attachment.voiceNote = true;
   if (safeMediaType(file.contentType).startsWith('image/')) {

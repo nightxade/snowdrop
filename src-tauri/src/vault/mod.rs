@@ -35,7 +35,7 @@ mod sync;
 pub use lock::InstanceLock;
 pub use manifest::ManifestSource;
 pub use restore::RestoreReport;
-pub use runtime::resolve as resolve_runtime_dir;
+pub use runtime::{resolve as resolve_runtime_dir, resolve_outgoing as resolve_outgoing_dir};
 pub use session::{EvictReport, SessionHandle, StartKind, VaultSession, DEFAULT_MEDIA_BUDGET_BYTES, DEFAULT_MEDIA_IDLE, MEDIA_PREFIXES};
 pub use sync::{SkippedFile, SyncReport};
 #[cfg(test)]

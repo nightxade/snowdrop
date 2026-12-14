@@ -12,7 +12,7 @@ import { createMemoryStorage, MemoryMessageRepository } from '@/core/persistence
 import { SyncService } from '@/core/services';
 import { createStores, selectMessageRequestState } from '@/core/stores';
 import type { BackendEvents } from '../types';
-import type { Thumbnailer } from './attachments';
+import type { AttachmentStager, Thumbnailer } from './attachments';
 import { SignalCliError } from './errors';
 import {
   ALICE,
@@ -135,7 +135,14 @@ function daemonWithAccount() {
   return { daemon, groups, contacts };
 }
 
-function setup(options: { account?: string; daemon?: FakeDaemon; thumbnailer?: Thumbnailer } = {}) {
+function setup(
+  options: {
+    account?: string;
+    daemon?: FakeDaemon;
+    thumbnailer?: Thumbnailer;
+    stager?: AttachmentStager;
+  } = {},
+) {
   const made = options.daemon
     ? { daemon: options.daemon, groups: [], contacts: [] }
     : daemonWithAccount();
@@ -154,6 +161,7 @@ function setup(options: { account?: string; daemon?: FakeDaemon; thumbnailer?: T
     onAccountSelected,
     debug,
     ...(options.thumbnailer ? { thumbnailer: options.thumbnailer } : {}),
+    ...(options.stager ? { stager: options.stager } : {}),
   });
   const statuses: ConnectionStatus[] = [];
   backend.on('status', (s) => statuses.push(s));
@@ -1006,6 +1014,133 @@ describe('SignalCliBackend: commands', () => {
     });
     expect(daemon.callsTo('send').at(-1)).not.toHaveProperty('voiceNote');
     await backend.disconnect();
+  });
+
+  describe('a big file', () => {
+    const MB = 1024 * 1024;
+    /** A blob that reports `size` without allocating it (reading it is a test failure). */
+    const bigBlob = (size: number) => {
+      const blob = new Blob(['x']);
+      Object.defineProperty(blob, 'size', { value: size });
+      Object.defineProperty(blob, 'arrayBuffer', {
+        value: () =>
+          Promise.reject(new Error('a big staged file must not be read into memory here')),
+      });
+      return blob;
+    };
+    const fakeStager = (failStage = false) => {
+      const staged: string[] = [];
+      const removed: string[] = [];
+      const stager: AttachmentStager = {
+        stage: (data, fileName) => {
+          if (failStage) return Promise.reject(new Error('no RAM folder'));
+          const path = `/run/user/1000/snowdrop/outgoing/${'ab'.repeat(16)}/${fileName}`;
+          staged.push(`${path}:${data.size}`);
+          return Promise.resolve(path);
+        },
+        remove: (path) => {
+          removed.push(path);
+          return Promise.resolve();
+        },
+      };
+      return { stager, staged, removed };
+    };
+    const send = (backend: SignalCliBackend, data: Blob) =>
+      backend.send({
+        conversationId: directConversationId(ALICE),
+        body: '',
+        ranges: [],
+        attachments: [{ fileName: 'movie.mp4', contentType: 'video/mp4', data }],
+      });
+
+    it('goes by path on the desktop: 30 MB, no data URI in the request, file removed after', async () => {
+      const { stager, staged, removed } = fakeStager();
+      const { backend, daemon } = await connected({ stager });
+      daemon.reply('send', { timestamp: T0 + 9000, results: [] });
+      const result = await send(backend, bigBlob(30 * MB));
+      const call = daemon.callsTo('send').at(-1);
+      expect(call?.attachment).toEqual([
+        '/run/user/1000/snowdrop/outgoing/' + 'ab'.repeat(16) + '/movie.mp4',
+      ]);
+      expect(JSON.stringify(call)).not.toContain('data:');
+      expect(staged).toHaveLength(1);
+      expect(removed).toEqual([(call?.attachment as string[])[0]]);
+      expect(result.attachments).toMatchObject([{ fileName: 'movie.mp4', size: 30 * MB }]);
+      await backend.disconnect();
+    });
+
+    it('removes the staged file when the send fails too', async () => {
+      const { stager, removed } = fakeStager();
+      const { backend, daemon } = await connected({ stager });
+      daemon.handle('send', () => ({ error: { code: -1, message: 'boom' } }));
+      await expect(send(backend, bigBlob(30 * MB))).rejects.toThrow();
+      expect(removed).toHaveLength(1);
+      await backend.disconnect();
+    });
+
+    it('removes the staged files when preparing a later file fails', async () => {
+      const { stager, removed } = fakeStager();
+      const { backend } = await connected({ stager });
+      await expect(
+        backend.send({
+          conversationId: directConversationId(ALICE),
+          body: '',
+          ranges: [],
+          attachments: [
+            { fileName: 'a.mp4', contentType: 'video/mp4', data: bigBlob(30 * MB) },
+            { fileName: 'b.mp4', contentType: 'video/mp4', data: bigBlob(101 * MB) },
+          ],
+        }),
+      ).rejects.toThrow(/100 MB/u);
+      expect(removed.length).toBe(1);
+      await backend.disconnect();
+    });
+
+    it('keeps a small file inline even on the desktop', async () => {
+      const { stager, staged } = fakeStager();
+      const { backend, daemon } = await connected({ stager });
+      await backend.send({
+        conversationId: directConversationId(ALICE),
+        body: '',
+        ranges: [],
+        attachments: [{ fileName: 'a.txt', contentType: 'text/plain', data: new Blob(['hi']) }],
+      });
+      expect(daemon.callsTo('send').at(-1)?.attachment).toEqual([
+        'data:text/plain;filename=a.txt;base64,aGk=',
+      ]);
+      expect(staged).toHaveLength(0);
+      await backend.disconnect();
+    });
+
+    it('is refused in the browser with a plain message, before anything is sent', async () => {
+      const { backend, daemon } = await connected();
+      const before = daemon.callsTo('send').length;
+      await expect(send(backend, bigBlob(30 * MB))).rejects.toThrow(
+        /"movie\.mp4" is too large to send from the browser/u,
+      );
+      expect(daemon.callsTo('send')).toHaveLength(before);
+      await backend.disconnect();
+    });
+
+    it('is refused in the browser, with that message, when the desktop has no folder to stage in', async () => {
+      const { stager } = fakeStager(true);
+      const { backend } = await connected({ stager });
+      await expect(send(backend, bigBlob(30 * MB))).rejects.toThrow(/too large to send/u);
+      await backend.disconnect();
+    });
+
+    it('goes inline in the browser on a daemon that takes a long line (patch 0030)', async () => {
+      const { daemon } = daemonWithAccount();
+      daemon.reply('version', { version: '0.14.8-snowdrop-history.30' });
+      const { backend } = await connected({ daemon });
+      expect(backend.capabilities.features.has('largeRequests')).toBe(true);
+      // 20 MB is over the old limit, under the new one; it is read and sent as a data URI.
+      const data = new Blob([new Uint8Array(20 * MB)]);
+      await send(backend, data);
+      const attachment = (daemon.callsTo('send').at(-1)?.attachment as string[])[0];
+      expect(attachment?.startsWith('data:video/mp4;filename=movie.mp4;base64,')).toBe(true);
+      await backend.disconnect();
+    });
   });
 
   it('prepares the files of one send two at a time, not all at once', async () => {

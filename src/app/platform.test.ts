@@ -12,6 +12,7 @@ import { desktopLogAdmin, installFlushBeforeClose, installTerminalErrorLog } fro
 
 const platform = vi.hoisted(() => ({
   loaded: 0,
+  stagers: 0,
   transports: [] as unknown[],
   flushHandlers: [] as (() => Promise<void>)[],
   unlistened: [] as (() => Promise<void>)[],
@@ -32,6 +33,10 @@ vi.mock('@/platform/tauri', () => {
   }
   return {
     TauriTransport,
+    createAttachmentStager: () => {
+      platform.stagers++;
+      return { stage: () => Promise.resolve('/p'), remove: () => Promise.resolve() };
+    },
     onFlushBeforeClose: (handler: () => Promise<void>) => {
       platform.flushHandlers.push(handler);
       return Promise.resolve(() => {
@@ -81,6 +86,16 @@ describe('signal-cli transport choice', () => {
     (await signalCli.load())(env);
     expect(platform.loaded).toBe(1);
     expect(platform.transports).toEqual([{ desktop }]);
+  });
+
+  it('stages big files by path for the signal-cli the app runs, never for an external daemon', async () => {
+    (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const before = platform.stagers;
+    (await signalCli.load())(env);
+    expect(platform.stagers).toBe(before + 1);
+    const external = { ...env.connection, desktop: { ...desktop, mode: 'external' as const } };
+    (await signalCli.load())({ ...env, connection: external });
+    expect(platform.stagers).toBe(before + 1);
   });
 });
 

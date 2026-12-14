@@ -182,6 +182,21 @@ As defense in depth against a vault manifest left over from before this allowlis
 
 You own that data. The app shows a notice that it's unencrypted.
 
+### Outgoing attachments
+
+A file over 8 MiB is not sent to signal-cli as one base64 data URI (a single JSON string of that size
+crashed signal-cli before patch 0030, and is a heavy line after it). The shell writes it to
+`$XDG_RUNTIME_DIR/snowdrop/outgoing/<32 hex>/<file name>` and the request carries that path.
+
+- The folder is `0700` beside the signal-cli runtime dir, on the same RAM-backed (tmpfs or ramfs) base, checked the
+  same way. With no such base there is no folder and the file is sent inline, never staged on a disk.
+- Each file sits alone in a `0700` folder named with 128 random bits and is created `0600`, exclusively.
+- The file is removed, with its folder, when the send answers (worked or not). The folder is emptied at start and
+  at exit, so a crash leaves a file only until the next start.
+- The webview cannot make signal-cli read any other file: `rpc_guard` accepts a path for `attachment` only when
+  it is a regular file this module staged, spelled exactly like that, with no links.
+- Spawn mode only. An external daemon may be on another machine, so a file is sent inline there.
+
 ## Two tiers
 
 Desktop settings live in two places. The rule: a setting is plain (`config`) only if its value

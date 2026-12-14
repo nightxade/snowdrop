@@ -180,6 +180,7 @@ pub async fn signal_cli_restart(service: Svc<'_>, config: ConnectConfig) -> Resu
 #[tauri::command]
 pub async fn signal_cli_request(
     service: Svc<'_>,
+    scratch: State<'_, ScratchState>,
     method: String,
     params: Option<Map<String, Value>>,
     timeout_ms: Option<u64>,
@@ -188,8 +189,9 @@ pub async fn signal_cli_request(
     let Some(allowed) = allowed_method(&method) else {
         return Err(Error::new(ErrorKind::Config, format!("{method} is not a method Snowdrop's UI may call.")));
     };
-    // signal-cli reads any non-`data:` file reference as a host path: refuse those.
-    crate::rpc_guard::validate_request(&method, params.as_ref())?;
+    // signal-cli reads any non-`data:` file reference as a host path: refuse those, but for an attachment staged in
+    // the shell's own scratch folder.
+    crate::rpc_guard::validate_request_staged(&method, params.as_ref(), scratch.0.as_deref())?;
     let _t = CommandTimer::start_with_detail("signal_cli_request", allowed);
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(30_000)).min(MAX_TIMEOUT);
     service.request_cancellable(cancel_id.as_deref(), &method, params, timeout).await
@@ -1279,6 +1281,37 @@ pub async fn clipboard_read_files(
     #[cfg(not(target_os = "linux"))]
     let _ = &gate;
     crate::clipboard::read(app).await
+}
+
+/// The folder files wait in on their way to signal-cli (`attachment_scratch.rs`); none when this machine has no
+/// RAM-backed runtime folder, and the webview then sends the file inline.
+pub struct ScratchState(pub Option<Arc<crate::attachment_scratch::AttachmentScratch>>);
+
+/// Stages a file for `send` and answers its path, to be given as the request's `attachment` and removed afterwards
+/// (`attachment_scratch_remove`). The body is the file's raw bytes; the `x-file-name` header its name, percent-encoded.
+/// The path is a private file in a private folder in RAM and the only kind of path `signal_cli_request` lets through.
+#[tauri::command]
+pub async fn attachment_scratch_write(request: tauri::ipc::Request<'_>, scratch: State<'_, ScratchState>) -> Result<String, Error> {
+    let _t = CommandTimer::start("attachment_scratch_write");
+    let Some(scratch) = scratch.0.as_ref() else {
+        return Err(Error::new(ErrorKind::NoRamDir, "There is no RAM-backed folder to stage a file in."));
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(Error::new(ErrorKind::Config, "A file to stage must be sent as raw bytes."));
+    };
+    let name = request.headers().get("x-file-name").and_then(|v| v.to_str().ok()).map(percent_decode_lossy).unwrap_or_default();
+    let path = scratch.write(&name, bytes)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Removes what `attachment_scratch_write` staged, once its send has answered (worked or not). A path that is not a
+/// staged file is refused and nothing is touched; one already gone is fine.
+#[tauri::command]
+pub fn attachment_scratch_remove(path: String, scratch: State<'_, ScratchState>) -> Result<(), Error> {
+    match scratch.0.as_ref() {
+        Some(scratch) => scratch.remove(&path),
+        None => Ok(()),
+    }
 }
 
 /// Settings → Behaviour → "Link previews" (desktop only; see

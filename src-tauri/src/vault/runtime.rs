@@ -43,6 +43,36 @@ pub fn resolve() -> Result<PathBuf, Error> {
 /// filesystem-type check both passed in so tests can run without a real
 /// `XDG_RUNTIME_DIR` or a real tmpfs mount.
 pub(crate) fn resolve_with(xdg_runtime_dir: Option<PathBuf>, fs_magic: impl Fn(&Path) -> io::Result<i64>) -> Result<PathBuf, Error> {
+    let dir = snowdrop_base(xdg_runtime_dir, fs_magic)?.join("signal-cli");
+    create_secure_dir(&dir)?;
+    Ok(dir)
+}
+
+/// Resolves and creates (mode `0700`) `$XDG_RUNTIME_DIR/snowdrop/outgoing` on Linux: where a file waits on its way to
+/// signal-cli (`attachment_scratch.rs`), in RAM like everything else of the user's that is plaintext. No RAM-backed
+/// directory, no folder: [`ErrorKind::NoRamDir`], never a disk path.
+#[cfg(target_os = "linux")]
+pub fn resolve_outgoing() -> Result<PathBuf, Error> {
+    resolve_outgoing_with(std::env::var_os(ENV_XDG_RUNTIME_DIR).map(PathBuf::from), statfs_magic)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn resolve_outgoing() -> Result<PathBuf, Error> {
+    Err(no_ram_dir("No RAM-backed runtime directory is available on this platform yet, so a file is sent inline."))
+}
+
+pub(crate) fn resolve_outgoing_with(
+    xdg_runtime_dir: Option<PathBuf>,
+    fs_magic: impl Fn(&Path) -> io::Result<i64>,
+) -> Result<PathBuf, Error> {
+    let dir = snowdrop_base(xdg_runtime_dir, fs_magic)?.join("outgoing");
+    create_secure_dir(&dir)?;
+    Ok(dir)
+}
+
+/// `$XDG_RUNTIME_DIR/snowdrop`, created `0700`, once the runtime dir itself has been checked: this user's, `0700`, and
+/// tmpfs or ramfs.
+fn snowdrop_base(xdg_runtime_dir: Option<PathBuf>, fs_magic: impl Fn(&Path) -> io::Result<i64>) -> Result<PathBuf, Error> {
     let base = xdg_runtime_dir.ok_or_else(|| {
         no_ram_dir(
             "XDG_RUNTIME_DIR isn't set. Snowdrop needs the per-user runtime directory \
@@ -63,9 +93,7 @@ pub(crate) fn resolve_with(xdg_runtime_dir: Option<PathBuf>, fs_magic: impl Fn(&
 
     let snowdrop_dir = base.join("snowdrop");
     create_secure_dir(&snowdrop_dir)?;
-    let dir = snowdrop_dir.join("signal-cli");
-    create_secure_dir(&dir)?;
-    Ok(dir)
+    Ok(snowdrop_dir)
 }
 
 #[cfg(unix)]
@@ -154,6 +182,27 @@ mod tests {
             assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
             assert_eq!(fs::metadata(base.path().join("snowdrop")).unwrap().permissions().mode() & 0o777, 0o700);
         }
+    }
+
+    #[test]
+    fn the_outgoing_attachment_folder_sits_beside_the_signal_cli_one_in_the_ram_backed_base() {
+        for magic in [TMPFS_MAGIC, RAMFS_MAGIC] {
+            let base = temp_dir(&format!("outgoing-{magic:x}"));
+            let dir = resolve_outgoing_with(Some(base.path().to_path_buf()), always(magic)).unwrap();
+            assert_eq!(dir, base.path().join("snowdrop").join("outgoing"));
+            assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(fs::metadata(base.path().join("snowdrop")).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+    }
+
+    #[test]
+    fn the_outgoing_attachment_folder_is_never_on_a_disk_or_without_the_variable() {
+        let base = temp_dir("outgoing-disk");
+        let err = resolve_outgoing_with(Some(base.path().to_path_buf()), always(0x1234_5678)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::NoRamDir);
+        assert!(!base.path().join("snowdrop").exists(), "nothing is created on a disk-backed base");
+        let err = resolve_outgoing_with(None, always(TMPFS_MAGIC)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::NoRamDir);
     }
 
     #[test]

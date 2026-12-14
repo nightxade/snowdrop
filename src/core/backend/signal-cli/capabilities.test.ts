@@ -13,6 +13,7 @@ import {
   featuresForVersion,
   supportsAttachmentBackfill,
   supportsAttachmentDelete,
+  supportsLargeRequests,
   supportsCatchingUpSignal,
   supportsCustomEmojiDelivery,
   supportsDeleteSync,
@@ -205,6 +206,17 @@ describe('supportsDeleteSync', () => {
     expect(featuresForVersion('0.14.8-snowdrop-history.27').has('deleteSync')).toBe(true);
     expect(featuresForVersion('0.14.8-snowdrop-history.26').has('deleteSync')).toBe(false);
     expect(featuresForVersion(undefined).has('deleteSync')).toBe(false);
+  });
+});
+
+describe('supportsLargeRequests', () => {
+  it('needs a Snowdrop build of patch level 30 or later', () => {
+    expect(supportsLargeRequests(undefined)).toBe(false);
+    expect(supportsLargeRequests('0.14.8')).toBe(false);
+    expect(supportsLargeRequests('0.14.8-some-other-fork.40')).toBe(false);
+    expect(supportsLargeRequests('0.14.8-snowdrop-history.29')).toBe(false);
+    expect(supportsLargeRequests('0.14.8-snowdrop-history.30')).toBe(true);
+    expect(supportsLargeRequests('0.14.8-snowdrop-history.31')).toBe(true);
   });
 });
 

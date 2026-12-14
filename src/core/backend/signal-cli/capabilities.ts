@@ -179,6 +179,21 @@ export function supportsAttachmentDelete(version: string | undefined): boolean {
   return Number(match[1]) >= MIN_ATTACHMENT_DELETE_PATCH_LEVEL;
 }
 
+/**
+ * Whether a running signal-cli build takes a request line long enough for a 100 MB file as one data URI, and
+ * answers a refused line with an error instead of exiting (patches/signal-cli, "0030"). Before it, a data URI of
+ * more than about 14 MB crashed signal-cli, which is why a browser build can't send such a file. Same
+ * `snowdrop-history.N` scheme as the other capabilities.
+ */
+export const MIN_LARGE_REQUESTS_PATCH_LEVEL = 30;
+
+export function supportsLargeRequests(version: string | undefined): boolean {
+  if (!version) return false;
+  const match = SNOWDROP_PATCH_LEVEL.exec(version);
+  if (!match?.[1]) return false;
+  return Number(match[1]) >= MIN_LARGE_REQUESTS_PATCH_LEVEL;
+}
+
 /** Every version-dependent `Feature` the given signal-cli build has (none for an unknown version). */
 export function featuresForVersion(version: string | undefined): Set<Feature> {
   const decided: Array<[Feature, (version: string | undefined) => boolean]> = [
@@ -191,6 +206,7 @@ export function featuresForVersion(version: string | undefined): Set<Feature> {
     ['orderedCatchingUp', supportsOrderedCatchingUp],
     ['deleteSync', supportsDeleteSync],
     ['attachmentDelete', supportsAttachmentDelete],
+    ['largeRequests', supportsLargeRequests],
   ];
   return new Set(decided.filter(([, supported]) => supported(version)).map(([feature]) => feature));
 }

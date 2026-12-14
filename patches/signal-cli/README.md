@@ -65,7 +65,7 @@ regression tests. The second patch adds protobuf decoding and JSON conversion
 that preserve expiration fields and exact 64-bit IDs, plus an official Signal
 fixture test. The third patch adds transactional storage in the account database
 and a `getHistory` CLI/JSON-RPC command. The build version
-(`0.14.8-snowdrop-history.N`, currently `.29`, which adds the attachment delete follow-ups of `0029` (sanitised file name extensions, plain-name ids, partial backfill forget, per-id locking) on top of `.28`, the delete-for-me follow-ups of `0028` (single attachment deletes, `deleteAttachments`, no network lookup when addressing a delete) on top of `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
+(`0.14.8-snowdrop-history.N`, currently `.30`, which makes a refused request line a JSON-RPC error instead of the end of the process and raises the string limit to cover a 100 MiB attachment sent as a data URI (`0030`), on top of `.29`, which adds the attachment delete follow-ups of `0029` (sanitised file name extensions, plain-name ids, partial backfill forget, per-id locking) on top of `.28`, the delete-for-me follow-ups of `0028` (single attachment deletes, `deleteAttachments`, no network lookup when addressing a delete) on top of `.27`, the first build with "delete for me" sync in both directions (`sendDeleteForMeSync` and the
 `deleteForMe` field of a received sync message, both described below, with the signal-service-java `0004` patch) on top of the synced message-request answer, synced verification and streamed
 `getAttachment` described below (`.26` also carries the signal-service-java `0003` fix that lets SPAM and BLOCK_AND_SPAM reach them), and the backfill, link-import, listener, custom-emoji and
 multi-account fixes) is set in this one place, a single
@@ -1285,6 +1285,38 @@ filters ids by the desktop shell's own rule before sending (`isDeletableAttachme
 deliver stories, so their attachments are never downloaded. A received quote's `attachments[].thumbnail`
 and a shared contact's `avatar.attachment` already carry an `id`; those files are downloaded like any
 attachment and can be removed with `deleteAttachments`.
+
+## 0030: a refused request line is an error, not the end of the process
+
+**What happened.** Snowdrop sent a 15 MB file as a base64 `data:` URI inside one `send` request: a string of
+20,054,016 characters. Jackson's reader refuses a string over `StreamReadConstraints.getMaxStringLength()`
+(20,000,000 by default) by throwing `StreamConstraintsException`. That is a `JsonProcessingException` but not
+a `JsonParseException`, so `JsonRpcReader` did not answer it: it fell through to the `IOException` branch,
+which throws `AssertionError`, and the process exited with status 2. Snowdrop restarted it and the send
+failed with "signal-cli stopped before answering"; a retry did the same. Every attachment from about 15 MB
+to Snowdrop's 100 MB limit crashed signal-cli.
+
+- `JsonRpcReader` now answers any `JsonProcessingException` from reading a line (malformed JSON, a string over
+  the limit, nesting over Jackson's depth limit) with a JSON-RPC error, code `-32700` (parse error), `id`
+  `null`, and reads the next line. The same for the `InputStream` form used by the HTTP server. The message
+  is Jackson's original message (no location, no source text), so nothing of the refused line is echoed or
+  logged.
+- `Util.createJsonObjectMapper` (the mapper every reader uses) allows strings of up to `JSON_MAX_STRING_LENGTH`,
+  150,000,000 characters. The base64 of 100 MiB (Snowdrop's `MAX_ATTACHMENT_BYTES`) is 139,810,136
+  characters, so an older Snowdrop that still sends data URIs works up to its own limit, with about 10 MB
+  of margin for the rest of the request. Only the read side changes; what signal-cli writes is untouched.
+- Files by path need none of this: `send`'s `attachment` takes a file path as well as a data URI
+  (upstream, `Utils.createStreamDetails`): the name sent is the path's last component, and the content type
+  is probed from it (`Files.probeContentType`, then the stream's first bytes, else `application/octet-stream`),
+  not taken from the sender. Snowdrop's desktop shell therefore stages large files under their own name and
+  sends the path (src-tauri `attachment_scratch.rs`).
+- No `Manager`, storage or `DATABASE_VERSION` change. A test seam: a package-private `JsonRpcReader`
+  constructor that takes the mapper, so a test can use a small string limit.
+
+Tests: `JsonRpcReaderTest` (a string over the limit, a line nested too deep and a malformed line are each
+answered with `-32700` and the next line is still answered; the refusal does not echo the line; the default
+limit covers the base64 of 100 MiB with margin; a 21,000,000-character string, over the old limit, is read).
+Not verified against a real phone. First shipped as build `0.14.8-snowdrop-history.30`.
 
 ## The native build
 

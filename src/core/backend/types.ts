@@ -680,6 +680,10 @@ export interface ReadSummary {
  * - `attachmentDelete`: `deleteAttachments` removes what signal-cli keeps for
  *   attachments that left the app for good, and `deleteForMe` events carry
  *   single attachment deletes ("0028", build 28+).
+ * - `largeRequests`: the daemon takes a request line long enough for a 100 MB
+ *   file as one data URI, and answers a refused line with an error instead of
+ *   stopping ("0030", build 30+). Without it a browser can't send a file of
+ *   more than about 14 MB.
  */
 export type Feature =
   | 'history'
@@ -710,7 +714,8 @@ export type Feature =
   | 'stickerPackInstall'
   | 'attachmentBackfill'
   | 'deleteSync'
-  | 'attachmentDelete';
+  | 'attachmentDelete'
+  | 'largeRequests';
 
 /** A changing set of `Feature`s. `features` is a new set on every change, and `subscribe` fires once per change. */
 export interface BackendCapabilities {
