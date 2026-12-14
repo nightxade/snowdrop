@@ -32,17 +32,11 @@ def setting_the_disappearing_timer_tells_the_contact_and_shows_a_line(page, worl
     page.wait_for('/You set/i.test(document.body.textContent) && /1 hour/i.test(document.body.textContent)', ARRIVAL_MS)
 
 
-# Daemon bug: `prepare` in crates/daemon/src/sending.rs fills uploads, service ids and long text but never
-# `Prepared.stickers` from `needs.stickers`, so every sticker send answers "Failed to send sticker: Sticker pack not
-# found" (crates/compose/src/services.rs:123), even for an installed pack. Remove the marker with the fix.
-@journey(
-    backend='daemon',
-    known_bug='the daemon fails every sticker send with "Sticker pack not found" (it never loads the pack into the send)',
-    fails_at="the contact to be sent the sticker",
-)
+@journey(backend='daemon')
 def a_sticker_picked_from_the_picker_reaches_the_contact_as_that_sticker(page, world):
     """With a pack installed (as from our phone), we open the sticker picker in a chat and pick its sticker: the contact is sent a sticker message naming that pack and sticker, and the chat shows it."""
     ada = world.contact('Ada')
+    world.accepts_uploads()
     pack = world.sticker_pack(installed=True)
     page.open()
     ada.says('hi')
@@ -61,14 +55,7 @@ def stored_attachments(world):
     return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
 
 
-# The daemon implements `deleteAttachments` but its `version` string carries no `snowdrop-history.N`
-# (crates/daemon/src/dispatch.rs `version_string`), so Snowdrop's `attachmentDelete` feature is off and it never calls it:
-# downloaded files stay for ever. Remove the marker when the daemon advertises the level (or the gate changes).
-@journey(
-    backend='daemon',
-    known_bug='the daemon keeps a deleted message\'s attachment file: Snowdrop never calls deleteAttachments, as the daemon\'s version string does not advertise it',
-    fails_at='the daemon to drop the attachment file',
-)
+@journey(backend='daemon')
 def an_attachment_of_a_message_deleted_for_everyone_is_dropped_by_the_daemon(page, world):
     """A contact sends us a picture and it is drawn (the daemon downloaded it); they delete the message for everyone: the chat says so, and the daemon is told to drop the file, so it is no longer kept."""
     ada = world.contact('Ada')

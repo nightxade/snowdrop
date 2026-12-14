@@ -81,19 +81,17 @@ def choosing_a_profile_photo_writes_an_avatar_and_shows_it(page, world):
     page.wait_for(f'!!document.querySelector("{USER_PANEL} img")', ARRIVAL_MS)
 
 
-# The daemon implements `updateConfiguration` but its `version` string carries no `snowdrop-history.N`
-# (crates/daemon/src/dispatch.rs `version_string`), so Snowdrop's `phonePrivacy` feature is off: Settings keeps the choice
-# on this device and the phone is never told. Remove the marker when the daemon advertises the level.
-@journey(
-    backend='daemon',
-    known_bug='turning off read receipts in Settings never reaches our phone: Snowdrop does not call updateConfiguration as the daemon\'s version string does not advertise it',
-    fails_at='our phone to be sent the configuration with read receipts off',
-)
+@journey(backend='daemon')
 def turning_off_read_receipts_in_settings_is_synced_to_our_phone(page, world):
     """Settings > Privacy & security: we turn off Send read receipts: the setting flips, and our phone is sent the configuration with read receipts off (the daemon stores it and syncs it)."""
     world.phone()
     start(page, world)
     open_settings_page(page, 'Privacy & security')
+    # The daemon first reads what the phone's storage holds (nothing, so all off); our phone then syncs its settings
+    # (all on), and the page follows when the daemon says they changed.
+    page.wait_for(f'/Synced with your phone/.test(document.querySelector("{DIALOG}").textContent)', ARRIVAL_MS)
+    world.phone_configuration(read_receipts=True, typing_indicators=True, link_previews=True)
+    page.wait_for(f'document.querySelector("{DIALOG} [role=switch]").getAttribute("aria-checked") === "true"', ARRIVAL_MS)
     page.eval(
         f'(() => {{ const l = [...document.querySelectorAll("{DIALOG} label")].find((l) => l.textContent.trim().startsWith("Send read receipts"));'
         ' document.getElementById(l.htmlFor).click(); return 1; })()'

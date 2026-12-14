@@ -326,6 +326,12 @@ class World:
         self._phone_seen = []
         self.fake.call('phone')
 
+    def phone_configuration(self, read_receipts=None, typing_indicators=None, link_previews=None):
+        """Our phone syncs its privacy settings (those given), as it does when they change. Call `phone()` first; the
+        daemon takes them in when it connects."""
+        fields = {'read_receipts': read_receipts, 'typing_indicators': typing_indicators, 'link_previews': link_previews}
+        self.fake.call('phone_configuration', **{k: v for k, v in fields.items() if v is not None})
+
     def approve_link(self, page):
         """The phone scans the link code the page shows and approves it (the daemon was started unlinked). Blocks
         until the code is on the page; the page keeps running meanwhile."""
