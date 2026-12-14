@@ -5,7 +5,7 @@ property named `--snowdrop-<token>`. A theme is a set of token overrides (plus
 optional CSS); Custom CSS is your own stylesheet on top. Both can be shared as
 files, and both are filtered so they can never make the browser fetch anything.
 
-- Change themes, accent, density and font size (in pixels) in **Settings → Appearance**.
+- Change themes, accent, profile pictures in chat and font size (in pixels) in **Settings → Appearance**.
 - Import and export themes in **Settings → Themes**.
 - Write your own CSS in **Settings → Custom CSS**.
 
@@ -26,8 +26,8 @@ So Custom CSS beats plugins, which beat the theme. Tokens a theme leaves out
 keep their `tokens.css` (Dusk) values, also in light themes.
 
 The engine also sets attributes on `<html>` that CSS can use:
-`data-theme` (theme id), `data-theme-kind` (`dark` | `light`), `data-density`
-(`comfortable` | `compact`), `data-shell="tui"` (absent for the standard
+`data-theme` (theme id), `data-theme-kind` (`dark` | `light`),
+`data-shell="tui"` (absent for the standard
 shell; see [TUI layout](#tui-layout) below), `data-reduced-motion` (`on` |
 `off`, absent = follow the OS), `data-saturation-adjusted`,
 `data-focus="strong"` and `data-targets="large"` (Accessibility settings).
@@ -590,8 +590,8 @@ it, and members (or the in-conversation search panel) is a third, full-height
 box to their right — `data-tui-flatten` (see the attributes above) is what
 lets those pieces reach that grid as direct items instead of nested boxes.
 The rail becomes a plain text list of space names, messages render as one
-line each in a fixed `time / author / text` grid (reusing compact-mode markup
-forced on regardless of the Message density setting) with zero gap between
+line each in a fixed `time / author / text` grid (the one-line row layout,
+`data-oneline` on the row) with zero gap between
 rows — day and "new" dividers carry the rhythm instead — and unread counts
 read `[3]` instead of a pill. A status line along the bottom
 (`[data-snowdrop='status-line']`) shows, left to right, the current mode

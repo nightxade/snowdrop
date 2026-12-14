@@ -20,7 +20,7 @@ const legacy = (): Settings => {
   const d = defaultSettings();
   return {
     ...d,
-    appearance: { ...d.appearance, accent: '#00ff88', density: 'compact', themeId: 'mine' },
+    appearance: { ...d.appearance, accent: '#00ff88', fontSize: 18, themeId: 'mine' },
     notifications: { ...d.notifications, mode: 'mentions' },
     keybinds: { 'core.createSpace': 'Mod+Shift+N' },
     plugins: {
@@ -69,7 +69,7 @@ describe('migrating config-tier settings out of the encrypted store', () => {
     const config = parseConfigJson(port.files.get('config.json') ?? '').data;
     expect(config.appearance).toMatchObject({
       accent: '#00ff88',
-      density: 'compact',
+      fontSize: 18,
       themeId: 'mine',
     });
     expect(config.notifications.mode).toBe('mentions');

@@ -106,7 +106,6 @@ describe.each(BUILTIN_THEMES.map((t) => [t.name, t] as const))('%s contrast', (_
       buildThemeCss({
         themeId: theme.id,
         accent,
-        density: 'comfortable',
         shell: 'standard',
         fontSize: 15,
         zoom: 1,

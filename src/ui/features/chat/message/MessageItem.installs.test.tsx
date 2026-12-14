@@ -53,8 +53,7 @@ async function row(pick: (m: Message) => boolean) {
           conversationId={conv.id}
           id={message.id}
           continuation={false}
-          compact={false}
-          compactAvatars={false}
+          showAvatars={false}
         />
       </div>
     </ChatControllerProvider>,
@@ -129,8 +128,7 @@ describe('a received sticker', () => {
             conversationId={conv.id}
             id={message.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </ChatControllerProvider>,

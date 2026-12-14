@@ -49,8 +49,9 @@ import styles from './MessageList.module.css';
 interface ListContext {
   conversationId: ConversationId;
   title: string;
-  compact: boolean;
-  compactAvatars: boolean;
+  showAvatars: boolean;
+  /** One line per message with a name on every row (the TUI shell). */
+  oneLine: boolean;
   hasMoreBefore: boolean;
   loaded: boolean;
   loading: boolean;
@@ -59,10 +60,12 @@ interface ListContext {
 /** Items within this many rows of the end open at the bottom instead of at the divider. */
 const DIVIDER_NEAR_END = 12;
 /**
- * Typical row heights (measured medians in the demo). A close first guess
- * keeps prepended rows from shifting the view while they are measured.
+ * The typical height of a row: a one-line continuation row (measured median 20.6 px, pinned by
+ * journeys/test_layout.py). It only seeds positions until rows are measured, and nothing may
+ * depend on its exact value. A close first guess keeps prepended rows from shifting the view
+ * while they are measured.
  */
-const ROW_HEIGHT = { comfortable: 62, compact: 28 } as const;
+const ROW_HEIGHT = 21;
 /** Gap above the divider / jump target, so it isn't flush with the top edge. */
 const TOP_OFFSET = -48;
 /**
@@ -152,14 +155,10 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const title = useStore(stores.conversations, (s) => s.byId[conversationId]?.title ?? '');
   const model = useListItems(conversationId);
   const { items, firstItemIndex, epoch, loaded, loading, hasMoreBefore, anchoredToPresent } = model;
-  // The TUI shell always shows one line per message, regardless of the
-  // Message density setting (reusing compact mode's own markup and layout),
-  // and never shows avatars.
+  // The TUI shell shows one line per message (the one-line row layout) and never shows avatars.
   const tui = useShellStyle();
-  const densityCompact = useStore(stores.settings, (s) => s.appearance.density === 'compact');
-  const showAvatarsInCompact = useStore(stores.settings, (s) => s.appearance.showAvatarsInCompact);
-  const compact = tui || densityCompact;
-  const compactAvatars = !tui && showAvatarsInCompact;
+  const showAvatarsSetting = useStore(stores.settings, (s) => s.appearance.showAvatars);
+  const showAvatars = !tui && showAvatarsSetting;
   const unread = useStore(stores.conversations, conversationsSelectors.unread(conversationId));
   const virtuoso = useRef<VirtuosoHandle>(null);
   const [pin] = useState(() => new BottomPin());
@@ -561,8 +560,8 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const context: ListContext = {
     conversationId,
     title,
-    compact,
-    compactAvatars,
+    showAvatars,
+    oneLine: tui,
     hasMoreBefore,
     loaded,
     loading,
@@ -649,7 +648,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
           alignToBottom
           atBottomThreshold={slack}
           increaseViewportBy={{ top: 800, bottom: 400 }}
-          defaultItemHeight={compact ? ROW_HEIGHT.compact : ROW_HEIGHT.comfortable}
+          defaultItemHeight={ROW_HEIGHT}
           skipAnimationFrameInResizeObserver
           followOutput={() => {
             if (!pin.isStuck || !anchoredToPresent) return false;
@@ -729,17 +728,13 @@ function Row({ item, context }: { item: RenderItem; context: ListContext }) {
       return <SystemRow conversationId={context.conversationId} id={item.id} />;
     case 'message':
       return (
-        <div
-          className={styles.item}
-          data-group-start={item.continuation ? undefined : ''}
-          data-compact={context.compact ? '' : undefined}
-        >
+        <div className={styles.item} data-group-start={item.continuation ? undefined : ''}>
           <MessageItem
             conversationId={context.conversationId}
             id={item.id}
             continuation={item.continuation}
-            compact={context.compact}
-            compactAvatars={context.compactAvatars}
+            showAvatars={context.showAvatars}
+            oneLine={context.oneLine}
           />
         </div>
       );

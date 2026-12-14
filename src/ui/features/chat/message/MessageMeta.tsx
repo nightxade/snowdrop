@@ -142,7 +142,7 @@ function DisappearsMark({ expiresAt }: { expiresAt: number }) {
 /**
  * Timestamp (with full-date tooltip) plus small state marks. `header` sits
  * after the author name; `gutter` is the hover time of a continuation row;
- * `compact` is the fixed-width time column of compact mode.
+ * `compact` is the fixed-width time column of the TUI shell's one-line rows.
  */
 export function MessageMeta({
   message: m,

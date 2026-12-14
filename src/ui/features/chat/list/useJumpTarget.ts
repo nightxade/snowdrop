@@ -12,6 +12,17 @@ export interface JumpTarget {
 const FLASH_MS = 1600;
 /** After the (possibly smooth) scroll has rendered the row. */
 const FOCUS_DELAY_MS = 350;
+/** How often, and for how long in all, the jump checks that the target is on screen and re-aims. */
+const SETTLE_RETRY_MS = 120;
+const SETTLE_GIVE_UP_MS = 4000;
+
+/** Whether the middle of the row is inside the scroller's visible area. */
+function centreIsShown(row: HTMLElement, scroller: HTMLElement): boolean {
+  const r = row.getBoundingClientRect();
+  const s = scroller.getBoundingClientRect();
+  const middle = (r.top + r.bottom) / 2;
+  return middle >= s.top && middle <= s.bottom;
+}
 
 interface Options {
   items: readonly RenderItem[];
@@ -35,6 +46,10 @@ export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion }
   // 350ms can cancel the first one instead of letting it land on a stale row.
   const pendingFocus = useRef<{ id: MessageId; timer: ReturnType<typeof setTimeout> } | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   /** Sets the target and returns its sequence token. */
   const setTarget = useCallback((next: JumpTarget): number => {
@@ -68,19 +83,45 @@ export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion }
           if (rows.isFlashing(id)) rows.flash(null);
         }, FLASH_MS);
       }
-      if (focus) {
-        rows.setActive(id);
-        if (pendingFocus.current) clearTimeout(pendingFocus.current.timer);
-        const timer = setTimeout(() => {
-          // Only focus if nothing superseded this jump in the meantime.
-          if (pendingFocus.current?.timer !== timer) return;
-          pendingFocus.current = null;
-          scroller.current
-            ?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`)
-            ?.focus({ preventScroll: true });
-        }, FOCUS_DELAY_MS);
-        pendingFocus.current = { id, timer };
-      }
+      if (focus) rows.setActive(id);
+      // Rows far from where the list was have only estimated heights until they are rendered and
+      // measured, so the scroll above can land short of (or past) the target. Look again until the
+      // target is on screen, re-aiming at it, then focus it. A reader who scrolls meanwhile is left
+      // where they went. Superseded by the next jump.
+      if (pendingFocus.current) clearTimeout(pendingFocus.current.timer);
+      const startedAt = Date.now();
+      const el = scroller.current;
+      let reader = false;
+      const stop = () => {
+        reader = true;
+      };
+      const readerEvents = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+      for (const e of readerEvents) el?.addEventListener(e, stop, { once: true, passive: true });
+      const release = () => {
+        for (const e of readerEvents) el?.removeEventListener(e, stop);
+      };
+      let timer: ReturnType<typeof setTimeout>;
+      const step = () => {
+        if (pendingFocus.current?.id !== id || pendingFocus.current.timer !== timer) {
+          release();
+          return;
+        }
+        const row = el?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+        const waited = Date.now() - startedAt;
+        if (!reader && waited < SETTLE_GIVE_UP_MS && !(row && el && centreIsShown(row, el))) {
+          const at = itemsRef.current.findIndex((it) => 'id' in it && it.id === id);
+          if (at >= 0)
+            virtuoso.current?.scrollToIndex({ index: at, align: 'center', behavior: 'auto' });
+          timer = setTimeout(step, SETTLE_RETRY_MS);
+          pendingFocus.current = { id, timer };
+          return;
+        }
+        release();
+        pendingFocus.current = null;
+        if (focus && !reader) row?.focus({ preventScroll: true });
+      };
+      timer = setTimeout(step, FOCUS_DELAY_MS);
+      pendingFocus.current = { id, timer };
       setTargetState(null);
     });
     return () => {

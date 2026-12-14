@@ -6,7 +6,7 @@
  * target an iframe preview. Tags are moved to the end of <head> on each apply
  * so later-loaded stylesheets can't silently outrank user CSS.
  */
-import type { ReducedMotion, Density, Shell } from '@/core/stores';
+import type { ReducedMotion, Shell } from '@/core/stores';
 import { findTheme, type Theme } from './builtin';
 import { adjustLightness, compositeOver, contrastRatio, parseHex, withAlpha } from './color';
 import { DUSK_BASE } from './builtin';
@@ -21,7 +21,6 @@ export type ThemeDocument = Pick<
 export interface AppearanceInput {
   themeId: string;
   accent: string | null;
-  density: Density;
   /** 'tui' sets `data-shell="tui"` on the document element. */
   shell: Shell;
   /** 12–20 (px), the message text size. Derived to `--snowdrop-font-scale` as `fontSize / 15`. */
@@ -207,7 +206,6 @@ export function applyAppearance(doc: ThemeDocument, input: AppearanceInput): voi
   root.setAttribute('data-theme', theme.id);
   root.setAttribute('data-theme-kind', theme.kind);
   root.style.colorScheme = theme.kind;
-  root.setAttribute('data-density', input.density);
   if (input.shell === 'tui') root.setAttribute('data-shell', 'tui');
   else root.removeAttribute('data-shell');
   if (input.reducedMotion === 'system') root.removeAttribute('data-reduced-motion');
@@ -226,7 +224,6 @@ export function clearAppearance(doc: ThemeDocument): void {
   for (const attr of [
     'data-theme',
     'data-theme-kind',
-    'data-density',
     'data-shell',
     'data-reduced-motion',
     'data-saturation-adjusted',

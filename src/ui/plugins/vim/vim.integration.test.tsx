@@ -66,6 +66,31 @@ async function open(snowdrop: Snowdrop, title?: string): Promise<ConversationId>
   return conv.id;
 }
 
+/**
+ * Moves with j (then k) until the focused row is a message that can be replied to, deleted and
+ * pinned (a normal message that is not deleted), so a test acting on "the focused message" does not
+ * depend on which rows the virtualiser happened to render first. Returns that message's id.
+ */
+function focusLiveMessage(snowdrop: Snowdrop, conv: ConversationId): string {
+  const isLive = (): string | undefined => {
+    const id = focused()?.dataset.messageId;
+    if (id === undefined) return undefined;
+    const m = Object.values(snowdrop.stores.messages.getState().windows[conv]?.byId ?? {}).find(
+      (x) => x.id === id,
+    );
+    return m?.kind === 'normal' && m.deleted !== true ? id : undefined;
+  };
+  blur();
+  for (const key of ['j', 'k']) {
+    for (let step = 0; step < 60; step += 1) {
+      press(key);
+      const id = isLive();
+      if (id !== undefined) return id;
+    }
+  }
+  throw new Error('no replyable message could be focused');
+}
+
 const rows = () => [
   ...document.querySelectorAll<HTMLElement>('[data-snowdrop="message"][data-roving-item]'),
 ];
@@ -259,9 +284,7 @@ describe('Vim mode: navigation', () => {
 
   it('acts on the focused message: r replies into Insert mode, dd asks first', async () => {
     const { snowdrop, id } = await bootVim();
-    blur();
-    press('j');
-    const messageId = focused()?.dataset.messageId;
+    const messageId = focusLiveMessage(snowdrop, id);
     press('r');
     await settle();
     expect(snowdrop.stores.ui.getState().replyTo[id]).toBe(messageId);
@@ -270,18 +293,16 @@ describe('Vim mode: navigation', () => {
     press('Escape');
     press('Escape'); // Normal-mode Esc: cancels the reply first
     expect(snowdrop.stores.ui.getState().replyTo[id]).toBeUndefined();
-    blur();
-    press('j');
+    focusLiveMessage(snowdrop, id);
     keys('dd');
     await settle();
     expect(screen.getByRole('alertdialog', { name: /Delete for/u })).toBeTruthy();
   });
 
   it('p asks before pinning, and sends nothing until confirmed', async () => {
-    const { snowdrop } = await bootVim();
+    const { snowdrop, id } = await bootVim();
     const pin = vi.spyOn(snowdrop.send, 'pin');
-    blur();
-    press('j');
+    focusLiveMessage(snowdrop, id);
     press('p');
     await settle();
     expect(screen.getByRole('alertdialog', { name: 'Pin message' })).toBeTruthy();

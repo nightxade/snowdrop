@@ -77,7 +77,6 @@ describe('theme import', () => {
     const css = buildThemeCss({
       themeId: 'linen-copy',
       accent: null,
-      density: 'comfortable',
       shell: 'standard',
       fontSize: 15,
       zoom: 1,

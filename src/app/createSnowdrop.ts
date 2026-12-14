@@ -434,19 +434,14 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     );
   };
 
-  // A plaintext mirror of theme/density (the encrypted-storage bootstrap
+  // A plaintext mirror of theme/shell (the encrypted-storage bootstrap
   // allow-list, docs/ENCRYPTION.md "Web cache"): the setup/unlock screens
   // can read it straight from storage, before any vault is open, to paint
   // themselves in the user's theme instead of flashing the default one.
   let lastAppearanceBoot: string | undefined;
-  const writeAppearanceBoot = (appearance: {
-    themeId: string;
-    density: string;
-    shell: string;
-  }): void => {
+  const writeAppearanceBoot = (appearance: { themeId: string; shell: string }): void => {
     const next = JSON.stringify({
       themeId: appearance.themeId,
-      density: appearance.density,
       shell: appearance.shell,
     });
     if (next === lastAppearanceBoot) return;

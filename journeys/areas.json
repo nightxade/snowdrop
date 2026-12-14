@@ -142,7 +142,8 @@
         "vim",
         "catch_up",
         "sidebar",
-        "appearance"
+        "appearance",
+        "layout"
       ],
       "why": "the message list: following, paging, the new-messages bar, focus on messages"
     },

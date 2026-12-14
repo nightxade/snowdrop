@@ -1,7 +1,6 @@
 """The message list's own behaviour in real layout: following new messages, settling rows, history paging."""
 from common import (
     AT_BOTTOM,
-    COMPACT_SETTINGS,
     COMPOSER,
     DISTANCE,
     JUMP_PILL,
@@ -62,12 +61,16 @@ def follow_boundary_is_half_a_page(page):
     page.wait_for(AT_BOTTOM)
     page.expect(f'{LAST_MESSAGE}.textContent.includes("just inside")')
 
+    # The follow above is a smooth scroll the list library keeps retrying for up to 1.2 s; leaving the
+    # position by script inside that window is not a reader's scroll it can tell apart, so let it end.
+    settle(page, 1300)
     scroll_to_distance(page, slack + 10)
     anchor = page.eval(MIDDLE_MESSAGE)
     before = page.eval(top_of(anchor))
     page.eval("__journey.deliver({ conversation: 'dm-priya', text: 'just outside' })")
     page.wait_for(f'!!document.querySelector({JUMP_PILL!r})')
     page.expect_stays(f'Math.abs({top_of(anchor)} - {before}) < 2 && {DISTANCE} > {slack}', 1200)
+
 
 NEWEST_IN_VIEW = f"""(() => {{
   const m = {LAST_MESSAGE};
@@ -102,15 +105,15 @@ def opened_at_the_bottom_stays_there(page):
 @journey()
 def opened_at_the_unread_divider_is_not_pulled_down(page):
     """A chat opened at its first unread message is not pinned to the bottom while its rows settle, even when its end lies within half a page: the view stays at the divider (also when a row below grows) and the unread messages stay unread."""
-    page.eval("__journey.deliver({ conversation: 'dm-ines', count: 30, text: 'while you were away' })")
-    page.wait_for("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 30")
+    page.eval("__journey.deliver({ conversation: 'dm-ines', count: 45, text: 'while you were away' })")
+    page.wait_for("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 45")
     open_conversation(page, 'dm-ines')
     page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
     page.eval('new Promise((r) => setTimeout(r, 500))')  # rows settle
     top = page.eval(f'document.querySelector({SCROLLER!r}).scrollTop')
     page.eval(GROW_NEWEST)
     page.expect_stays(f'Math.abs(document.querySelector({SCROLLER!r}).scrollTop - {top}) < 2 && {DISTANCE} > 200', 1500)
-    page.expect("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 30", 'the unread messages were marked read unseen')
+    page.expect("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 45", 'the unread messages were marked read unseen')
 
 
 @journey()
@@ -165,16 +168,10 @@ def opened_at_the_unread_divider_stays_when_older_history_loads(page):
     opened_at_the_divider_with_older_history(page, 70)
 
 
-@journey(settings=COMPACT_SETTINGS)
-def opened_at_the_unread_divider_stays_with_compact_rows(page):
-    """The same chat in compact density (one line per message, so every row height differs): the divider is still where the chat opened."""
-    opened_at_the_divider_with_older_history(page, 70)
-
-
 @journey()
 def opened_at_a_short_unread_run_stays_when_older_history_loads(page):
-    """With 30 unread messages the divider is not the first row, so the reader is further from the edge: the chat opens at the divider and stays there while rows settle."""
-    opened_at_the_divider_with_older_history(page, 30)
+    """With 45 unread messages (a run a little taller than the list, in this layout) the divider is not the first row, so the reader is further from the edge: the chat opens at the divider and stays there while rows settle."""
+    opened_at_the_divider_with_older_history(page, 45)
 
 
 @journey(query='mockBulkMessages=400')
@@ -290,7 +287,7 @@ def under_pointer(page):
 def hover_follows_a_pointer_the_list_scrolls_under(page):
     """With the pointer still, rows scroll under it, even far enough for the hovered row to leave the page: one row shows the hover bar at a time, the one under the pointer, and the old one is not still hovered when it comes back."""
     open_conversation(page, 'dm-priya')
-    fill(page)
+    fill(page, count=150)  # grouped rows are short: enough to carry the hovered row out of range
     page.hover(SCROLLER)  # the centre of the list: some row is under it
     row = under_pointer(page)
     one_bar = f'document.querySelectorAll({HOVER_BAR!r}).length === 1 && {row}?.querySelector({HOVER_BAR!r}) !== null'
@@ -522,7 +519,8 @@ def new_messages_bar_comes_back_for_messages_that_arrive_after_mark_as_read(page
     page.wait_for(DIVIDER_NEAR_TOP)
     quiet(page, 30, animations=False)
     page.wait_for(DIVIDER_NEAR_TOP)
-    page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 700, 1)')
+    # Past the divider, well short of the end (80 grouped rows are only ~1700 px tall).
+    page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 300, 1)')
     quiet(page, animations=False)
     page.wait_for(f'!!document.querySelector({BAR!r})', 3000)
     page.expect(f'parseInt(document.querySelector({BAR!r}).textContent) === {DINES}.unread && {DINES}.unread >= 80', 'the bar does not count the unread messages')

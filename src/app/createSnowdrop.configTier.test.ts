@@ -45,11 +45,13 @@ afterEach(() => {
 describe('createSnowdrop with the config tier', () => {
   it('boots from the config files and paints them', async () => {
     const { snowdrop } = await boot({
+      // A density left in an old file is ignored, not an error.
       'config.json': JSON.stringify({ appearance: { density: 'compact', accent: '#ff0066' } }),
       'custom.css': '.x { color: red; }',
     });
     expect(snowdrop.stores.settings.getState().appearance.accent).toBe('#ff0066');
-    expect(document.documentElement.getAttribute('data-density')).toBe('compact');
+    expect(snowdrop.stores.settings.getState().appearance).not.toHaveProperty('density');
+    expect(document.documentElement.hasAttribute('data-density')).toBe(false);
     expect(document.getElementById(STYLE_IDS.theme)?.textContent).toContain('#ff0066');
     expect(document.getElementById(STYLE_IDS.customCss)?.textContent).toContain('.x');
     await snowdrop.dispose();
@@ -57,9 +59,9 @@ describe('createSnowdrop with the config tier', () => {
 
   it('repaints when an outside tool rewrites config.json', async () => {
     const { snowdrop, port } = await boot({ 'config.json': JSON.stringify({}) });
-    expect(document.documentElement.getAttribute('data-density')).toBe('comfortable');
-    port.outside('config.json', JSON.stringify({ appearance: { density: 'compact' } }));
-    expect(document.documentElement.getAttribute('data-density')).toBe('compact');
+    expect(document.documentElement.hasAttribute('data-shell')).toBe(false);
+    port.outside('config.json', JSON.stringify({ appearance: { shell: 'tui' } }));
+    expect(document.documentElement.getAttribute('data-shell')).toBe('tui');
     await snowdrop.dispose();
   });
 
@@ -98,13 +100,13 @@ describe('createSnowdrop with the config tier', () => {
 
   it('shows a bad file as a notice naming it, and keeps the look', async () => {
     const { snowdrop, port, settle } = await boot({
-      'config.json': JSON.stringify({ appearance: { density: 'compact' } }),
+      'config.json': JSON.stringify({ appearance: { shell: 'tui' } }),
     });
     port.outside('config.json', '{ nope');
     await settle(1000);
     const toasts = snowdrop.stores.ui.getState().toasts.map((t) => t.message);
     expect(toasts.some((m) => m.includes('config.json'))).toBe(true);
-    expect(document.documentElement.getAttribute('data-density')).toBe('compact');
+    expect(document.documentElement.getAttribute('data-shell')).toBe('tui');
     await snowdrop.dispose();
   });
 

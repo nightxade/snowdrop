@@ -57,11 +57,12 @@ import styles from './MessageItem.module.css';
 export interface MessageItemProps {
   conversationId: ConversationId;
   id: MessageId;
-  /** Continues the previous author's group: no avatar/header (comfortable). */
+  /** Continues the previous author's group: no avatar/header. */
   continuation: boolean;
-  compact: boolean;
-  /** Show 16px avatars in compact mode. */
-  compactAvatars: boolean;
+  /** Small profile pictures in the gutter of header rows. */
+  showAvatars: boolean;
+  /** One line per message with a name on every row (the TUI shell). */
+  oneLine?: boolean;
 }
 
 /** Row key bindings (Enter, Control+Shift+S and Control+Shift+Delete are handled apart). */
@@ -90,8 +91,8 @@ export const MessageItem = memo(function MessageItem({
   conversationId,
   id,
   continuation,
-  compact,
-  compactAvatars,
+  showAvatars,
+  oneLine = false,
 }: MessageItemProps) {
   const app = useSnowdrop();
   const { stores } = app;
@@ -405,8 +406,8 @@ export const MessageItem = memo(function MessageItem({
       aria-describedby={bodyId}
       aria-keyshortcuts="Enter R E Plus Delete Control+Shift+Delete Control+Shift+S"
       data-snowdrop="message"
-      data-compact={compact ? '' : undefined}
-      data-continuation={continuation && !compact ? '' : undefined}
+      data-oneline={oneLine ? '' : undefined}
+      data-continuation={continuation && !oneLine ? '' : undefined}
       data-mention={mentionsMe ? '' : undefined}
       data-reply-target={replyTarget ? '' : undefined}
       data-pending={pending ? '' : undefined}
@@ -486,7 +487,6 @@ export const MessageItem = memo(function MessageItem({
           <QuoteHeader
             quote={m.quote}
             nameFor={nameFor}
-            compact={compact}
             conversationId={conversationId}
             {...(quotedDeleted ? { deleted: deletedText(quotedDeleted, selfId, nameFor) } : {})}
             onJump={() => {
@@ -504,8 +504,8 @@ export const MessageItem = memo(function MessageItem({
         conversationId={conversationId}
         nameFor={nameFor}
         selfId={selfId}
-        compact={compact}
-        compactAvatars={compactAvatars}
+        showAvatars={showAvatars}
+        oneLine={oneLine}
         continuation={continuation}
         editing={editing}
         pending={pending}

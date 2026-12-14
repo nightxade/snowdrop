@@ -182,7 +182,7 @@ def a_burst_below_the_new_messages_bar_is_announced_once_or_twice(page):
     open_conversation(page, 'dm-ines')
     page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
     quiet(page, 30)
-    page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 700, 1)')
+    page.eval(f'(document.querySelector({SCROLLER!r}).scrollTop += 300, 1)')  # past the divider, short of the end
     quiet(page)
     page.wait_for(f'!!document.querySelector({NEW_BAR!r})', 3000)
     page.expect(f'!document.querySelector({NEW_BAR!r}).closest("[role=status], [aria-live]")', 'the new-messages bar is a live region')

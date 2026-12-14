@@ -25,6 +25,7 @@
   opacity: 1;
 }
 
+/* One-line rows (TUI shell): the fixed-width time column. */
 .time[data-variant='compact'] {
   display: block;
   font-size: var(--snowdrop-font-size-xs);

@@ -12,7 +12,6 @@ export interface QuoteHeaderProps {
   quote: Quote;
   nameFor: (id: string) => string;
   onJump: () => void;
-  compact?: boolean;
   /** The conversation the reply is in (a stranger's photo stays hidden until it's accepted). */
   conversationId?: ConversationId;
   /** Set when the quoted message was deleted for everyone: said instead of its text (author kept). */
@@ -20,14 +19,7 @@ export interface QuoteHeaderProps {
 }
 
 /** "↱ (avatar) Name  snippet" above a reply; click jumps to and flashes the original. */
-export function QuoteHeader({
-  quote,
-  nameFor,
-  onJump,
-  compact,
-  conversationId,
-  deleted,
-}: QuoteHeaderProps) {
+export function QuoteHeader({ quote, nameFor, onJump, conversationId, deleted }: QuoteHeaderProps) {
   const stores = useStores();
   const author = useStore(stores.contacts, contactsSelectors.contact(quote.authorId));
   const name = author?.name ?? UNKNOWN_CONTACT_NAME;
@@ -38,11 +30,7 @@ export function QuoteHeader({
       .trim();
   const firstAttachment = deleted === undefined ? quote.attachments?.[0] : undefined;
   return (
-    <div
-      className={styles.quote}
-      data-compact={compact ? '' : undefined}
-      data-snowdrop="message-quote"
-    >
+    <div className={styles.quote} data-snowdrop="message-quote">
       <span className={styles.connector} aria-hidden />
       <button
         type="button"

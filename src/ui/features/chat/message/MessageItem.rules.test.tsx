@@ -48,8 +48,7 @@ async function row(
             conversationId={conversationId}
             id={kit.message.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </RowStateProvider>

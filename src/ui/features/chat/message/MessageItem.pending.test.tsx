@@ -56,8 +56,7 @@ async function sendAndRender(settle: boolean) {
           conversationId={conv.id}
           id={own.id}
           continuation={false}
-          compact={false}
-          compactAvatars={false}
+          showAvatars={false}
         />
       </div>
     </ChatControllerProvider>,

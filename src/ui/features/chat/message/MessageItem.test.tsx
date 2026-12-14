@@ -59,8 +59,7 @@ async function withOwnMessage(options: { fail?: boolean } = {}) {
             conversationId={conv.id}
             id={own.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </RowStateProvider>
@@ -539,8 +538,7 @@ describe('<MessageItem /> custom emoji delivery', () => {
             conversationId={conv.id}
             id={received.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </ChatControllerProvider>,
@@ -595,8 +593,7 @@ describe('<MessageItem /> custom emoji delivery', () => {
             conversationId={conv.id}
             id={received.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </ChatControllerProvider>,

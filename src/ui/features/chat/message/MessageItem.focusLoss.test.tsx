@@ -49,8 +49,7 @@ async function renderRow() {
           conversationId={conv.id}
           id={last.id}
           continuation={false}
-          compact={false}
-          compactAvatars={false}
+          showAvatars={false}
         />
       </div>
       <button type="button">elsewhere</button>

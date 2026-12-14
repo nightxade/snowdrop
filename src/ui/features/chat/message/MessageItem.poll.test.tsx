@@ -74,8 +74,7 @@ async function withPoll(who: 'me' | 'other', extra: Partial<PollContent> = {}) {
           conversationId={conv.id}
           id={poll.id}
           continuation={false}
-          compact={false}
-          compactAvatars={false}
+          showAvatars={false}
         />
       </div>
     </ChatControllerProvider>,

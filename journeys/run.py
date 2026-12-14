@@ -370,7 +370,7 @@ def main():
     ap.add_argument('--seed', type=int, action='append', help='fuzz: a seed (repeat for several); with --shuffle: the order\'s seed')
     ap.add_argument('--shuffle', action='store_true', help='run the journeys in a random order (not slowest first), to show none depends on the one before it; prints its seed')
     ap.add_argument('--seeds', help='fuzz: a range of seeds, A-B (inclusive)')
-    ap.add_argument('--mode', default='standard', help='fuzz: standard, vim, tui, compact, theme, or seed (one of them by the seed)')
+    ap.add_argument('--mode', default='standard', help='fuzz: standard, vim, tui, theme, or seed (one of them by the seed)')
     ap.add_argument('--steps', type=int, default=300, help='fuzz: steps per seed (default 300)')
     ap.add_argument('--jobs', type=int, default=int(os.environ.get('JOURNEY_JOBS', '4')),
                     help='journeys run at once, each in its own WebKit (default 4, or $JOURNEY_JOBS; 1 runs them in turn)')

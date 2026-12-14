@@ -43,6 +43,8 @@ def receive_while_scrolled_up(page):
     page.wait_for(f'!document.querySelector({JUMP_PILL!r})')
     page.eval("__journey.deliver({ conversation: 'dm-priya', count: 2, spacingMs: 200, text: 'at the bottom' })")
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("at the bottom 2")')
+    # The follow is a smooth scroll: it takes a moment to reach the end, then it must hold it.
+    page.wait_for(at_bottom())
     page.expect_stays(at_bottom(), 600)
 
 

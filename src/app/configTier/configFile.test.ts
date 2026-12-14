@@ -61,6 +61,24 @@ describe('config.json', () => {
     expect('fontScale' in again.appearance).toBe(false);
   });
 
+  it('round-trips showAvatars', () => {
+    const on = { ...defaults(), appearance: { ...defaults().appearance, showAvatars: true } };
+    const parsed = parseConfigJson(serializeConfigJson(on, NO_EXTRA));
+    expect(parsed.data.appearance.showAvatars).toBe(true);
+  });
+
+  it('reads the old showAvatarsInCompact key once and writes only showAvatars back', () => {
+    const parsed = parseConfigJson(
+      JSON.stringify({ version: 1, appearance: { showAvatarsInCompact: true } }),
+    );
+    expect(parsed.data.appearance.showAvatars).toBe(true);
+    const again = JSON.parse(
+      serializeConfigJson({ ...defaults(), ...parsed.data }, parsed.extra),
+    ) as { appearance: Record<string, unknown> };
+    expect(again.appearance.showAvatars).toBe(true);
+    expect('showAvatarsInCompact' in again.appearance).toBe(false);
+  });
+
   it('refuses a private setting written into the file, with a note', () => {
     const parsed = parseConfigJson(
       JSON.stringify({ version: 1, connection: { account: '+15551234567' }, customCss: 'a{}' }),
@@ -72,16 +90,31 @@ describe('config.json', () => {
 
   it('notes a file written by a newer Snowdrop and still reads it', () => {
     const parsed = parseConfigJson(
-      JSON.stringify({ version: CONFIG_VERSION + 1, appearance: { density: 'compact' } }),
+      JSON.stringify({ version: CONFIG_VERSION + 1, appearance: { zoom: 1.2 } }),
     );
-    expect(parsed.data.appearance.density).toBe('compact');
+    expect(parsed.data.appearance.zoom).toBe(1.2);
     expect(parsed.notes.join('\n')).toMatch(/newer/u);
   });
 
   it('reads a file with no version as version 1', () => {
-    const parsed = parseConfigJson(JSON.stringify({ appearance: { density: 'compact' } }));
-    expect(parsed.data.appearance.density).toBe('compact');
+    const parsed = parseConfigJson(JSON.stringify({ appearance: { zoom: 1.2 } }));
+    expect(parsed.data.appearance.zoom).toBe(1.2);
     expect(parsed.notes).toEqual([]);
+  });
+
+  it('ignores a stored density with a note, never as an error, and does not write it back', () => {
+    for (const density of ['compact', 'comfortable', 'huge']) {
+      const parsed = parseConfigJson(
+        JSON.stringify({ version: 1, appearance: { density, zoom: 1.2 } }),
+      );
+      expect(parsed.data.appearance).not.toHaveProperty('density');
+      expect(parsed.data.appearance.zoom).toBe(1.2);
+      expect(parsed.notes.join('\n')).toContain('appearance.density');
+      const again = JSON.parse(
+        serializeConfigJson({ ...defaults(), ...parsed.data }, parsed.extra),
+      ) as { appearance: Record<string, unknown> };
+      expect('density' in again.appearance).toBe(false);
+    }
   });
 
   it('falls back field by field on bad values', () => {
@@ -90,7 +123,6 @@ describe('config.json', () => {
         appearance: {
           accent: 'red',
           fontSize: 99,
-          density: 'huge',
           themeId: 'Not A Slug',
           zoom: 'big',
         },
@@ -101,7 +133,6 @@ describe('config.json', () => {
     const d = defaults();
     expect(parsed.data.appearance.accent).toBeNull();
     expect(parsed.data.appearance.fontSize).toBe(20);
-    expect(parsed.data.appearance.density).toBe(d.appearance.density);
     expect(parsed.data.appearance.themeId).toBe(d.appearance.themeId);
     expect(parsed.data.appearance.zoom).toBe(d.appearance.zoom);
     expect(parsed.data.notifications.mode).toBe(d.notifications.mode);

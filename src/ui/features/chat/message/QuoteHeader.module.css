@@ -11,17 +11,12 @@
 .connector {
   position: absolute;
   top: 9px;
-  left: -38px;
-  width: 30px;
+  left: -16px;
+  width: 12px;
   height: 12px;
   border-top: 2px solid var(--snowdrop-border-strong);
   border-left: 2px solid var(--snowdrop-border-strong);
   border-top-left-radius: 6px;
-}
-
-.quote[data-compact] .connector {
-  left: -16px;
-  width: 12px;
 }
 
 .button {

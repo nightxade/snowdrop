@@ -301,9 +301,9 @@ describe('when storage refuses writes (full or blocked)', () => {
     expect(saveFailures(snowdrop)).toHaveLength(0);
 
     state.full = true;
-    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
-    snowdrop.stores.settings.getState().update('appearance', { density: 'comfortable' });
-    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    snowdrop.stores.settings.getState().update('appearance', { zoom: 1.2 });
+    snowdrop.stores.settings.getState().update('appearance', { zoom: 1.1 });
+    snowdrop.stores.settings.getState().update('appearance', { zoom: 1.2 });
 
     expect(saveFailures(snowdrop)).toHaveLength(1);
     expect(saveFailures(snowdrop)[0]?.kind).toBe('error');
@@ -317,7 +317,7 @@ describe('when storage refuses writes (full or blocked)', () => {
     await snowdrop.start();
 
     state.full = true;
-    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    snowdrop.stores.settings.getState().update('appearance', { zoom: 1.2 });
     await expect(snowdrop.admin.persist()).rejects.toThrow('full');
     // The page-hide flush never throws.
     expect(() => {
@@ -326,7 +326,7 @@ describe('when storage refuses writes (full or blocked)', () => {
 
     state.full = false;
     await expect(snowdrop.admin.persist()).resolves.toBeUndefined();
-    expect(loadVersioned(storage, settingsSchema).appearance.density).toBe('compact');
+    expect(loadVersioned(storage, settingsSchema).appearance.zoom).toBe(1.2);
     await snowdrop.dispose();
   });
 
@@ -337,17 +337,17 @@ describe('when storage refuses writes (full or blocked)', () => {
     await snowdrop.start();
 
     state.full = true;
-    snowdrop.stores.settings.getState().update('appearance', { density: 'compact' });
+    snowdrop.stores.settings.getState().update('appearance', { zoom: 1.2 });
     // Quitting: nothing can be told to the user any more, so nothing throws, however often it runs.
     expect(() => {
       snowdrop.admin.flush();
       snowdrop.admin.flush();
     }).not.toThrow();
-    expect(loadVersioned(storage, settingsSchema).appearance.density).not.toBe('compact');
+    expect(loadVersioned(storage, settingsSchema).appearance.zoom).not.toBe(1.2);
 
     state.full = false;
     snowdrop.admin.flush();
-    expect(loadVersioned(storage, settingsSchema).appearance.density).toBe('compact');
+    expect(loadVersioned(storage, settingsSchema).appearance.zoom).toBe(1.2);
     await snowdrop.dispose();
   });
 

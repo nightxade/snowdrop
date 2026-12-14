@@ -30,7 +30,8 @@ describe('applyBootAppearance', () => {
     applyBootAppearance(document);
     expect(document.documentElement.getAttribute('data-shell')).toBe('tui');
     expect(document.documentElement.getAttribute('data-theme')).toBe('linen');
-    expect(document.documentElement.getAttribute('data-density')).toBe('compact');
+    // A mirror written before density was removed still reads; the key is ignored.
+    expect(document.documentElement.hasAttribute('data-density')).toBe(false);
   });
 
   it('falls back to standard for a malformed or unknown shell value', () => {
@@ -69,7 +70,7 @@ describe('applyConfigBootAppearance', () => {
     const root = document.documentElement;
     expect(root.getAttribute('data-theme')).toBe('wallbash');
     expect(root.getAttribute('data-theme-kind')).toBe('light');
-    expect(root.getAttribute('data-density')).toBe('compact');
+    expect(root.hasAttribute('data-density')).toBe(false);
     expect(document.getElementById(STYLE_IDS.theme)?.textContent).toContain('#ff0066');
     expect(document.getElementById(STYLE_IDS.customCss)?.textContent).toContain('.marker');
   });

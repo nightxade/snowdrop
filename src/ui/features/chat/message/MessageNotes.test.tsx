@@ -44,13 +44,7 @@ async function failedSend(error?: Error) {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={dm}
-          id={own.id}
-          continuation={false}
-          compact={false}
-          compactAvatars={false}
-        />
+        <MessageItem conversationId={dm} id={own.id} continuation={false} showAvatars={false} />
       </div>
     </ChatControllerProvider>,
   );

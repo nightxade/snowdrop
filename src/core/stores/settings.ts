@@ -11,7 +11,6 @@ import { emptyRecord, isRecord, type VersionedSchema } from '@/core/persistence'
 import { BUILTIN_THEMES, DEFAULT_THEME_ID } from '@/core/themes/builtin';
 import { sanitizeUserCss } from '@/core/themes/sanitize';
 
-export type Density = 'comfortable' | 'compact';
 /** 'tui' is the boxed-panes, monospace layout (PLAN: TUI layout). */
 export type Shell = 'standard' | 'tui';
 export type ReducedMotion = 'system' | 'on' | 'off';
@@ -21,7 +20,6 @@ export interface AppearanceSettings {
   themeId: string;
   /** Hex accent override, or null for the theme's own accent. */
   accent: string | null;
-  density: Density;
   /** 'tui' boxes every region with titled borders, monospace type and a status line. */
   shell: Shell;
   /**
@@ -35,7 +33,8 @@ export interface AppearanceSettings {
   /** 0–1 */
   saturation: number;
   reducedMotion: ReducedMotion;
-  showAvatarsInCompact: boolean;
+  /** Profile pictures beside messages, in both densities. */
+  showAvatars: boolean;
   clock24h: boolean;
   /** Thicker, higher-contrast keyboard focus outline. */
   strongFocus: boolean;
@@ -169,13 +168,12 @@ export function defaultSettings(): Settings {
     appearance: {
       themeId: 'dusk',
       accent: null,
-      density: 'comfortable',
       shell: 'standard',
       fontSize: 15,
       zoom: 1,
       saturation: 1,
       reducedMotion: 'system',
-      showAvatarsInCompact: false,
+      showAvatars: false,
       clock24h: true,
       strongFocus: false,
       largeTargets: false,
@@ -369,13 +367,13 @@ export function parseAppearance(a: Record<string, unknown>): AppearanceSettings 
     themeId:
       typeof a.themeId === 'string' && THEME_ID_SYNTAX.test(a.themeId) ? a.themeId : d.themeId,
     accent: typeof a.accent === 'string' && HEX.test(a.accent) ? a.accent : null,
-    density: oneOf(a.density, ['comfortable', 'compact'], d.density),
     shell: oneOf(a.shell, ['standard', 'tui'], d.shell),
     fontSize: Math.round(num(a.fontSize, d.fontSize, 12, 20)),
     zoom: num(a.zoom, d.zoom, 0.8, 1.5),
     saturation: num(a.saturation, d.saturation, 0, 1),
     reducedMotion: oneOf(a.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
-    showAvatarsInCompact: bool(a.showAvatarsInCompact, d.showAvatarsInCompact),
+    // `showAvatarsInCompact` (the old key, compact mode only) carries over when it was on.
+    showAvatars: bool(a.showAvatars, a.showAvatarsInCompact === true ? true : d.showAvatars),
     clock24h: bool(a.clock24h, d.clock24h),
     strongFocus: bool(a.strongFocus, d.strongFocus),
     largeTargets: bool(a.largeTargets, d.largeTargets),

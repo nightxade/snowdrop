@@ -34,14 +34,13 @@ Invariants (all read from the DOM and `__journey.state()`):
 
 Modes (`--mode NAME`, or `--mode seed` to take one from the seed): a walk runs in one mode, set once at
 the start through the stored settings a user would have chosen (journeys/common.py):
-  standard  the default shell, comfortable density, the Dusk theme;
+  standard  the default shell, the Dusk theme;
   vim       Vim mode on, with "focus the message box on open" also on (Vim must ignore it). Adds the Vim keys
             (J/K, gt and gT, ]u and [u, i, Esc from a row, a tile, a header button or a search field). Invariants
             that differ: every open path leaves focus out of the composer (M11); a click on a row lands on the
             message list; Esc in the composer goes Insert -> Normal first and leaves it only from Normal
             (M12/M13); a letter typed on the list is not typed into the composer (type-to-focus is off).
   tui       the TUI shell (the list rests a few px above its scroll end there: "at the bottom" allows 20 px);
-  compact   compact density;
   theme     the Linen theme (light), which must stay applied throughout.
 """
 import json
@@ -50,7 +49,6 @@ import re
 import time
 
 from common import (
-    COMPACT_SETTINGS,
     COMPOSER,
     JUMP_PILL,
     LAST_MESSAGE,
@@ -80,11 +78,10 @@ MODES = {
     'standard': None,
     'vim': VIM_WITH_COMPOSER_ON_OPEN,
     'tui': TUI_SETTINGS,
-    'compact': COMPACT_SETTINGS,
     'theme': OTHER_THEME_SETTINGS,
 }
 # What the root element says in each mode: (attribute, value).
-MODE_ROOT = {'tui': ('data-shell', 'tui'), 'compact': ('data-density', 'compact'), 'theme': ('data-theme', OTHER_THEME_SETTINGS['appearance']['themeId'])}
+MODE_ROOT = {'tui': ('data-shell', 'tui'), 'theme': ('data-theme', OTHER_THEME_SETTINGS['appearance']['themeId'])}
 # How far from the end of the list still counts as "at the bottom" (the TUI list rests ~13 px short of its end).
 BOTTOM_PX = {'tui': 20}
 
@@ -162,7 +159,6 @@ SNAP = f"""(() => {{
     composer: composer ? composer.value : null,
     vimMode: q({MODE_PILL!r})?.getAttribute('data-vim-mode') ?? null,
     rootShell: document.documentElement.getAttribute('data-shell'),
-    rootDensity: document.documentElement.getAttribute('data-density'),
     rootTheme: document.documentElement.getAttribute('data-theme'),
     searchOpen: !!q('[data-snowdrop=search-panel]'),
     composerOrder: (() => {{
@@ -1332,7 +1328,7 @@ class Fuzzer:
                 out.append('the open chat, at the bottom, still has unread messages')
         if self.mode in MODE_ROOT:
             attr, want = MODE_ROOT[self.mode]
-            got = {'data-shell': s['rootShell'], 'data-density': s['rootDensity'], 'data-theme': s['rootTheme']}[attr]
+            got = {'data-shell': s['rootShell'], 'data-theme': s['rootTheme']}[attr]
             if got != want:
                 out.append(f'the {self.mode} mode is not applied any more ({attr} is {got!r}, expected {want!r})')
         if s['composer'] is not None and not s['composerOrder']:

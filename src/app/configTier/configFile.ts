@@ -48,6 +48,9 @@ export interface ParsedConfig {
 /** Keys that used to be settings and no longer are, with what replaced them. */
 const STALE: Record<string, string> = {
   'appearance.fontScale': 'replaced by appearance.fontSize',
+  'appearance.density': 'there is one message layout now',
+  'appearance.showAvatarsInCompact':
+    'replaced by appearance.showAvatars (its value was carried over)',
 };
 
 /** Settings that are not config-tier: themes and CSS have their own files, the rest is private. */

@@ -429,35 +429,6 @@ def tui_side_sheets_are_inset_panes_with_whole_titles(page):
         page.wait_for(f'!document.querySelector({sel!r})')
 
 
-@journey()
-def density_switch_keeps_a_scrolled_up_readers_message_in_place(page):
-    """Scrolled well up a chat, Toggle compact mode (palette) and back: the first message in view stays where it was (C25, a density switch changes every row's height)."""
-    open_conversation(page, 'dm-priya')
-    fill(page, 'dm-priya', 80)
-    page.scroll(SCROLLER, -1500)
-    quiet(page)
-    first = f"""(() => {{ const top = document.querySelector({SCROLLER!r}).getBoundingClientRect().top;
-      const m = [...document.querySelectorAll({MESSAGE!r})].find((e) => e.getBoundingClientRect().top >= top);
-      return [m.getAttribute('data-message-id'), m.getBoundingClientRect().top - top]; }})()"""
-    reading, offset = page.eval(first)
-    for _ in range(2):
-        density = page.eval('document.documentElement.dataset.density')
-        page.key('k', ['ctrl'])
-        page.wait_for('!!document.querySelector("[role=dialog]")')
-        page.type_fast('>toggle compact')
-        page.wait_for('document.querySelector("[role=dialog] [role=option][aria-selected=true]")?.textContent.includes("Toggle compact mode")')
-        page.key('Enter')
-        page.wait_for('!document.querySelector("[role=dialog]")')
-        page.wait_for(f'document.documentElement.dataset.density !== {density!r}')
-        quiet(page)
-        page.expect(
-            f"""(() => {{ const m = document.querySelector('[data-message-id="{reading}"]');
-              return !!m && Math.abs(m.getBoundingClientRect().top - document.querySelector({SCROLLER!r}).getBoundingClientRect().top - {offset}) < 3; }})()""",
-            'the message being read moved when the density changed',
-        )
-
-
-
 @journey(settings={'appearance': {'zoom': 1.25}})
 def clicking_the_composer_zoomed_in_places_the_caret(page):
     """Zoom 125%: a click that moves focus from a button into the composer leaves a caret there, so typing

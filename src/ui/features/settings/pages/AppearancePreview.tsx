@@ -14,40 +14,35 @@ const SAMPLE = [
   { name: 'Theo Lind', hue: 1, text: 'Count me in, I’ll bring the chalk.', ago: 3 },
 ];
 
-/** Two sample messages rendered with the current density, clock and avatar settings. */
+/** Two sample messages rendered with the current layout, clock and profile picture settings. */
 export function AppearancePreview() {
   const [a] = useSettingsSection('appearance');
   const now = useNow();
   const tui = a.shell === 'tui';
-  const compact = tui || a.density === 'compact';
   return (
     <div
       className={styles.preview}
-      data-density={a.density}
       data-shell={tui ? 'tui' : undefined}
       aria-label="Preview"
       role="img"
     >
       {SAMPLE.map((m) => (
-        <div key={m.name} className={styles.previewMsg}>
-          {compact ? (
+        <div key={m.name} className={styles.previewMsg} data-oneline={tui ? '' : undefined}>
+          {tui ? (
             <>
               <span className={styles.previewTime}>
                 {formatClock(now - m.ago * 60_000, { clock24h: a.clock24h })}
               </span>
-              {a.showAvatarsInCompact && (
-                <Avatar size={16} fallback="" color={`var(--snowdrop-avatar-${m.hue})`} />
-              )}
               <span className={styles.previewName}>{m.name}</span>
               <span className={styles.previewText}>{m.text}</span>
             </>
           ) : (
             <>
-              <Avatar
-                size={40}
-                fallback={m.name.slice(0, 1)}
-                color={`var(--snowdrop-avatar-${m.hue})`}
-              />
+              <span className={styles.previewGutter}>
+                {a.showAvatars && (
+                  <Avatar size={16} fallback="" color={`var(--snowdrop-avatar-${m.hue})`} />
+                )}
+              </span>
               <span className={styles.previewBody}>
                 <span>
                   <span className={styles.previewName}>{m.name}</span>{' '}

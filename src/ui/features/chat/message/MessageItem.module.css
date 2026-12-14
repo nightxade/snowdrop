@@ -4,8 +4,8 @@
   grid-template-areas:
     '. quote'
     'gutter content';
-  grid-template-columns: 72px minmax(0, 1fr);
-  padding: 2px var(--snowdrop-space-9) 2px 0;
+  grid-template-columns: 56px minmax(0, 1fr);
+  padding: 0 var(--snowdrop-space-9) 0 0;
   outline: none;
   transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
@@ -137,15 +137,17 @@
 .gutter {
   grid-area: gutter;
   display: flex;
-  justify-content: center;
-  padding-right: var(--snowdrop-space-2);
-  padding-left: var(--snowdrop-space-2);
+  justify-content: flex-end;
+  padding-right: var(--snowdrop-space-3);
 }
 
+/* A 16px picture, centred on the header line. */
 .avatarButton {
   display: block;
-  height: 40px;
-  margin-top: 2px;
+  height: 16px;
+  margin-top: calc(
+    (var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message) - 16px) / 2
+  );
   border-radius: var(--snowdrop-radius-full);
   cursor: pointer;
 }
@@ -200,57 +202,44 @@
   line-height: var(--snowdrop-line-height-message);
 }
 
-/* ─── Compact: one line, "[time] Author body" ───────────────────────── */
+/* ─── One line, "[time] Author body" (the TUI shell) ─────────────────── */
 
-.row[data-compact] {
+.row[data-oneline] {
   grid-template-columns: 64px minmax(0, 1fr);
   padding-top: 1px;
   padding-bottom: 1px;
 }
 
-.row[data-compact] .gutter {
-  justify-content: flex-end;
-  padding-right: var(--snowdrop-space-3);
-}
-
-.row[data-compact] .content {
+.row[data-oneline] .content {
   display: block;
 }
 
-.row[data-compact] .header {
+.row[data-oneline] .header {
   display: inline;
   margin-right: var(--snowdrop-space-2);
 }
 
-.row[data-compact] .name::after {
+.row[data-oneline] .name::after {
   content: '';
 }
 
-.row[data-compact] .body {
+.row[data-oneline] .body {
   display: inline;
 }
 
-.row[data-compact] .deleted {
+.row[data-oneline] .deleted {
   display: inline;
 }
 
-.compactAvatar {
-  display: inline-flex;
-  align-items: center;
-  height: 1lh;
-  margin-right: var(--snowdrop-space-2);
-  vertical-align: top;
-}
-
-.row[data-compact] .quote {
+.row[data-oneline] .quote {
   padding-left: 20px;
 }
 
 :global(:where(:root[data-below-760])) .row {
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: 48px minmax(0, 1fr);
   padding-right: var(--snowdrop-space-4);
 }
 
-:global(:where(:root[data-below-760])) .row[data-compact] {
+:global(:where(:root[data-below-760])) .row[data-oneline] {
   grid-template-columns: 52px minmax(0, 1fr);
 }

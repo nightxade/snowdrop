@@ -8,12 +8,11 @@ describe('settings search', () => {
   });
 
   it('finds rows by label, description and keywords across pages', () => {
-    const result = searchSettings('compact', SETTINGS_PAGES)!;
+    const result = searchSettings('photos', SETTINGS_PAGES)!;
     const appearance = result.find((m) => m.pageId === 'appearance')!;
     expect(appearance.whole).toBe(false);
-    expect([...appearance.entryIds]).toEqual(
-      expect.arrayContaining(['appearance.density', 'appearance.compactAvatars']),
-    );
+    expect([...appearance.entryIds]).toContain('appearance.showAvatars');
+    expect(appearance.entryIds.has('appearance.density')).toBe(false);
     expect(appearance.entryIds.has('appearance.theme')).toBe(false);
   });
 

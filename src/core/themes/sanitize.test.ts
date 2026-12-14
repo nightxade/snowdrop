@@ -232,7 +232,6 @@ describe('accent text colour (M4)', () => {
       const css = buildThemeCss({
         themeId: theme.id,
         accent: null,
-        density: 'comfortable',
         shell: 'standard',
         fontSize: 15,
         zoom: 1,

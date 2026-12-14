@@ -210,7 +210,7 @@ export function CustomCssPage() {
                   </span>
                 ))}{' '}
                 ({TOKEN_NAMES.length} in all). The root element also carries <code>data-theme</code>
-                , <code>data-theme-kind</code> and <code>data-density</code>.
+                and <code>data-theme-kind</code>.
               </p>
             </div>
           </details>

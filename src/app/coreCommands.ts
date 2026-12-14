@@ -7,7 +7,7 @@ import { followConversationOpenFocus, followSpaceFocus } from '@/ui/hooks';
 
 /**
  * The core commands that need no view state: switcher, palette, settings
- * pages, shortcut sheet, member list, spaces, density, notifications, theme
+ * pages, shortcut sheet, member list, spaces, notifications, theme
  * commands and mark-as-read. Commands that need view order or focus
  * (conversation and message navigation, search, jump to present, message
  * actions) are registered by the UI against the same ids (`useCoreCommands`,
@@ -136,15 +136,6 @@ export function registerCoreCommands(
     category: 'App',
     run: () => {
       ui().openModal({ type: 'signOut' });
-    },
-  });
-  commands.register({
-    id: 'core.toggleDensity',
-    title: 'Toggle compact mode',
-    category: 'View',
-    run: () => {
-      const density = settings().appearance.density === 'compact' ? 'comfortable' : 'compact';
-      settings().update('appearance', { density });
     },
   });
   commands.register({

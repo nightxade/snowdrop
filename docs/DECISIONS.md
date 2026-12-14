@@ -960,7 +960,7 @@ accessibility.
   correction for the reader scrolling); journeys/test_list.py ::
   reaction_on_a_message_above_the_view_does_not_move_the_reader (reactions, two back to back, a tall
   edit and a delete on messages above a reader who scrolled up).
-- **Density switch**: Toggle compact mode changes every row's height; measured, the first message in view stays within a pixel (journeys/test_appearance.py :: density_switch_keeps_a_scrolled_up_readers_message_in_place), so the anchor already covers it. A reader within the follow slack of the end is pinned to it (C1), not anchored.
+- **Density switch** (removed in H18, there is one layout now): changing every row's height was measured to keep the first message in view within a pixel, so the anchor already covers any such change. A reader within the follow slack of the end is pinned to it (C1), not anchored.
 - **Not pinned**: a list held at the divider or a jump target is left to C5, so a row above it
   changing size there still moves the view. A composer growing under a scrolled-up reader is
   pinned by journeys/test_list.py :: composer_growing_under_a_scrolled_up_reader_keeps_their_place (C5).
@@ -3574,6 +3574,29 @@ accessibility.
   app/configTier/*.test.ts; app/createSnowdrop.configTier.test.ts; src-tauri configdir.rs and
   storage.rs tests; EncryptionSection.test.tsx (erase copy).
 
+### H18. One grouped message layout, profile pictures off by default
+
+- **Decision**: There is one chat layout. A sender change starts a group with a header (name,
+  decorations, time); that sender's messages follow at one fixed content indent, each showing its
+  time in the gutter on hover or focus. Tight spacing (small gaps between groups, no row padding, a
+  56px gutter). **`appearance.density` is removed**: the setting, its Appearance control, the
+  "Toggle compact mode" command, `data-density` on the root element and in the boot mirror, and every
+  CSS and code branch for it. A stored or config.json `density` (or an old boot mirror's) is ignored;
+  config.json says so once in its "Ignored appearance.density" note and does not write it back; it is
+  never an error. Profile pictures are off by default (`appearance.showAvatars`, config tier,
+  boolean), 16px, in the gutter of header rows only; the gutter keeps its width without them, so the
+  text indent never moves. `showAvatarsInCompact` migrates once: `true` becomes `showAvatars: true`,
+  anything else is the default; config.json reads the old key, notes it, and writes only the new
+  one. The TUI shell keeps its own one-line rows (`oneLine`, `data-oneline`), unchanged. Appearance
+  shows a "Message preview" row where the density control was.
+- **Why**: Message text at a different x for every name length read badly in the one-line compact
+  mode; a header with a fixed indent is the familiar group layout and the user chose it as the only
+  one. Pictures were the user's choice to drop.
+- **Pinned by**: MessageItem.layout.test.tsx; core/stores/settings.test.ts and
+  settingsTiers.test.ts; app/configTier/configFile.test.ts; bootAppearance.test.ts;
+  journeys/test_layout.py (text of different senders starts at one x; pictures off and on; a stored
+  density changes nothing).
+
 ---
 
 ## G. signal-cli patches and their wire rules
@@ -3836,7 +3859,7 @@ Patch numbers have been squashed and renumbered over time; the numbers in code r
 ### R12. Reset all settings resets what it says
 
 - **Rule**: Settings > Data & storage > Reset all settings resets the theme and appearance (theme, accent,
-  layout, density, sizes, zoom, saturation, clock, home layout), keybinds, plugins, imported themes and
+  layout, sizes, zoom, saturation, clock, home layout), keybinds, plugins, imported themes and
   Custom CSS. It keeps the privacy switches (typing indicators, read receipts, link previews, ...), the
   notification settings, the accessibility options (reduce motion, strong focus, large targets) and the
   connection, and its confirmation says "Your privacy, notification and accessibility settings are kept."

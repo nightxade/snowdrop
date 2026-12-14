@@ -90,16 +90,15 @@ export const SETTINGS_TIERS: readonly TierEntry[] = [
     'hex-colour',
     'A colour: six hex digits cannot hold a name or a message.',
   ),
-  config('appearance.density', 'enum', 'One of two layout densities.'),
   config('appearance.shell', 'enum', 'Standard or boxed TUI layout, a fixed choice.'),
   config('appearance.fontSize', 'number', 'A clamped pixel size for message text.'),
   config('appearance.zoom', 'number', 'A clamped zoom factor for the whole window.'),
   config('appearance.saturation', 'number', 'A clamped colour saturation between 0 and 1.'),
   config('appearance.reducedMotion', 'enum', 'System, on or off: an accessibility choice only.'),
   config(
-    'appearance.showAvatarsInCompact',
+    'appearance.showAvatars',
     'boolean',
-    'A layout toggle with no content of its own.',
+    'A layout toggle for profile pictures, with no content of its own.',
   ),
   config('appearance.clock24h', 'boolean', 'A time-format toggle.'),
   config('appearance.strongFocus', 'boolean', 'An accessibility toggle for the focus outline.'),
@@ -248,8 +247,7 @@ export const PERSISTED_DATA_TIERS: readonly { key: string; tier: Tier; reason: s
   {
     key: 'snowdrop.appearance.boot',
     tier: 'config',
-    reason:
-      'Only { themeId, density, shell }, the plaintext mirror for the browser build’s unlock screens.',
+    reason: 'Only { themeId, shell }, the plaintext mirror for the browser build’s unlock screens.',
   },
 ];
 

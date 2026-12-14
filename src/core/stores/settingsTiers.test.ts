@@ -91,6 +91,14 @@ describe('the classification table', () => {
     expect(bad).toEqual([]);
   });
 
+  it('classifies showAvatars as a boolean config setting and the old key as gone', () => {
+    const entry = SETTINGS_TIERS.find((e) => e.path === 'appearance.showAvatars');
+    expect(entry?.tier).toBe('config');
+    expect(entry?.shape).toBe('boolean');
+    expect(SETTINGS_TIERS.some((e) => e.path === 'appearance.showAvatarsInCompact')).toBe(false);
+    expect(SETTINGS_TIERS.some((e) => e.path === 'appearance.density')).toBe(false);
+  });
+
   it('knows by type which shapes can hold identifying data', () => {
     const risky: SettingShape[] = ['text', 'account', 'url', 'path', 'plugin-settings', 'id-map'];
     for (const shape of risky) expect(CAN_HOLD_IDENTIFYING_DATA[shape], shape).toBe(true);
@@ -102,8 +110,9 @@ describe('the classification table', () => {
     const config = [
       'appearance.themeId',
       'appearance.accent',
-      'appearance.density',
+      'appearance.zoom',
       'appearance.fontSize',
+      'appearance.showAvatars',
       'appearance.saturation',
       'customThemes',
       'customCss',

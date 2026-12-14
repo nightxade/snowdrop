@@ -1,7 +1,7 @@
 import { Clock } from 'lucide-react';
 import { useCallback, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import { initialsFor, type ConversationId, type Message } from '@/core/domain';
+import type { ConversationId, Message } from '@/core/domain';
 import { contactsSelectors } from '@/core/stores';
 import { useObservableList, useSnowdrop } from '@/ui/hooks';
 import { PersonAvatar } from '@/ui/features/conversation';
@@ -28,8 +28,8 @@ export interface MessageContentProps {
   conversationId: ConversationId;
   nameFor: (id: string) => string;
   selfId: string | null;
-  compact: boolean;
-  compactAvatars: boolean;
+  showAvatars: boolean;
+  oneLine: boolean;
   continuation: boolean;
   editing: boolean;
   pending: boolean;
@@ -50,8 +50,8 @@ export function MessageContent({
   conversationId,
   nameFor,
   selfId,
-  compact,
-  compactAvatars,
+  showAvatars,
+  oneLine,
   continuation,
   editing,
   pending,
@@ -68,7 +68,8 @@ export function MessageContent({
   const name = nameFor(m.authorId);
   const color = author?.color ?? 'var(--snowdrop-avatar-1)';
   const preview = m.previews?.[0];
-  const showHeader = compact || !continuation;
+  // One line per message (TUI): a name on every row. Otherwise a header opens each group.
+  const showHeader = oneLine || !continuation;
   const { resolveCustomEmoji, emojiSources } = useCustomEmojiResolver(m, selfId, conversationId);
   // A message request's links are text until it is accepted.
   const linksEnabled = !useIncomingMediaHeld(conversationId, m.authorId);
@@ -114,10 +115,11 @@ export function MessageContent({
 
   const avatar = (
     <PersonAvatar
-      size={compact ? 16 : 40}
+      size={16}
       contactId={m.authorId}
       conversationId={conversationId}
-      fallback={compact ? '' : initialsFor(name)}
+      // Too small for legible initials: a plain colour dot when there is no photo.
+      fallback=""
       color={color}
     />
   );
@@ -125,20 +127,19 @@ export function MessageContent({
   return (
     <>
       <div className={styles.gutter}>
-        {!compact && showHeader && (
+        {!oneLine && showHeader && showAvatars && (
           <AuthorPopover contactId={m.authorId} conversationId={conversationId}>
             <button type="button" className={styles.avatarButton} aria-label={`${name}'s profile`}>
               {avatar}
             </button>
           </AuthorPopover>
         )}
-        {!compact && !showHeader && <MessageMeta message={m} variant="gutter" quiet={menuOpen} />}
-        {compact && <MessageMeta message={m} variant="compact" quiet={menuOpen} />}
+        {!oneLine && !showHeader && <MessageMeta message={m} variant="gutter" quiet={menuOpen} />}
+        {oneLine && <MessageMeta message={m} variant="compact" quiet={menuOpen} />}
       </div>
       <div className={styles.content} data-snowdrop="message-content">
         {showHeader && (
           <span className={styles.header}>
-            {compact && compactAvatars && <span className={styles.compactAvatar}>{avatar}</span>}
             <AuthorPopover contactId={m.authorId} conversationId={conversationId}>
               <button
                 type="button"
@@ -158,7 +159,7 @@ export function MessageContent({
                 props={{ message: m }}
               />
             )}
-            {!compact && <MessageMeta message={m} variant="header" quiet={menuOpen} />}
+            {!oneLine && <MessageMeta message={m} variant="header" quiet={menuOpen} />}
           </span>
         )}
         {emojiSources}

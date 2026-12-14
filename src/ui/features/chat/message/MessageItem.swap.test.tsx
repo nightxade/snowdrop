@@ -37,8 +37,7 @@ describe('<MessageItem /> whose id has just left the store', () => {
             conversationId={conv.id}
             id={last.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </ChatControllerProvider>,

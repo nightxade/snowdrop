@@ -62,8 +62,7 @@ describe('<MessageItem /> re-renders', () => {
             conversationId={conv.id}
             id={own.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </ChatControllerProvider>,

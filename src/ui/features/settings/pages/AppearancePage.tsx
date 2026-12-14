@@ -115,41 +115,25 @@ export function AppearancePage() {
       </SettingsSection>
       <SettingsSection id="layout" title="Messages">
         <SettingRow
-          id="appearance.density"
-          label="Message density"
+          id="appearance.preview"
+          label="Message preview"
           description={
             a.shell === 'tui' ? 'TUI always shows messages one line per row.' : undefined
           }
           stacked
           control={<AppearancePreview />}
-        >
-          <Segmented
-            label="Message density"
-            value={a.density}
-            options={[
-              { value: 'comfortable', label: 'Comfortable' },
-              { value: 'compact', label: 'Compact' },
-            ]}
-            onValueChange={(density) => {
-              set({ density });
-            }}
-          />
-        </SettingRow>
+        />
         <SettingRow
-          id="appearance.compactAvatars"
-          label="Show avatars in compact mode"
-          description={
-            a.density === 'compact'
-              ? 'Small avatars before each name.'
-              : 'Applies when density is compact.'
-          }
+          id="appearance.showAvatars"
+          label="Show profile pictures in chat"
+          description="A small picture beside the first message of each sender. Off by default."
           control={(ids) => (
             <Switch
               id={ids.id}
               aria-describedby={ids.descriptionId}
-              checked={a.showAvatarsInCompact}
+              checked={a.showAvatars}
               onCheckedChange={(v) => {
-                set({ showAvatarsInCompact: v });
+                set({ showAvatars: v });
               }}
             />
           )}

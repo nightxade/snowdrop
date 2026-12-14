@@ -57,13 +57,13 @@ const settle = async (sched: ManualScheduler, ms = 200) => {
 describe('at boot', () => {
   it('applies config.json, custom.css and the theme files', async () => {
     const r = await rig({
-      'config.json': configWith({ appearance: { accent: '#00ff00', density: 'compact' } }),
+      'config.json': configWith({ appearance: { accent: '#00ff00', fontSize: 18 } }),
       'custom.css': 'body { color: red; }',
       'themes/mine.json': theme('mine'),
     });
     const s = r.store.getState();
     expect(s.appearance.accent).toBe('#00ff00');
-    expect(s.appearance.density).toBe('compact');
+    expect(s.appearance.fontSize).toBe(18);
     expect(s.customCss).toBe('body { color: red; }');
     expect(s.customThemes.map((t) => t.id)).toEqual(['mine']);
     expect(r.notices).toEqual([]);
@@ -297,14 +297,14 @@ describe('a change in the app', () => {
   it('lands in config.json after the debounce, once', async () => {
     const r = await rig({ 'config.json': configWith() });
     r.store.getState().update('appearance', { accent: '#abcdef' });
-    r.store.getState().update('appearance', { density: 'compact' });
+    r.store.getState().update('appearance', { fontSize: 18 });
     expect(r.port.calls).toEqual([]);
     await settle(r.sched);
     expect(r.port.calls).toEqual([{ op: 'write', rel: 'config.json' }]);
     const written = JSON.parse(r.port.files.get('config.json') ?? '{}') as {
-      appearance: { accent: string; density: string };
+      appearance: { accent: string; fontSize: number };
     };
-    expect(written.appearance).toMatchObject({ accent: '#abcdef', density: 'compact' });
+    expect(written.appearance).toMatchObject({ accent: '#abcdef', fontSize: 18 });
   });
 
   it('is not echoed back as an outside edit', async () => {
@@ -360,16 +360,16 @@ describe('a change in the app', () => {
     const r = await rig({ 'config.json': configWith({ appearance: { accent: '#111111' } }) });
     // An outside write the window has not been told about yet (inside the watcher's debounce).
     r.port.files.set('config.json', configWith({ appearance: { accent: '#222222', zoom: 1.2 } }));
-    r.store.getState().update('appearance', { density: 'compact' });
+    r.store.getState().update('appearance', { fontSize: 18 });
     await settle(r.sched);
     const written = JSON.parse(r.port.files.get('config.json') ?? '{}') as {
-      appearance: { accent: string; zoom: number; density: string };
+      appearance: { accent: string; zoom: number; fontSize: number };
     };
-    expect(written.appearance).toMatchObject({ accent: '#222222', zoom: 1.2, density: 'compact' });
+    expect(written.appearance).toMatchObject({ accent: '#222222', zoom: 1.2, fontSize: 18 });
     expect(r.store.getState().appearance).toMatchObject({
       accent: '#222222',
       zoom: 1.2,
-      density: 'compact',
+      fontSize: 18,
     });
   });
 

@@ -22,7 +22,6 @@ import { isTokenName } from './tokens';
 const base: AppearanceInput = {
   themeId: 'dusk',
   accent: null,
-  density: 'comfortable',
   shell: 'standard',
   fontSize: 15,
   zoom: 1,
@@ -110,7 +109,6 @@ describe('applyAppearance', () => {
       customCss: 'body{color:blue}',
       reducedMotion: 'on',
       saturation: 0.5,
-      density: 'compact',
     });
 
     const ids = [...document.head.querySelectorAll('style')].map((s) => s.id);
@@ -119,7 +117,7 @@ describe('applyAppearance', () => {
     const root = document.documentElement;
     expect(root.getAttribute('data-theme')).toBe('linen');
     expect(root.getAttribute('data-theme-kind')).toBe('light');
-    expect(root.getAttribute('data-density')).toBe('compact');
+    expect(root.hasAttribute('data-density')).toBe(false);
     expect(root.getAttribute('data-reduced-motion')).toBe('on');
     expect(root.hasAttribute('data-saturation-adjusted')).toBe(true);
 

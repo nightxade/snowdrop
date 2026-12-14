@@ -75,7 +75,6 @@ VIM_SETTINGS = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introSho
 # Vim mode with the setting that would put every opened chat's focus in the composer (Vim must ignore it).
 VIM_WITH_COMPOSER_ON_OPEN = {**VIM_SETTINGS, 'behaviour': {'focusComposerOnOpen': True}}
 TUI_SETTINGS = {'appearance': {'shell': 'tui'}}
-COMPACT_SETTINGS = {'appearance': {'density': 'compact'}}
 OTHER_THEME_SETTINGS = {'appearance': {'themeId': 'linen'}}
 
 # Focus is on the message list: a message row, or the list's own scroller (never the composer or a row of the sidebar).

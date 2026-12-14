@@ -1,7 +1,7 @@
 /*
  * Messages: a strict three-column grid on every row — time / author / text —
- * reused from compact mode's own markup (forced on regardless of the
- * Message density setting; see MessageList.tsx). Zero vertical gap between
+ * the one-line row layout (`data-oneline`, forced on in this shell; see
+ * MessageList.tsx). Zero vertical gap between
  * rows, continuation or not: dividers carry the structure, not padding.
  */
 
@@ -33,7 +33,7 @@
   padding-top: 0;
 }
 
-:root[data-shell='tui'] [data-snowdrop='message'][data-compact] {
+:root[data-shell='tui'] [data-snowdrop='message'][data-oneline] {
   grid-template-columns: 5ch minmax(0, 1fr);
   column-gap: 1ch;
   padding-inline: var(--snowdrop-tui-pad-x);
@@ -51,12 +51,12 @@
  * same on every row and the mark never wraps onto a second line. Rows that
  * carry one reserve its width on the right so long text can't run under it.
  */
-:root[data-shell='tui'] [data-snowdrop='message'][data-compact] {
+:root[data-shell='tui'] [data-snowdrop='message'][data-oneline] {
   position: relative;
 }
 
 :root[data-shell='tui']
-  [data-snowdrop='message'][data-compact]:has([data-snowdrop='message-status']) {
+  [data-snowdrop='message'][data-oneline]:has([data-snowdrop='message-status']) {
   padding-inline-end: calc(var(--snowdrop-tui-pad-x) + 3ch);
 }
 
@@ -107,14 +107,14 @@
  * from), so a literal `16ch` track clips a real 15-character name. 18ch is
  * the measured, not theoretical, room 16 characters need here.
  */
-:root[data-shell='tui'] [data-snowdrop='message'][data-compact] [data-snowdrop='message-content'] {
+:root[data-shell='tui'] [data-snowdrop='message'][data-oneline] [data-snowdrop='message-content'] {
   display: grid;
   grid-template-columns: 18ch minmax(0, 1fr);
   column-gap: 1ch;
 }
 
 :root[data-shell='tui']
-  [data-snowdrop='message'][data-compact]
+  [data-snowdrop='message'][data-oneline]
   [data-snowdrop='message-content']
   > *:first-child {
   grid-column: 1;
@@ -122,7 +122,7 @@
 }
 
 :root[data-shell='tui']
-  [data-snowdrop='message'][data-compact]
+  [data-snowdrop='message'][data-oneline]
   [data-snowdrop='message-content']
   > *:not(:first-child) {
   grid-column: 2;
@@ -167,12 +167,12 @@
  * sub-grid, so without this it starts flush at the author column's left edge
  * instead of the text column the spec puts it above.
  */
-:root[data-shell='tui'] [data-snowdrop='message-quote'][data-compact] {
+:root[data-shell='tui'] [data-snowdrop='message-quote'] {
   min-width: 0;
   margin-left: calc(18ch + 1ch);
 }
 
-/* MessageItem.module.css pads the quote's wrapper (`.row[data-compact]
+/* MessageItem.module.css pads the quote's wrapper (`.row[data-oneline]
    .quote`, 20px for the standard shell's connector); here the margin above
    alone places it on the text column. */
 :root[data-shell='tui'] [data-snowdrop='message'] div:has(> [data-snowdrop='message-quote']) {

@@ -184,28 +184,31 @@
 .preview {
   display: flex;
   flex-direction: column;
-  gap: var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-2);
   width: 100%;
-  padding: var(--snowdrop-space-5);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
   border-radius: var(--snowdrop-radius-md);
   background: var(--snowdrop-bg-sidebar);
   box-shadow: inset 0 0 0 1px var(--snowdrop-border);
 }
 
-.preview[data-density='compact'] {
-  gap: var(--snowdrop-space-2);
-  padding-block: var(--snowdrop-space-4);
-}
-
 .previewMsg {
   display: flex;
   align-items: flex-start;
-  gap: var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-3);
 }
 
-.preview[data-density='compact'] .previewMsg {
+/* The gutter keeps its width with or without a picture, so the text never moves. */
+.previewGutter {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: 24px;
+  padding-top: 2px;
+}
+
+.previewMsg[data-oneline] {
   align-items: baseline;
-  gap: var(--snowdrop-space-3);
 }
 
 .previewBody {

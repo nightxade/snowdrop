@@ -13,8 +13,8 @@ describe('settingsStore', () => {
   it('updates sections immutably', () => {
     const store = createSettingsStore();
     const before = store.getState().behaviour;
-    store.getState().update('appearance', { density: 'compact' });
-    expect(store.getState().appearance.density).toBe('compact');
+    store.getState().update('appearance', { zoom: 1.2 });
+    expect(store.getState().appearance.zoom).toBe(1.2);
     expect(store.getState().behaviour).toBe(before);
   });
 
@@ -218,9 +218,42 @@ describe('settingsStore', () => {
       shell: 'tui',
     });
     // An unknown value falls back to the default rather than resetting the rest.
+    expect(parseSettings({ appearance: { shell: 'retro', zoom: 1.2 } }).appearance).toEqual({
+      ...d.appearance,
+      zoom: 1.2,
+    });
+  });
+
+  it('has no density setting: a stored one is ignored, whatever it says', () => {
+    expect(defaultSettings().appearance).not.toHaveProperty('density');
+    for (const density of ['compact', 'comfortable', 'huge', 3]) {
+      const a = parseSettings({ appearance: { density, zoom: 1.2 } }).appearance;
+      expect(a).not.toHaveProperty('density');
+      expect(a).toEqual({ ...defaultSettings().appearance, zoom: 1.2 });
+    }
+  });
+
+  it('defaults showAvatars to off and parses it as a plain boolean', () => {
+    expect(defaultSettings().appearance.showAvatars).toBe(false);
+    expect(parseSettings({ appearance: { showAvatars: true } }).appearance.showAvatars).toBe(true);
+    expect(parseSettings({ appearance: { showAvatars: 'yes' } }).appearance.showAvatars).toBe(
+      false,
+    );
+    expect(parseSettings({}).appearance.showAvatars).toBe(false);
+  });
+
+  it('migrates the old showAvatarsInCompact key: true carries over, anything else is the default', () => {
+    const on = parseSettings({ appearance: { showAvatarsInCompact: true } }).appearance;
+    expect(on.showAvatars).toBe(true);
+    expect(on).not.toHaveProperty('showAvatarsInCompact');
+    const off = parseSettings({ appearance: { showAvatarsInCompact: false } }).appearance;
+    expect(off.showAvatars).toBe(false);
+    expect(off).not.toHaveProperty('showAvatarsInCompact');
+    // The new key wins when both are present.
     expect(
-      parseSettings({ appearance: { shell: 'retro', density: 'compact' } }).appearance,
-    ).toEqual({ ...d.appearance, density: 'compact' });
+      parseSettings({ appearance: { showAvatars: false, showAvatarsInCompact: true } }).appearance
+        .showAvatars,
+    ).toBe(false);
   });
 
   describe('reset', () => {
@@ -229,7 +262,7 @@ describe('settingsStore', () => {
       const s = store.getState();
       s.update('appearance', {
         themeId: 'linen',
-        density: 'compact',
+        saturation: 0.5,
         reducedMotion: 'on',
         strongFocus: true,
         largeTargets: true,

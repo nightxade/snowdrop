@@ -168,7 +168,8 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     group: 'general',
     icon: Palette,
     title: 'Appearance',
-    description: 'Theme, accent colour, density and text size. Changes apply as you make them.',
+    description:
+      'Theme, accent colour, profile pictures and text size. Changes apply as you make them.',
     keywords: ['look', 'display'],
     entries: [
       {
@@ -190,12 +191,17 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
         keywords: ['tui', 'terminal', 'standard', 'monospace', 'borders'],
       },
       {
-        id: 'appearance.density',
+        id: 'appearance.preview',
         section: 'layout',
-        label: 'Message density',
-        keywords: ['compact', 'comfortable', 'spacing'],
+        label: 'Message preview',
+        keywords: ['messages', 'layout'],
       },
-      { id: 'appearance.compactAvatars', section: 'layout', label: 'Show avatars in compact mode' },
+      {
+        id: 'appearance.showAvatars',
+        section: 'layout',
+        label: 'Show profile pictures in chat',
+        keywords: ['avatars', 'icons', 'photos'],
+      },
       {
         id: 'appearance.splitHome',
         section: 'layout',

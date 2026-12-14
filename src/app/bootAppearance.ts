@@ -2,7 +2,7 @@
  * Themes the pre-unlock screens (setup/unlock/unavailable) before any vault is open.
  *
  * - The browser build, and the desktop app until it has read its config folder, use
- *   `APPEARANCE_BOOT_KEY`: the plaintext `{ themeId, density }` mirror kept for exactly this
+ *   `APPEARANCE_BOOT_KEY`: the plaintext `{ themeId, shell }` mirror kept for exactly this
  *   (docs/ENCRYPTION.md, "Web cache"; `core/persistence/hydratedKeyValue.ts`).
  * - The desktop app then reads the config tier (docs/ENCRYPTION.md, "Two tiers"): plain files that
  *   need no vault key, so the unlock screen paints in the user's real look, accent, custom theme
@@ -27,14 +27,14 @@ const log = createLogger('app');
 export function applyBootAppearance(document: ThemeDocument): void {
   const settings = defaultSettings();
   const defaults = settings.appearance;
-  let boot: { themeId: string; density: string; shell: string } = defaults;
+  let boot: { themeId: string; shell: string } = defaults;
   try {
     const raw = defaultStorage().getItem(APPEARANCE_BOOT_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as { themeId?: unknown; density?: unknown; shell?: unknown };
+      // (A mirror written by an older version may carry a `density`: ignored.)
+      const parsed = JSON.parse(raw) as { themeId?: unknown; shell?: unknown };
       boot = {
         themeId: typeof parsed.themeId === 'string' ? parsed.themeId : defaults.themeId,
-        density: typeof parsed.density === 'string' ? parsed.density : defaults.density,
         shell: typeof parsed.shell === 'string' ? parsed.shell : defaults.shell,
       };
     }
@@ -46,7 +46,6 @@ export function applyBootAppearance(document: ThemeDocument): void {
     ...defaults,
     customCss: settings.customCss,
     themeId: boot.themeId,
-    density: boot.density === 'compact' ? 'compact' : 'comfortable',
     shell: boot.shell === 'tui' ? 'tui' : 'standard',
   });
 }

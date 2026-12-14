@@ -23,7 +23,7 @@ import { defaultStorage, type KeyValueStorage } from './keyValue';
 const log = createLogger('storage');
 
 /**
- * A tiny plaintext mirror of `{ themeId, density }`, kept in sync by a
+ * A tiny plaintext mirror of `{ themeId, shell }`, kept in sync by a
  * dedicated subscription in `createSnowdrop` (see `src/app/createSnowdrop.ts`).
  * Needed before unlock, so the setup/unlock screens can paint themselves in
  * the user's theme without a flash of the wrong one.

@@ -30,8 +30,7 @@ async function row(patch: Partial<Message> = {}) {
             conversationId={kit.conversationId}
             id={kit.message.id}
             continuation={false}
-            compact={false}
-            compactAvatars={false}
+            showAvatars={false}
           />
         </div>
       </RowStateProvider>

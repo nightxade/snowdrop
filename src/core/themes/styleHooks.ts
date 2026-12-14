@@ -30,7 +30,10 @@ export const STYLE_HOOKS = [
   { hook: 'conversation-intro', what: '“Beginning of your conversation” block' },
   { hook: 'history-skeleton', what: 'Loading placeholder rows' },
   { hook: 'day-divider', what: 'The date rule between days of messages' },
-  { hook: 'message', what: 'One message row (has data-compact, data-continuation, data-mention)' },
+  {
+    hook: 'message',
+    what: 'One message row (has data-oneline in the TUI shell, data-continuation, data-mention)',
+  },
   { hook: 'message-body', what: 'The text of a message' },
   { hook: 'message-author', what: 'The author-name button in a message row' },
   { hook: 'message-time', what: 'A message row’s timestamp (has data-variant)' },
