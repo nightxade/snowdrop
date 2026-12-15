@@ -1,3 +1,67 @@
+/* The expandable theme picker (Appearance): a header naming the current theme, then the cards. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--snowdrop-space-4);
+  width: 100%;
+}
+
+.pickerHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--snowdrop-space-4);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerHeader:hover {
+  border-color: var(--snowdrop-text-faint);
+}
+
+.pickerName {
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.pickerKind {
+  flex: 1;
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.pickerChevron {
+  flex: none;
+  color: var(--snowdrop-text-muted);
+  transition: transform var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.pickerHeader[aria-expanded='true'] .pickerChevron {
+  transform: rotate(180deg);
+}
+
+/* The theme's own rail, chat, text and accent colours, as four stripes. */
+.swatch {
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-xs, 3px);
+  background: linear-gradient(
+    to right,
+    var(--p-rail) 0 25%,
+    var(--p-chat) 25% 50%,
+    var(--p-text) 50% 75%,
+    var(--p-accent) 75% 100%
+  );
+}
+
 .groups {
   display: flex;
   flex-direction: column;

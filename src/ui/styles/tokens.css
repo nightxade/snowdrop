@@ -160,7 +160,8 @@
   --snowdrop-qr-ink: #000000;
   --snowdrop-qr-paper: #ffffff;
   --snowdrop-saturation: 1;
-  --snowdrop-zoom: 1;
+  /* The page scale: the Zoom setting times the 0.9 base (core/themes/zoom.ts), so 100% is 0.9. */
+  --snowdrop-zoom: 0.9;
 }
 
 /* Reduced motion (OS preference, or `data-reduced-motion` set by the app). */

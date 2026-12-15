@@ -36,8 +36,13 @@ export function searchTerms(query: string): string[] {
   return fold(query).split(/\s+/u).filter(Boolean);
 }
 
+/** A term matches as typed, or without a plural s ("animations" finds "animation"). */
+const matchesTerm = (haystack: string, term: string) =>
+  haystack.includes(term) ||
+  (term.length > 3 && term.endsWith('s') && haystack.includes(term.slice(0, -1)));
+
 const matchesAll = (haystack: string, terms: readonly string[]) =>
-  terms.every((t) => haystack.includes(t));
+  terms.every((t) => matchesTerm(haystack, t));
 
 /** Pages (in order) with at least one match; empty query → null (no filtering). */
 export function searchSettings(

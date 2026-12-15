@@ -236,8 +236,7 @@ export function MessageContent({
 
 /**
  * The picture in the gutter beside a group's header (never on continuation rows, which don't call
- * this): 40px, as tall as the name line and the first message line, initials when there is no
- * photo. Clicking it opens the author's profile, as the name does. Nothing when pictures are off.
+ * this): 32px, top-aligned with the name line, initials when there is no photo. Clicking it opens the author's profile, as the name does. Nothing when pictures are off.
  */
 function GutterAvatar({
   contactId,
@@ -256,7 +255,7 @@ function GutterAvatar({
     <AuthorPopover contactId={contactId} conversationId={conversationId}>
       <button type="button" className={styles.avatarButton} aria-label={`${name}'s profile`}>
         <ChatAvatar
-          size={40}
+          size={32}
           contactId={contactId}
           conversationId={conversationId}
           fallback={initialsFor(name)}

@@ -1,0 +1,21 @@
+/* Above dialogs and Settings (z-index 40-41), below nothing: it is the only thing that may overlap them. */
+.region {
+  position: fixed;
+  inset: auto 0 var(--snowdrop-space-8);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pill {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-popout);
+  color: var(--snowdrop-text-strong);
+  font-family: var(--snowdrop-font-sans);
+  font-size: var(--snowdrop-font-size-ui);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--snowdrop-font-weight-medium);
+}

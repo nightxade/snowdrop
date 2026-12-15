@@ -1085,3 +1085,30 @@ describe('Vim mode: quick reply and edit keys', () => {
     expect(focused()).toBe(composer());
   });
 });
+
+describe('Vim mode: zoom keys', () => {
+  const zoom = (snowdrop: Snowdrop) => snowdrop.stores.settings.getState().appearance.zoom;
+  const ctrl = (key: string, code: string) => press(key, { code, ctrlKey: true });
+
+  it('zoom from the message list, and from the composer in Normal and Insert mode', async () => {
+    const { snowdrop } = await bootVim();
+    blur();
+    press('j');
+    expect(onMessageList()).toBe(true);
+    expect(ctrl('=', 'Equal')).toBe(true);
+    expect(zoom(snowdrop)).toBe(1.1);
+    composer().focus();
+    press('Escape');
+    expect(pill()).toBe('NORMAL');
+    expect(ctrl('=', 'Equal')).toBe(true);
+    expect(zoom(snowdrop)).toBe(1.25);
+    expect(ctrl('-', 'Minus')).toBe(true);
+    expect(zoom(snowdrop)).toBe(1.1);
+    press('i');
+    expect(pill()).toBe('INSERT');
+    expect(ctrl('0', 'Digit0')).toBe(true);
+    expect(zoom(snowdrop)).toBe(1);
+    // The Normal-mode engine still counts a bare 0 as a motion: Ctrl+0 left it alone.
+    expect(pill()).toBe('INSERT');
+  });
+});

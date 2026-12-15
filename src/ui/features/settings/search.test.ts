@@ -40,6 +40,18 @@ describe('settings search', () => {
     ['show read receipts', 'privacy', 'privacy.showReceipts'],
     ['sync contacts', 'connection', 'connection.syncContactsAndGroups'],
     ['upload image', 'custom-emoji', 'customEmoji.upload'],
+    // What people type for the size settings, by the obvious name rather than the label.
+    ['browser zoom', 'appearance', 'appearance.zoom'],
+    ['magnify', 'appearance', 'appearance.zoom'],
+    ['zoom shortcut', 'appearance', 'appearance.zoom'],
+    ['text size', 'appearance', 'appearance.fontSize'],
+    ['bigger text', 'appearance', 'appearance.fontSize'],
+    ['dark mode', 'appearance', 'appearance.theme'],
+    ['grey', 'accessibility', 'a11y.saturation'],
+    // A plural finds the singular a label or keyword uses.
+    ['colours', 'appearance', 'appearance.accent'],
+    ['animations', 'accessibility', 'a11y.motion'],
+    ['profile pictures', 'appearance', 'appearance.showAvatars'],
   ])('finds "%s" on %s (%s)', (query, pageId, entryId) => {
     const match = searchSettings(query, SETTINGS_PAGES)!.find((m) => m.pageId === pageId);
     expect(match?.entryIds.has(entryId)).toBe(true);

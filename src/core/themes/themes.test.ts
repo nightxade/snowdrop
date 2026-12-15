@@ -91,6 +91,13 @@ describe('themes', () => {
     expect(css).toContain('--snowdrop-font-scale: 1.2;');
     expect(buildThemeCss({ ...base, themeId: 'high-contrast' })).toContain('0 0 0 2px #ffffff');
   });
+
+  it('applies the zoom under the base scale: the default 100% is the old 90%', () => {
+    expect(buildThemeCss({ ...base, zoom: 1 })).toContain('--snowdrop-zoom: 0.9;');
+    expect(buildThemeCss({ ...base, zoom: 1.1 })).toContain('--snowdrop-zoom: 0.99;');
+    expect(buildThemeCss({ ...base, zoom: 1.25 })).toContain('--snowdrop-zoom: 1.125;');
+    expect(buildThemeCss({ ...base, zoom: 2 })).toContain('--snowdrop-zoom: 1.8;');
+  });
 });
 
 describe('applyAppearance', () => {

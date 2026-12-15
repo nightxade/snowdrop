@@ -123,7 +123,14 @@ export interface UiState {
    * this is set the root keeps showing the running backend.
    */
   signingOut: boolean;
+  /** Settings → Appearance: whether the theme picker is expanded (view state, not a setting). */
+  themesOpen: boolean;
+  /** The zoom level to flash on screen after a zoom key or wheel step; each one is new (`id`). */
+  zoomNotice: { percent: number; id: number } | null;
 
+  setThemesOpen(open: boolean): void;
+  showZoomNotice(percent: number): void;
+  hideZoomNotice(): void;
   selectSpace(space: SpaceSelection): void;
   selectConversation(conversationId: ConversationId, space?: SpaceSelection): void;
   /** Makes `space` show the conversation as its open one, without going there. */
@@ -192,6 +199,7 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
   // Never reset: closing an edit must not make the next edit of the same message look like the
   // one before it (the editor autofocuses once per session).
   let editSessions = 0;
+  let zoomNotices = 0;
   return createStore<UiState>()((set, get) => ({
     selectedSpace: HOME,
     selectedConversationBySpace: {},
@@ -211,7 +219,18 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     unreadMarkers: {},
     scrolledUp: {},
     signingOut: false,
+    themesOpen: false,
+    zoomNotice: null,
 
+    setThemesOpen: (themesOpen) => {
+      set({ themesOpen });
+    },
+    showZoomNotice: (percent) => {
+      set({ zoomNotice: { percent, id: ++zoomNotices } });
+    },
+    hideZoomNotice: () => {
+      set({ zoomNotice: null });
+    },
     selectSpace: (selectedSpace) => {
       set({ selectedSpace });
     },

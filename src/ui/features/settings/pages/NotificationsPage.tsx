@@ -117,6 +117,7 @@ export function NotificationsPage({ onNavigate }: PageProps) {
                 : 'Every new message, except in muted conversations and spaces.'
           }
           disabled={off}
+          valueDescription
           control={(ids) => (
             <Segmented
               labelledBy={ids.labelId}

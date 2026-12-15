@@ -16,3 +16,27 @@ describe('SettingRow label', () => {
     expect(screen.getByText('Permission')).toBeTruthy();
   });
 });
+
+describe('SettingRow valueDescription', () => {
+  it('marks a row whose description follows the value, so its control keeps the top', () => {
+    render(
+      <SettingRow
+        id="x"
+        label="Mode"
+        description="d"
+        valueDescription
+        control={<button type="button">Go</button>}
+      />,
+    );
+    expect(
+      document.querySelector('[data-setting="x"]')?.hasAttribute('data-value-description'),
+    ).toBe(true);
+  });
+
+  it('leaves other rows centred', () => {
+    render(<SettingRow id="y" label="Mode" control={<button type="button">Go</button>} />);
+    expect(
+      document.querySelector('[data-setting="y"]')?.hasAttribute('data-value-description'),
+    ).toBe(false);
+  });
+});

@@ -31,6 +31,12 @@ character starting a message; add Ctrl, Alt or Cmd.
 | Record a voice message               | Mod+Shift+Y (as in Signal Desktop) |
 | Reply to the previous / next message | Mod+↑ / Mod+↓                      |
 | Edit your previous / next message    | Mod+Shift+↑ / Mod+Shift+↓          |
+| Zoom in / out / back to 100%         | Mod+= / Mod+- / Mod+0              |
+
+**Zoom** steps through 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200% (Settings → Appearance → Zoom is
+the same list). The keys work everywhere: in the composer, over Settings and other dialogs, and in Vim
+mode. **Mod++** and **Mod+Shift+=** also zoom in (other layouts, the numpad), unless you rebind Zoom in.
+**Mod+wheel**, or a trackpad pinch, steps the zoom too. The new level shows briefly at the bottom of the window.
 
 These have no default keys but are in the quick switcher (type `>`) and can
 be bound in Settings → Keybinds: create a space, toggle compact mode, toggle

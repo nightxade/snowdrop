@@ -562,6 +562,47 @@ accessibility.
   no longer leaves it flush against the composer (it was 0.1 px; every other way was 20 px). Measured
   19.7 to 20.3 px in all eight cases. Pinned by journeys/test_layout.py ::
   the_gap_under_the_newest_message_is_the_same_however_the_list_got_there (and its zoomed variant).
+- **Amended (rows are fractional px: the list ended a few px short at several zooms)**: Virtuoso
+  rounds each row it measures (`Math.round` of the rect). Rows are rarely whole px (line height x font
+  size x zoom: 23.2 px at 125%, 20.4 px at 110%, 37.1 px for two lines at 100%), so every row that
+  rounds down leaves the model's total short of the real height by its fraction; "scroll to the end"
+  of 40 rows ended 9 px (125%) or 17 px (110%) short, which journeys saw as `sending_zoomed_in_a_quarter`
+  and the gap journey failing. The list now measures rows exactly (`itemSize` in `MessageList`): the
+  distances are 0 to 1 px at every step. Pinned by journeys/test_send.py :: at_zoom_<n>_arrivals_and_a_send_end_on_the_newest_message
+  for 67, 75, 80, 90, 95, 100, 110, 125, 150, 175 and 200 % (arrivals followed, the gap 20 px, a send
+  in view). The conversation "not opening" at 175 and 200 % was the narrow layout's sidebar drawer
+  covering the row the journey clicked, not the app. At 100 % the same rounding left 60 two-line rows
+  (37.1 px each) short of the end: journeys/test_send.py ::
+  sending_after_many_two_line_messages_at_100_percent_ends_fully_in_view (seen failing with `itemSize`
+  removed: "the arrivals were not followed to the very end"). Opening: a list opened at its end now keeps
+  aiming at it like a send does (`scrollToBottom`: bounded frames, ended by the reader's input, and
+  after two frames still short it goes to the scroller's real end). A chat left and opened again settled
+  4 px short before (and 238 px short once under load): journeys/test_send.py ::
+  a_chat_opened_again_ends_at_its_very_end (seen failing first).
+- **Amended (a send answered slowly, as real signal-cli answers; not reproduced)**: A report said a
+  send at 100 % zoom on the desktop app with real signal-cli did not scroll the list to the message.
+  Everything the user's case could differ in was modelled and a send ended on its message, in full,
+  above the composer, every time: the answer taking 120 ms, 1.2 s (`setSendDelay`); a history of long,
+  short and picture rows (pictures with and without known dimensions, so rows settle late); a 400
+  message stored chat with unloaded older pages and a slow history; a full-HD window and text sizes 13
+  and 17 (fractional row heights; not kept as journeys, they passed); a picture, three sends in a row,
+  a five-line draft (the composer shrinks on send) and a reply (its bar closes) each over a slow
+  answer; a few unread messages (the New divider goes when the reply reads them); a reader who wheels
+  up and back down first. The row keeps its key (the nonce) across the pending to sent swap, so the
+  list sees an update, not a new row; signal-cli sends no sync echo to the device that sent. The "in
+  view" check of these journeys now also requires the message to end above the composer's top, not
+  only inside the list. Pinned by journeys/test_send.py ::
+  a_send_answered_after_a_second_still_shows_the_message,
+  a_send_answered_within_the_follow_scroll_still_shows_the_message,
+  sending_in_a_realistic_history_after_a_slow_answer_shows_the_message,
+  sending_in_a_long_stored_chat_over_a_slow_answer_shows_the_message,
+  answering_a_few_unread_messages_over_a_slow_answer_shows_the_message,
+  sending_after_reading_up_the_list_and_wheeling_back_down_shows_the_message,
+  a_slow_send_with_a_picture_shows_the_message, several_slow_sends_end_on_the_last,
+  a_tall_draft_sent_over_a_slow_answer_shows_the_message, a_slow_reply_shows_the_message. Seen while
+  testing, under a loaded machine: a chat opened with a few unread messages once settled 238 px short
+  of its end (the unread rows below the fold) and nothing re-aimed it; a send from there still lands
+  (C3, "little scrolled up"), but opening has no re-aim loop like `scrollToBottom`'s. Not fixed here.
 
 ### C4. Jump pill
 
@@ -668,6 +709,12 @@ accessibility.
   is hidden while the divider is loaded and not above the view; Mark as read reads the chat and hides
   the bar, but keeps the divider marker where it was; brings the bar back for what arrives after Mark
   as read, and then jumps to the present.
+- **Amended 2026-12-15: the marker is taken when the chat is selected.** The list picks where to open
+  (the divider or the end) in the render that selects the chat; `HistoryService.open` runs from an effect
+  after it, so the list used the previous visit's marker and a chat read to its end opened again at an
+  old divider position, short of its end. `createSnowdrop` now snapshots the marker on selection
+  (`HistoryService.snapshotUnreadMarker`). Tests: app/createSnowdrop.unreadMarker.test.ts;
+  journeys/test_send.py :: a_chat_opened_again_ends_at_its_very_end.
 
 ### C9. Message grouping
 
@@ -3628,9 +3675,9 @@ accessibility.
   control was.
 - **Amended (profile pictures, spacing)**: Profile pictures are **on by default**
   (`appearance.showAvatars`, config tier, boolean; this entry first said off, and 16px). A stored
-  `false` stays false. A header row has a round 40px picture in the gutter, top-aligned with the
-  name and as tall as the name line plus the first message line (2 x 15px x 1.375 = 41px); the real
-  photo, else the person's initials on their colour (readable at 40px); continuation rows have none;
+  `false` stays false. A header row has a round 32px picture in the gutter (40px before
+  H18b), top-aligned with the name; the real photo, else the person's initials on their colour;
+  continuation rows have none;
   the gutter keeps its 56px (48px below 760px) with pictures off, so the text indent never moves.
   Clicking the picture opens the author popover, as the name does.
   **Amended**: with pictures off a reply draws no connector curve (it leads from the reply's picture
@@ -3664,12 +3711,50 @@ accessibility.
   setting honoured everywhere in a chat: a quote header kept showing a colour dot with pictures off.
   The day separator had more space around it than anything else in the tight layout.
 - **Pinned by**: MessageItem.layout.test.tsx; message/ChatAvatar.test.tsx (each surface with the
-  setting on and off, header rows only, 40px with initials, the quote picture, the source guard);
+  setting on and off, header rows only, 32px with initials, the quote picture, the source guard);
   core/stores/settings.test.ts and settingsTiers.test.ts; app/configTier/configFile.test.ts;
   bootAppearance.test.ts; journeys/test_layout.py (text of different senders starts at one x with
   and without pictures; the picture's size and place; no picture anywhere with them off, in a quote
   too; the day separator, unread divider, system line, group, reaction and quote gaps; a stored
   density changes nothing).
+
+### H18b. Zoom baseline, zoom and font steps, zoom keys, settings that stay put
+
+- **Decision**: The page is always scaled by a base of 0.9 (`ZOOM_BASE`, `core/themes/zoom.ts`), so the
+  default Zoom of **100% looks exactly as the old 90% did**. The engine sets `html { zoom }` to the stored
+  zoom times the base (`effectiveZoom`), and `--snowdrop-zoom` defaults to 0.9 before the engine runs.
+  Everything that measures px follows without change because it already reads that variable: the
+  message list's un-zoom (C3), the popovers, `--snowdrop-vw`/`--snowdrop-vh`, and the breakpoint media
+  queries (`useMediaQuery` uses `effectiveZoom`, so the 760 and 1100 breakpoints are in layout px).
+  `appearance.zoom` is stored in the new units (1 = 100%) and clamped to 0.67 to 2.
+  **Zoom is a dropdown** of 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200 %. **Font size is a dropdown**
+  of 12, 13, 14, 15 (default), 16, 17, 18, 20 and 24 px. A stored value that is not a step (a
+  hand-edited zoom 0.95) keeps working and the dropdown shows the nearest step. A slider is kept
+  only where changing it does not move the layout: Saturation (colour only) and the plugin form's
+  bounded number slider stay sliders, and the guard below checks that they hold still; Zoom and Font
+  size were the ones that rescale the page.
+  **Zoom keys**: Ctrl+= (also Ctrl++ and Ctrl+Shift+=) one step up, Ctrl+- one step down, Ctrl+0 back to
+  100%. They step from the nearest step, clamp at the ends, work in the composer, in Vim and over
+  dialogs (a command may be `global`), appear in the shortcuts dialog and docs/KEYBOARD.md, can be
+  rebound like any command (the extra Ctrl++ and Ctrl+Shift+= are `aliases`, active only while the
+  command keeps its default key), and a small notice shows the new percentage. Ctrl or Meta with the
+  mouse wheel zooms one step per notch. The theme picker is an expandable section, collapsed by
+  default, whose header shows the current theme's name and swatch; open or closed is UI state, not a
+  setting. Deleting a theme can be undone.
+  **The guard**: `journeys/test_settings_ux.py` (full tier) uses every control on every Settings page by
+  keyboard and pointer and requires that it stays within 2px and keeps focus, measured by the control's
+  visible box (a text field's frame) and its place in the scrolled page. The only exemptions are the
+  named-reason list `EXEMPT` there (Zoom, Font size, Layout: they restyle the window by design) and the
+  look-only kinds (file and colour choosers, disabled controls). The settings row keeps its control at
+  the top when its description follows its value (`valueDescription`).
+- **Why**: The old 90% looked right, so it became 100%, and users get steps above and below it.
+  A slider that rescales the page under its own thumb is unusable: the thumb runs away from the
+  pointer. Zoom keys are expected of a desktop app.
+- **Pinned by**: core/themes/zoom.test.ts; themes.test.ts :: applies the zoom under the base scale;
+  core/stores/settings.test.ts; app/zoomCommands.test.ts; commands.test.ts; src/test/zoomKeys.test.tsx;
+  vim.integration.test.tsx; AppearancePage.test.tsx; ThemeCards.test.tsx; shell.test.tsx (breakpoints at
+  the base); SettingRow.test.tsx; journeys/test_settings_ux.py and the zoom journeys in
+  test_appearance.py and test_layout.py (measured in layout px at any zoom).
 
 ---
 

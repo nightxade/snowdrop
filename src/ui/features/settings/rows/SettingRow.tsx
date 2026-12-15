@@ -21,6 +21,11 @@ export interface SettingRowProps {
   note?: ReactNode;
   noteTone?: 'info' | 'warning' | 'danger' | 'success';
   disabled?: boolean;
+  /**
+   * The description changes with the control's value (and so may change height): the control stays at
+   * the row's top instead of its middle, so using it does not move it.
+   */
+  valueDescription?: boolean;
   children?: ReactNode;
 }
 
@@ -38,6 +43,7 @@ export function SettingRow({
   note,
   noteTone = 'info',
   disabled,
+  valueDescription,
   children,
 }: SettingRowProps) {
   const filter = useSettingsFilter();
@@ -54,6 +60,7 @@ export function SettingRow({
       className={styles.row}
       data-stacked={stacked ? '' : undefined}
       data-disabled={disabled ? '' : undefined}
+      data-value-description={valueDescription ? '' : undefined}
       data-setting={id}
     >
       <div className={styles.text}>

@@ -14,6 +14,7 @@ from common import (
     colour_of,
     fill,
     open_conversation,
+    open_theme_picker,
     quiet,
     settle,
 )
@@ -33,6 +34,7 @@ def choose_theme(page, theme_id):
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', 'Appearance')
+    open_theme_picker(page)
     page.wait_for(f'!!document.querySelector("[data-theme-card={theme_id}]")')
     settle(page, 200)
     # Whether the three tags are still the last children of <head> as the card is clicked. A lazily loaded
@@ -109,7 +111,7 @@ def themes_are_grouped_by_family_and_every_new_family_repaints(page):
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', 'Appearance')
-    page.wait_for('!!document.querySelector("[data-theme-card=dusk]")')
+    open_theme_picker(page)
     settle(page, 200)
     page.expect('document.querySelectorAll("[data-theme-card]").length === 23', 'not all 23 built-in themes are offered')
     assert page.eval(GROUP_NAMES) == FAMILIES, page.eval(GROUP_NAMES)
@@ -406,7 +408,7 @@ def popovers_land_next_to_their_triggers_zoomed_out(page):
 @journey(settings=TUI_SETTINGS)
 def tui_side_sheets_are_inset_panes_with_whole_titles(page):
     """The TUI shell in a window under 1100 px: the member list and the search panel are sheets; each is a bordered pane inset from the window's edges with its title chip whole (the members title was cut off at the top of the window, the search sheet had no title or pane border)."""
-    page.resize(1000, 800)
+    page.resize(960, 800)  # 1067 layout px at the default zoom: below the 1100 breakpoint
     open_conversation(page, 'allotment')
     page.click('[data-snowdrop=member-toggle]')
     page.wait_for('!!document.querySelector("[data-snowdrop=members]")')

@@ -1,15 +1,23 @@
 import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { CoreCommand } from '@/core/commands';
 import {
   accentContext,
   ACCENT_PRESETS,
   contrastRatio,
   deriveAccentTokens,
   findTheme,
+  FONT_SIZES,
+  nearestFontSize,
+  nearestZoom,
+  ZOOM_STEPS,
+  zoomPercent,
 } from '@/core/themes';
-import { Button, ColorField, Segmented, Slider, Switch } from '@/ui/primitives';
+import { useKeybindLabel } from '@/ui/hooks';
+import { Button, ColorField, Kbd, Segmented, Select, Switch } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
-import { ThemeCards, useAllThemes } from '../themes/ThemeCards';
+import { useAllThemes } from '../themes/ThemeCards';
+import { ThemePicker } from '../themes/ThemePicker';
 import { useSettingsSection } from '../useSettingsSection';
 import { AppearancePreview } from './AppearancePreview';
 
@@ -21,6 +29,9 @@ function accentContrast(accent: string, kind: 'dark' | 'light'): number {
 
 export function AppearancePage() {
   const [a, set] = useSettingsSection('appearance');
+  const zoomIn = useKeybindLabel(CoreCommand.ZoomIn);
+  const zoomOut = useKeybindLabel(CoreCommand.ZoomOut);
+  const zoomReset = useKeybindLabel(CoreCommand.ZoomReset);
   const { custom } = useAllThemes();
   const theme = findTheme(a.themeId, custom);
   const ratio = a.accent ? accentContrast(a.accent, theme.kind) : null;
@@ -34,7 +45,7 @@ export function AppearancePage() {
           id="appearance.theme"
           label="Theme"
           stacked
-          control={<ThemeCards label="Theme" />}
+          control={(ids) => <ThemePicker ids={ids} label="Theme" />}
         />
         <SettingRow
           id="appearance.accent"
@@ -182,17 +193,15 @@ export function AppearancePage() {
               : 'Sets the message text size; the interface scales to match.'
           }
           control={(ids) => (
-            <Slider
+            // A dropdown, not a slider: the size rescales the whole UI, so a dragged slider moved
+            // out from under the pointer.
+            <Select
               id={ids.id}
               aria-describedby={ids.descriptionId}
-              value={a.fontSize}
-              min={12}
-              max={20}
-              step={1}
-              format={(v) => `${v} px`}
-              ticks={['12 px', '20 px']}
+              value={String(nearestFontSize(a.fontSize))}
+              options={FONT_SIZES.map((px) => ({ value: String(px), label: `${px} px` }))}
               onValueChange={(v) => {
-                set({ fontSize: v });
+                set({ fontSize: Number(v) });
               }}
             />
           )}
@@ -200,18 +209,30 @@ export function AppearancePage() {
         <SettingRow
           id="appearance.zoom"
           label="Zoom"
-          description="Scales everything, like browser zoom."
+          description={
+            <>
+              Scales everything, like browser zoom.{' '}
+              {zoomIn && zoomOut && (
+                <>
+                  <Kbd combo={zoomIn} /> and <Kbd combo={zoomOut} /> step it anywhere in the app
+                  {zoomReset && (
+                    <>
+                      , <Kbd combo={zoomReset} /> resets it
+                    </>
+                  )}
+                  .
+                </>
+              )}
+            </>
+          }
           control={(ids) => (
-            <Slider
+            <Select
               id={ids.id}
               aria-describedby={ids.descriptionId}
-              value={Math.round(a.zoom * 100)}
-              min={80}
-              max={150}
-              step={5}
-              format={(v) => `${v}%`}
+              value={String(nearestZoom(a.zoom))}
+              options={ZOOM_STEPS.map((z) => ({ value: String(z), label: `${zoomPercent(z)}%` }))}
               onValueChange={(v) => {
-                set({ zoom: v / 100 });
+                set({ zoom: Number(v) });
               }}
             />
           )}

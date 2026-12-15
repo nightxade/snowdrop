@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from common import click_text, quiet, settle
+from common import click_text, open_theme_picker, quiet, settle
 from harness import journey
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -133,6 +133,7 @@ def settings_change_lands_in_config_json(page):
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', 'Appearance')
+    open_theme_picker(page)
     page.wait_for('!!document.querySelector("[data-theme-card=nord]")')
     settle(page, 200)
     page.eval('(document.querySelector("[data-theme-card=nord]").scrollIntoView({ block: "center" }), true)')

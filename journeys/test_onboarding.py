@@ -1,4 +1,4 @@
-from common import COMPOSER, click_text, click_text_starting, forget_expected_errors, open_conversation, quiet
+from common import COMPOSER, click_text, click_text_starting, forget_expected_errors, open_conversation, open_theme_picker, quiet
 from harness import journey
 
 WELCOME = '[data-snowdrop=welcome]'
@@ -89,6 +89,7 @@ def a_setting_that_cannot_be_saved_says_so_once(page):
         ' return 1'
     )
     open_settings_page(page, 'Appearance')
+    open_theme_picker(page)
     page.wait_for('!!document.querySelector("[data-theme-card=linen]")')
     page.click('[data-theme-card=linen]')
     page.wait_for('document.documentElement.getAttribute("data-theme") === "linen"')

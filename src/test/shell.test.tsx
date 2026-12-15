@@ -202,7 +202,8 @@ describe('spaces', () => {
 
 describe('responsive overlays', () => {
   it('shows the member list as a modal sheet below 1100px; Esc closes it', async () => {
-    setViewport(1024);
+    // Laid out at the 0.9 base scale: a 960 px window is 1067 layout px.
+    setViewport(960);
     const snowdrop = await bootDemo();
     const { stores } = snowdrop;
     const spaceId = spacesSelectors.orderedIds(stores.spaces.getState())[0]!;
@@ -398,13 +399,14 @@ describe('navigation drawer across resizes', () => {
 });
 
 describe('breakpoints follow the Zoom setting', () => {
-  it('at 150% a 1000 px window is laid out like 667 px: the sidebar leaves the page for the drawer', async () => {
+  it('at 150% a 1000 px window is laid out like 741 px (the page scale is the zoom times the 0.9 base): the sidebar leaves the page for the drawer', async () => {
     setViewport(1000);
     const snowdrop = await bootDemo();
     expect(sidebar()).toBeTruthy();
     const root = document.documentElement;
     expect(root.hasAttribute('data-below-760')).toBe(false);
-    expect(root.hasAttribute('data-below-1100')).toBe(true);
+    // At 100% the page is scaled by 0.9: a 1000 px window is laid out 1111 px wide.
+    expect(root.hasAttribute('data-below-1100')).toBe(false);
     act(() => {
       snowdrop.stores.settings.getState().update('appearance', { zoom: 1.5 });
     });
@@ -429,7 +431,7 @@ describe('drawer focus and Escape', () => {
     });
 
   it('member sheet: one Esc from a descendant closes it; focus returns to the toggle', async () => {
-    setViewport(1024);
+    setViewport(960);
     const snowdrop = await bootDemo();
     const { stores } = snowdrop;
     const spaceId = spacesSelectors.orderedIds(stores.spaces.getState())[0]!;

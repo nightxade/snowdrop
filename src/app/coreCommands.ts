@@ -4,6 +4,7 @@ import type { SyncService } from '@/core/services';
 import { HOME, spacesSelectors, uiSelectors, type Stores } from '@/core/stores';
 import { BUILTIN_THEMES } from '@/core/themes';
 import { followConversationOpenFocus, followSpaceFocus } from '@/ui/hooks';
+import { registerZoomCommands } from './zoomCommands';
 
 /**
  * The core commands that need no view state: switcher, palette, settings
@@ -81,6 +82,7 @@ export function registerCoreCommands(
       ui().openModal({ type: 'shortcuts' });
     },
   });
+  registerZoomCommands(commands, stores);
   // Palette-only actions (no default keys; bindable in Settings → Keybinds).
   const settings = () => stores.settings.getState();
   commands.register({

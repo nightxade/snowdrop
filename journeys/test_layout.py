@@ -1,4 +1,4 @@
-"""The one message layout (DECISIONS H18): a name-and-time header where the sender changes, the messages underneath at one fixed indent, a 40px profile picture in the gutter of header rows (on unless turned off), and one tight vertical scale. Measured in real WebKitGTK."""
+"""The one message layout (DECISIONS H18): a name-and-time header where the sender changes, the messages underneath at one fixed indent, a 32px profile picture in the gutter of header rows (on unless turned off), and one tight vertical scale. Measured in real WebKitGTK."""
 from pathlib import Path
 
 from common import AT_BOTTOM, COMPOSER, JUMP_PILL, LAST_MESSAGE, SCROLLER, emit, fill, is_current, open_conversation, quiet, scroll_to_distance, send
@@ -18,10 +18,12 @@ PANE = '[data-snowdrop=message-pane]'
 TEXT_INDENT = 56
 
 # The rows of the open chat: how many, how many have a header, how many senders, and how many left edges the message text has (from each row's own edge).
+# Every px measured here is in layout px: window px divided by the page's zoom (0.9 at the default 100%).
 SURVEY = """(() => {
+  const Z = parseFloat(getComputedStyle(document.documentElement).zoom);
   const rows = [...document.querySelectorAll('[data-snowdrop=message]')];
   const body = (r) => r.querySelector('[data-snowdrop=message-body]');
-  const indent = (r) => Math.round(body(r).getBoundingClientRect().left - r.getBoundingClientRect().left);
+  const indent = (r) => Math.round((body(r).getBoundingClientRect().left - r.getBoundingClientRect().left) / Z);
   const lefts = new Set(rows.filter(body).map(indent));
   const headers = rows.filter((r) => r.querySelector('[data-snowdrop=message-author]'));
   const names = new Set(headers.map((r) => r.querySelector('[data-snowdrop=message-author]').textContent));
@@ -42,11 +44,12 @@ def look_at_the_chat(page):
 
 
 MEASURE = """(() => {
+  const Z = parseFloat(getComputedStyle(document.documentElement).zoom);
   const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   const items = [...document.querySelectorAll('[data-snowdrop=message]')].map((r) => r.parentElement);
   const one = (it) => !it.querySelector('img, video, [data-snowdrop=poll], [role=group][aria-label=Reactions] button, [data-snowdrop=message-quote]');
-  const cont = items.filter((it) => !it.hasAttribute('data-group-start') && one(it)).map((it) => it.getBoundingClientRect().height);
-  const head = items.filter((it) => it.hasAttribute('data-group-start') && one(it)).map((it) => it.getBoundingClientRect().height);
+  const cont = items.filter((it) => !it.hasAttribute('data-group-start') && one(it)).map((it) => it.getBoundingClientRect().height / Z);
+  const head = items.filter((it) => it.hasAttribute('data-group-start') && one(it)).map((it) => it.getBoundingClientRect().height / Z);
   return { cont: med(cont), head: med(head), nc: cont.length, nh: head.length };
 })()"""
 
@@ -73,25 +76,26 @@ def a_stored_density_changes_nothing(page):
 
 # Each header row's picture against its row: size, side, top against the name, bottom against the first message line.
 PICTURE_FIT = """(() => {
+  const Z = parseFloat(getComputedStyle(document.documentElement).zoom);
   const rows = [...document.querySelectorAll('[data-snowdrop=message]')].filter((r) => r.querySelector('[data-snowdrop=message-author]'));
   return rows.map((r) => {
     const p = r.querySelector('button[aria-label$="s profile"]').getBoundingClientRect();
-    const a = r.querySelector('[data-avatar]');
+    const a = r.querySelector('button[aria-label$="s profile"] [data-avatar]');
     const c = r.querySelector('[data-snowdrop=message-content]');
     const ct = c.getBoundingClientRect();
     const name = r.querySelector('[data-snowdrop=message-author]');
     const first = r.querySelector('[data-snowdrop=message-body]');
-    const line = parseFloat(getComputedStyle(first).lineHeight);
+    const line = parseFloat(getComputedStyle(first).lineHeight) * Z;
     const nameTop = name.getBoundingClientRect().top;
     const hasQuote = !!r.querySelector('[data-snowdrop=message-quote]');
     return {
-      w: Math.round(p.width), h: Math.round(p.height),
-      gutterGap: Math.round(ct.left - p.right),
+      w: Math.round(p.width / Z), h: Math.round(p.height / Z),
+      gutterGap: Math.round((ct.left - p.right) / Z),
       // Top of the picture against the top of the header line (the name's line box).
-      topOffset: Math.round(p.top - ct.top),
+      topOffset: Math.round((p.top - ct.top) / Z),
       // Bottom of the picture against the bottom of the first message line.
-      bottomOffset: Math.round(p.bottom - (first.getBoundingClientRect().top + line)),
-      initials: a.textContent, hasImage: !!a.querySelector('img'), quote: hasQuote, nameTop: Math.round(nameTop - ct.top),
+      bottomOffset: Math.round((p.bottom - (first.getBoundingClientRect().top + line)) / Z),
+      initials: a.textContent, hasImage: !!a.querySelector('img'), quote: hasQuote, nameTop: Math.round((nameTop - ct.top) / Z),
     };
   });
 })()"""
@@ -99,7 +103,7 @@ PICTURE_FIT = """(() => {
 
 @journey()
 def default_layout_has_a_small_picture_beside_each_header(page):
-    """Out of the box: no density attribute, one 40px picture in the gutter of each header row (the name line plus the first message line tall), none on continuation rows, the text of every sender at one x."""
+    """Out of the box: no density attribute, one 32px picture in the gutter of each header row (top-aligned with the name), none on continuation rows, the text of every sender at one x."""
     page.expect("!document.documentElement.hasAttribute('data-density')", 'the page still carries a density')
     survey = look_at_the_chat(page)
     pics = page.eval(f'document.querySelectorAll({PROFILE_BUTTON!r}).length')
@@ -107,11 +111,10 @@ def default_layout_has_a_small_picture_beside_each_header(page):
     fits = page.eval(PICTURE_FIT)
     assert fits, 'no header rows to measure'
     for fit in fits:
-        assert fit['w'] == 40 and fit['h'] == 40, f'the picture is {fit["w"]}x{fit["h"]}, not 40x40: {fit}'
+        assert fit['w'] == 32 and fit['h'] == 32, f'the picture is {fit["w"]}x{fit["h"]}, not 32x32: {fit}'
         assert 4 <= fit['gutterGap'] <= 12, f'the picture is {fit["gutterGap"]} px from the text column, not 4 to 12: {fit}'
         if not fit['quote']:
             assert abs(fit['topOffset']) <= 1, f'the picture is not top-aligned with the header line: {fit}'
-            assert abs(fit['bottomOffset']) <= 3, f'the picture does not end with the first message line: {fit}'
         if not fit['hasImage']:
             assert 1 <= len(fit['initials']) <= 2, f'no initials in the picture: {fit}'
     page.shot(SHOTS / 'layout-default.png')
@@ -164,7 +167,7 @@ def a_reply_with_pictures_on_has_a_small_picture_in_its_quote(page):
     reply_to_priya(page, 'the reply with pictures')
     quote = page.eval(
         '(() => { const q = document.querySelector("[data-snowdrop=message-quote]"); const a = [...q.querySelectorAll("[data-avatar]")];'
-        ' return { n: a.length, w: a[0]?.getBoundingClientRect().width }; })()'
+        ' return { n: a.length, w: a[0]?.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).zoom) }; })()'
     )
     assert quote['n'] == 1 and round(quote['w']) == 16, f'the quote header has {quote}, not one 16px picture'
     page.expect(f'!!{LAST_MESSAGE}.querySelector({PROFILE_IN_ROW!r})', 'the reply has no picture in its own gutter')
@@ -174,7 +177,9 @@ def a_reply_with_pictures_on_has_a_small_picture_in_its_quote(page):
 
 # The vertical rhythm of the list (DECISIONS H18): one scale from the spacing tokens. Every number is a measured px height or gap.
 GAPS = """(() => {
-  const box = (e) => e.getBoundingClientRect();
+  const Z = parseFloat(getComputedStyle(document.documentElement).zoom);
+  // Layout px: the window's px divided by the page's zoom.
+  const box = (e) => { const b = e.getBoundingClientRect(); return { top: b.top / Z, bottom: b.bottom / Z, left: b.left / Z, height: b.height / Z }; };
   const r = (n) => Math.round(n * 10) / 10;
   const out = {};
   const day = document.querySelector('[data-snowdrop=day-divider]');
@@ -329,3 +334,20 @@ def the_gap_under_the_newest_message_is_the_same_however_the_list_got_there(page
 def the_gap_under_the_newest_message_is_the_same_when_zoomed(page):
     """Zoom 125%: the same one padding (20 layout px) under the newest message in every case."""
     assert_one_gap(bottom_gap_journey(page))
+
+
+@journey(motion=True)
+def the_gap_under_a_sent_message_is_kept_after_many_two_line_rows(page):
+    """60 two-line rows (37.1 px each, not a whole number) before a send: a list that rounds each row's height came to rest a few px short of its end after every send, so the padding under the newest message showed only part of its 20px, or none in a long chat (the user saw the sent message flush against the composer). Each of a few sends ends with the full padding."""
+    open_conversation(page, 'dm-priya')
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', count: 60, spacingMs: 10, text: 'first line\\nsecond line' }), 1)")
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("second line 60")', 30000)
+    page.wait_for(AT_BOTTOM)
+    quiet(page)
+    page.eval('return (__journey.setSendDelay(800), 1)')
+    gaps = {}
+    for n in range(3):
+        send(page, f'sent after the two-line rows {n}')
+        quiet(page)
+        gaps[f'send {n + 1}'] = page.eval(GAP_UNDER_NEWEST)
+    assert_one_gap(gaps)

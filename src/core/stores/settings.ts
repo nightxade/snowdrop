@@ -10,6 +10,7 @@ import type { BackendKind, DesktopConnection } from '@/core/backend';
 import { emptyRecord, isRecord, type VersionedSchema } from '@/core/persistence';
 import { BUILTIN_THEMES, DEFAULT_THEME_ID } from '@/core/themes/builtin';
 import { sanitizeUserCss } from '@/core/themes/sanitize';
+import { ZOOM_MAX, ZOOM_MIN } from '@/core/themes/zoom';
 
 /** 'tui' is the boxed-panes, monospace layout (PLAN: TUI layout). */
 export type Shell = 'standard' | 'tui';
@@ -23,12 +24,12 @@ export interface AppearanceSettings {
   /** 'tui' boxes every region with titled borders, monospace type and a status line. */
   shell: Shell;
   /**
-   * 12–20 (px). The message text size; everything else (UI chrome, headers,
+   * 12–24 (px). The message text size; everything else (UI chrome, headers,
    * emoji, …) keeps scaling proportionally — the engine derives
    * `--snowdrop-font-scale` as `fontSize / 15` (`core/themes/engine.ts`).
    */
   fontSize: number;
-  /** 0.8–1.5 */
+  /** 0.67–2: the number the user sees (1 = "100%"); the page is scaled by it times 0.9 (core/themes/zoom.ts). */
   zoom: number;
   /** 0–1 */
   saturation: number;
@@ -368,8 +369,8 @@ export function parseAppearance(a: Record<string, unknown>): AppearanceSettings 
       typeof a.themeId === 'string' && THEME_ID_SYNTAX.test(a.themeId) ? a.themeId : d.themeId,
     accent: typeof a.accent === 'string' && HEX.test(a.accent) ? a.accent : null,
     shell: oneOf(a.shell, ['standard', 'tui'], d.shell),
-    fontSize: Math.round(num(a.fontSize, d.fontSize, 12, 20)),
-    zoom: num(a.zoom, d.zoom, 0.8, 1.5),
+    fontSize: Math.round(num(a.fontSize, d.fontSize, 12, 24)),
+    zoom: num(a.zoom, d.zoom, ZOOM_MIN, ZOOM_MAX),
     saturation: num(a.saturation, d.saturation, 0, 1),
     reducedMotion: oneOf(a.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
     // `showAvatarsInCompact` (the old key, compact mode only) carries over when it was a boolean:

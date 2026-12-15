@@ -774,6 +774,15 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       historyLog.error(context, error);
     },
   });
+  // The divider's marker is this visit's from the moment a chat is selected, before the list's first
+  // render picks where to open (see HistoryService.snapshotUnreadMarker).
+  cleanups.push(
+    stores.ui.subscribe((s, prev) => {
+      const selected = uiSelectors.selectedConversation(s);
+      if (selected && selected !== uiSelectors.selectedConversation(prev))
+        history.snapshotUnreadMarker(selected);
+    }),
+  );
   const historyImport = new HistoryImportService({
     backend,
     repository,

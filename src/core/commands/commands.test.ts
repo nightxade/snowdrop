@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CoreCommand, DEFAULT_KEYBINDS } from './defaults';
+import { CoreCommand, DEFAULT_KEYBINDS, ZOOM_IN_ALIASES } from './defaults';
 import {
   formatKeybind,
   isMacPlatform,
@@ -69,6 +69,9 @@ describe('keybind parsing', () => {
       [CoreCommand.QuickReplyNewer]: 'Mod+Down',
       [CoreCommand.QuickEditOlder]: 'Mod+Shift+Up',
       [CoreCommand.QuickEditNewer]: 'Mod+Shift+Down',
+      [CoreCommand.ZoomIn]: 'Mod+=',
+      [CoreCommand.ZoomOut]: 'Mod+-',
+      [CoreCommand.ZoomReset]: 'Mod+0',
     };
     expect(Object.keys(DEFAULT_KEYBINDS).sort()).toEqual(Object.keys(documented).sort());
     for (const [command, keys] of Object.entries(documented)) {
@@ -317,5 +320,89 @@ describe('KeybindDispatcher', () => {
     overrides = { toggle: 'Alt+M' };
     expect(d.handle(ev('M', { ctrlKey: true, shiftKey: true }), { inEditable: false })).toBeNull();
     expect(d.handle(ev('m', { altKey: true }), { inEditable: false })).toBe('toggle');
+  });
+
+  it('runs only `global` commands while a dialog is open', () => {
+    const reg = new CommandRegistry();
+    const zoom = vi.fn();
+    const other = vi.fn();
+    reg.register({ id: 'zoom', title: 'Zoom', keybind: 'Mod+=', global: true, run: zoom });
+    reg.register({
+      id: 'other',
+      title: 'Other',
+      keybind: 'Mod+K',
+      allowInInputs: true,
+      run: other,
+    });
+    const d = new KeybindDispatcher(reg, () => ({}), false);
+    const ctx = { inEditable: false, dialogOpen: true };
+    expect(d.handle(ev('k', { ctrlKey: true }), ctx)).toBeNull();
+    expect(other).not.toHaveBeenCalled();
+    expect(d.handle(ev('=', { ctrlKey: true }), ctx)).toBe('zoom');
+    expect(zoom).toHaveBeenCalledOnce();
+  });
+
+  it('matches a command’s aliases until the user rebinds or unbinds it', () => {
+    const reg = new CommandRegistry();
+    reg.register({
+      id: 'in',
+      title: 'In',
+      keybind: 'Mod+=',
+      aliases: ['Mod++', 'Mod+Shift++'],
+      run: vi.fn(),
+    });
+    let overrides: Record<string, string> = {};
+    const d = new KeybindDispatcher(reg, () => overrides, false);
+    const ctx = { inEditable: false };
+    expect(d.handle(ev('=', { ctrlKey: true }), ctx)).toBe('in');
+    expect(d.handle(ev('+', { ctrlKey: true }), ctx)).toBe('in');
+    expect(d.handle(ev('+', { ctrlKey: true, shiftKey: true }), ctx)).toBe('in');
+    overrides = { in: 'Alt+Z' };
+    expect(d.handle(ev('+', { ctrlKey: true }), ctx)).toBeNull();
+    expect(d.handle(ev('z', { altKey: true }), ctx)).toBe('in');
+    overrides = { in: '' };
+    expect(d.handle(ev('=', { ctrlKey: true }), ctx)).toBeNull();
+    expect(d.handle(ev('+', { ctrlKey: true }), ctx)).toBeNull();
+  });
+});
+
+describe('the zoom shortcuts', () => {
+  it('default to Ctrl+=, Ctrl+- and Ctrl+0 (browser and Electron convention)', () => {
+    expect(DEFAULT_KEYBINDS[CoreCommand.ZoomIn]).toBe('Mod+=');
+    expect(DEFAULT_KEYBINDS[CoreCommand.ZoomOut]).toBe('Mod+-');
+    expect(DEFAULT_KEYBINDS[CoreCommand.ZoomReset]).toBe('Mod+0');
+  });
+
+  it('are matched for every way of typing them, and clash with no other default', () => {
+    const reg = new CommandRegistry();
+    for (const [id, keybind] of Object.entries(DEFAULT_KEYBINDS))
+      reg.register({
+        id,
+        title: id,
+        keybind,
+        ...(id === CoreCommand.ZoomIn ? { aliases: ZOOM_IN_ALIASES } : {}),
+        run: vi.fn(),
+      });
+    const d = new KeybindDispatcher(reg, () => ({}), false);
+    const ctx = { inEditable: false };
+    const ctrl = { ctrlKey: true };
+    expect(d.handle(ev('=', ctrl), ctx)).toBe(CoreCommand.ZoomIn);
+    expect(d.handle(ev('+', { ...ctrl, shiftKey: true }), ctx)).toBe(CoreCommand.ZoomIn);
+    expect(d.handle(ev('+', ctrl), ctx)).toBe(CoreCommand.ZoomIn);
+    expect(d.handle(ev('-', ctrl), ctx)).toBe(CoreCommand.ZoomOut);
+    expect(d.handle(ev('0', ctrl), ctx)).toBe(CoreCommand.ZoomReset);
+    // Cmd on a Mac.
+    const mac = new KeybindDispatcher(reg, () => ({}), true);
+    expect(mac.handle(ev('=', { metaKey: true }), ctx)).toBe(CoreCommand.ZoomIn);
+    // Plain keys and other chords stay untouched.
+    expect(d.handle(ev('=', {}), ctx)).toBeNull();
+    expect(d.handle(ev('-', { ctrlKey: true, altKey: true }), ctx)).toBeNull();
+    const bound = [...resolveKeybinds(reg.all(), {}).entries()];
+    const combos = bound.map(([, kb]) => serializeKeybind(kb));
+    expect(new Set(combos).size).toBe(combos.length);
+    for (const alias of ZOOM_IN_ALIASES) {
+      const parsed = parseKeybind(alias);
+      expect(parsed && combos.includes(serializeKeybind(parsed))).toBe(false);
+    }
   });
 });

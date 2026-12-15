@@ -66,7 +66,7 @@ NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
 SETTINGS = '[data-snowdrop=user-panel] button[aria-label="Settings"]'
 HOVER_REPLY = '[data-snowdrop=hover-bar] button[aria-label^="Reply"]'
 HOVER_DELETE = '[data-snowdrop=hover-bar] button[aria-label^="Delete"]'
-WIDTHS = {'wide': 1280, 'medium': 900, 'narrow': 700}  # narrow is under the drawer breakpoint (760)
+WIDTHS = {'wide': 1280, 'medium': 900, 'narrow': 630}  # window px; the page is scaled by 0.9, so narrow is 700 layout px, under the drawer breakpoint (760)
 DRAWER_BELOW = 760  # DECISIONS S20
 SIDE_PANELS_FROM = 1100  # the member list and the search panel sit beside the chat from this width (useMediaQuery BREAKPOINTS)
 MAX_NARROW_STEPS = 3  # the walk goes back to a wide window after this many steps (most steps are wide)

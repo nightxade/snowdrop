@@ -60,7 +60,7 @@ describe('settingsStore', () => {
     expect(parsed.appearance).toEqual({
       ...d.appearance,
       themeId: 'linen',
-      fontSize: 20,
+      fontSize: 24,
       clock24h: false,
     });
     expect(parsed.behaviour).toEqual(d.behaviour);
@@ -204,10 +204,21 @@ describe('settingsStore', () => {
     const d = defaultSettings();
     expect(parseSettings({ appearance: { fontSize: 16.4 } }).appearance.fontSize).toBe(16);
     expect(parseSettings({ appearance: { fontSize: 5 } }).appearance.fontSize).toBe(12);
-    expect(parseSettings({ appearance: { fontSize: 99 } }).appearance.fontSize).toBe(20);
+    expect(parseSettings({ appearance: { fontSize: 99 } }).appearance.fontSize).toBe(24);
+    expect(parseSettings({ appearance: { fontSize: 24 } }).appearance.fontSize).toBe(24);
     expect(parseSettings({ appearance: { fontSize: 'huge' } }).appearance.fontSize).toBe(
       d.appearance.fontSize,
     );
+  });
+
+  it('keeps a stored zoom as it is within the step range, and clamps outside it', () => {
+    const zoom = (z: unknown) => parseSettings({ appearance: { zoom: z } }).appearance.zoom;
+    expect(defaultSettings().appearance.zoom).toBe(1);
+    expect(zoom(1.75)).toBe(1.75);
+    expect(zoom(0.95)).toBe(0.95);
+    expect(zoom(0.3)).toBe(0.67);
+    expect(zoom(5)).toBe(2);
+    expect(zoom('big')).toBe(1);
   });
 
   it('defaults the TUI shell to standard and parses it as one of the two layouts', () => {

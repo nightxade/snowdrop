@@ -188,7 +188,7 @@ describe('profile pictures in a chat', () => {
     expect(within(article).getByText('what was asked')).toBeTruthy();
   });
 
-  it('on by default: a header row has one picture beside its name, 40px, with readable initials', async () => {
+  it('on by default: a header row has one picture beside its name, 32px, with readable initials', async () => {
     const w = await world();
     expect(w.snowdrop.stores.settings.getState().appearance.showAvatars).toBe(true);
     renderWithSnowdrop(w.snowdrop, row(w, w.reply));
@@ -196,7 +196,7 @@ describe('profile pictures in a chat', () => {
     const gutter = article.querySelector('[class*="gutter"]')!;
     const inGutter = [...gutter.querySelectorAll<HTMLElement>(AVATAR)];
     expect(inGutter).toHaveLength(1);
-    expect(inGutter[0]!.style.getPropertyValue('--avatar-size')).toBe('40px');
+    expect(inGutter[0]!.style.getPropertyValue('--avatar-size')).toBe('32px');
     expect(inGutter[0]!.textContent).toBe(initialsFor(w.name(w.alice)));
     // The quote header has its own, small, picture: a colour dot without a photo.
     const quote = article.querySelector('[data-snowdrop="message-quote"]')!;

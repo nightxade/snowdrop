@@ -12,9 +12,19 @@ interface Snapshot {
   rows: Seen[];
 }
 
+/**
+ * Window px per layout px at the scroller: the page's zoom (`html { zoom }`). Rects are in window px
+ * while `scrollTop` is in layout px, so every rect distance is divided by this before it is added to one.
+ */
+function scaleOf(scroller: HTMLElement): number {
+  const shown = scroller.getBoundingClientRect().height;
+  return shown > 0 && scroller.clientHeight > 0 ? shown / scroller.clientHeight : 1;
+}
+
 /** The rows in view, fully visible ones first (each group in list order). */
 function measure(scroller: HTMLElement): Snapshot {
   const box = scroller.getBoundingClientRect();
+  const scale = scaleOf(scroller);
   const rows: Seen[] = [];
   for (const el of scroller.querySelectorAll<HTMLElement>('[data-row-id]')) {
     const rect = el.getBoundingClientRect();
@@ -22,7 +32,7 @@ function measure(scroller: HTMLElement): Snapshot {
     if (rect.bottom <= box.top) continue;
     rows.push({
       id: el.dataset.rowId ?? '',
-      pos: rect.top - box.top + scroller.scrollTop,
+      pos: (rect.top - box.top) / scale + scroller.scrollTop,
       full: rect.top >= box.top && rect.bottom <= box.bottom,
     });
   }
@@ -39,6 +49,7 @@ function measure(scroller: HTMLElement): Snapshot {
  */
 function shiftOf(scroller: HTMLElement, rows: readonly Seen[]): number {
   const box = scroller.getBoundingClientRect();
+  const scale = scaleOf(scroller);
   const tally = new Map<number, number>();
   let best = 0;
   let bestCount = 0;
@@ -46,7 +57,7 @@ function shiftOf(scroller: HTMLElement, rows: readonly Seen[]): number {
     const el = scroller.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
     if (!el) continue;
     const delta = Math.round(
-      el.getBoundingClientRect().top - box.top + scroller.scrollTop - row.pos,
+      (el.getBoundingClientRect().top - box.top) / scale + scroller.scrollTop - row.pos,
     );
     const count = (tally.get(delta) ?? 0) + 1;
     tally.set(delta, count);

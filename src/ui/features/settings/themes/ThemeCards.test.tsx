@@ -130,6 +130,28 @@ describe('ThemeCards: grouped picker', () => {
     expect(screen.queryByRole('group', { name: 'Imported' })).toBeNull();
   });
 
+  it('deleting an imported theme says so with an Undo that brings it back, as it was', async () => {
+    snowdrop = await bootSnowdrop();
+    const mine = {
+      id: 'mine',
+      name: 'Mine',
+      kind: 'dark' as const,
+      tokens: { accent: '#ff0000' },
+      css: '.x { color: red }',
+    };
+    snowdrop.stores.settings.getState().saveCustomTheme(mine);
+    renderWithSnowdrop(snowdrop, <ThemeCards label="Themes" manage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Mine' }));
+    expect(snowdrop.stores.settings.getState().customThemes).toHaveLength(0);
+    const toast = snowdrop.stores.ui.getState().toasts.at(-1);
+    expect(toast?.message).toContain('Mine');
+    expect(toast?.action?.label).toBe('Undo');
+    act(() => {
+      toast?.action?.run();
+    });
+    expect(snowdrop.stores.settings.getState().customThemes).toEqual([mine]);
+  });
+
   it('offers export on every built-in theme in manage mode', async () => {
     snowdrop = await bootSnowdrop();
     const exported: string[] = [];

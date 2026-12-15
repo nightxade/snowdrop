@@ -91,9 +91,18 @@ export class HistoryService {
    */
   async open(conversationId: ConversationId): Promise<void> {
     this.touch(conversationId);
+    this.snapshotUnreadMarker(conversationId);
+    await this.ensureLoaded(conversationId);
+  }
+
+  /**
+   * The "new messages" divider's marker for this visit: the read cursor as it is now. Also taken the
+   * moment the chat is selected (createSnowdrop), before the message list's first render picks where
+   * to open; `open` runs from an effect after that render, too late for it.
+   */
+  snapshotUnreadMarker(conversationId: ConversationId): void {
     const cursor = this.deps.stores.conversations.getState().readCursors[conversationId];
     this.deps.stores.ui.getState().setUnreadMarker(conversationId, cursor ?? null);
-    await this.ensureLoaded(conversationId);
   }
 
   /** Bumps `conversationId` to most-recently-opened, evicting past the cap. */

@@ -94,6 +94,10 @@ export const STYLE_HOOKS = [
     what: 'In-place fallback when one area (chat, sidebar, a settings page) fails to render',
   },
   { hook: 'note-badge', what: 'Pronoun & Notes Badge plugin’s badge' },
+  {
+    hook: 'zoom-notice',
+    what: 'The brief percentage shown after a zoom key (Ctrl+=, Ctrl+-, Ctrl+0)',
+  },
   { hook: 'vim-mode', what: 'Vim Mode plugin’s mode pill' },
   { hook: 'vim-caret', what: 'Vim Mode plugin’s block cursor (has data-vim-mode, data-focused)' },
   {

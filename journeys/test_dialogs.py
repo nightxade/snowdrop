@@ -170,7 +170,7 @@ def settings_nav_item_with_focus_hides_when_the_window_narrows(page):
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', 'Appearance')
     page.wait_for('document.activeElement?.getAttribute("data-page-id") === "appearance"')
-    page.resize(700, 800)
+    page.resize(630, 800)
     settle(page, 500)
     page.expect('document.activeElement?.hasAttribute("data-page-heading") === true', 'focus did not go to the page heading')
 
@@ -615,7 +615,7 @@ def dialog_opened_over_a_dropdown_menu_leaves_no_menu_open_behind_focus(page):
 def dialog_closing_over_two_drawers_keeps_focus_in_the_top_one(page):
     """Narrow window, navigation drawer open, Ctrl+Shift+M opens the member drawer over it, a member card's Block asks first; Esc on the question: focus must be in the member drawer on top, not in the navigation drawer behind it (M15)."""
     open_conversation(page, 'allotment')
-    page.resize(700, 800)
+    page.resize(630, 800)
     quiet(page, 10)
     page.eval('const h = document.querySelector("[data-snowdrop=chat-header] button[aria-label^=\\"Open navigation\\"]"); h.focus(); return 1')
     page.key('Enter')
@@ -799,7 +799,7 @@ def photo_viewer_stays_open_when_the_window_narrows_below_760(page):
     page.resize(800, 800)  # above the breakpoint: nothing changes
     quiet(page)
     page.expect('!!document.querySelector("[role=dialog] img")', 'the viewer closed at 800 px')
-    page.resize(700, 800)
+    page.resize(630, 800)
     quiet(page)
     page.expect('!!document.querySelector("[role=dialog] img")', 'the viewer closed when the window went below 760 px')
 
@@ -812,7 +812,10 @@ def a_focused_message_keeps_focus_when_the_window_narrows_below_760(page):
     row = f'[data-message-id="{last}"]'
     page.click(row)
     page.wait_for(f'document.activeElement === document.querySelector({row!r})')
-    page.resize(700, 800)
+    page.resize(630, 800)
+    # The window is narrow in layout px (window px over the zoom) and the message row is on the page again: only then is the
+    # focus worth checking. (A fixed quiet period was not enough when the machine was busy.)
+    page.wait_for(f'innerWidth / parseFloat(getComputedStyle(document.documentElement).zoom) < 760 && !!document.querySelector({row!r})')
     quiet(page)
     page.expect(f'document.activeElement === document.querySelector({row!r})', 'focus fell to the page when the window went below 760 px')
 
@@ -834,7 +837,7 @@ def global_search_no_results_text_stays_inside_the_dialog(page):
 @journey()
 def typing_in_the_settings_search_of_a_narrow_window_keeps_the_field(page):
     """Settings in a 700 px window, a word typed in the search field: the field stays on screen with focus and holds the whole word, the results below it (M15)."""
-    page.resize(700, 800)
+    page.resize(630, 800)
     settle(page, 300)
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
@@ -864,7 +867,7 @@ def esc_in_the_settings_search_clears_the_field_first(page):
 @journey()
 def closing_settings_in_a_narrow_window_with_no_chat_open_keeps_focus_off_the_page(page):
     """Settings opened over a 700 px window with no chat open, closed with Esc: focus goes to the header's menu button that opens the navigation, not the page (M15)."""
-    page.resize(700, 800)
+    page.resize(630, 800)
     settle(page, 300)
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')

@@ -74,7 +74,7 @@ def catch_up_hold_survives_a_narrow_round_trip(page):
     page.eval(f'(window.__held = {ORDER}, true)')
     page.eval("void __journey.deliver({ conversation: 'dm-ines', count: 3, spacingMs: 100, text: 'backlog' })")
     page.expect_stays(f'{ORDER} === window.__held', 1200)
-    page.resize(700, 800)
+    page.resize(630, 800)  # 700 layout px at the default zoom (the page is scaled by 0.9)
     quiet(page, 20)
     page.resize(1280, 800)
     quiet(page, 20)

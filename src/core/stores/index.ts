@@ -25,6 +25,7 @@ export * from './settingsTiers';
 export * from './spaces';
 export * from './typing';
 export * from './ui';
+export * from './zoomSetting';
 
 /** Every store the app runs on. Passed around as one bag so wiring stays explicit. */
 export interface Stores {

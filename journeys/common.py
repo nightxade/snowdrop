@@ -108,6 +108,17 @@ def colour_of(css):
     )
 
 
+THEME_PICKER_HEADER = '[data-setting="appearance.theme"] button[aria-expanded]'
+
+
+def open_theme_picker(page):
+    """Settings > Appearance: expands the theme picker (collapsed until opened, as a click on its header would) and waits for the cards."""
+    page.wait_for(f'!!document.querySelector({THEME_PICKER_HEADER!r})')
+    if page.eval(f'document.querySelector({THEME_PICKER_HEADER!r}).getAttribute("aria-expanded") === "false"'):
+        page.click(THEME_PICKER_HEADER)
+    page.wait_for('!!document.querySelector("[data-theme-card=dusk]")')
+
+
 def select_space(page, name):
     """Clicks a space's tile in the rail (its label starts with the name)."""
     click_text_starting(page, '[data-snowdrop=rail] button', name)

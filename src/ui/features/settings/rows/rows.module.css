@@ -50,6 +50,11 @@
   border-bottom: 1px solid var(--snowdrop-border);
 }
 
+/* A description that follows the value changes height: the control keeps its place at the top. */
+.row[data-value-description] {
+  align-items: flex-start;
+}
+
 .row:last-child {
   border-bottom: none;
 }

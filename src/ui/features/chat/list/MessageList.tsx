@@ -131,6 +131,17 @@ const ListEl = forwardRef<
   );
 });
 
+/**
+ * A row's size as laid out, fractions included. The virtualiser rounds what it measures by default, but
+ * rows are rarely whole px (line height times font size times zoom): each row that rounds down leaves its
+ * total short of the real height by the fraction, so "scroll to the end" of a few dozen rows ended
+ * several px short and the newest message sat partly under the composer. DECISIONS C3.
+ */
+const exactSize = (el: HTMLElement, field: 'offsetHeight' | 'offsetWidth'): number => {
+  const rect = el.getBoundingClientRect();
+  return field === 'offsetHeight' ? rect.height : rect.width;
+};
+
 const COMPONENTS: Components<RenderItem, ListContext> = {
   List: ListEl,
   Header: ({ context }) => (
@@ -273,7 +284,12 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     const look = () => {
       const el = scroller.current;
       if (!el || !pin.isStuck || (frames += 1) > BOTTOM_SETTLE_FRAMES) return;
-      if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) go();
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) {
+        go();
+        // Still short a frame after being aimed again: the virtualiser's own numbers are what is off,
+        // so go to the real end of the scroller.
+        if (frames > 2) el.scrollTop = el.scrollHeight;
+      }
       bottomFrame.current = requestAnimationFrame(look);
     };
     bottomFrame.current = requestAnimationFrame(look);
@@ -319,6 +335,19 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       return { index: dividerIndex, align: 'start' as const, offset: TOP_OFFSET };
     return { index: 'LAST' as const, align: 'end' as const };
     // Only consulted when the list remounts (epoch); later item changes must not move the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [epoch]);
+
+  // A list opened at its end keeps aiming at it for a few frames, like a send does: its first scroll is
+  // made with rows still unmeasured, and rows measured after it (opened again, or under load) left it
+  // short of the end with nothing to repeat it (a reader's input ends this, as it does there).
+  useEffect(() => {
+    if (initialIndex.index !== 'LAST') return;
+    const frame = requestAnimationFrame(scrollToBottom);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+    // Each (re)mount only: later item changes must not move the view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [epoch]);
 
@@ -674,6 +703,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
           initialTopMostItemIndex={initialIndex}
           computeItemKey={(_, item) => item.key}
           alignToBottom
+          itemSize={exactSize}
           atBottomThreshold={slack}
           increaseViewportBy={{ top: 800, bottom: 400 }}
           defaultItemHeight={ROW_HEIGHT}

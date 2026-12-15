@@ -10,6 +10,30 @@ import {
   type UiState,
 } from './ui';
 
+describe('uiStore view state of Settings and zoom', () => {
+  it('starts with the theme picker collapsed and remembers it opened', () => {
+    const store = createUiStore();
+    expect(store.getState().themesOpen).toBe(false);
+    store.getState().setThemesOpen(true);
+    expect(store.getState().themesOpen).toBe(true);
+    store.getState().setThemesOpen(false);
+    expect(store.getState().themesOpen).toBe(false);
+  });
+
+  it('shows a zoom level as a new notice each time, and clears it', () => {
+    const store = createUiStore();
+    expect(store.getState().zoomNotice).toBeNull();
+    store.getState().showZoomNotice(110);
+    const first = store.getState().zoomNotice;
+    expect(first?.percent).toBe(110);
+    store.getState().showZoomNotice(110);
+    // The same level again is still a new notice (its timer restarts).
+    expect(store.getState().zoomNotice?.id).not.toBe(first?.id);
+    store.getState().hideZoomNotice();
+    expect(store.getState().zoomNotice).toBeNull();
+  });
+});
+
 describe('uiStore', () => {
   it('remembers the selected conversation per space', () => {
     const store = createUiStore();

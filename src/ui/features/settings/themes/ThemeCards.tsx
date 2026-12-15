@@ -139,7 +139,22 @@ export function ThemeCards({ manage, onExport, label }: ThemeCardsProps) {
                           label={`Delete ${theme.name}`}
                           icon={<Trash2 />}
                           onClick={() => {
-                            stores.settings.getState().removeCustomTheme(theme.id);
+                            // No confirmation to click through: it goes, and Undo brings it back.
+                            const settings = stores.settings.getState();
+                            const gone = settings.customThemes.find((t) => t.id === theme.id);
+                            settings.removeCustomTheme(theme.id);
+                            if (!gone) return;
+                            stores.ui.getState().pushToast({
+                              message: `Deleted the theme “${theme.name}”`,
+                              kind: 'info',
+                              source: 'core',
+                              action: {
+                                label: 'Undo',
+                                run: () => {
+                                  stores.settings.getState().saveCustomTheme(gone);
+                                },
+                              },
+                            });
                           }}
                         />
                       )}

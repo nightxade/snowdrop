@@ -103,13 +103,13 @@ DRAWER = '!!document.querySelector("[data-snowdrop=drawer]")'
 def navigation_drawer_does_not_come_back_on_narrowing(page):
     """Narrow window, drawer opened, window widened (the drawer is gone), a chat is being used, window narrowed again: the drawer stays closed, because a conversation is open (S20, "open until a conversation is picked")."""
     open_conversation(page, 'dm-priya')
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     page.resize(1280, 800)
     page.wait_for(f'!({DRAWER})')
     page.click(COMPOSER)
-    page.resize(700, 800)
+    page.resize(630, 800)
     settle(page, 600)
     page.expect(f'!({DRAWER})', 'the navigation drawer opened over the open chat')
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'the composer lost focus to the drawer')
@@ -123,7 +123,7 @@ def search_text_survives_narrowing_below_1100(page):
     page.key('f', ['ctrl'])
     page.wait_for('!!document.querySelector("[data-snowdrop=search-panel] input")')
     page.type_fast('lunch')
-    page.resize(1099, 800)
+    page.resize(989, 800)
     settle(page, 700)
     page.expect('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', 'the search text was lost')
 
@@ -135,7 +135,7 @@ def search_text_survives_narrowing_below_760(page):
     page.key('f', ['ctrl'])
     page.wait_for('!!document.querySelector("[data-snowdrop=search-panel] input")')
     page.type_fast('lunch')
-    for width in (700, 1280):
+    for width in (630, 1280):  # window px; the page is scaled by 0.9, so 630 is 700 layout px
         page.resize(width, 800)
         settle(page, 700)
         page.expect('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', f'the search text was lost at {width} px')
@@ -149,7 +149,7 @@ def narrowing_with_search_open_keeps_focus_in_the_composer(page):
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
     page.click(COMPOSER)
     page.type_fast('ab')
-    page.resize(1099, 800)
+    page.resize(989, 800)
     settle(page, 700)
     page.expect(IN_COMPOSER, 'focus left the composer when the window narrowed')
 
@@ -158,7 +158,7 @@ def narrowing_with_search_open_keeps_focus_in_the_composer(page):
 def picking_a_search_result_in_the_narrow_sheet_closes_it_and_focuses_the_message(page):
     """Window narrower than 1100 px, Ctrl+F finds a message: opening it closes the search sheet and focus is on that message; Ctrl+F again shows the same query and result."""
     open_conversation(page, 'dm-priya')
-    page.resize(1000, 800)
+    page.resize(960, 800)
     deliver_and_find(page, 'dm-priya', 'needle in a haystack')
     page.key('f', ['ctrl'])
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
@@ -210,7 +210,7 @@ def archived_focused_row_hands_focus_to_the_next_row_else_the_previous(page):
 @journey()
 def archived_focused_row_in_the_navigation_drawer_hands_focus_on_inside_it(page):
     """Narrow window, navigation drawer open, focus on a row's Archive button and the chat is archived: focus goes to the next row inside the drawer, which stays open; never the page or the header button behind it (M15, drawers)."""
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     page.wait_for('document.getAnimations().every((a) => a.playState !== "running")')  # the drawer has slid in
@@ -256,7 +256,7 @@ def narrowing_hides_the_focused_sidebar_row_and_focus_goes_to_the_composer(page)
     """Focus is on a sidebar row when the window narrows below 760 px and the sidebar moves into the (closed) drawer: focus goes to the composer, not the page."""
     open_conversation(page, 'dm-priya')
     page.wait_for(ON_SIDEBAR_ROW)
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.wait_for('!document.querySelector("[data-snowdrop=sidebar]")')
     settle(page, 300)
     page.expect(IN_COMPOSER, 'focus did not go to the composer')
@@ -265,7 +265,7 @@ def narrowing_hides_the_focused_sidebar_row_and_focus_goes_to_the_composer(page)
 @journey(settings={'behaviour': {'focusComposerOnOpen': False}})
 def drawer_pick_lands_on_the_message_list(page):
     """The narrow navigation drawer: picking a chat closes it and focus goes to the message list (as opening from the keyboard does), not the menu button."""
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     page.wait_for('document.getAnimations().every((a) => a.playState !== "running")')  # the drawer has slid in
@@ -278,7 +278,7 @@ def drawer_pick_lands_on_the_message_list(page):
 @journey(settings={'behaviour': {'focusComposerOnOpen': True}})
 def drawer_pick_lands_on_the_composer_when_that_is_the_setting(page):
     """The narrow drawer with "Focus the message box when opening a conversation" on: picking a chat puts focus in the composer."""
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     page.wait_for('document.getAnimations().every((a) => a.playState !== "running")')  # the drawer has slid in
@@ -450,7 +450,7 @@ def deleting_a_space_in_the_drawer_keeps_focus_in_the_drawer(page):
     """Below 760 px the navigation drawer is open and a space is deleted from its tile's menu: the drawer stays open (nothing was picked) and focus stays inside it, not on the header button behind it."""
     select_space(page, 'Family')
     page.wait_for('!!document.querySelector("[data-snowdrop=sidebar] [data-conversation-id]")')
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     quiet(page)
@@ -595,7 +595,7 @@ def back_from_an_emptied_archive_keeps_focus_off_the_page(page):
 @journey()
 def a_chat_jumping_to_the_top_leaves_the_rows_a_scrolled_sidebar_shows_in_place(page):
     """The sidebar is scrolled down in a short window and a chat below the fold gets a message and jumps to the top: the rows the user is looking at stay where they are on screen, so a click lands on the row it was aimed at."""
-    page.resize(1200, 320)
+    page.resize(1200, 288)  # 320 layout px tall at the default zoom
     quiet(page)
     page.eval('const l = document.querySelector("[data-snowdrop=conversation-list]"); l.scrollTop = 150; return 1')
     quiet(page)
@@ -617,7 +617,7 @@ def the_archive_view_survives_the_sidebar_moving_into_the_drawer_and_back(page):
     open_conversation(page, 'dm-priya')
     page.click(ARCHIVE_ENTRY)
     page.wait_for(f'!!document.querySelector({ARCHIVE_BACK!r})')
-    page.resize(700, 800)
+    page.resize(630, 800)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     page.expect(f'!!document.querySelector({ARCHIVE_BACK!r})', 'the drawer did not open on the archive')
@@ -630,7 +630,7 @@ def the_archive_view_survives_the_sidebar_moving_into_the_drawer_and_back(page):
 def a_chat_jumping_to_the_top_leaves_the_rows_the_drawer_shows_in_place(page):
     """The same in the navigation drawer of a narrow, short window: scrolled down, a chat below the fold jumps to the top and the rows in view stay put."""
     open_conversation(page, 'dm-priya')
-    page.resize(700, 320)
+    page.resize(630, 320)
     page.click(HAMBURGER)
     page.wait_for(DRAWER)
     quiet(page)

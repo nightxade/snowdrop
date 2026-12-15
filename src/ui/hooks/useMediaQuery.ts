@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
+import { effectiveZoom } from '@/core/themes';
 import { useStores } from './SnowdropContext';
 
 /**
@@ -128,7 +129,7 @@ export function useBreakpointAttributes(): void {
     const stops: Array<() => void> = [];
     for (const [key, limit] of Object.entries(CSS_LIMITS)) {
       const attribute = belowAttribute(Number(key) as keyof typeof CSS_LIMITS);
-      const query = windowLimit(limit, zoom);
+      const query = windowLimit(limit, effectiveZoom(zoom));
       const apply = () => {
         if (currentMatches(query)) root.setAttribute(attribute, '');
         else root.removeAttribute(attribute);
@@ -149,6 +150,6 @@ export function useBreakpointAttributes(): void {
 export function useBelowBreakpoint(name: Breakpoint, or?: string): boolean {
   const stores = useStores();
   const zoom = useStore(stores.settings, (s) => s.appearance.zoom);
-  const below = belowBreakpoint(name, zoom);
+  const below = belowBreakpoint(name, effectiveZoom(zoom));
   return useMediaQuery(or ? `${or}, ${below}` : below);
 }

@@ -23,6 +23,7 @@ import { ToastBridge } from './ToastBridge';
 import { useConversationLifecycle } from './useConversationLifecycle';
 import { useCoreCommands } from './useCoreCommands';
 import { useKeyboard } from './useKeyboard';
+import { ZoomNotice } from './ZoomNotice';
 import styles from './AppShell.module.css';
 
 /** The four-column layout (PLAN §4.1) and its responsive variants. */
@@ -119,6 +120,7 @@ export function AppShell() {
         </div>
         <ModalHost />
         <ToastBridge />
+        <ZoomNotice />
       </TooltipProvider>
     </ShellLayoutProvider>
   );

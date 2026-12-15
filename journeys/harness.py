@@ -46,7 +46,9 @@ MAIN_CTX = GLib.MainContext.default()
 # Reported by browsers for harmless layout feedback loops.
 IGNORED_PAGE_ERRORS = ('ResizeObserver loop',)
 
-WIDTH, HEIGHT = 1280, 800
+# The window, in window px. The page is scaled by 0.9 at the default Zoom of 100% (DECISIONS H18b), so this window is
+# laid out 1280 x 800 layout px, the size the journeys' measurements and breakpoints were written for.
+WIDTH, HEIGHT = 1152, 720
 POLL_S = 0.025
 
 

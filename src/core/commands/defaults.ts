@@ -22,7 +22,16 @@ export const CoreCommand = {
   QuickReplyNewer: 'core.quickReplyNewer',
   QuickEditOlder: 'core.quickEditOlder',
   QuickEditNewer: 'core.quickEditNewer',
+  ZoomIn: 'core.zoomIn',
+  ZoomOut: 'core.zoomOut',
+  ZoomReset: 'core.zoomReset',
 } as const;
+
+/**
+ * Other ways of typing Zoom in that keep working beside its rebindable key: Ctrl++ (a layout where
+ * plus is unshifted, the numpad) and Ctrl+Shift+= (plus on a US layout), as in every browser.
+ */
+export const ZOOM_IN_ALIASES: readonly string[] = ['Mod++', 'Mod+Shift++'];
 
 export type CoreCommandId = (typeof CoreCommand)[keyof typeof CoreCommand];
 
@@ -53,6 +62,10 @@ export const DEFAULT_KEYBINDS: Readonly<Record<CoreCommandId, string>> = {
   [CoreCommand.QuickReplyNewer]: 'Mod+Down',
   [CoreCommand.QuickEditOlder]: 'Mod+Shift+Up',
   [CoreCommand.QuickEditNewer]: 'Mod+Shift+Down',
+  // Zoom, as in browsers and Electron apps; they work in text fields and over dialogs too.
+  [CoreCommand.ZoomIn]: 'Mod+=',
+  [CoreCommand.ZoomOut]: 'Mod+-',
+  [CoreCommand.ZoomReset]: 'Mod+0',
 };
 
 /**

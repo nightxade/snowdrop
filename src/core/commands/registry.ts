@@ -23,6 +23,13 @@ export interface Command {
   keybind?: string;
   /** Run even when focus is in a text field (e.g. the quick switcher). */
   allowInInputs?: boolean;
+  /** Run even while a dialog is open (zoom: it is changed from Settings itself). */
+  global?: boolean;
+  /**
+   * Further default keys for the same action ("Mod++" beside "Mod+="). They match only while the user
+   * has not rebound or unbound the command: a changed shortcut replaces them all.
+   */
+  aliases?: readonly string[];
   /** Hide from the palette (keybind-only commands). */
   hidden?: boolean;
   /** Return false to make the command temporarily unavailable. */
@@ -136,6 +143,8 @@ export interface DispatchContext {
    * the command runs at once.
    */
   defer?: (run: () => void) => void;
+  /** A modal dialog is open: only `global` commands run. */
+  dialogOpen?: boolean;
 }
 
 /**
@@ -152,10 +161,18 @@ export class KeybindDispatcher {
 
   handle(event: KeyEventLike, context: DispatchContext): string | null {
     const commands = this.registry.all();
-    const bindings = resolveKeybinds(commands, this.getOverrides());
+    const overrides = this.getOverrides();
+    const bindings = resolveKeybinds(commands, overrides);
     for (const command of commands) {
       const kb = bindings.get(command.id);
-      if (!kb || !matchesKeybind(event, kb, this.isMac)) continue;
+      const keys = kb ? [kb] : [];
+      if (!Object.hasOwn(overrides, command.id))
+        for (const alias of command.aliases ?? []) {
+          const parsed = parseKeybind(alias);
+          if (parsed) keys.push(parsed);
+        }
+      if (!keys.some((k) => matchesKeybind(event, k, this.isMac))) continue;
+      if (context.dialogOpen && !command.global) continue;
       if (context.inEditable && !command.allowInInputs) continue;
       if (!this.registry.isEnabled(command)) continue;
       const run = () => void this.registry.execute(command.id);

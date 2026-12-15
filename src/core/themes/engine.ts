@@ -12,6 +12,7 @@ import { adjustLightness, compositeOver, contrastRatio, parseHex, withAlpha } fr
 import { DUSK_BASE } from './builtin';
 import { sanitizeUserCss } from './sanitize';
 import { cssVar, type TokenName, type TokenOverrides } from './tokens';
+import { effectiveZoom } from './zoom';
 
 export type ThemeDocument = Pick<
   Document,
@@ -23,7 +24,7 @@ export interface AppearanceInput {
   accent: string | null;
   /** 'tui' sets `data-shell="tui"` on the document element. */
   shell: Shell;
-  /** 12–20 (px), the message text size. Derived to `--snowdrop-font-scale` as `fontSize / 15`. */
+  /** 12–24 (px), the message text size. Derived to `--snowdrop-font-scale` as `fontSize / 15`. */
   fontSize: number;
   zoom: number;
   saturation: number;
@@ -155,7 +156,8 @@ export function buildThemeCss(input: AppearanceInput): string {
     // The message text size (px) is the one stored setting; every other
     // size keeps scaling proportionally off this single derived ratio.
     'font-scale': String(input.fontSize / 15),
-    zoom: String(input.zoom),
+    // The page scale is the user's zoom under the base scale (100% renders as the old 90%).
+    zoom: String(effectiveZoom(input.zoom)),
     saturation: String(input.saturation),
   };
   return [tokenBlock(tokens), theme.css ?? ''].filter(Boolean).join('\n');

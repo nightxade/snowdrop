@@ -290,7 +290,7 @@ def wheel_over_the_sticker_picker_scrolls_it_not_the_chat(page):
     """In a short window with the chat scrolled up a little, the wheel over the sticker picker's grid scrolls the picker and leaves the chat where it was (P16: WebKit's threaded scrolling picked the chat under the popover on a real touchpad; the harness's synthetic events cannot show that, so this pins the result, not the routing)."""
     open_conversation(page, 'dm-priya')
     fill(page)
-    page.resize(1280, 520)
+    page.resize(1280, 468)  # 520 layout px tall at the default zoom
     page.scroll(SCROLLER, -400)
     chat = f'document.querySelector({SCROLLER!r}).scrollTop'
     before = page.eval(chat)

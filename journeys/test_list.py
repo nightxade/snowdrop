@@ -446,7 +446,7 @@ def reaction_on_a_message_above_the_view_does_not_move_the_reader(page):
     open_conversation(page, 'dm-priya')
     fill(page, 'dm-priya', 60)
     page.wait_for(AT_BOTTOM)
-    page.scroll(SCROLLER, -1500)
+    page.scroll(SCROLLER, -1350)  # window px: 1500 layout px at the default zoom
     quiet(page, animations=False)
     reading = page.eval(f"""(() => {{
       const top = document.querySelector({SCROLLER!r}).getBoundingClientRect().top;

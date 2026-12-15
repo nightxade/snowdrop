@@ -154,7 +154,7 @@ describe('config.json', () => {
     );
     const d = defaults();
     expect(parsed.data.appearance.accent).toBeNull();
-    expect(parsed.data.appearance.fontSize).toBe(20);
+    expect(parsed.data.appearance.fontSize).toBe(24);
     expect(parsed.data.appearance.themeId).toBe(d.appearance.themeId);
     expect(parsed.data.appearance.zoom).toBe(d.appearance.zoom);
     expect(parsed.data.notifications.mode).toBe(d.notifications.mode);
