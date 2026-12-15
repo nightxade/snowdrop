@@ -1,4 +1,4 @@
-import { formatClock } from '@/core/domain';
+import { formatClock, initialsFor } from '@/core/domain';
 import { useNow } from '@/ui/hooks';
 import { Avatar } from '@/ui/primitives';
 import { useSettingsSection } from '../useSettingsSection';
@@ -40,7 +40,11 @@ export function AppearancePreview() {
             <>
               <span className={styles.previewGutter}>
                 {a.showAvatars && (
-                  <Avatar size={16} fallback="" color={`var(--snowdrop-avatar-${m.hue})`} />
+                  <Avatar
+                    size={40}
+                    fallback={initialsFor(m.name)}
+                    color={`var(--snowdrop-avatar-${m.hue})`}
+                  />
                 )}
               </span>
               <span className={styles.previewBody}>

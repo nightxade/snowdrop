@@ -3,9 +3,9 @@ import { useStore } from 'zustand';
 import { formatMessageTimestamp, initialsFor, type Message } from '@/core/domain';
 import { conversationsSelectors, contactsSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import { useEffectivePrivacy, useSnowdrop } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
 import { Modal } from '@/ui/primitives';
 import { useMinuteClock } from '../lib/useMinuteClock';
+import { ChatAvatar } from './ChatAvatar';
 import styles from './MessageDetails.module.css';
 
 interface DetailRow {
@@ -106,7 +106,7 @@ export function MessageDetails({
             <ul className={styles.list}>
               {group.rows.map((row) => (
                 <li key={row.id} className={styles.row}>
-                  <PersonAvatar
+                  <ChatAvatar
                     contactId={row.id}
                     conversationId={m.conversationId}
                     fallback={initialsFor(row.name)}

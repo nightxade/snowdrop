@@ -53,7 +53,9 @@ def chat_paint(page):
     page.hover('[data-snowdrop=rail]')  # a hovered row is tinted: keep the pointer off the chat
     quiet(page, 6)
     box = page.rect('[data-snowdrop=message-pane]')
-    return page.pixel(box['x'] + box['w'] - 4, box['y'] + box['h'] / 2), rgb(page.eval(BG_CHAT))
+    # 24 px in: inside the rows' empty right padding (48 px) and clear of the list's scrollbar, whose thumb
+    # can cover the middle of the strip right at the edge (it grows as the list gets shorter).
+    return page.pixel(box['x'] + box['w'] - 24, box['y'] + box['h'] / 2), rgb(page.eval(BG_CHAT))
 
 
 @journey()

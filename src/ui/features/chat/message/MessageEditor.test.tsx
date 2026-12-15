@@ -54,12 +54,7 @@ async function editing(
       <ChatControllerProvider value={chat}>
         <RowStateProvider value={new RowState()}>
           <div data-snowdrop="message-log">
-            <MessageItem
-              conversationId={conversationId}
-              id={kit.message.id}
-              continuation={false}
-              showAvatars={false}
-            />
+            <MessageItem conversationId={conversationId} id={kit.message.id} continuation={false} />
           </div>
         </RowStateProvider>
       </ChatControllerProvider>,

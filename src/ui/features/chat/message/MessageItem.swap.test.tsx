@@ -33,12 +33,7 @@ describe('<MessageItem /> whose id has just left the store', () => {
       snowdrop,
       <ChatControllerProvider value={new ChatController()}>
         <div data-snowdrop="message-log">
-          <MessageItem
-            conversationId={conv.id}
-            id={last.id}
-            continuation={false}
-            showAvatars={false}
-          />
+          <MessageItem conversationId={conv.id} id={last.id} continuation={false} />
         </div>
       </ChatControllerProvider>,
     );

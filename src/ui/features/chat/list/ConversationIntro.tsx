@@ -4,7 +4,8 @@ import { useStore } from 'zustand';
 import type { ConversationId, ConversationView } from '@/core/domain';
 import { DEFAULT_LOCAL_CONVERSATION } from '@/core/stores';
 import { useSnowdrop, useStores } from '@/ui/hooks';
-import { ConversationAvatar, usePeer } from '@/ui/features/conversation';
+import { usePeer } from '@/ui/features/conversation';
+import { ChatConversationAvatar } from '../message/ChatAvatar';
 import styles from './ListChrome.module.css';
 
 /** The top of a conversation's history (shown once there's nothing older). */
@@ -22,7 +23,7 @@ export function ConversationIntro({ conversationId }: { conversationId: Conversa
   const isGroup = conversation.kind === 'group';
   return (
     <div className={styles.intro} data-snowdrop="conversation-intro">
-      <ConversationAvatar conversation={conversation} size={80} revealable />
+      <ChatConversationAvatar conversation={conversation} size={80} revealable />
       <h2 className={styles.title}>{conversation.title}</h2>
       <p className={styles.lede}>
         {isGroup ? (

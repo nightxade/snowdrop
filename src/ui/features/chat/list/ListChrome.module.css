@@ -4,11 +4,15 @@
   align-items: flex-start;
   gap: var(--snowdrop-space-3);
   max-width: 640px;
-  padding: var(--snowdrop-space-8) var(--snowdrop-space-5) var(--snowdrop-space-3);
+  padding: var(--snowdrop-space-8) var(--snowdrop-space-5) 0;
+}
+
+/* The row after the intro (a day divider) opens with its own space-3; the title clears the picture. */
+[data-avatar] + .title {
+  margin-top: var(--snowdrop-space-4);
 }
 
 .title {
-  margin-top: var(--snowdrop-space-4);
   color: var(--snowdrop-text-strong);
   font-size: var(--snowdrop-font-size-display);
   font-weight: var(--snowdrop-font-weight-bold);

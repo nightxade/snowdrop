@@ -137,17 +137,17 @@
 .gutter {
   grid-area: gutter;
   display: flex;
+  align-items: flex-start;
   justify-content: flex-end;
   padding-right: var(--snowdrop-space-3);
 }
 
-/* A 16px picture, centred on the header line. */
+/*
+ * The picture: 40px, top-aligned with the name. The name line plus the first message line are
+ * 2 x 15px x 1.375 = 41px tall, so it spans both (measured in journeys/test_layout.py).
+ */
 .avatarButton {
-  display: block;
-  height: 16px;
-  margin-top: calc(
-    (var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message) - 16px) / 2
-  );
+  display: flex;
   border-radius: var(--snowdrop-radius-full);
   cursor: pointer;
 }
@@ -238,6 +238,11 @@
 :global(:where(:root[data-below-760])) .row {
   grid-template-columns: 48px minmax(0, 1fr);
   padding-right: var(--snowdrop-space-4);
+}
+
+/* 48px gutter: the 40px picture keeps 4px on each side. */
+:global(:where(:root[data-below-760])) .gutter {
+  padding-right: var(--snowdrop-space-2);
 }
 
 :global(:where(:root[data-below-760])) .row[data-oneline] {

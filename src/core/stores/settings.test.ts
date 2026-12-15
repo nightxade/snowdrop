@@ -233,22 +233,26 @@ describe('settingsStore', () => {
     }
   });
 
-  it('defaults showAvatars to off and parses it as a plain boolean', () => {
-    expect(defaultSettings().appearance.showAvatars).toBe(false);
+  it('defaults showAvatars to on; a stored false stays false; anything not a boolean is the default', () => {
+    expect(defaultSettings().appearance.showAvatars).toBe(true);
     expect(parseSettings({ appearance: { showAvatars: true } }).appearance.showAvatars).toBe(true);
-    expect(parseSettings({ appearance: { showAvatars: 'yes' } }).appearance.showAvatars).toBe(
+    expect(parseSettings({ appearance: { showAvatars: false } }).appearance.showAvatars).toBe(
       false,
     );
-    expect(parseSettings({}).appearance.showAvatars).toBe(false);
+    expect(parseSettings({ appearance: { showAvatars: 'yes' } }).appearance.showAvatars).toBe(true);
+    expect(parseSettings({}).appearance.showAvatars).toBe(true);
   });
 
-  it('migrates the old showAvatarsInCompact key: true carries over, anything else is the default', () => {
+  it('migrates the old showAvatarsInCompact key: a boolean carries over, anything else is the default', () => {
     const on = parseSettings({ appearance: { showAvatarsInCompact: true } }).appearance;
     expect(on.showAvatars).toBe(true);
     expect(on).not.toHaveProperty('showAvatarsInCompact');
     const off = parseSettings({ appearance: { showAvatarsInCompact: false } }).appearance;
     expect(off.showAvatars).toBe(false);
     expect(off).not.toHaveProperty('showAvatarsInCompact');
+    expect(
+      parseSettings({ appearance: { showAvatarsInCompact: 'no' } }).appearance.showAvatars,
+    ).toBe(true);
     // The new key wins when both are present.
     expect(
       parseSettings({ appearance: { showAvatars: false, showAvatarsInCompact: true } }).appearance

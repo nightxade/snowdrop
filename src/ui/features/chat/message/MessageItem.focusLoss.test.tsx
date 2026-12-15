@@ -45,12 +45,7 @@ async function renderRow() {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={conv.id}
-          id={last.id}
-          continuation={false}
-          showAvatars={false}
-        />
+        <MessageItem conversationId={conv.id} id={last.id} continuation={false} />
       </div>
       <button type="button">elsewhere</button>
     </ChatControllerProvider>,

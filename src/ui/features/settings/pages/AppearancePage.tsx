@@ -126,7 +126,7 @@ export function AppearancePage() {
         <SettingRow
           id="appearance.showAvatars"
           label="Show profile pictures in chat"
-          description="A small picture beside the first message of each sender. Off by default."
+          description="A picture beside the first message of each sender, and beside people in replies, polls, message details and search."
           control={(ids) => (
             <Switch
               id={ids.id}

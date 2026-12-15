@@ -61,10 +61,32 @@ describe('config.json', () => {
     expect('fontScale' in again.appearance).toBe(false);
   });
 
-  it('round-trips showAvatars', () => {
+  it('round-trips showAvatars, which is on by default: an explicit off survives', () => {
+    expect(defaults().appearance.showAvatars).toBe(true);
     const on = { ...defaults(), appearance: { ...defaults().appearance, showAvatars: true } };
-    const parsed = parseConfigJson(serializeConfigJson(on, NO_EXTRA));
+    expect(parseConfigJson(serializeConfigJson(on, NO_EXTRA)).data.appearance.showAvatars).toBe(
+      true,
+    );
+    const off = { ...defaults(), appearance: { ...defaults().appearance, showAvatars: false } };
+    expect(parseConfigJson(serializeConfigJson(off, NO_EXTRA)).data.appearance.showAvatars).toBe(
+      false,
+    );
+    const written = JSON.parse(serializeConfigJson(off, NO_EXTRA)) as {
+      appearance: Record<string, unknown>;
+    };
+    expect(written.appearance.showAvatars).toBe(false);
+  });
+
+  it('a file that never mentions showAvatars gets the default (on)', () => {
+    const parsed = parseConfigJson(JSON.stringify({ version: 1, appearance: { zoom: 1.2 } }));
     expect(parsed.data.appearance.showAvatars).toBe(true);
+  });
+
+  it('the old showAvatarsInCompact: false is carried over as an explicit off', () => {
+    const parsed = parseConfigJson(
+      JSON.stringify({ version: 1, appearance: { showAvatarsInCompact: false } }),
+    );
+    expect(parsed.data.appearance.showAvatars).toBe(false);
   });
 
   it('reads the old showAvatarsInCompact key once and writes only showAvatars back', () => {

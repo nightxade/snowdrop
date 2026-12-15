@@ -48,6 +48,7 @@ export function Avatar({
     <span
       className={[styles.root, className].filter(Boolean).join(' ')}
       style={style}
+      data-avatar=""
       data-shape={shape}
       ref={ref}
       {...(veiled ? {} : label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}

@@ -50,7 +50,7 @@ async function ownMessageIn(person: 'annika' | 'ines') {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem conversationId={dm} id={own.id} continuation={false} showAvatars={false} />
+        <MessageItem conversationId={dm} id={own.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );

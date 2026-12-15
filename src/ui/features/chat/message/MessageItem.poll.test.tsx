@@ -70,12 +70,7 @@ async function withPoll(who: 'me' | 'other', extra: Partial<PollContent> = {}) {
     snowdrop,
     <ChatControllerProvider value={chat}>
       <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={conv.id}
-          id={poll.id}
-          continuation={false}
-          showAvatars={false}
-        />
+        <MessageItem conversationId={conv.id} id={poll.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );

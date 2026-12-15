@@ -4,8 +4,8 @@ import { useStore } from 'zustand';
 import { bodyToPlainText, type ConversationId, type Quote } from '@/core/domain';
 import { contactsSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import { useStores } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
 import { describeAttachment } from '../lib/attachments';
+import { ChatAvatar } from './ChatAvatar';
 import styles from './QuoteHeader.module.css';
 
 export interface QuoteHeaderProps {
@@ -41,7 +41,7 @@ export function QuoteHeader({ quote, nameFor, onJump, conversationId, deleted }:
         }}
         aria-label={`Reply to ${name}: ${clip(text || (quote.sticker && deleted === undefined ? 'sticker' : 'attachment'), 80)} (jump to message)`}
       >
-        <PersonAvatar
+        <ChatAvatar
           size={16}
           contactId={quote.authorId}
           conversationId={conversationId}

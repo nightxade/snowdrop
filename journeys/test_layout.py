@@ -1,36 +1,43 @@
-"""The one message layout (DECISIONS H18): a name-and-time header where the sender changes, the messages underneath at one fixed indent, profile pictures off unless asked for. Measured in real WebKitGTK."""
+"""The one message layout (DECISIONS H18): a name-and-time header where the sender changes, the messages underneath at one fixed indent, a 40px profile picture in the gutter of header rows (on unless turned off), and one tight vertical scale. Measured in real WebKitGTK."""
 from pathlib import Path
 
-from common import open_conversation, quiet
+from common import LAST_MESSAGE, emit, is_current, open_conversation, quiet, send
 from harness import journey
 
 SHOTS = Path(__file__).parent / 'shots'
-PICTURES = {'appearance': {'showAvatars': True}}
+NO_PICTURES = {'appearance': {'showAvatars': False}}
 # A settings file from before density was removed still opens (the key is ignored).
 OLD_DENSITY = {'appearance': {'density': 'compact'}}
 
-PROFILE_BUTTON = '[data-snowdrop=message] button[aria-label$="s profile"]'
+PROFILE_IN_ROW = 'button[aria-label$="s profile"]'
+PROFILE_BUTTON = f'[data-snowdrop=message] {PROFILE_IN_ROW}'
+AVATAR = '[data-avatar]'
+# The message pane: every picture of a person in the chat is somewhere inside it.
+PANE = '[data-snowdrop=message-pane]'
+# Where message text starts, from the row's left edge (the gutter): the same with and without pictures.
+TEXT_INDENT = 56
 
-# The rows of the open chat: how many, how many have a header, how many senders, and how many left edges the message text has.
+# The rows of the open chat: how many, how many have a header, how many senders, and how many left edges the message text has (from each row's own edge).
 SURVEY = """(() => {
   const rows = [...document.querySelectorAll('[data-snowdrop=message]')];
   const body = (r) => r.querySelector('[data-snowdrop=message-body]');
-  const lefts = new Set(rows.map(body).filter(Boolean).map((b) => Math.round(b.getBoundingClientRect().left)));
+  const indent = (r) => Math.round(body(r).getBoundingClientRect().left - r.getBoundingClientRect().left);
+  const lefts = new Set(rows.filter(body).map(indent));
   const headers = rows.filter((r) => r.querySelector('[data-snowdrop=message-author]'));
   const names = new Set(headers.map((r) => r.querySelector('[data-snowdrop=message-author]').textContent));
-  return { rows: rows.length, headers: headers.length, names: names.size, lefts: [...lefts], continuations: rows.length - headers.length };
+  return { rows: rows.length, headers: headers.length, names: names.size, indents: [...lefts], continuations: rows.length - headers.length };
 })()"""
 
 
 def look_at_the_chat(page):
-    """Opens a group with several senders and checks it is grouped: headers only where the sender changes, one left edge for all text."""
+    """Opens a group with several senders and checks it is grouped: headers only where the sender changes, one left edge for all text, at the gutter's width."""
     open_conversation(page, 'allotment')
     quiet(page)
     survey = page.eval(SURVEY)
     assert survey['rows'] >= 6, f'too few rows to say anything: {survey}'
     assert survey['names'] >= 2, f'only one sender is visible: {survey}'
     assert survey['continuations'] >= 1, f'nothing is grouped under a header: {survey}'
-    assert len(survey['lefts']) == 1, f'message text starts at {survey["lefts"]}, not at one x: {survey}'
+    assert survey['indents'] == [TEXT_INDENT], f'message text starts at {survey["indents"]} px from the row edge, not at one x of {TEXT_INDENT}: {survey}'
     return survey
 
 
@@ -57,15 +64,6 @@ def a_continuation_row_is_about_the_list_height_estimate(page):
     assert 19 <= got['cont'] <= 23, f'a one-line continuation row is {got["cont"]} px, not about the 21 px the list estimates: {got}'
 
 
-@journey()
-def default_layout_is_grouped_without_pictures(page):
-    """Out of the box: no density attribute, no profile picture anywhere in the chat, a header per sender change, and the text of every sender starting at one x."""
-    page.expect("!document.documentElement.hasAttribute('data-density')", 'the page still carries a density')
-    look_at_the_chat(page)
-    page.expect(f'document.querySelectorAll({PROFILE_BUTTON!r}).length === 0', 'a picture shows with the default settings')
-    page.shot(SHOTS / 'layout-default.png')
-
-
 @journey(settings=OLD_DENSITY)
 def a_stored_density_changes_nothing(page):
     """A stored density (from before the option was removed) is ignored: the same grouped layout, one left edge."""
@@ -73,19 +71,170 @@ def a_stored_density_changes_nothing(page):
     page.expect("!document.documentElement.hasAttribute('data-density')", 'the page still carries a density')
 
 
-@journey(settings=PICTURES)
-def turning_pictures_on_shows_small_ones_in_the_gutter(page):
-    """Pictures on: a 16px picture in the gutter of each header row, left of the content column, none on continuation rows, text still at one x."""
+# Each header row's picture against its row: size, side, top against the name, bottom against the first message line.
+PICTURE_FIT = """(() => {
+  const rows = [...document.querySelectorAll('[data-snowdrop=message]')].filter((r) => r.querySelector('[data-snowdrop=message-author]'));
+  return rows.map((r) => {
+    const p = r.querySelector('button[aria-label$="s profile"]').getBoundingClientRect();
+    const a = r.querySelector('[data-avatar]');
+    const c = r.querySelector('[data-snowdrop=message-content]');
+    const ct = c.getBoundingClientRect();
+    const name = r.querySelector('[data-snowdrop=message-author]');
+    const first = r.querySelector('[data-snowdrop=message-body]');
+    const line = parseFloat(getComputedStyle(first).lineHeight);
+    const nameTop = name.getBoundingClientRect().top;
+    const hasQuote = !!r.querySelector('[data-snowdrop=message-quote]');
+    return {
+      w: Math.round(p.width), h: Math.round(p.height),
+      gutterGap: Math.round(ct.left - p.right),
+      // Top of the picture against the top of the header line (the name's line box).
+      topOffset: Math.round(p.top - ct.top),
+      // Bottom of the picture against the bottom of the first message line.
+      bottomOffset: Math.round(p.bottom - (first.getBoundingClientRect().top + line)),
+      initials: a.textContent, hasImage: !!a.querySelector('img'), quote: hasQuote, nameTop: Math.round(nameTop - ct.top),
+    };
+  });
+})()"""
+
+
+@journey()
+def default_layout_has_a_small_picture_beside_each_header(page):
+    """Out of the box: no density attribute, one 40px picture in the gutter of each header row (the name line plus the first message line tall), none on continuation rows, the text of every sender at one x."""
+    page.expect("!document.documentElement.hasAttribute('data-density')", 'the page still carries a density')
     survey = look_at_the_chat(page)
+    pics = page.eval(f'document.querySelectorAll({PROFILE_BUTTON!r}).length')
+    assert pics == survey['headers'], f'{pics} pictures for {survey["headers"]} header rows (one each, none on continuation rows): {survey}'
+    fits = page.eval(PICTURE_FIT)
+    assert fits, 'no header rows to measure'
+    for fit in fits:
+        assert fit['w'] == 40 and fit['h'] == 40, f'the picture is {fit["w"]}x{fit["h"]}, not 40x40: {fit}'
+        assert 4 <= fit['gutterGap'] <= 12, f'the picture is {fit["gutterGap"]} px from the text column, not 4 to 12: {fit}'
+        if not fit['quote']:
+            assert abs(fit['topOffset']) <= 1, f'the picture is not top-aligned with the header line: {fit}'
+            assert abs(fit['bottomOffset']) <= 3, f'the picture does not end with the first message line: {fit}'
+        if not fit['hasImage']:
+            assert 1 <= len(fit['initials']) <= 2, f'no initials in the picture: {fit}'
+    page.shot(SHOTS / 'layout-default.png')
+
+
+@journey(settings=NO_PICTURES)
+def turning_pictures_off_leaves_none_and_the_text_where_it_was(page):
+    """Pictures off: not one avatar anywhere in the chat (names stay), a header per sender change, and the text still starts at the same x as with pictures."""
+    survey = look_at_the_chat(page)
+    page.expect(f'document.querySelectorAll({PROFILE_BUTTON!r}).length === 0', f'a profile button shows with pictures off: {survey}')
+    page.expect(f'document.querySelectorAll({PANE + " " + AVATAR!r}).length === 0', 'an avatar shows in the chat with pictures off')
     page.expect(
-        f"""(() => {{
-          const pics = [...document.querySelectorAll({PROFILE_BUTTON!r})];
-          const headers = [...document.querySelectorAll('[data-snowdrop=message]')].filter((r) => r.querySelector('[data-snowdrop=message-author]'));
-          return pics.length === headers.length && pics.every((p) => {{
-            const r = p.getBoundingClientRect(), c = p.closest('[data-snowdrop=message]').querySelector('[data-snowdrop=message-content]').getBoundingClientRect();
-            return r.width <= 18 && r.right <= c.left;
-          }});
-        }})()""",
-        f'pictures are not one small one per header row, in the gutter: {survey}',
+        "[...document.querySelectorAll('[data-snowdrop=message-author]')].length === " + str(survey['headers']),
+        'a name went missing with the pictures',
     )
-    page.shot(SHOTS / 'layout-pictures.png')
+    page.shot(SHOTS / 'layout-no-pictures.png')
+
+
+def reply_to_priya(page, text):
+    """In Priya's chat: sends a message, replies to hers (from the keyboard), waits for the reply to be sent."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'a first message')
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    page.key('ArrowUp')  # a message from Priya, above ours
+    page.wait_for(is_current(1))
+    page.key('r')
+    page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
+    page.type_fast(text)
+    page.key('Enter')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes({text!r}) && !{LAST_MESSAGE}.hasAttribute("data-pending") && !!{LAST_MESSAGE}.querySelector("[data-snowdrop=message-quote]")')
+    page.key('Escape')
+    quiet(page)
+
+
+@journey(settings=NO_PICTURES)
+def a_reply_with_pictures_off_has_no_picture_in_its_quote(page):
+    """Pictures off, a reply: its quote header shows the sender's name and text and no picture (not even a colour dot), and nothing else in the chat shows one."""
+    reply_to_priya(page, 'the reply with no pictures')
+    page.expect(f'document.querySelectorAll({"[data-snowdrop=message-quote] " + AVATAR!r}).length === 0', 'the quote header still shows a picture with pictures off')
+    page.expect(f'document.querySelectorAll({PANE + " " + AVATAR!r}).length === 0', 'an avatar shows in the chat with pictures off')
+    page.expect('!!document.querySelector("[data-snowdrop=message-quote] button")?.textContent.trim()', 'the quote lost its name and text')
+    page.shot(SHOTS / 'layout-reply-no-pictures.png')
+
+
+@journey()
+def a_reply_with_pictures_on_has_a_small_picture_in_its_quote(page):
+    """Pictures on (the default), a reply: the quote header has one 16px picture of the quoted sender; the reply's own header has the gutter picture."""
+    reply_to_priya(page, 'the reply with pictures')
+    quote = page.eval(
+        '(() => { const q = document.querySelector("[data-snowdrop=message-quote]"); const a = [...q.querySelectorAll("[data-avatar]")];'
+        ' return { n: a.length, w: a[0]?.getBoundingClientRect().width }; })()'
+    )
+    assert quote['n'] == 1 and round(quote['w']) == 16, f'the quote header has {quote}, not one 16px picture'
+    page.expect(f'!!{LAST_MESSAGE}.querySelector({PROFILE_IN_ROW!r})', 'the reply has no picture in its own gutter')
+    page.shot(SHOTS / 'layout-reply.png')
+
+
+# The vertical rhythm of the list (DECISIONS H18): one scale from the spacing tokens. Every number is a measured px height or gap.
+GAPS = """(() => {
+  const box = (e) => e.getBoundingClientRect();
+  const r = (n) => Math.round(n * 10) / 10;
+  const out = {};
+  const day = document.querySelector('[data-snowdrop=day-divider]');
+  const label = day?.firstElementChild;
+  out.day = day && { h: r(box(day).height), labelOffset: r((box(label).top + box(label).height / 2) - (box(day).top + 8 + (box(day).height - 8) / 2)) };
+  const fresh = document.querySelector('[data-snowdrop=new-divider]');
+  out.fresh = fresh && { h: r(box(fresh).height) };
+  const sys = document.querySelector('[data-snowdrop=system-message]');
+  out.system = sys && { h: r(box(sys).height), textTop: r(box(sys.querySelector('span:nth-child(2)')).top - box(sys).top) };
+  const starts = [...document.querySelectorAll('[data-snowdrop=message]')].filter((m) => m.parentElement.hasAttribute('data-group-start'));
+  out.groupGap = [...new Set(starts.map((m) => r(box(m).top - box(m.parentElement).top)))];
+  const conts = [...document.querySelectorAll('[data-snowdrop=message]')].filter((m) => !m.parentElement.hasAttribute('data-group-start'));
+  out.contGap = [...new Set(conts.map((m) => r(box(m).top - box(m.parentElement).top)))];
+  // Under a day or the unread divider: the next row's item starts where the divider ends.
+  const after = (d) => { const next = d?.parentElement?.nextElementSibling; return next ? r(box(next).top - box(d).bottom) : null; };
+  out.afterDay = after(day);
+  out.afterFresh = after(fresh);
+  const react = document.querySelector('[role=group][aria-label=Reactions]');
+  const rm = react?.closest('[data-snowdrop=message]');
+  const body = rm?.querySelector('[data-snowdrop=message-body]');
+  out.reactions = react && body ? r(box(react).top - box(body).bottom) : null;
+  const q = document.querySelector('[data-snowdrop=message-quote]');
+  const qm = q?.closest('[data-snowdrop=message]');
+  const name = qm?.querySelector('[data-snowdrop=message-author]');
+  out.quote = q && name ? r(box(name).top - box(q).bottom) : null;
+  return out;
+})()"""
+
+
+@journey()
+def the_list_keeps_one_tight_vertical_scale(page):
+    """Day separator, unread divider, system line, group gaps, reactions and quotes: each measured and pinned, on one scale (8px opens a group, a day, the unread divider or a system line; 4px between things inside a message)."""
+    page.eval("__journey.deliver({ conversation: 'dm-ines', count: 3, text: 'while you were away' })")
+    page.wait_for("__journey.state().conversations.find((c) => c.key === 'dm-ines').unread >= 3")
+    open_conversation(page, 'dm-ines')
+    page.wait_for('!!document.querySelector("[data-snowdrop=new-divider]")')
+    author, _, _ = page.eval(f'{LAST_MESSAGE}.getAttribute("data-message-id")').rpartition(':')
+    sent = int(page.eval('Date.now()')) + 5
+    emit(page, 'message', {
+        'id': f'{author}:{sent}', 'conversationId': page.eval("__journey.conversationId('dm-ines')"), 'authorId': author,
+        'sentAt': sent, 'receivedAt': sent, 'body': 'You blocked this person.', 'systemText': 'You blocked this person.',
+        'ranges': [], 'reactions': [], 'attachments': [], 'status': 'read', 'kind': 'system',
+    })
+    page.wait_for('!!document.querySelector("[data-snowdrop=system-message]")')
+    quiet(page)
+    page.eval('(document.querySelector("[data-snowdrop=new-divider]").scrollIntoView({ block: "center" }), 1)')
+    quiet(page)
+    got = page.eval(GAPS)
+    page.shot(SHOTS / 'layout-dividers.png')
+    assert got['fresh'], f'no unread divider to measure: {got}'
+    assert got['system'], f'no system line to measure: {got}'
+    assert abs(got['fresh']['h'] - 28) <= 1, f'the unread divider is {got["fresh"]["h"]} px tall, not 28: {got}'
+    assert got['afterFresh'] == 0, f'something sits between the unread divider and the next group: {got}'
+    assert got['groupGap'] == [8], f'a group opens with {got["groupGap"]} px, not 8: {got}'
+    assert got['contGap'] in ([], [0]), f'a continuation row has {got["contGap"]} px above it: {got}'
+    assert abs(got['system']['textTop'] - 8) <= 1, f'a system line starts {got["system"]["textTop"]} px below its top, not 8: {got}'
+    assert 8 + 16 <= got['system']['h'] <= 8 + 24, f'a system line is {got["system"]["h"]} px tall, not 8 plus one line: {got}'
+    assert got['day'], f'no day separator to measure: {got}'
+    assert abs(got['day']['h'] - 28) <= 1, f'the day separator is {got["day"]["h"]} px tall, not 28: {got}'
+    assert abs(got['day']['labelOffset']) <= 1, f'the day label is not centred on its line: {got}'
+    assert got['afterDay'] == 0, f'something sits between the day separator and the next row: {got}'
+    assert got['reactions'] is not None, f'no reactions to measure: {got}'
+    assert abs(got['reactions'] - 4) <= 1, f'reactions are {got["reactions"]} px under the text, not 4: {got}'
+    assert got['quote'] is not None, f'no quote to measure: {got}'
+    assert abs(got['quote'] - 4) <= 1, f'a quote is {got["quote"]} px above the name, not 4: {got}'

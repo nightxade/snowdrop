@@ -173,7 +173,7 @@ export function defaultSettings(): Settings {
       zoom: 1,
       saturation: 1,
       reducedMotion: 'system',
-      showAvatars: false,
+      showAvatars: true,
       clock24h: true,
       strongFocus: false,
       largeTargets: false,
@@ -372,8 +372,9 @@ export function parseAppearance(a: Record<string, unknown>): AppearanceSettings 
     zoom: num(a.zoom, d.zoom, 0.8, 1.5),
     saturation: num(a.saturation, d.saturation, 0, 1),
     reducedMotion: oneOf(a.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
-    // `showAvatarsInCompact` (the old key, compact mode only) carries over when it was on.
-    showAvatars: bool(a.showAvatars, a.showAvatarsInCompact === true ? true : d.showAvatars),
+    // `showAvatarsInCompact` (the old key, compact mode only) carries over when it was a boolean:
+    // an explicit off stays off now that the default is on.
+    showAvatars: bool(a.showAvatars, bool(a.showAvatarsInCompact, d.showAvatars)),
     clock24h: bool(a.clock24h, d.clock24h),
     strongFocus: bool(a.strongFocus, d.strongFocus),
     largeTargets: bool(a.largeTargets, d.largeTargets),

@@ -9,8 +9,8 @@ import {
 } from '@/core/domain';
 import { contactsSelectors, sessionSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import { useStores } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
 import { useMinuteClock } from '../lib/useMinuteClock';
+import { ChatAvatar } from '../message/ChatAvatar';
 import { MessageBody } from '../message/MessageBody';
 import styles from './MessageResult.module.css';
 
@@ -44,7 +44,7 @@ export function MessageResult({
     >
       {context && <span className={styles.context}>{context}</span>}
       <span className={styles.row}>
-        <PersonAvatar
+        <ChatAvatar
           size={32}
           contactId={m.authorId}
           conversationId={m.conversationId}

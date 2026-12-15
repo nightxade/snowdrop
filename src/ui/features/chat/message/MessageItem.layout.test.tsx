@@ -2,7 +2,7 @@
  * The one message layout: a header (name, time, and a small picture in the gutter when pictures are
  * on) on the first message of a group, continuation rows under it with their time in the gutter,
  * all text in the one content column. Where that column starts is a stylesheet matter, measured by
- * journeys/test_density.py; here the markup that makes it possible is pinned.
+ * journeys/test_layout.py; here the markup that makes it possible is pinned.
  */
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,6 +44,8 @@ async function open() {
 }
 
 function renderRow(snowdrop: Snowdrop, conv: ConversationId, message: Message, layout: Layout) {
+  // Pictures are the Appearance setting's, not a prop of the row.
+  snowdrop.stores.settings.getState().update('appearance', { showAvatars: layout.showAvatars });
   renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
@@ -53,7 +55,6 @@ function renderRow(snowdrop: Snowdrop, conv: ConversationId, message: Message, l
             conversationId={conv}
             id={message.id}
             continuation={layout.continuation}
-            showAvatars={layout.showAvatars}
             {...(layout.oneLine ? { oneLine: true } : {})}
           />
         </div>
@@ -68,18 +69,17 @@ const profileButton = (row: HTMLElement) =>
 const author = (row: HTMLElement) => row.querySelector('[data-snowdrop="message-author"]');
 
 describe('<MessageItem /> layout', () => {
-  it('out of the box (default settings): no density setting, no pictures, a header per group', async () => {
+  it('out of the box (default settings): no density setting, a picture in the header gutter, a header per group', async () => {
     const { snowdrop, conv, message } = await open();
     const a = snowdrop.stores.settings.getState().appearance;
     expect(a).not.toHaveProperty('density');
-    expect(a.showAvatars).toBe(false);
+    expect(a.showAvatars).toBe(true);
     expect(document.documentElement.hasAttribute('data-density')).toBe(false);
     const row = renderRow(snowdrop, conv, message, {
       continuation: false,
       showAvatars: a.showAvatars,
     });
-    expect(profileButton(row)).toBeNull();
-    expect(row.querySelector('img')).toBeNull();
+    expect(profileButton(row)).not.toBeNull();
     expect(row.hasAttribute('data-oneline')).toBe(false);
     expect(
       row.querySelector('[data-snowdrop="message-content"] time[data-variant="header"]'),

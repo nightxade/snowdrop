@@ -8,12 +8,12 @@
   display: block;
   max-width: 120px;
   max-height: 120px;
-  margin-top: var(--snowdrop-space-1);
+  margin-top: var(--snowdrop-space-2);
 }
 
 .open {
   display: block;
-  margin-top: var(--snowdrop-space-1);
+  margin-top: var(--snowdrop-space-2);
   border-radius: var(--snowdrop-radius-sm);
   cursor: pointer;
 }
@@ -32,7 +32,7 @@
   place-items: center;
   width: 120px;
   height: 120px;
-  margin-top: var(--snowdrop-space-1);
+  margin-top: var(--snowdrop-space-2);
   color: var(--snowdrop-text-faint);
   opacity: 0;
   animation: fade-in 0s 0.3s forwards;
@@ -62,7 +62,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--snowdrop-space-2);
-  margin-top: var(--snowdrop-space-1);
+  margin-top: var(--snowdrop-space-2);
   padding: 6px 10px;
   border-radius: var(--snowdrop-radius-full);
   background: var(--snowdrop-bg-elevated);

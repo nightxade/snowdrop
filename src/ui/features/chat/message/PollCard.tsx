@@ -11,7 +11,7 @@ import {
 } from '@/core/domain';
 import { contactsSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import { useStores } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
+import { ChatAvatar } from './ChatAvatar';
 import { Button, Modal, VisuallyHidden } from '@/ui/primitives';
 import styles from './PollCard.module.css';
 
@@ -222,7 +222,7 @@ export function PollVotesDialog({
                   const initials = initialsFor(contact?.name ?? name);
                   return (
                     <li key={id} className={styles.voter}>
-                      <PersonAvatar
+                      <ChatAvatar
                         contactId={id}
                         conversationId={conversationId}
                         fallback={initials}

@@ -3574,7 +3574,7 @@ accessibility.
   app/configTier/*.test.ts; app/createSnowdrop.configTier.test.ts; src-tauri configdir.rs and
   storage.rs tests; EncryptionSection.test.tsx (erase copy).
 
-### H18. One grouped message layout, profile pictures off by default
+### H18. One grouped message layout, profile pictures on by default
 
 - **Decision**: There is one chat layout. A sender change starts a group with a header (name,
   decorations, time); that sender's messages follow at one fixed content indent, each showing its
@@ -3583,18 +3583,49 @@ accessibility.
   "Toggle compact mode" command, `data-density` on the root element and in the boot mirror, and every
   CSS and code branch for it. A stored or config.json `density` (or an old boot mirror's) is ignored;
   config.json says so once in its "Ignored appearance.density" note and does not write it back; it is
-  never an error. Profile pictures are off by default (`appearance.showAvatars`, config tier,
-  boolean), 16px, in the gutter of header rows only; the gutter keeps its width without them, so the
-  text indent never moves. `showAvatarsInCompact` migrates once: `true` becomes `showAvatars: true`,
-  anything else is the default; config.json reads the old key, notes it, and writes only the new
-  one. The TUI shell keeps its own one-line rows (`oneLine`, `data-oneline`), unchanged. Appearance
-  shows a "Message preview" row where the density control was.
+  never an error. `showAvatarsInCompact` migrates once: a boolean becomes `showAvatars` (an explicit
+  `false` stays off), anything else is the default; config.json reads the old key, notes it, and
+  writes only the new one. The TUI shell keeps its own one-line rows (`oneLine`, `data-oneline`),
+  unchanged, and never shows pictures. Appearance shows a "Message preview" row where the density
+  control was.
+- **Amended (profile pictures, spacing)**: Profile pictures are **on by default**
+  (`appearance.showAvatars`, config tier, boolean; this entry first said off, and 16px). A stored
+  `false` stays false. A header row has a round 40px picture in the gutter, top-aligned with the
+  name and as tall as the name line plus the first message line (2 x 15px x 1.375 = 41px); the real
+  photo, else the person's initials on their colour (readable at 40px); continuation rows have none;
+  the gutter keeps its 56px (48px below 760px) with pictures off, so the text indent never moves.
+  Clicking the picture opens the author popover, as the name does.
+  **The setting governs every picture of a person inside the message list and its messages, through
+  one component** (`chat/message/ChatAvatar.tsx`: `ChatAvatar`, `ChatConversationAvatar`, the
+  `useShowAvatars` hook, which also says no in the TUI shell). Surfaces: the row gutter, the quote
+  header of a reply (a 16px colour dot when there is no photo: initials do not read at 16px), a
+  poll's voters, message details (read by), a message result (search, pinned messages, the mentions
+  inbox) and the conversation intro at the top of a history. With the setting off none of them
+  renders an avatar element at all; names stay. A chat file may not import `PersonAvatar` or
+  `ConversationAvatar` itself (a test reads the sources). **Not governed** (outside the message
+  list): the sidebar, the rail and quick switcher, the member list and profile popovers, settings
+  (profile, blocked list, preview), the chat header, the conversation details panel, the message
+  request bar, the composer's mention suggestions, forward, new chat, new and edit group, safety
+  number dialogs and global search.
+  **One vertical scale** (`--snowdrop-space-*`, in the list's own padding, since the virtualiser
+  does not measure margins): whatever starts something opens with 8px above it and nothing below
+  (a group, a day separator, the unread divider, a system line), and what it sits above opens with
+  its own 8px; inside a message, attachments, reactions, link previews, polls, stickers and the
+  quote header are 4px apart from what is above. Measured: day separator 28px (was 46px, 20 above
+  and 2 below its 24px line), unread divider 28px (was 26px), system line 8px above and none below
+  (was 8 and 8), the conversation intro no longer adds 8px under itself, quote and stickers 4px
+  (were 2px).
 - **Why**: Message text at a different x for every name length read badly in the one-line compact
   mode; a header with a fixed indent is the familiar group layout and the user chose it as the only
-  one. Pictures were the user's choice to drop.
-- **Pinned by**: MessageItem.layout.test.tsx; core/stores/settings.test.ts and
-  settingsTiers.test.ts; app/configTier/configFile.test.ts; bootAppearance.test.ts;
-  journeys/test_layout.py (text of different senders starts at one x; pictures off and on; a stored
+  one. After using it the user wanted the familiar small round pictures back, on by default, and the
+  setting honoured everywhere in a chat: a quote header kept showing a colour dot with pictures off.
+  The day separator had more space around it than anything else in the tight layout.
+- **Pinned by**: MessageItem.layout.test.tsx; message/ChatAvatar.test.tsx (each surface with the
+  setting on and off, header rows only, 40px with initials, the quote picture, the source guard);
+  core/stores/settings.test.ts and settingsTiers.test.ts; app/configTier/configFile.test.ts;
+  bootAppearance.test.ts; journeys/test_layout.py (text of different senders starts at one x with
+  and without pictures; the picture's size and place; no picture anywhere with them off, in a quote
+  too; the day separator, unread divider, system line, group, reaction and quote gaps; a stored
   density changes nothing).
 
 ---

@@ -1,9 +1,14 @@
+/*
+ * Vertical rhythm of the list, one scale from the tokens: a row that starts something (a group, a
+ * day, the unread divider, a system line) opens with --snowdrop-space-3 above it and nothing
+ * below; the thing under it opens with its own space-3. Padding, not margin: the virtualiser
+ * measures border boxes, not margins. Pinned by journeys/test_layout.py.
+ */
 .day {
   display: flex;
   align-items: center;
-  height: 24px;
-  /* Padding, not margin: the virtualiser doesn't measure margins. */
-  padding: var(--snowdrop-space-6) var(--snowdrop-space-5) var(--snowdrop-space-1);
+  height: var(--snowdrop-space-6);
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-5) 0;
   box-sizing: content-box;
 }
 
@@ -26,7 +31,7 @@
   display: flex;
   align-items: center;
   gap: var(--snowdrop-space-3);
-  height: 18px;
+  height: var(--snowdrop-space-6);
   margin: 0;
   padding: var(--snowdrop-space-3) var(--snowdrop-space-5) 0;
   box-sizing: content-box;
@@ -56,7 +61,7 @@
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;
   align-items: center;
-  padding: var(--snowdrop-space-3) var(--snowdrop-space-9) var(--snowdrop-space-3) 0;
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-9) 0 0;
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-ui);
 }

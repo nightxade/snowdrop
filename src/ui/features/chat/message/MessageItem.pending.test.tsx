@@ -52,12 +52,7 @@ async function sendAndRender(settle: boolean) {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={conv.id}
-          id={own.id}
-          continuation={false}
-          showAvatars={false}
-        />
+        <MessageItem conversationId={conv.id} id={own.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );

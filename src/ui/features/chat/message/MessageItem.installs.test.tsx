@@ -49,12 +49,7 @@ async function row(pick: (m: Message) => boolean) {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem
-          conversationId={conv.id}
-          id={message.id}
-          continuation={false}
-          showAvatars={false}
-        />
+        <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );
@@ -124,12 +119,7 @@ describe('a received sticker', () => {
       snowdrop,
       <ChatControllerProvider value={new ChatController()}>
         <div data-snowdrop="message-log">
-          <MessageItem
-            conversationId={conv.id}
-            id={message.id}
-            continuation={false}
-            showAvatars={false}
-          />
+          <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
         </div>
       </ChatControllerProvider>,
     );

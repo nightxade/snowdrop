@@ -59,8 +59,6 @@ export interface MessageItemProps {
   id: MessageId;
   /** Continues the previous author's group: no avatar/header. */
   continuation: boolean;
-  /** Small profile pictures in the gutter of header rows. */
-  showAvatars: boolean;
   /** One line per message with a name on every row (the TUI shell). */
   oneLine?: boolean;
 }
@@ -91,7 +89,6 @@ export const MessageItem = memo(function MessageItem({
   conversationId,
   id,
   continuation,
-  showAvatars,
   oneLine = false,
 }: MessageItemProps) {
   const app = useSnowdrop();
@@ -504,7 +501,6 @@ export const MessageItem = memo(function MessageItem({
         conversationId={conversationId}
         nameFor={nameFor}
         selfId={selfId}
-        showAvatars={showAvatars}
         oneLine={oneLine}
         continuation={continuation}
         editing={editing}

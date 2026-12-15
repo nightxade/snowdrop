@@ -4,7 +4,7 @@
   align-items: center;
   min-width: 0;
   height: 20px;
-  margin-bottom: var(--snowdrop-space-1);
+  margin-bottom: var(--snowdrop-space-2);
 }
 
 /* Curved connector from the reply's avatar up to the quoted line. */

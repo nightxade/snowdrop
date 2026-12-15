@@ -55,12 +55,7 @@ async function withOwnMessage(options: { fail?: boolean } = {}) {
     <ChatControllerProvider value={chat}>
       <RowStateProvider value={rows}>
         <div data-snowdrop="message-log">
-          <MessageItem
-            conversationId={conv.id}
-            id={own.id}
-            continuation={false}
-            showAvatars={false}
-          />
+          <MessageItem conversationId={conv.id} id={own.id} continuation={false} />
         </div>
       </RowStateProvider>
     </ChatControllerProvider>,
@@ -534,12 +529,7 @@ describe('<MessageItem /> custom emoji delivery', () => {
       snowdrop,
       <ChatControllerProvider value={chat}>
         <div data-snowdrop="message-log">
-          <MessageItem
-            conversationId={conv.id}
-            id={received.id}
-            continuation={false}
-            showAvatars={false}
-          />
+          <MessageItem conversationId={conv.id} id={received.id} continuation={false} />
         </div>
       </ChatControllerProvider>,
     );
@@ -589,12 +579,7 @@ describe('<MessageItem /> custom emoji delivery', () => {
       snowdrop,
       <ChatControllerProvider value={chat}>
         <div data-snowdrop="message-log">
-          <MessageItem
-            conversationId={conv.id}
-            id={received.id}
-            continuation={false}
-            showAvatars={false}
-          />
+          <MessageItem conversationId={conv.id} id={received.id} continuation={false} />
         </div>
       </ChatControllerProvider>,
     );

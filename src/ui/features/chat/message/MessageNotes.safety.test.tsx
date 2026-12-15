@@ -42,7 +42,7 @@ it('a message a changed safety number stopped offers Review safety number beside
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem conversationId={dm} id={own.id} continuation={false} showAvatars={false} />
+        <MessageItem conversationId={dm} id={own.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );
@@ -91,7 +91,7 @@ it('a plain failed send has no safety number action', async () => {
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
       <div data-snowdrop="message-log">
-        <MessageItem conversationId={dm} id={own.id} continuation={false} showAvatars={false} />
+        <MessageItem conversationId={dm} id={own.id} continuation={false} />
       </div>
     </ChatControllerProvider>,
   );

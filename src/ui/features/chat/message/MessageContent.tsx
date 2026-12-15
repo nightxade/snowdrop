@@ -1,14 +1,14 @@
 import { Clock } from 'lucide-react';
 import { useCallback, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { ConversationId, Message } from '@/core/domain';
+import { initialsFor, type ConversationId, type Message } from '@/core/domain';
 import { contactsSelectors } from '@/core/stores';
 import { useObservableList, useSnowdrop } from '@/ui/hooks';
-import { PersonAvatar } from '@/ui/features/conversation';
 import { Slot, VisuallyHidden } from '@/ui/primitives';
 import * as act from './actions';
 import { Attachments } from './Attachments';
 import { AuthorPopover } from './AuthorPopover';
+import { ChatAvatar, useShowAvatars } from './ChatAvatar';
 import { EditedTag } from './EditedTag';
 import { LinkPreviewCard } from './LinkPreviewCard';
 import { MessageBody } from './MessageBody';
@@ -28,7 +28,6 @@ export interface MessageContentProps {
   conversationId: ConversationId;
   nameFor: (id: string) => string;
   selfId: string | null;
-  showAvatars: boolean;
   oneLine: boolean;
   continuation: boolean;
   editing: boolean;
@@ -50,7 +49,6 @@ export function MessageContent({
   conversationId,
   nameFor,
   selfId,
-  showAvatars,
   oneLine,
   continuation,
   editing,
@@ -113,26 +111,16 @@ export function MessageContent({
     [editedAt, pending],
   );
 
-  const avatar = (
-    <PersonAvatar
-      size={16}
-      contactId={m.authorId}
-      conversationId={conversationId}
-      // Too small for legible initials: a plain colour dot when there is no photo.
-      fallback=""
-      color={color}
-    />
-  );
-
   return (
     <>
       <div className={styles.gutter}>
-        {!oneLine && showHeader && showAvatars && (
-          <AuthorPopover contactId={m.authorId} conversationId={conversationId}>
-            <button type="button" className={styles.avatarButton} aria-label={`${name}'s profile`}>
-              {avatar}
-            </button>
-          </AuthorPopover>
+        {!oneLine && showHeader && (
+          <GutterAvatar
+            contactId={m.authorId}
+            conversationId={conversationId}
+            name={name}
+            color={color}
+          />
         )}
         {!oneLine && !showHeader && <MessageMeta message={m} variant="gutter" quiet={menuOpen} />}
         {oneLine && <MessageMeta message={m} variant="compact" quiet={menuOpen} />}
@@ -243,6 +231,39 @@ export function MessageContent({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * The picture in the gutter beside a group's header (never on continuation rows, which don't call
+ * this): 40px, as tall as the name line and the first message line, initials when there is no
+ * photo. Clicking it opens the author's profile, as the name does. Nothing when pictures are off.
+ */
+function GutterAvatar({
+  contactId,
+  conversationId,
+  name,
+  color,
+}: {
+  contactId: string;
+  conversationId: ConversationId;
+  name: string;
+  color: string;
+}) {
+  const show = useShowAvatars();
+  if (!show) return null;
+  return (
+    <AuthorPopover contactId={contactId} conversationId={conversationId}>
+      <button type="button" className={styles.avatarButton} aria-label={`${name}'s profile`}>
+        <ChatAvatar
+          size={40}
+          contactId={contactId}
+          conversationId={conversationId}
+          fallback={initialsFor(name)}
+          color={color}
+        />
+      </button>
+    </AuthorPopover>
   );
 }
 

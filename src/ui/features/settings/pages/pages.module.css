@@ -203,8 +203,7 @@
   display: flex;
   flex: none;
   justify-content: flex-end;
-  width: 24px;
-  padding-top: 2px;
+  width: 40px;
 }
 
 .previewMsg[data-oneline] {

@@ -49,7 +49,6 @@ import styles from './MessageList.module.css';
 interface ListContext {
   conversationId: ConversationId;
   title: string;
-  showAvatars: boolean;
   /** One line per message with a name on every row (the TUI shell). */
   oneLine: boolean;
   hasMoreBefore: boolean;
@@ -155,10 +154,8 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const title = useStore(stores.conversations, (s) => s.byId[conversationId]?.title ?? '');
   const model = useListItems(conversationId);
   const { items, firstItemIndex, epoch, loaded, loading, hasMoreBefore, anchoredToPresent } = model;
-  // The TUI shell shows one line per message (the one-line row layout) and never shows avatars.
+  // The TUI shell shows one line per message (the one-line row layout); pictures are ChatAvatar's.
   const tui = useShellStyle();
-  const showAvatarsSetting = useStore(stores.settings, (s) => s.appearance.showAvatars);
-  const showAvatars = !tui && showAvatarsSetting;
   const unread = useStore(stores.conversations, conversationsSelectors.unread(conversationId));
   const virtuoso = useRef<VirtuosoHandle>(null);
   const [pin] = useState(() => new BottomPin());
@@ -560,7 +557,6 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const context: ListContext = {
     conversationId,
     title,
-    showAvatars,
     oneLine: tui,
     hasMoreBefore,
     loaded,
@@ -733,7 +729,6 @@ function Row({ item, context }: { item: RenderItem; context: ListContext }) {
             conversationId={context.conversationId}
             id={item.id}
             continuation={item.continuation}
-            showAvatars={context.showAvatars}
             oneLine={context.oneLine}
           />
         </div>
