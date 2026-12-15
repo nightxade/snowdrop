@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
@@ -24,7 +24,21 @@ it('searches, inserts :name: and removes a personal image emoji', async () => {
   expect(select).toHaveBeenCalledExactlyOnceWith(':wave: ');
   fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
   fireEvent.click(screen.getByRole('button', { name: 'Remove :wave:' }));
-  expect(app.stores.local.getState().customEmoji).toEqual([]);
+  // It asks first; nothing is removed until the dialog is confirmed.
+  const dialog = await screen.findByRole('alertdialog', { name: 'Remove :wave:?' });
+  expect(app.stores.local.getState().customEmoji).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+  expect(app.stores.local.getState().customEmoji).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove :wave:' }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }),
+  );
+  await waitFor(() => {
+    expect(app.stores.local.getState().customEmoji).toEqual([]);
+  });
 });
 
 it('explains invalid uploads without storing them', async () => {

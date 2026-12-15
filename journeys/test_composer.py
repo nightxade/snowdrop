@@ -1,6 +1,9 @@
 """The composer's buttons (DECISIONS P2) and voice notes as far as a runner with no microphone can take them (P13)."""
 from common import COMPOSER, TRAY, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle, stage_file
 from harness import ExpectationFailed, journey
+from pathlib import Path
+
+SHOTS = Path(__file__).parent / 'shots'
 
 FIELD = f'{COMPOSER}'
 BUTTONS = ('Stickers', 'Emoji', 'More options')
@@ -378,6 +381,11 @@ def removing_an_emoji_keeps_it_in_the_messages_already_sent(page):
     click_text(page, '[data-settings-nav] button, [data-settings-nav] a', 'Custom emoji')
     page.wait_for('!!document.querySelector("[aria-label=\\"Remove :partyblob:\\"]")')
     page.click('[aria-label="Remove :partyblob:"]')
+    # Removing asks first; nothing is gone until it is confirmed.
+    page.wait_for('!!document.querySelector("[role=alertdialog]")')
+    page.shot(SHOTS / 'remove-emoji-confirm.png')
+    page.expect('!!document.querySelector("[aria-label=\\"Remove :partyblob:\\"]")', 'the emoji went before the question was answered')
+    click_text(page, '[role=alertdialog] button', 'Remove')
     page.wait_for('!document.querySelector("[aria-label=\\"Remove :partyblob:\\"]")')
     page.key('Escape')
     page.wait_for('!document.querySelector("[data-settings-nav]")')

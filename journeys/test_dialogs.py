@@ -95,8 +95,10 @@ def message_details_for_our_message_and_for_one_from_someone_else(page):
     open_details_of_current(page)
     ours = page.eval(DETAILS_TEXT)
     page.shot(SHOTS / 'message-details-own.png')
-    for want in ('Sent', 'Sent to', 'Priya Castellan', 'Files', 'p.png', 'image/png'):
+    for want in ('Sent', 'Priya Castellan', 'Files', 'p.png', 'image/png'):
         assert want in ours, f'our message\'s details lack {want!r}: {ours!r}'
+    # Who it went to, under how far it got: the demo's delivery receipt can arrive before the details open.
+    assert any(heading in ours for heading in ('Sent to', 'Delivered to', 'Read by')), f'our message\'s details do not say who it went to: {ours!r}'
     assert 'Received' not in ours and 'From' not in ours, f'our message\'s details show what only a received message has: {ours!r}'
     page.key('Escape')
     page.wait_for('!document.querySelector("[role=dialog]")')
@@ -556,7 +558,12 @@ def reset_all_keybinds_keeps_focus_off_the_page(page):
     page.wait_for('!!document.querySelector("[aria-label=\\"Reset Open settings to default\\"]")')
     focus_button(page, 'Reset all')
     page.key('Enter')
-    page.wait_for('!document.querySelector("[aria-label=\\"Reset Open settings to default\\"]")')
+    # Reset all asks first (T21): the question has Cancel focused; the answer is a keyboard Enter on its Reset all.
+    page.wait_for('!!document.querySelector("[role=alertdialog]")')
+    page.shot(SHOTS / 'reset-all-keybinds-confirm.png')
+    page.eval('const b = [...document.querySelectorAll("[role=alertdialog] button")].find((e) => e.textContent.trim() === "Reset all"); b.focus(); return 1')
+    page.key('Enter')
+    page.wait_for('!document.querySelector("[role=alertdialog]") && !document.querySelector("[aria-label=\\"Reset Open settings to default\\"]")')
     quiet(page)
     page.expect('document.activeElement !== document.body', 'focus fell to the page when Reset all had nothing left to reset')
 
@@ -568,9 +575,11 @@ def saving_the_profile_keeps_focus_off_the_page(page):
     page.eval('const f = [...document.querySelectorAll("[role=dialog] input")].find((i) => i.getAttribute("aria-label") !== "Search settings" && i.type === "text"); f.focus(); return 1')
     page.type_fast('x')
     page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Save" && !b.disabled)')
+    page.shot(SHOTS / 'profile-unsaved-bar.png')
     focus_button(page, 'Save')
     page.key('Enter')
-    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Save" && (b.disabled || b.getAttribute("aria-disabled") === "true"))')
+    # Nothing left to save: the unsaved-changes bar, and Save with it, goes (T20).
+    page.wait_for('![...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Save")')
     quiet(page)
     page.expect('document.activeElement !== document.body', 'focus fell to the page when Save had nothing left to save')
 

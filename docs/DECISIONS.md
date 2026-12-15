@@ -3007,6 +3007,94 @@ accessibility.
   typed freely and clamps it when the field is left.
 - **Not pinned**: the countdown in the real app (the unit test uses fake timers).
 
+### T20. Settings apply as made; explicit commit only with a reason
+
+- **Rule**: A Settings change takes effect as it is made. A page commits explicitly only when the
+  change goes to Signal's servers or other devices, or restarts or reconnects the backend, or a
+  half-typed value would be harmful. Those pages share one rule and one look: while a page has
+  unsaved changes, a bar at the bottom of the page (`rows/UnsavedBar.tsx`, region "Unsaved changes")
+  says so and holds Discard changes and the page's commit button; with nothing to save the bar is
+  not there. Unsaved edits are kept outside the page (`settings/drafts.ts`): leaving the page,
+  searching, or closing Settings never loses them, and they stay until saved or discarded (nothing
+  asks on Esc; the bar is back when the page is opened again). Inventory of every Save or Apply in
+  Settings:
+
+  | Where                                                                                                                    | Button                            | Reason to commit                                                               | Done                                            |
+  | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
+  | Profile (name, about, photo)                                                                                             | Save, Discard changes             | Goes to Signal and the phone; a half-typed name is a profile change others see | kept; moved into the shared bar, drafts kept    |
+  | Connection (source, daemon, signal-cli)                                                                                  | Apply and reload, Discard changes | Reconnects and reloads the whole app; may clear cached history                 | kept; shared bar, now with Discard, drafts kept |
+  | Encryption, Add or Change passphrase (dialog)                                                                            | Save                              | A secret that locks the data; needs the confirm field, one deliberate commit   | kept (a dialog, not a page)                     |
+  | Export history (dialog)                                                                                                  | Export                            | An action, not a setting                                                       | kept                                            |
+  | Custom CSS                                                                                                               | none (Keep or Revert after 10 s)  | Live and debounced already (T19)                                               | unchanged                                       |
+  | Plugin settings (numbers)                                                                                                | none                              | Clamped on leaving the field or Enter (T13)                                    | unchanged                                       |
+  | Every other page (Appearance, Notifications, Privacy, Behaviour, Accessibility, Keybinds, Themes, Custom emoji, Plugins) | none                              | Live                                                                           | unchanged                                       |
+
+  No page had a Save without a reason, so none was converted.
+
+- **Why**: User request (2026-12-15): Settings mixed Save pages and live pages, and Profile and
+  Connection each did their own thing.
+- **Pinned by**: ui/features/settings/drafts.test.tsx (both); ui/features/settings/pages/
+  ProfilePage.test.tsx :: keeps unsaved edits when the page is left and opened again, until Discard;
+  ui/features/settings/pages/ConnectionPage.test.tsx :: keeps an unapplied choice when the page is
+  left and opened again, and Discard puts it back.
+
+### T21. Confirmations
+
+- **Rule**: A confirmation is for the sensitive: deleting data or messages, wiping or resetting many
+  things at once, leaving a group, signing out, blocking or unblocking, and what reaches other
+  people. Not for a single local reversible change, a toggle, or anything with an Undo toast. All
+  confirmations use `ConfirmDialog` (R7) or the Modal equivalent, danger ones focus Cancel. Audit
+  (2026-12-15):
+
+  | Action                                                              | Where                                        | Reversible                            | Confirms                   | Verdict            |
+  | ------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- | -------------------------- | ------------------ |
+  | Delete message (for me, for everyone)                               | message menu, bar, key                       | no                                    | yes (Ctrl+Shift skips, M3) | ok                 |
+  | Pin or unpin a message                                              | message menu                                 | yes, but visible to others            | yes (M-pin)                | ok                 |
+  | Delete failed (unsent) message                                      | failed-message note                          | no                                    | no                         | unsure, see report |
+  | End poll                                                            | message                                      | no                                    | yes                        | ok                 |
+  | Delete a message request chat                                       | request bar                                  | no                                    | yes                        | ok                 |
+  | Block, unblock                                                      | menus, Settings > Privacy                    | yes, reaches the other person         | yes                        | ok, pinned         |
+  | Leave group                                                         | group menu                                   | no                                    | yes                        | ok                 |
+  | Remove member, remove admin, revoke invite                          | member menu                                  | partly, reaches others                | yes                        | ok                 |
+  | Reset group link                                                    | group link dialog                            | no                                    | yes                        | ok                 |
+  | Delete space                                                        | rail menu                                    | partly (chats return to Home)         | yes                        | ok                 |
+  | Delete category                                                     | sidebar header menu                          | no (chats move to the first category) | no                         | unsure             |
+  | Delete imported theme                                               | Themes                                       | yes                                   | Undo toast                 | ok                 |
+  | Clear history                                                       | Settings > Data                              | no                                    | yes                        | ok                 |
+  | Reset all settings                                                  | Settings > Data                              | no                                    | yes                        | ok                 |
+  | Free up sent photos                                                 | Settings > Data                              | no                                    | yes                        | ok                 |
+  | Erase all local data                                                | Settings > Privacy                           | no                                    | yes                        | ok                 |
+  | Remove recovery key, remove passphrase                              | Settings > Privacy                           | partly                                | yes                        | ok                 |
+  | Sign out, leave the demo                                            | Settings > Connection                        | no                                    | yes                        | ok                 |
+  | Apply a connection change                                           | Settings > Connection                        | yes                                   | yes (reload dialog)        | ok                 |
+  | Remove a custom emoji                                               | Settings > Custom emoji, composer "My emoji" | no, no Undo                           | **added** (user decision)  | ok                 |
+  | Keybinds Reset all                                                  | Settings > Keybinds                          | no                                    | **added**                  | ok                 |
+  | Reset one shortcut                                                  | Settings > Keybinds                          | yes, one local change                 | no                         | no confirm         |
+  | Custom CSS Reset                                                    | Settings > Custom CSS                        | no                                    | no                         | unsure, see report |
+  | Plugin Reset to defaults                                            | plugin settings                              | no                                    | no                         | unsure, see report |
+  | Remove from space, folder; archive; mute; pin chat                  | menus                                        | yes                                   | no                         | no confirm         |
+  | Plugin on or off, other toggles                                     | Settings                                     | yes                                   | no                         | no confirm         |
+  | Mark verified or not verified                                       | safety number                                | yes                                   | no                         | no confirm         |
+  | Discard a recorded voice note, remove an attachment or link preview | composer                                     | yes, quick to redo                    | no                         | no confirm         |
+
+- **Why**: User request (2026-12-15): custom emoji removal and Reset all asked nothing; ask for the
+  sensitive, but do not turn every action into a dialog.
+- **Pinned by**: ui/features/settings/pages/CustomEmojiPage.test.tsx :: asks before removing an emoji,
+  focusing Cancel, and Cancel keeps it; ui/features/chat/composer/CustomEmojiPanel.test.tsx ::
+  searches, inserts :name: and removes a personal image emoji; ui/features/settings/keybinds/
+  KeybindsPage.test.tsx (all three); ui/features/settings/pages/BlockedList.test.tsx :: lists blocked
+  people ... Unblock that asks first, cancelling the unblock keeps the person listed;
+  journeys/test_composer.py :: removing_an_emoji_keeps_it_in_the_messages_already_sent.
+
+### T22. The shortcut sheet lists every way to zoom
+
+- **Rule**: Keyboard shortcuts (Ctrl+/) shows Zoom in with its other keys beside the default
+  (Ctrl+=, Ctrl++, Ctrl+Shift++), Zoom out (Ctrl+-), Reset zoom (Ctrl+0), and Ctrl+wheel (or a
+  pinch). The other keys of Zoom in disappear from the sheet when Zoom in is rebound, as they stop
+  working then. Ctrl+= and Ctrl+- stay the defaults. Ctrl+wheel is unaffected by rebinds.
+- **Why**: User request (2026-12-15); the aliases worked but the sheet did not say so.
+- **Pinned by**: ui/features/shell/ShortcutsDialog.test.tsx (all three); test/zoomKeys.test.tsx.
+
 ---
 
 ## V. Privacy, message requests and sync with the phone
@@ -3717,6 +3805,13 @@ accessibility.
   and without pictures; the picture's size and place; no picture anywhere with them off, in a quote
   too; the day separator, unread divider, system line, group, reaction and quote gaps; a stored
   density changes nothing).
+- **Amended 2026-12-15: the gutter fits its time.** A continuation row's hover/selected time was cut off at
+  the row's edge and under the selection bar in 12-hour time ("10:33 AM" is wider than the 56px gutter).
+  The gutter is 64px with 12-hour times (`data-clock12` on the message log) and grows with a font size above
+  15 px; the gutter time takes half the gutter's right padding (4px from the text). 24-hour at the default
+  font keeps 56px. Tests: journeys/test_layout.py :: the_gutter_time_fits_beside_the_message_in_12_hour_time,
+  the_gutter_time_fits_at_the_largest_font_size. The journey harness now seeds settings at the schema's
+  current version (a v3 seed was migrated, which reset `fontSize` to 15 and forced link previews on).
 
 ### H18b. Zoom baseline, zoom and font steps, zoom keys, settings that stay put
 

@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CUSTOM_EMOJI_TEXT_MAX_LENGTH } from '@/core/stores/customEmoji';
 import { useCustomEmojiLibrary } from '@/ui/hooks';
+import { RemoveEmojiDialog } from '@/ui/lib/RemoveEmojiDialog';
 import { Button, IconButton, Segmented } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
@@ -23,6 +24,7 @@ export function CustomEmojiPage() {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const onAddImage = async (file: File) => {
@@ -176,7 +178,7 @@ export function CustomEmojiPage() {
                   label={`Remove :${emoji.name}:`}
                   icon={<Trash2 />}
                   onClick={() => {
-                    remove(emoji.name);
+                    setRemoving(emoji.name);
                   }}
                 />
               </div>
@@ -184,6 +186,17 @@ export function CustomEmojiPage() {
           </div>
         )}
       </SettingsSection>
+      {removing !== null && (
+        <RemoveEmojiDialog
+          name={removing}
+          onRemove={() => {
+            remove(removing);
+          }}
+          onClose={() => {
+            setRemoving(null);
+          }}
+        />
+      )}
     </>
   );
 }

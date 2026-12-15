@@ -1,9 +1,9 @@
 import { RotateCcw, TriangleAlert } from 'lucide-react';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 import { formatKeybind, isMacPlatform, parseKeybind } from '@/core/commands';
 import { useSnowdrop } from '@/ui/hooks';
-import { Button, IconButton, Kbd } from '@/ui/primitives';
+import { Button, ConfirmDialog, IconButton, Kbd } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
 import { KeybindRecorder } from './KeybindRecorder';
@@ -30,6 +30,8 @@ export function KeybindsPage() {
   const overrides = useStore(stores.settings, (s) => s.keybinds);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<PendingReassign | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const wasReset = useRef(false);
   const mac = isMacPlatform();
   const display = (kb: string) => {
     const parsed = parseKeybind(kb);
@@ -64,8 +66,7 @@ export function KeybindsPage() {
           icon={<RotateCcw size={14} />}
           disabled={!hasOverrides}
           onClick={() => {
-            stores.settings.getState().resetKeybinds();
-            setProblems({});
+            setConfirmingReset(true);
           }}
         >
           Reset all
@@ -190,6 +191,31 @@ export function KeybindsPage() {
           })}
         </SettingsSection>
       ))}
+      {confirmingReset && (
+        <ConfirmDialog
+          title="Reset all shortcuts?"
+          description="Every shortcut you changed or removed goes back to its default."
+          confirmLabel="Reset all"
+          danger
+          // Reset all goes inert once it has run (nothing left to reset): focus moves on to the list.
+          returnFocus={() =>
+            wasReset.current
+              ? document.querySelector<HTMLElement>(
+                  '[data-snowdrop="settings"] [aria-label^="Shortcut for"]',
+                )
+              : undefined
+          }
+          run={() => {
+            wasReset.current = true;
+            stores.settings.getState().resetKeybinds();
+            setProblems({});
+            return Promise.resolve(null);
+          }}
+          onClose={() => {
+            setConfirmingReset(false);
+          }}
+        />
+      )}
     </>
   );
 }

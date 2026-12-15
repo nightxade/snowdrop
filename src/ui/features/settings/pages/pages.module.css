@@ -148,23 +148,6 @@
   background: var(--snowdrop-danger);
 }
 
-.applyBar {
-  position: sticky;
-  bottom: var(--snowdrop-space-5);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--snowdrop-space-4);
-  margin-top: var(--snowdrop-space-7);
-  padding: var(--snowdrop-space-4) var(--snowdrop-space-4) var(--snowdrop-space-4)
-    var(--snowdrop-space-5);
-  border-radius: var(--snowdrop-radius-md);
-  background: var(--snowdrop-bg-floating);
-  box-shadow: var(--snowdrop-shadow-popout);
-  color: var(--snowdrop-text);
-}
-
 /* Data */
 .meter {
   height: 8px;

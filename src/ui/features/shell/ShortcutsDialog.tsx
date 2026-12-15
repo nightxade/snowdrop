@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
-import { formatKeybind, isMacPlatform, resolveKeybinds } from '@/core/commands';
+import {
+  CoreCommand,
+  formatKeybind,
+  isMacPlatform,
+  parseKeybind,
+  resolveKeybinds,
+} from '@/core/commands';
 import { useSnowdrop } from '@/ui/hooks';
 import { Button, Kbd, Modal, VisuallyHidden } from '@/ui/primitives';
 import styles from './ShortcutsDialog.module.css';
@@ -30,11 +36,32 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     const kb = bindings.get(command.id);
     if (!kb) continue;
     const category = command.category ?? 'Other';
+    // The other ways of typing a command keep working beside its key, until the key is rebound.
+    const aliases = Object.hasOwn(overrides, command.id)
+      ? []
+      : (command.aliases ?? []).flatMap((alias) => {
+          const parsed = parseKeybind(alias);
+          return parsed ? [formatKeybind(parsed, mac)] : [];
+        });
     groups.set(category, [
       ...(groups.get(category) ?? []),
-      { id: command.id, title: command.title, combo: formatKeybind(kb, mac) },
+      {
+        id: command.id,
+        title: command.title,
+        combo: [formatKeybind(kb, mac), ...aliases].join('|'),
+      },
     ]);
   }
+  // Not a command (the wheel is no key), but one more way to zoom.
+  if (all.some((c) => c.id === CoreCommand.ZoomIn))
+    groups.set('View', [
+      ...(groups.get('View') ?? []),
+      {
+        id: 'zoom-wheel',
+        title: 'Zoom with the mouse wheel or a pinch',
+        combo: mac ? '⌘wheel' : 'Ctrl+wheel',
+      },
+    ]);
   // Built-in list keys (not rebindable commands, but worth knowing).
   groups.set('Lists', [
     { id: 'list-move', title: 'Move between items', combo: '↑|↓' },

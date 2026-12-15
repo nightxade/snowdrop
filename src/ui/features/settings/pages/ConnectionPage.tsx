@@ -7,8 +7,10 @@ import { validateDaemonUrl } from '@/ui/features/onboarding';
 import { signOutLabel, useSnowdrop, type DaemonProbe } from '@/ui/hooks';
 import { friendlyErrorMessage, describeFailure } from '@/ui/lib/connectionErrors';
 import { Button, Modal, Segmented, Switch, TextInput } from '@/ui/primitives';
+import { useDiscardDrafts, useSettingsDraft } from '../drafts';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
+import { UnsavedBar } from '../rows/UnsavedBar';
 import { useSettingsSection } from '../useSettingsSection';
 import { DesktopConnectionRows } from './DesktopConnectionRows';
 import { SignOutDialog } from './SignOutDialog';
@@ -32,6 +34,13 @@ function trimmedDesktop(desktop: DesktopConnection): DesktopConnection {
   };
 }
 
+const CONNECTION_DRAFTS = [
+  'connection.backend',
+  'connection.url',
+  'connection.account',
+  'connection.desktop',
+] as const;
+
 export function ConnectionPage() {
   const app = useSnowdrop();
   const [saved, set] = useSettingsSection('connection');
@@ -41,9 +50,14 @@ export function ConnectionPage() {
   // Every registered transport (app/backends.ts), in registration order.
   const options = app.backends.options();
   const runningLabel = options.find((o) => o.kind === running)?.label ?? running;
-  const [backend, setBackend] = useState<BackendKind>(saved.backend ?? running);
-  const [url, setUrl] = useState(saved.daemonUrl);
-  const [account, setAccount] = useState(saved.account ?? '');
+  // Unapplied choices are kept outside the page, so leaving it never loses them (DECISIONS T20).
+  const [backend, setBackend] = useSettingsDraft<BackendKind>(
+    'connection.backend',
+    saved.backend ?? running,
+  );
+  const [url, setUrl] = useSettingsDraft('connection.url', saved.daemonUrl);
+  const [account, setAccount] = useSettingsDraft('connection.account', saved.account ?? '');
+  const discardDrafts = useDiscardDrafts(CONNECTION_DRAFTS);
   const [probe, setProbe] = useState<DaemonProbe | 'testing' | null>(null);
   const [syncState, setSyncState] = useState<'idle' | 'busy' | 'done'>('idle');
   const [confirm, setConfirm] = useState(false);
@@ -52,7 +66,10 @@ export function ConnectionPage() {
   const [applyError, setApplyError] = useState<string | null>(null);
   // The desktop app runs signal-cli itself: no daemon URL, its own settings.
   const desktopAdmin = app.desktop;
-  const [desktop, setDesktop] = useState<DesktopConnection>(saved.desktop);
+  const [desktop, setDesktop] = useSettingsDraft<DesktopConnection>(
+    'connection.desktop',
+    saved.desktop,
+  );
   const signOutFlow = signOutFlowFor(app);
   const signOutText = signOutLabel(signOutFlow);
 
@@ -347,8 +364,13 @@ export function ConnectionPage() {
         />
       )}
       {changed && (
-        <div className={styles.applyBar} role="region" aria-label="Unapplied connection changes">
-          <p>Connection changes take effect after Snowdrop reloads.</p>
+        <UnsavedBar
+          message="Connection changes take effect after Snowdrop reloads."
+          onDiscard={() => {
+            discardDrafts();
+            setProbe(null);
+          }}
+        >
           <Button
             variant="primary"
             icon={<RefreshCw size={16} />}
@@ -359,7 +381,7 @@ export function ConnectionPage() {
           >
             Apply and reload
           </Button>
-        </div>
+        </UnsavedBar>
       )}
       {confirm && (
         <Modal

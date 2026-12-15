@@ -30,6 +30,8 @@ afterEach(async () => {
 
 const input = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Sav/u });
+/** The bar that holds Save and Discard; only there while there is something to save. */
+const unsavedBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const self = () => snowdrop!.stores.session.getState().self!;
 const type = (name: string, value: string) => {
   act(() => {
@@ -49,11 +51,12 @@ describe('Settings → Profile editor', () => {
     expect(input('Last name').value).toBe(self().profileFamilyName ?? '');
     expect(input('About').value).toBe(self().about ?? '');
     expect(screen.queryByText(/on your phone; Snowdrop picks/iu)).toBeNull();
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
   });
 
   it('enables Save only for a real change, and needs a first name', () => {
     open();
+    expect(unsavedBar()).toBeNull();
     type('About', 'Out for a walk');
     expect(save().disabled).toBe(false);
     type('First name', '   ');
@@ -82,7 +85,7 @@ describe('Settings → Profile editor', () => {
       expect(screen.getByRole('status').textContent).toBe('Saved.');
     });
     expect(self()).toMatchObject({ profileName: 'Ada Lovelace', about: 'Out for a walk' });
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
   });
 
   it('shows a saving state and locks the form while the save runs', async () => {
@@ -106,7 +109,8 @@ describe('Settings → Profile editor', () => {
       finish(null);
       await tick();
     });
-    expect(save().textContent).toBe('Save');
+    // Saved: the profile now says so, and the bar is gone.
+    expect(unsavedBar()).toBeNull();
   });
 
   it('shows a failure inline and keeps what was typed', async () => {
@@ -169,7 +173,20 @@ describe('Settings → Profile editor', () => {
     type('About', 'something else');
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(input('About').value).toBe(before);
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
+  });
+
+  it('keeps unsaved edits when the page is left and opened again, until Discard', () => {
+    const first = open();
+    type('About', 'Half written');
+    expect(unsavedBar()?.textContent).toMatch(/unsaved profile changes/u);
+    first.unmount();
+    open();
+    expect(input('About').value).toBe('Half written');
+    expect(unsavedBar()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(input('About').value).not.toBe('Half written');
+    expect(unsavedBar()).toBeNull();
   });
 
   it('stages a new photo and a removal, and sends them with Save', async () => {
@@ -213,7 +230,7 @@ describe('Settings → Profile editor', () => {
       await tick();
     });
     expect(screen.getByRole('alert').textContent).toMatch(/couldn't read that image/iu);
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
   });
 
   it('keeps focus in the field while it saves and after it fails, so Enter tries again (M15)', async () => {
@@ -338,7 +355,7 @@ describe('Settings → Profile photo after a restart', () => {
       });
     });
     expect(input('First name').value).toBe('Phone');
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
   });
 
   it('turns Save off when the stored profile catches up with the edit', () => {
@@ -348,6 +365,6 @@ describe('Settings → Profile photo after a restart', () => {
     act(() => {
       snowdrop!.stores.session.getState().setSelf({ ...self(), about: 'Same words' });
     });
-    expect(save().disabled).toBe(true);
+    expect(unsavedBar()).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { describeFailure } from '@/ui/lib/connectionErrors';
 import { useRef, useState } from 'react';
 import { CUSTOM_EMOJI_TEXT_MAX_LENGTH } from '@/core/stores/customEmoji';
 import { useCustomEmojiLibrary } from '@/ui/hooks';
+import { RemoveEmojiDialog } from '@/ui/lib/RemoveEmojiDialog';
 import { Button, IconButton, Segmented } from '@/ui/primitives';
 import { Trash2 } from 'lucide-react';
 import styles from './CustomEmojiPanel.module.css';
@@ -15,6 +16,7 @@ export function CustomEmojiPanel({ onSelect }: { onSelect: (insert: string) => v
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [manage, setManage] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const onAddImage = async (file: File) => {
@@ -87,7 +89,7 @@ export function CustomEmojiPanel({ onSelect }: { onSelect: (insert: string) => v
                 label={`Remove :${emoji.name}:`}
                 icon={<Trash2 />}
                 onClick={() => {
-                  remove(emoji.name);
+                  setRemoving(emoji.name);
                 }}
               />
             )}
@@ -179,6 +181,17 @@ export function CustomEmojiPanel({ onSelect }: { onSelect: (insert: string) => v
           </Button>
         )}
       </div>
+      {removing !== null && (
+        <RemoveEmojiDialog
+          name={removing}
+          onRemove={() => {
+            remove(removing);
+          }}
+          onClose={() => {
+            setRemoving(null);
+          }}
+        />
+      )}
     </section>
   );
 }

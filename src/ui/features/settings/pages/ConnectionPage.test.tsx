@@ -146,6 +146,32 @@ describe('Settings → Connection, browser build', () => {
     expect(screen.getByText(/same-origin proxy path/u)).toBeTruthy();
   });
 
+  it('keeps an unapplied choice when the page is left and opened again, and Discard puts it back', async () => {
+    snowdrop = await bootSnowdrop();
+    const first = renderWithSnowdrop(snowdrop, <ConnectionPage />);
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'signal-cli' }));
+    });
+    await settle(snowdrop);
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeTruthy();
+    first.unmount();
+
+    renderWithSnowdrop(snowdrop, <ConnectionPage />);
+    await settle(snowdrop);
+    expect(screen.getByRole('radio', { name: 'signal-cli' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeTruthy();
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    });
+    await settle(snowdrop);
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Demo' }).getAttribute('aria-checked')).toBe('true');
+  });
+
   it('reports a failed test connection with plain copy, raw detail only behind "Details"', async () => {
     snowdrop = await bootSnowdrop();
     renderWithSnowdrop(snowdrop, <ConnectionPage />);

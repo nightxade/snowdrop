@@ -16,8 +16,10 @@ import {
   type ProfileField,
 } from '../lib/profileFields';
 import { AVATAR_ACCEPT, prepareAvatar, type PreparedAvatar } from '@/ui/lib/avatarImage';
+import { useDiscardDrafts, useSettingsDraft } from '../drafts';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
+import { UnsavedBar } from '../rows/UnsavedBar';
 import styles from './pages.module.css';
 
 /** The photo staged in the editor: a new one, or `null` for "remove it"; unset keeps the current one. */
@@ -49,46 +51,161 @@ export function ProfilePage() {
   if (!self) {
     return <p className={styles.muted}>Your profile appears here once Snowdrop has connected.</p>;
   }
-  return (
-    <SettingsSection>
-      <SettingRow id="profile.card" label="Profile" stacked>
-        <ProfileEditor self={self} demo={backend === 'mock'} />
-      </SettingRow>
-      <SettingRow
-        id="profile.account"
-        label="Account ID"
-        description={<code className={styles.code}>{self.id}</code>}
-        control={
-          <Button
-            size="sm"
-            icon={<Copy size={14} />}
-            onClick={() => {
-              void copyText(app, self.id, 'account ID');
-            }}
-          >
-            Copy
-          </Button>
-        }
-      />
-    </SettingsSection>
-  );
+  return <ProfileBody self={self} demo={backend === 'mock'} />;
 }
 
-function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
+const PROFILE_FORM = 'profile-form';
+const DRAFT_KEYS = ['profile.edits', 'profile.avatar'] as const;
+
+function ProfileBody({ self, demo }: { self: Contact; demo: boolean }) {
   const app = useSnowdrop();
   const saved = draftFrom(self);
-  // Only what the user has typed is kept here; every other field follows the stored profile, so a
-  // change made on the phone shows, and Save never writes the old value back over it.
-  const [edits, setEdits] = useState<Partial<ProfileDraft>>({});
+  // Only what the user has typed is kept (outside the page, so leaving it keeps it too); every
+  // other field follows the stored profile, so a change made on the phone shows, and Save never
+  // writes the old value back over it.
+  const [edits, setEdits] = useSettingsDraft<Partial<ProfileDraft>>('profile.edits', {});
+  const [avatar, setAvatar] = useSettingsDraft<StagedAvatar>('profile.avatar', undefined);
+  const discardDrafts = useDiscardDrafts(DRAFT_KEYS);
   const draft: ProfileDraft = { ...saved, ...edits };
-  const [avatar, setAvatar] = useState<StagedAvatar>(undefined);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const busy = saving || reading;
+  const dirty = avatar !== undefined || !sameDraft(draft, saved);
+  const normalized = normalizeDraft(draft);
+  const valid = normalized.givenName !== '';
+  const firstName = useRef<HTMLInputElement>(null);
+
+  const discard = () => {
+    discardDrafts();
+    setError(null);
+    setDone(false);
+  };
+
+  const save = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || !dirty || !valid) return;
+    setSaving(true);
+    setError(null);
+    setDone(false);
+    const failure = await app.sync.updateProfile({
+      ...normalized,
+      ...(avatar === undefined ? {} : { avatar: avatar?.prepared ?? null }),
+    });
+    setSaving(false);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    discardDrafts();
+    setDone(true);
+    // The Save button is about to go; keep keyboard focus on the form.
+    if (document.activeElement === document.body || document.activeElement?.tagName === 'BUTTON') {
+      firstName.current?.focus({ preventScroll: true });
+    }
+  };
+
+  return (
+    <>
+      <SettingsSection>
+        <SettingRow id="profile.card" label="Profile" stacked>
+          <ProfileEditor
+            self={self}
+            demo={demo}
+            draft={draft}
+            normalized={normalized}
+            valid={valid}
+            dirty={dirty}
+            avatar={avatar}
+            setAvatar={setAvatar}
+            setEdits={setEdits}
+            saving={saving}
+            reading={reading}
+            setReading={setReading}
+            error={error}
+            setError={setError}
+            done={done}
+            setDone={setDone}
+            firstName={firstName}
+            onSubmit={(e) => void save(e)}
+          />
+        </SettingRow>
+        <SettingRow
+          id="profile.account"
+          label="Account ID"
+          description={<code className={styles.code}>{self.id}</code>}
+          control={
+            <Button
+              size="sm"
+              icon={<Copy size={14} />}
+              onClick={() => {
+                void copyText(app, self.id, 'account ID');
+              }}
+            >
+              Copy
+            </Button>
+          }
+        />
+      </SettingsSection>
+      {dirty && (
+        <UnsavedBar
+          message="You have unsaved profile changes."
+          onDiscard={discard}
+          discardDisabled={busy}
+        >
+          <Button type="submit" form={PROFILE_FORM} variant="primary" disabled={!valid || busy}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </UnsavedBar>
+      )}
+    </>
+  );
+}
+
+interface EditorProps {
+  self: Contact;
+  demo: boolean;
+  draft: ProfileDraft;
+  normalized: ProfileDraft;
+  valid: boolean;
+  dirty: boolean;
+  avatar: StagedAvatar;
+  setAvatar: (next: StagedAvatar) => void;
+  setEdits: (next: (previous: Partial<ProfileDraft>) => Partial<ProfileDraft>) => void;
+  saving: boolean;
+  reading: boolean;
+  setReading: (next: boolean) => void;
+  error: string | null;
+  setError: (next: string | null) => void;
+  done: boolean;
+  setDone: (next: boolean) => void;
+  firstName: React.RefObject<HTMLInputElement | null>;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+}
+
+function ProfileEditor({
+  self,
+  demo,
+  draft,
+  normalized,
+  valid,
+  dirty,
+  avatar,
+  setAvatar,
+  setEdits,
+  saving,
+  reading,
+  setReading,
+  error,
+  setError,
+  done,
+  setDone,
+  firstName,
+  onSubmit,
+}: EditorProps) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const firstName = useRef<HTMLInputElement>(null);
   const busy = saving || reading;
 
   // Your stored photo comes from signal-cli, so it is still here after a restart.
@@ -97,10 +214,6 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
     known: self.avatarUrl,
   });
   const shownPhoto = avatar === undefined ? savedPhoto : avatar?.previewUrl;
-  const photoStaged = avatar !== undefined;
-  const dirty = photoStaged || !sameDraft(draft, saved);
-  const normalized = normalizeDraft(draft);
-  const valid = normalized.givenName !== '';
 
   const edit = (patch: Partial<ProfileDraft>) => {
     setEdits((e) => ({ ...e, ...patch }));
@@ -128,39 +241,8 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
     }
   };
 
-  const discard = () => {
-    setEdits({});
-    setAvatar(undefined);
-    setError(null);
-    setDone(false);
-  };
-
-  const save = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy || !dirty || !valid) return;
-    setSaving(true);
-    setError(null);
-    setDone(false);
-    const failure = await app.sync.updateProfile({
-      ...normalized,
-      ...(avatar === undefined ? {} : { avatar: avatar?.prepared ?? null }),
-    });
-    setSaving(false);
-    if (failure) {
-      setError(failure);
-      return;
-    }
-    setAvatar(undefined);
-    setEdits({});
-    setDone(true);
-    // The Save button is about to disable; keep keyboard focus on the form.
-    if (document.activeElement === document.body || document.activeElement?.tagName === 'BUTTON') {
-      firstName.current?.focus({ preventScroll: true });
-    }
-  };
-
   return (
-    <form className={styles.editor} onSubmit={(e) => void save(e)} noValidate>
+    <form id={PROFILE_FORM} className={styles.editor} onSubmit={onSubmit} noValidate>
       <div className={styles.profileHead}>
         <Avatar
           ref={photoRef}
@@ -280,17 +362,9 @@ function ProfileEditor({ self, demo }: { self: Contact; demo: boolean }) {
         />
       </div>
 
-      <div className={styles.editorActions}>
-        <Button type="submit" variant="primary" disabled={!dirty || !valid || busy}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
-        <Button disabled={!dirty || busy} onClick={discard}>
-          Discard changes
-        </Button>
-        <p className={styles.editorStatus} role="status">
-          {done ? 'Saved.' : reading ? 'Preparing photo…' : ''}
-        </p>
-      </div>
+      <p className={styles.editorStatus} role="status">
+        {done ? 'Saved.' : reading ? 'Preparing photo…' : ''}
+      </p>
       {error && (
         <p className={styles.editorError} role="alert">
           {error}
