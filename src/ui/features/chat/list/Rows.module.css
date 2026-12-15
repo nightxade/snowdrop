@@ -59,7 +59,9 @@
 
 .system {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
+  /* The icon column is the message gutter (56px, 48px when narrow), so the text starts where message text does. */
+  /* The icon column is the message gutter (56px, 48px when narrow), so the text starts where message text does. */
+  grid-template-columns: 56px minmax(0, 1fr) auto;
   align-items: center;
   padding: var(--snowdrop-space-3) var(--snowdrop-space-9) 0 0;
   color: var(--snowdrop-text-muted);
@@ -108,6 +110,6 @@
 }
 
 :global(:where(:root[data-below-760])) .system {
-  grid-template-columns: 60px minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   padding-right: var(--snowdrop-space-4);
 }

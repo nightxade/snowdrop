@@ -271,6 +271,35 @@ def newer_pages_load_while_scrolling_down_after_a_jump(page):
     page.expect(f'({NEWEST_ID}) === {newest!r}', 'scrolling down never brought in the newest messages')
 
 
+@journey(query='mockBulkMessages=400')
+def sending_after_a_jump_far_back_shows_the_new_message(page):
+    """After a jump to a message far back (the list no longer ends at the present), typing and sending brings the list to the present and ends on the new message, in view (C3)."""
+    open_via_switcher(page, 'Engineering')
+    page.wait_for(AT_BOTTOM)
+    newest = page.eval(NEWEST_ID)
+    page.key('f', ['ctrl'])
+    field = 'document.querySelector("[data-snowdrop=search-panel] input")'
+    page.wait_for(f'document.activeElement === {field}')
+    page.type_fast('quick recap')
+    results = 'document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]")'
+    page.wait_for(f'{results}.length > 0')
+    page.eval(f'const r = [...{results}].at(-1); r.setAttribute("data-journey-pick", ""); r.scrollIntoView({{ block: "center" }}); return 1')
+    quiet(page, animations=False)
+    page.click('[data-journey-pick]')
+    page.eval('const _ = 0; document.querySelector("[data-journey-pick]")?.removeAttribute("data-journey-pick"); return 1')
+    page.wait_for(ON_A_MESSAGE, 20000)
+    quiet(page, animations=False)
+    page.expect(f'({NEWEST_ID}) !== {newest!r}', 'the jump did not leave the present')
+    page.click(COMPOSER)
+    page.type_fast('sent from far back')
+    page.key('Enter')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("sent from far back") && {NEWEST_IN_VIEW}', 5000)
+    page.expect_stays(NEWEST_IN_VIEW, 1500)
+    page.wait_for(f'!{LAST_MESSAGE}.hasAttribute("data-pending")')
+    quiet(page, animations=False)
+    page.expect_stays(f'{NEWEST_IN_VIEW} && {AT_BOTTOM}', 1000)
+
+
 
 
 HOVER_BAR = '[data-snowdrop=hover-bar]'

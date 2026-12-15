@@ -73,7 +73,7 @@ export interface MessagePermissions {
   canDeleteForEveryone: boolean;
   canAdminDelete: boolean;
   canPin: boolean;
-  /** Message details (read/delivered receipts): own, sent messages. */
+  /** Message details (times, who it is from or went to, files): any normal message that did not fail. */
   canShowDetails: boolean;
   /** A poll that is open, sent, and one the user may answer. */
   canVotePoll: boolean;
@@ -164,7 +164,7 @@ export function messagePermissions(m: Message, facts: MessageActionFacts): Messa
       caps.adminDelete &&
       deletable,
     canPin: normal && !failed && canCompose && caps.pin,
-    canShowDetails: own && !failed && normal,
+    canShowDetails: !failed && normal,
     canVotePoll: openPoll && accepted && caps.polls,
     // The author may end their own poll in a request, but it is sent into the chat: not where that is refused.
     canEndPoll: openPoll && own && caps.polls && sendable,

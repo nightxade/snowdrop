@@ -1,7 +1,7 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Snowdrop } from '@/app/createSnowdrop';
-import { messageId, type Message } from '@/core/domain';
+import { formatFullTimestamp, messageId, type Message } from '@/core/domain';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { MessageDetails } from './MessageDetails';
 
@@ -114,5 +114,118 @@ describe('<MessageDetails />', () => {
     expect(within(dialog).getByText('Sent to')).toBeTruthy();
     expect(within(dialog).getByText(peerName)).toBeTruthy();
     expect(within(dialog).queryByText('Read by')).toBeNull();
+  });
+
+  describe('the times, the sender and the files', () => {
+    // 2:02 PM on a fixed day, in the runtime's own time zone.
+    const sentAt = new Date(2026, 5, 10, 14, 2).getTime();
+    const receivedAt = new Date(2026, 5, 10, 14, 5).getTime();
+
+    function incoming(conversationId: string, authorId: string, partial: Partial<Message> = {}) {
+      const message: Message = {
+        ...outgoingMessage(conversationId, authorId, sentAt),
+        receivedAt,
+        body: 'a message to me',
+        ...partial,
+      };
+      return message;
+    }
+
+    it('shows an incoming message Sent and Received in full, and who it is from', async () => {
+      const { snowdrop, conv, alice } = await setup();
+      snowdrop.stores.settings.getState().update('appearance', { clock24h: false });
+      const aliceName = snowdrop.stores.contacts.getState().byId[alice]!.name;
+      renderWithSnowdrop(
+        snowdrop,
+        <MessageDetails message={incoming(conv.id, alice)} onOpenChange={() => undefined} />,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Message details' });
+      const fact = (label: string) =>
+        within(dialog).getByText(label).nextElementSibling?.textContent;
+      expect(fact('Sent')).toBe(formatFullTimestamp(sentAt, { clock24h: false }));
+      expect(fact('Sent')).toContain('2:02 PM');
+      expect(fact('Received')).toBe(formatFullTimestamp(receivedAt, { clock24h: false }));
+      expect(fact('Received')).toContain('2:05 PM');
+      expect(within(dialog).getByText('From')).toBeTruthy();
+      expect(within(dialog).getByText(aliceName)).toBeTruthy();
+      expect(within(dialog).queryByText('Read by')).toBeNull();
+      expect(within(dialog).queryByText('Sent to')).toBeNull();
+    });
+
+    it('writes the times on the 24 hour clock when that is the setting', async () => {
+      const { snowdrop, conv, alice } = await setup();
+      snowdrop.stores.settings.getState().update('appearance', { clock24h: true });
+      renderWithSnowdrop(
+        snowdrop,
+        <MessageDetails message={incoming(conv.id, alice)} onOpenChange={() => undefined} />,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Message details' });
+      expect(within(dialog).getByText('Sent').nextElementSibling?.textContent).toContain('14:02');
+      expect(within(dialog).getByText('Received').nextElementSibling?.textContent).toContain(
+        '14:05',
+      );
+    });
+
+    it('shows our own message Sent but not Received, and each recipient with the full date', async () => {
+      const { snowdrop, conv, selfId, alice } = await setup();
+      snowdrop.stores.settings.getState().update('appearance', { clock24h: true });
+      const message: Message = {
+        ...outgoingMessage(conv.id, selfId, sentAt),
+        receipts: { [alice]: { status: 'read', at: receivedAt } },
+      };
+      renderWithSnowdrop(
+        snowdrop,
+        <MessageDetails message={message} onOpenChange={() => undefined} />,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Message details' });
+      expect(within(dialog).getByText('Sent').nextElementSibling?.textContent).toBe(
+        formatFullTimestamp(sentAt, { clock24h: true }),
+      );
+      expect(within(dialog).queryByText('Received')).toBeNull();
+      expect(within(dialog).queryByText('From')).toBeNull();
+      expect(
+        within(dialog).getByText(formatFullTimestamp(receivedAt, { clock24h: true })),
+      ).toBeTruthy();
+    });
+
+    it('lists each file with its name, size and type', async () => {
+      const { snowdrop, conv, alice } = await setup();
+      const message = incoming(conv.id, alice, {
+        attachments: [
+          { id: 'a1', contentType: 'image/png', fileName: 'cat.png', size: 2048 },
+          { id: 'a2', contentType: 'application/pdf', size: 3 * 1024 * 1024 },
+        ],
+      });
+      renderWithSnowdrop(
+        snowdrop,
+        <MessageDetails message={message} onOpenChange={() => undefined} />,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Message details' });
+      const section = within(dialog).getByText('Files').closest('section')!;
+      const files = within(section).getAllByRole('listitem');
+      expect(files).toHaveLength(2);
+      expect(files[0]!.textContent).toContain('cat.png');
+      expect(files[0]!.textContent).toContain('2.0 KB');
+      expect(files[0]!.textContent).toContain('image/png');
+      expect(files[1]!.textContent).toContain('3.0 MB');
+      expect(files[1]!.textContent).toContain('application/pdf');
+    });
+
+    it('shows no files section for a message with none, and says when it disappears', async () => {
+      const { snowdrop, conv, alice } = await setup();
+      const inTwoAndAHalfHours = Date.now() + 2.5 * 3_600_000 + 20_000;
+      renderWithSnowdrop(
+        snowdrop,
+        <MessageDetails
+          message={incoming(conv.id, alice, { expiresAt: inTwoAndAHalfHours })}
+          onOpenChange={() => undefined}
+        />,
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Message details' });
+      expect(within(dialog).queryByText('Files')).toBeNull();
+      expect(within(dialog).getByText('Disappears in').nextElementSibling?.textContent).toBe(
+        '2 hours 30 minutes',
+      );
+    });
   });
 });

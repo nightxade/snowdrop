@@ -1,8 +1,10 @@
 import json
+from pathlib import Path
 
-from common import drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
 from harness import journey
 
+SHOTS = Path(__file__).parent / 'shots'
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
 SETTINGS = '[data-snowdrop=user-panel] button[aria-label="Settings"]'
 
@@ -69,6 +71,46 @@ def message_menu_dialog_returns_focus_to_the_message(page):
     page.key('Escape')
     page.wait_for('!document.querySelector("[role=dialog], [role=alertdialog]")')
     page.wait_for(f'document.activeElement === document.querySelector({row!r})', 2000)  # focus back on the message
+
+
+DETAILS_TEXT = 'document.querySelector("[role=dialog]")?.textContent ?? ""'
+
+
+def open_details_of_current(page):
+    """Ctrl+Enter on the focused message, "Message details" from its menu."""
+    page.key('Enter', ['ctrl'])
+    page.wait_for('!!document.querySelector("[role=menu]")')
+    click_text(page, '[role=menu] [role=menuitem]', 'Message details')
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+
+
+@journey()
+def message_details_for_our_message_and_for_one_from_someone_else(page):
+    """Message details opens on every normal message: ours shows when it was sent, who it went to and its file (name, type, size); one from Priya shows when it was sent and received, and that it is from her."""
+    open_conversation(page, 'dm-priya')
+    stage_file(page, 'p.png', image=True)
+    send(page, 'with a picture')
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    open_details_of_current(page)
+    ours = page.eval(DETAILS_TEXT)
+    page.shot(SHOTS / 'message-details-own.png')
+    for want in ('Sent', 'Sent to', 'Priya Castellan', 'Files', 'p.png', 'image/png'):
+        assert want in ours, f'our message\'s details lack {want!r}: {ours!r}'
+    assert 'Received' not in ours and 'From' not in ours, f'our message\'s details show what only a received message has: {ours!r}'
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    page.wait_for(is_current(0))
+    page.key('ArrowUp')
+    page.wait_for(is_current(1))
+    open_details_of_current(page)
+    theirs = page.eval(DETAILS_TEXT)
+    page.shot(SHOTS / 'message-details-incoming.png')
+    for want in ('Sent', 'Received', 'From', 'Priya Castellan'):
+        assert want in theirs, f'a received message\'s details lack {want!r}: {theirs!r}'
+    assert 'Sent to' not in theirs and 'Read by' not in theirs, f'a received message\'s details show recipients: {theirs!r}'
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
 
 
 @journey()

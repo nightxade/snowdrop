@@ -238,6 +238,32 @@ describe('<MessageItem /> keyboard', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Delete for everyone' })).toBeNull();
   });
 
+  it("offers Message details on someone else's message too, and it says who it is from", async () => {
+    const { snowdrop, conv } = await withOwnMessage();
+    cleanup();
+    const selfId = snowdrop.stores.session.getState().self!.id;
+    const theirs = messagesSelectors
+      .list(conv)(snowdrop.stores.messages.getState())
+      .findLast((m) => m.authorId !== selfId && m.kind === 'normal' && !m.deleted)!;
+    const author = snowdrop.stores.contacts.getState().byId[theirs.authorId]!.name;
+    renderWithSnowdrop(
+      snowdrop,
+      <ChatControllerProvider value={new ChatController()}>
+        <RowStateProvider value={new RowState()}>
+          <div data-snowdrop="message-log">
+            <MessageItem conversationId={conv} id={theirs.id} continuation={false} />
+          </div>
+        </RowStateProvider>
+      </ChatControllerProvider>,
+    );
+    fireEvent.contextMenu(screen.getByRole('article'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Message details' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Message details' });
+    expect(within(dialog).getByText('From')).toBeTruthy();
+    expect(within(dialog).getByText(author)).toBeTruthy();
+    expect(within(dialog).getByText('Received')).toBeTruthy();
+  });
+
   it('closes Message details when the message is deleted for everyone meanwhile', async () => {
     const { snowdrop, conv, own, row } = await withOwnMessage();
     fireEvent.contextMenu(row);

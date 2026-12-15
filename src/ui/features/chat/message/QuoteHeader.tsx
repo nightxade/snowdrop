@@ -5,7 +5,7 @@ import { bodyToPlainText, type ConversationId, type Quote } from '@/core/domain'
 import { contactsSelectors, UNKNOWN_CONTACT_NAME } from '@/core/stores';
 import { useStores } from '@/ui/hooks';
 import { describeAttachment } from '../lib/attachments';
-import { ChatAvatar } from './ChatAvatar';
+import { ChatAvatar, useShowAvatars } from './ChatAvatar';
 import styles from './QuoteHeader.module.css';
 
 export interface QuoteHeaderProps {
@@ -21,6 +21,7 @@ export interface QuoteHeaderProps {
 /** "↱ (avatar) Name  snippet" above a reply; click jumps to and flashes the original. */
 export function QuoteHeader({ quote, nameFor, onJump, conversationId, deleted }: QuoteHeaderProps) {
   const stores = useStores();
+  const showAvatars = useShowAvatars();
   const author = useStore(stores.contacts, contactsSelectors.contact(quote.authorId));
   const name = author?.name ?? UNKNOWN_CONTACT_NAME;
   const text =
@@ -31,7 +32,8 @@ export function QuoteHeader({ quote, nameFor, onJump, conversationId, deleted }:
   const firstAttachment = deleted === undefined ? quote.attachments?.[0] : undefined;
   return (
     <div className={styles.quote} data-snowdrop="message-quote">
-      <span className={styles.connector} aria-hidden />
+      {/* It leads from the reply's picture in the gutter: with no pictures it would point at nothing. */}
+      {showAvatars && <span className={styles.connector} data-quote-connector="" aria-hidden />}
       <button
         type="button"
         className={styles.button}

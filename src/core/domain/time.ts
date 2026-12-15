@@ -123,6 +123,30 @@ export function formatRelative(ts: number, now: number, locale?: string): string
   return datePart(ts, locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/**
+ * How long is left, in its two largest units: "2 hours 30 minutes", "1 week 1 day", "30 seconds".
+ * Empty when nothing is left (or it is not a time).
+ */
+export function formatRemaining(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 1000) return '';
+  const units: [number, string][] = [
+    [7 * DAY, 'week'],
+    [DAY, 'day'],
+    [HOUR, 'hour'],
+    [MINUTE, 'minute'],
+    [1000, 'second'],
+  ];
+  const first = units.findIndex(([size]) => ms >= size);
+  const parts: string[] = [];
+  let left = ms;
+  for (const [size, name] of units.slice(first, first + 2)) {
+    const n = Math.floor(left / size);
+    left -= n * size;
+    if (n > 0) parts.push(`${n} ${name}${n === 1 ? '' : 's'}`);
+  }
+  return parts.join(' ');
+}
+
 /** Human label for a disappearing-message timer, e.g. "1 week", "30 seconds". */
 export function formatDuration(seconds: number): string {
   if (seconds <= 0) return 'Off';

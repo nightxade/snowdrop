@@ -43,7 +43,9 @@ AT_BOTTOM = f'{DISTANCE} < 3'
 
 def scroll_to_distance(page, px):
     """Leaves the message list `px` short of its end, by setting its scroll position (a user's drag
-    lands anywhere; the exact distance is what the boundary journeys need)."""
+    lands anywhere; the exact distance is what the boundary journeys need). Waits first for the list's own
+    re-aiming at its end (a few frames after a scroll to the bottom) to be over: a script is not a reader's input."""
+    page.eval('new Promise((r) => setTimeout(r, 300))')
     page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop = s.scrollHeight - s.clientHeight - {px}; return 1;')
     page.wait_for(f'Math.abs({DISTANCE} - {px}) < 3')
     page.eval('new Promise((r) => setTimeout(r, 250))')  # the list reads the position it was left at
@@ -130,6 +132,26 @@ def fill(page, key='dm-priya', count=40):
     # the wait below polls for the last message instead.
     page.eval(f"return (void __journey.deliver({{ conversation: {key!r}, count: {count}, spacingMs: 20, text: 'filler' }}), 1)")
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("filler {count}")', 30000)
+
+
+TRAY = '[data-snowdrop=attachment-tray]'
+# A one-pixel PNG, so the tray draws a real preview from an object URL.
+PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+
+def stage_file(page, name='a.txt', image=False):
+    """Hands a file to the composer through its file input (the "Upload a file" route)."""
+    make = (
+        f"new File([Uint8Array.from(atob('{PNG}'), (c) => c.charCodeAt(0))], {name!r}, {{ type: 'image/png' }})"
+        if image
+        else f"new File(['abc'], {name!r}, {{ type: 'text/plain' }})"
+    )
+    page.eval(
+        f"(() => {{ const dt = new DataTransfer(); dt.items.add({make});"
+        " const i = document.querySelector('[data-snowdrop=composer] input[type=file]'); i.files = dt.files;"
+        " i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()"
+    )
+    page.wait_for(f'!!document.querySelector({TRAY!r})')
 
 
 # ---------------------------------------------------------------- live events from the network

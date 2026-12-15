@@ -2,7 +2,7 @@
 The daemon tier, sending: each thing a user can send from a chat, driven in the UI the way a user does it, with what the
 cast (the fake Signal's people) receives checked through `Contact.sent` (see journeys/daemon_world.py).
 """
-from common import COMPOSER, MESSAGE, click_text, send
+from common import COMPOSER, DISTANCE, MESSAGE, SCROLLER, click_text, send
 from daemon_steps import HOVER_BAR, QUOTE, chat_shows, contact_has, contact_has_received, focus_message, hover_target, message_with, open_chat, open_group, reply_to, row_of, stage_file, until, wait_for_row
 from daemon_world import ARRIVAL_MS
 from harness import journey
@@ -193,3 +193,32 @@ def a_reaction_from_the_hover_bar_reaches_the_contact_and_can_be_taken_back(page
     page.click(react)
     until(page, lambda: any(m['reaction']['remove'] for m in ada.sent('reaction')), 'the contact to receive the removal')
     page.wait_for('!document.querySelector("[data-reaction=\\"👍\\"]")', ARRIVAL_MS)
+
+
+# The newest message of the open chat is fully inside the list's visible area.
+LAST_IN_VIEW = f"""(() => {{
+  const all = document.querySelectorAll({MESSAGE!r});
+  const m = all[all.length - 1].getBoundingClientRect();
+  const s = document.querySelector({SCROLLER!r}).getBoundingClientRect();
+  return m.top >= s.top - 1 && m.bottom <= s.bottom + 1;
+}})()"""
+
+
+@journey(backend='daemon', motion=True)
+def sending_in_a_long_daemon_chat_shows_the_message_with_no_further_input(page, world):
+    """A chat long enough to scroll, read to its end: type and send; the new message is fully in view within a short time (the real send, the echo and the receipt included) and stays there."""
+    ada = world.contact('Ada')
+    page.open()
+    for n in range(1, 41):
+        ada.says(f'history {n}')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('history 40'), ARRIVAL_MS)
+    page.wait_for(f'{DISTANCE} < 3')
+    page.click(COMPOSER)
+    page.type_fast('a message that must be seen')
+    page.key('Enter')
+    page.wait_for(f'!!({message_with("a message that must be seen")}) && {LAST_IN_VIEW}', 2500)
+    page.expect_stays(LAST_IN_VIEW, 1500)
+    until(page, contact_has_received(ada, 'a message that must be seen'), 'the contact to receive the message')
+    page.wait_for(f'({message_with("a message that must be seen")}).hasAttribute("data-pending") === false', ARRIVAL_MS)
+    page.expect_stays(f'{LAST_IN_VIEW} && {DISTANCE} < 3', 1000)

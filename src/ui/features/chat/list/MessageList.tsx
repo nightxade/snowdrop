@@ -74,6 +74,8 @@ const TOP_OFFSET = -48;
  * end (C7).
  */
 const NEWEST_SEEN_PX = 4;
+/** How many animation frames a scroll to the end keeps checking that it reached the end. */
+const BOTTOM_SETTLE_FRAMES = 12;
 /** How many animation frames after a send completes focus lost with its swapped row may be handed to the sent row. */
 const RESTORE_FOCUS_FRAMES = 20;
 
@@ -131,13 +133,20 @@ const ListEl = forwardRef<
 
 const COMPONENTS: Components<RenderItem, ListContext> = {
   List: ListEl,
-  Header: ({ context }) =>
-    context.loaded && !context.hasMoreBefore ? (
-      <ConversationIntro conversationId={context.conversationId} />
-    ) : (
-      <HistorySkeleton rows={context.loaded ? 3 : 8} />
-    ),
-  Footer: () => <div className={styles.footer} />,
+  Header: ({ context }) => (
+    <div className={styles.zoomed}>
+      {context.loaded && !context.hasMoreBefore ? (
+        <ConversationIntro conversationId={context.conversationId} />
+      ) : (
+        <HistorySkeleton rows={context.loaded ? 3 : 8} />
+      )}
+    </div>
+  ),
+  Footer: () => (
+    <div className={styles.zoomed}>
+      <div className={styles.footer} />
+    </div>
+  ),
 };
 
 /**
@@ -209,9 +218,6 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     [anchor],
   );
 
-  const scrollToBottom = useCallback(() => {
-    virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
-  }, []);
   const repin = () => {
     if (!pin.shouldRepin() || !anchoredToPresent) return;
     pin.beginFollow(scrollTopNow());
@@ -247,11 +253,37 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       measureEnd();
     },
     onReaderInput: () => {
+      cancelAnimationFrame(bottomFrame.current);
       pin.onReaderInput();
       setReleasedEpoch(epoch);
       loadDeferredOlder();
     },
   });
+  // Scrolls to the end, and for a few frames looks again: the virtualiser measures its own viewport and
+  // rows a frame or two after the scroll that asked for the end (a composer that grew a moment ago, a
+  // row measured late), and a scroll aimed with the old numbers falls short and is not repeated. A
+  // reader's input ends the looking.
+  const bottomFrame = useRef(0);
+  const scrollToBottom = useCallback(() => {
+    const go = () =>
+      virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
+    go();
+    cancelAnimationFrame(bottomFrame.current);
+    let frames = 0;
+    const look = () => {
+      const el = scroller.current;
+      if (!el || !pin.isStuck || (frames += 1) > BOTTOM_SETTLE_FRAMES) return;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) go();
+      bottomFrame.current = requestAnimationFrame(look);
+    };
+    bottomFrame.current = requestAnimationFrame(look);
+  }, [pin, scroller]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(bottomFrame.current);
+    },
+    [],
+  );
   const { dividerIndex, dividerPos, scheduleMeasure, rangeChanged } = useUnreadDivider({
     items,
     scroller,

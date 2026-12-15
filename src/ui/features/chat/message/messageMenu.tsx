@@ -28,7 +28,7 @@ export interface MenuCallbacks {
   openPicker: () => void;
   /** Asks before deleting. */
   requestDelete: (kind: act.DeleteKind) => void;
-  /** Opens the "Message details" dialog (own messages only — see MessageDetails). */
+  /** Opens the "Message details" dialog (any normal message — see MessageDetails). */
   openDetails: () => void;
   /** Asks to end this poll (confirmed first; only offered on the user's own open polls). */
   requestEndPoll: () => void;

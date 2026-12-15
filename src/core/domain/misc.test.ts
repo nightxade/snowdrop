@@ -34,6 +34,7 @@ import {
   formatFullTimestamp,
   formatMessageTimestamp,
   formatRelative,
+  formatRemaining,
 } from './time';
 
 describe('ids', () => {
@@ -175,6 +176,19 @@ describe('time formatting (UTC)', () => {
     expect(formatDuration(3 * 86_400)).toBe('3 days');
     expect(formatDuration(30)).toBe('30 seconds');
     expect(formatDuration(90)).toBe('90 seconds');
+  });
+
+  it('says how long is left with the two largest units', () => {
+    const s = 1000;
+    expect(formatRemaining(30 * s)).toBe('30 seconds');
+    expect(formatRemaining(60 * s)).toBe('1 minute');
+    expect(formatRemaining(90 * s)).toBe('1 minute 30 seconds');
+    expect(formatRemaining((2 * 3600 + 30 * 60 + 20) * s)).toBe('2 hours 30 minutes');
+    expect(formatRemaining((3600 + 20) * s)).toBe('1 hour');
+    expect(formatRemaining(8 * 86_400 * s)).toBe('1 week 1 day');
+    expect(formatRemaining(0)).toBe('');
+    expect(formatRemaining(-5)).toBe('');
+    expect(formatRemaining(Number.NaN)).toBe('');
   });
 });
 

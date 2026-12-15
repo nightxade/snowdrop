@@ -893,7 +893,7 @@ class Fuzzer:
         if not self.page.eval('[...document.querySelectorAll("[role=menu] [role=menuitem]")].some((e) => e.textContent.trim() === "Message details")'):
             self.page.key('Escape')
             self.settle(200)
-            self.skip('this message has no Message details item (only your own sent ones do)')
+            self.skip('this message has no Message details item (a failed or deleted one has none)')
             return
         click_text(self.page, '[role=menu] [role=menuitem]', 'Message details')
         if not pump_wait(self.page, '!!document.querySelector("[role=dialog]")', 3000):

@@ -1,5 +1,5 @@
 """The composer's buttons (DECISIONS P2) and voice notes as far as a runner with no microphone can take them (P13)."""
-from common import COMPOSER, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle
+from common import COMPOSER, TRAY, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle, stage_file
 from harness import ExpectationFailed, journey
 
 FIELD = f'{COMPOSER}'
@@ -168,26 +168,6 @@ def suggestions_stay_shut_when_a_draft_comes_back(page):
     settle(page, 500)
     page.expect(f'document.querySelector({COMPOSER!r}).value === "hi @"', 'the draft did not come back')
     page.expect(f'!({IN_COMPOSER}) && !({LISTBOX})', 'the suggestions opened on their own')
-
-
-TRAY = '[data-snowdrop=attachment-tray]'
-# A one-pixel PNG, so the tray draws a real preview from an object URL.
-PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-
-
-def stage_file(page, name='a.txt', image=False):
-    """Hands a file to the composer through its file input (the "Upload a file" route)."""
-    make = (
-        f"new File([Uint8Array.from(atob('{PNG}'), (c) => c.charCodeAt(0))], {name!r}, {{ type: 'image/png' }})"
-        if image
-        else f"new File(['abc'], {name!r}, {{ type: 'text/plain' }})"
-    )
-    page.eval(
-        f"(() => {{ const dt = new DataTransfer(); dt.items.add({make});"
-        " const i = document.querySelector('[data-snowdrop=composer] input[type=file]'); i.files = dt.files;"
-        " i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()"
-    )
-    page.wait_for(f'!!document.querySelector({TRAY!r})')
 
 
 @journey()

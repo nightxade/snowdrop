@@ -31,4 +31,26 @@ describe('<QuoteHeader />', () => {
     expect(screen.queryByText(/he dies/u)).toBeNull();
     expect(screen.getByRole('button').getAttribute('aria-label')).not.toMatch(/he dies/u);
   });
+
+  const reply = (
+    <QuoteHeader
+      quote={{ authorId: 'someone', sentAt: 1, text: 'the original', ranges: [] }}
+      nameFor={() => ''}
+      onJump={() => undefined}
+    />
+  );
+
+  it("draws the curve from the reply's picture up to the quote when there are pictures", async () => {
+    app = await bootSnowdrop();
+    renderWithSnowdrop(app, reply);
+    expect(document.querySelector('[data-quote-connector]')).not.toBeNull();
+  });
+
+  it('draws no curve when pictures are off: it would point at nothing', async () => {
+    app = await bootSnowdrop();
+    app.stores.settings.getState().update('appearance', { showAvatars: false });
+    renderWithSnowdrop(app, reply);
+    expect(document.querySelector('[data-quote-connector]')).toBeNull();
+    expect(screen.getByText('the original')).toBeTruthy();
+  });
 });

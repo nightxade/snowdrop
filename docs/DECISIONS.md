@@ -524,12 +524,10 @@ accessibility.
 - **Pinned by**: ui/features/chat/list/bottomPin.test.ts :: the list's own scrolling does not release
   the pin, however far the new row put the bottom; the reader scrolling up during a follow takes the
   pin away; a long jump up right after a follow began still releases the pin.
-- **Not pinned**: the real smooth scroll, and no journey can pin it. In the journey runner's
-  WebKitGTK the list's own scroll to a new row happens in one step (the instant re-pin follows the
-  new height before any animation), so no scroll event ever lands beyond the slack during a follow,
-  even for a row taller than half the list or a burst of them; breaking the guard in
-  `BottomPin.onScroll` leaves every journey green. The follow itself is pinned by
-  journeys/test_scrolling.py :: receive_while_scrolled_up (arrivals at the bottom are followed).
+- **Amended (not pinned note was stale)**: The journey runner's WebKitGTK does smooth-scroll the
+  list (about 200 ms, with intermediate frames); journeys that need that run with `motion=True`. The
+  guard in `BottomPin.onScroll` is still pinned only by the unit tests; the follow itself by
+  journeys/test_scrolling.py :: receive_while_scrolled_up.
 
 ### C3. Your own send scrolls into view at once
 
@@ -540,6 +538,30 @@ accessibility.
 - **Pinned by**: ui/features/chat/list/useFollowOwnSend.test.tsx (all); core/services/races.test.ts
   :: jumpToPresent during loadOlder still re-anchors, so a send is visible; journeys/test_send.py ::
   send_a_message (the sent message lands in view and the composer keeps focus).
+
+- **Amended (a send ends in view, at any zoom, with a tall draft)**: The page Zoom setting is an
+  html-level CSS `zoom`. In WebKitGTK `getBoundingClientRect` then returns zoomed px while
+  `clientHeight`, `scrollTop` and `scrollHeight` are layout px; Virtuoso measures its viewport with
+  the former, so every "scroll to the end" landed (zoom-1) x viewport / zoom short (122 px at 125%,
+  the last messages under the fold; at 150% the last row never rendered). The list is now zoom
+  neutral: the scroller is un-zoomed (`zoom: 1 / --snowdrop-zoom`), its rows, header and footer
+  re-zoomed, so Virtuoso and the scroll positions share one unit. Second cause: a draft growing under
+  a list at its end (Shift+Enter or a fast paste) moved the viewport before Virtuoso's own measure,
+  so `scrollToIndex` was aimed with stale numbers and ended about 100 px short; `scrollToBottom` now
+  re-aims for up to 12 frames while the list is still pinned and short of the end (a reader's input
+  cancels it). Zoom 100% with no tall draft was never broken (those scenarios all passed), which is
+  why the original journey missed it: no journey combined zoom or a growing composer with a send.
+  Pinned by journeys/test_send.py :: sending_zoomed_in_a_quarter_shows_the_message,
+  sending_zoomed_in_by_half_shows_the_message, sending_zoomed_out_shows_the_message,
+  a_tall_draft_under_a_list_at_its_end_keeps_the_end_in_view_and_sends, plus the long-chat, little
+  scrolled up, far up, image, several quickly and unread-divider sends (all with real smooth scroll);
+  journeys/test_daemon_sending.py :: sending_in_a_long_daemon_chat_shows_the_message_with_no_further_input;
+  journeys/test_list.py :: sending_after_a_jump_far_back_shows_the_new_message.
+- **Constant end gap**: The gap under the newest message is one value (the footer, space-6 = 20 px)
+  however the list got there: `scroll-padding-bottom` equals the footer, so focusing the newest row
+  no longer leaves it flush against the composer (it was 0.1 px; every other way was 20 px). Measured
+  19.7 to 20.3 px in all eight cases. Pinned by journeys/test_layout.py ::
+  the_gap_under_the_newest_message_is_the_same_however_the_list_got_there (and its zoomed variant).
 
 ### C4. Jump pill
 
@@ -3574,6 +3596,22 @@ accessibility.
   app/configTier/*.test.ts; app/createSnowdrop.configTier.test.ts; src-tauri configdir.rs and
   storage.rs tests; EncryptionSection.test.tsx (erase copy).
 
+### H18a. Message details on every normal message
+
+- **Rule**: "Message details" is offered on every normal message that did not fail (the menu, the
+  More button and Ctrl+Enter, so Vim too), not only your own. It shows what Signal Desktop's own
+  screen shows and Snowdrop knows: Sent (full date and time), Received (someone else's message, the
+  local time this device got it), Disappears in (two largest units), then From (someone else's) or
+  the recipients grouped Read by / Delivered to / Sent to / Not delivered with each one's full date
+  and time, then Files with name, type and size. Times use the clock format setting. Fields Desktop
+  has and Snowdrop does not: View edits, copy timestamp, sealed-sender icon, safety number button,
+  Viewed and Pending groups. Server received/delivered timestamps are not stored (Desktop does not
+  show them either).
+- **Pinned by**: core/domain/messageActions.test.ts; ui/features/chat/message/MessageDetails.test.tsx;
+  MessageItem.test.tsx :: offers Message details on someone else's message too; core/domain/misc.test.ts
+  :: says how long is left; journeys/test_dialogs.py ::
+  message_details_for_our_message_and_for_one_from_someone_else.
+
 ### H18. One grouped message layout, profile pictures on by default
 
 - **Decision**: There is one chat layout. A sender change starts a group with a header (name,
@@ -3595,6 +3633,11 @@ accessibility.
   photo, else the person's initials on their colour (readable at 40px); continuation rows have none;
   the gutter keeps its 56px (48px below 760px) with pictures off, so the text indent never moves.
   Clicking the picture opens the author popover, as the name does.
+  **Amended**: with pictures off a reply draws no connector curve (it leads from the reply's picture
+  and would point at nothing); a system line's text starts at the message text indent (the icon
+  column is the 56px gutter, 48px below 760px, not 72px). Pinned by QuoteHeader.test.tsx and
+  journeys/test_layout.py (the vertical-scale journey measures `textLeft`; the pictures-off journey
+  checks the curve).
   **The setting governs every picture of a person inside the message list and its messages, through
   one component** (`chat/message/ChatAvatar.tsx`: `ChatAvatar`, `ChatConversationAvatar`, the
   `useShowAvatars` hook, which also says no in the TUI shell). Surfaces: the row gutter, the quote

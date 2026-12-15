@@ -34,8 +34,18 @@ describe('messagePermissions', () => {
       canDeleteForEveryone: false,
       canEdit: false,
       canPin: true,
-      canShowDetails: false,
+      canShowDetails: true,
     });
+  });
+
+  it('offers details on every normal message, and on nothing that is not one', () => {
+    expect(messagePermissions(theirs(), facts()).canShowDetails).toBe(true);
+    expect(messagePermissions(mine(), facts()).canShowDetails).toBe(true);
+    expect(messagePermissions(theirs({ deleted: true }), facts()).canShowDetails).toBe(false);
+    expect(
+      messagePermissions(theirs({ kind: 'system', systemText: 'x' }), facts()).canShowDetails,
+    ).toBe(false);
+    expect(messagePermissions(mine({ status: 'failed' }), facts()).canShowDetails).toBe(false);
   });
 
   it('offers our own message edit, delete for everyone and details', () => {

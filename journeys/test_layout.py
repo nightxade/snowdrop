@@ -1,7 +1,7 @@
 """The one message layout (DECISIONS H18): a name-and-time header where the sender changes, the messages underneath at one fixed indent, a 40px profile picture in the gutter of header rows (on unless turned off), and one tight vertical scale. Measured in real WebKitGTK."""
 from pathlib import Path
 
-from common import LAST_MESSAGE, emit, is_current, open_conversation, quiet, send
+from common import AT_BOTTOM, COMPOSER, JUMP_PILL, LAST_MESSAGE, SCROLLER, emit, fill, is_current, open_conversation, quiet, scroll_to_distance, send
 from harness import journey
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -154,6 +154,7 @@ def a_reply_with_pictures_off_has_no_picture_in_its_quote(page):
     page.expect(f'document.querySelectorAll({"[data-snowdrop=message-quote] " + AVATAR!r}).length === 0', 'the quote header still shows a picture with pictures off')
     page.expect(f'document.querySelectorAll({PANE + " " + AVATAR!r}).length === 0', 'an avatar shows in the chat with pictures off')
     page.expect('!!document.querySelector("[data-snowdrop=message-quote] button")?.textContent.trim()', 'the quote lost its name and text')
+    page.expect('!document.querySelector("[data-quote-connector]")', 'the reply still draws its curve with pictures off: it points at nothing')
     page.shot(SHOTS / 'layout-reply-no-pictures.png')
 
 
@@ -167,6 +168,7 @@ def a_reply_with_pictures_on_has_a_small_picture_in_its_quote(page):
     )
     assert quote['n'] == 1 and round(quote['w']) == 16, f'the quote header has {quote}, not one 16px picture'
     page.expect(f'!!{LAST_MESSAGE}.querySelector({PROFILE_IN_ROW!r})', 'the reply has no picture in its own gutter')
+    page.expect('!!document.querySelector("[data-quote-connector]")', 'the reply has no curve from its picture to the quote')
     page.shot(SHOTS / 'layout-reply.png')
 
 
@@ -181,7 +183,7 @@ GAPS = """(() => {
   const fresh = document.querySelector('[data-snowdrop=new-divider]');
   out.fresh = fresh && { h: r(box(fresh).height) };
   const sys = document.querySelector('[data-snowdrop=system-message]');
-  out.system = sys && { h: r(box(sys).height), textTop: r(box(sys.querySelector('span:nth-child(2)')).top - box(sys).top) };
+  out.system = sys && { h: r(box(sys).height), textTop: r(box(sys.querySelector('span:nth-child(2)')).top - box(sys).top), textLeft: r(box(sys.querySelector('span:nth-child(2)')).left - box(sys).left) };
   const starts = [...document.querySelectorAll('[data-snowdrop=message]')].filter((m) => m.parentElement.hasAttribute('data-group-start'));
   out.groupGap = [...new Set(starts.map((m) => r(box(m).top - box(m.parentElement).top)))];
   const conts = [...document.querySelectorAll('[data-snowdrop=message]')].filter((m) => !m.parentElement.hasAttribute('data-group-start'));
@@ -229,6 +231,7 @@ def the_list_keeps_one_tight_vertical_scale(page):
     assert got['groupGap'] == [8], f'a group opens with {got["groupGap"]} px, not 8: {got}'
     assert got['contGap'] in ([], [0]), f'a continuation row has {got["contGap"]} px above it: {got}'
     assert abs(got['system']['textTop'] - 8) <= 1, f'a system line starts {got["system"]["textTop"]} px below its top, not 8: {got}'
+    assert abs(got['system']['textLeft'] - TEXT_INDENT) <= 1, f'a system line\'s text starts {got["system"]["textLeft"]} px from the row edge, not at the message text\'s {TEXT_INDENT}: {got}'
     assert 8 + 16 <= got['system']['h'] <= 8 + 24, f'a system line is {got["system"]["h"]} px tall, not 8 plus one line: {got}'
     assert got['day'], f'no day separator to measure: {got}'
     assert abs(got['day']['h'] - 28) <= 1, f'the day separator is {got["day"]["h"]} px tall, not 28: {got}'
@@ -238,3 +241,91 @@ def the_list_keeps_one_tight_vertical_scale(page):
     assert abs(got['reactions'] - 4) <= 1, f'reactions are {got["reactions"]} px under the text, not 4: {got}'
     assert got['quote'] is not None, f'no quote to measure: {got}'
     assert abs(got['quote'] - 4) <= 1, f'a quote is {got["quote"]} px above the name, not 4: {got}'
+
+
+# The gap between the newest message's bottom edge and the list's visible bottom, in px (layout px: divided by the zoom).
+GAP_UNDER_NEWEST = f"""(() => {{
+  const m = {LAST_MESSAGE}.getBoundingClientRect();
+  const s = document.querySelector({SCROLLER!r}).getBoundingClientRect();
+  return Math.round((s.bottom - m.bottom) / parseFloat(getComputedStyle(document.documentElement).zoom) * 10) / 10;
+}})()"""
+# The list's end padding: the footer under the last row is 20px (--snowdrop-space-6), and a message's box ends where its row does.
+END_GAP = 20
+# Fractional row heights (and zoom) move the measurement by a pixel or so between cases.
+GAP_TOLERANCE = 2
+
+
+def bottom_gap_journey(page):
+    """Measures the gap under the newest message after each way of reaching it: scrolling, focusing it, stepping back to it, jumping to it, sending."""
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    page.wait_for(AT_BOTTOM)
+    quiet(page)
+    gaps = {'scrolled to the end': page.eval(GAP_UNDER_NEWEST)}
+
+    page.click(COMPOSER)
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    quiet(page)
+    gaps['focused with Escape from the composer'] = page.eval(GAP_UNDER_NEWEST)
+
+    page.key('ArrowUp')
+    page.wait_for(is_current(1))
+    page.key('ArrowDown')
+    page.wait_for(is_current(0))
+    quiet(page)
+    gaps['stepped back down onto it'] = page.eval(GAP_UNDER_NEWEST)
+
+    page.scroll(SCROLLER, -900)
+    page.wait_for(f'!!document.querySelector({JUMP_PILL!r})')
+    page.click(JUMP_PILL)
+    page.wait_for(AT_BOTTOM)
+    page.wait_for(f'!document.querySelector({JUMP_PILL!r})')
+    quiet(page)
+    gaps['jumped to the latest'] = page.eval(GAP_UNDER_NEWEST)
+
+    # Part way back to the end (inside the follow slack, the newest message below the fold): focusing it scrolls it into view.
+    scroll_to_distance(page, 90)
+    page.click(COMPOSER)
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    quiet(page)
+    gaps['focused with Escape while scrolled up a little'] = page.eval(GAP_UNDER_NEWEST)
+
+    scroll_to_distance(page, 90)
+    page.key('ArrowUp')
+    page.wait_for(is_current(1))
+    page.key('ArrowDown')
+    page.wait_for(is_current(0))
+    quiet(page)
+    gaps['stepped down onto it from a row above, scrolled up a little'] = page.eval(GAP_UNDER_NEWEST)
+
+    page.click(COMPOSER)
+    send(page, 'the gap after a send')
+    quiet(page)
+    gaps['sent a message'] = page.eval(GAP_UNDER_NEWEST)
+
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    quiet(page)
+    gaps['focused after sending'] = page.eval(GAP_UNDER_NEWEST)
+    return gaps
+
+
+def assert_one_gap(gaps):
+    for how, gap in gaps.items():
+        assert abs(gap - END_GAP) <= GAP_TOLERANCE, f'the gap under the newest message is {gap} px after "{how}", not the list\'s end padding of about {END_GAP}: {gaps}'
+
+
+@journey(motion=True)
+def the_gap_under_the_newest_message_is_the_same_however_the_list_got_there(page):
+    """The list's end keeps one padding under the newest message (20px): at the very end by scrolling, with the message focused from the keyboard, stepped back to, jumped to, and after a send (it sat flush against the composer when focused)."""
+    gaps = bottom_gap_journey(page)
+    page.shot(SHOTS / 'layout-bottom-gap.png')
+    assert_one_gap(gaps)
+
+
+@journey(motion=True, settings={'appearance': {'zoom': 1.25}})
+def the_gap_under_the_newest_message_is_the_same_when_zoomed(page):
+    """Zoom 125%: the same one padding (20 layout px) under the newest message in every case."""
+    assert_one_gap(bottom_gap_journey(page))

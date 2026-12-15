@@ -6,7 +6,22 @@
   min-height: 0;
 }
 
+/*
+ * The page's zoom (`html { zoom }`) scales the list's rows but not what the virtualiser measures its
+ * viewport with: `getBoundingClientRect` gives the zoomed height while `scrollTop`, `scrollHeight` and
+ * the rows' own sizes are in layout px, so at 125% every "scroll to the end" landed 122 px short and the
+ * newest messages hid under the composer. The scroller is therefore un-zoomed (one unit for all of it)
+ * and what it holds zoomed again, as the popovers are (global.css): the same look, one scale to measure.
+ * DECISIONS C3.
+ */
 .list {
+  zoom: calc(1 / var(--snowdrop-zoom));
+  /*
+   * The list's end keeps the footer's gap (`.footer`) under the newest message whatever scrolled it into
+   * view: a focused or arrowed-to row is brought in "nearest", which left it flush against the composer.
+   * In this scroller's own (un-zoomed) px, so the footer's height times the zoom. DECISIONS C3.
+   */
+  scroll-padding-bottom: calc(var(--snowdrop-space-6) * var(--snowdrop-zoom));
   flex: 1;
   min-height: 0;
   overscroll-behavior: contain;
@@ -22,6 +37,12 @@
 /* Group spacing is padding (the virtualiser measures border boxes, not margins). */
 .item[data-group-start] {
   padding-top: var(--snowdrop-space-3);
+}
+
+/* What the un-zoomed scroller holds: each row's content, the header and the footer (see `.list`). */
+.list [data-index] > *,
+.zoomed {
+  zoom: var(--snowdrop-zoom);
 }
 
 .footer {
