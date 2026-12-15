@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 # No GPU or compositor under an offscreen window: render in software, and use
@@ -285,7 +286,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__errors.pus
   try {
     if (!sessionStorage.getItem('__journey_seeded')) {
       sessionStorage.setItem('__journey_seeded', '1');
-      localStorage.setItem('snowdrop.settings', JSON.stringify({ v: 3, data: __SETTINGS__ }));
+      localStorage.setItem('snowdrop.settings', JSON.stringify({ v: __SETTINGS_VERSION__, data: __SETTINGS__ }));
     }
   } catch (e) { window.__errors.push('seed failed: ' + e); }
 })();
@@ -323,10 +324,16 @@ def _merged(base, extra):
     return out
 
 
+# The settings schema's current version, read from the app: seeded settings stored under an older one are
+# migrated on load, and a migration can rewrite what a journey set (v5 rebuilt `fontSize` from the old
+# `fontScale`, so a journey's font size was silently 15).
+SETTINGS_VERSION = int(re.search(r"key: 'snowdrop\.settings',\s*version: (\d+)", (Path(__file__).resolve().parent.parent / 'src/core/stores/settings.ts').read_text()).group(1))
+
+
 def preload_js(settings=None, notifications=False, microphone=None, daemon=False):
     """The script run in every page before the app: frozen prototype, error capture, seeded settings."""
     return (
-        PRELOAD_JS.replace('__SETTINGS__', json.dumps(_merged(BASE_SETTINGS, settings)))
+        PRELOAD_JS.replace('__SETTINGS__', json.dumps(_merged(BASE_SETTINGS, settings))).replace('__SETTINGS_VERSION__', str(SETTINGS_VERSION))
         .replace('__DAEMON__', 'true' if daemon else 'false')
         .replace('__NOTIFICATIONS__', 'true' if notifications else 'false')
         .replace('__MIC_DENIED__', 'true' if microphone == 'denied' else 'false')

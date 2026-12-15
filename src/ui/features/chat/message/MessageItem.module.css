@@ -4,10 +4,19 @@
   grid-template-areas:
     '. quote'
     'gutter content';
-  grid-template-columns: 56px minmax(0, 1fr);
+  /*
+   * The gutter: 56px (64px with 12-hour times, so a continuation row's "12:58 PM" fits) at the default font
+   * size and below; it grows with a larger font, whose times are larger too.
+   */
+  --gutter: 56px;
+  grid-template-columns: calc(var(--gutter) * max(1, var(--snowdrop-font-scale))) minmax(0, 1fr);
   padding: 0 var(--snowdrop-space-9) 0 0;
   outline: none;
   transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+:global([data-clock12]) .row {
+  --gutter: 64px;
 }
 
 .row[data-message-active] {
@@ -237,7 +246,8 @@
 }
 
 :global(:where(:root[data-below-760])) .row {
-  grid-template-columns: 48px minmax(0, 1fr);
+  --gutter: 48px;
+  grid-template-columns: calc(var(--gutter) * max(1, var(--snowdrop-font-scale))) minmax(0, 1fr);
   padding-right: var(--snowdrop-space-4);
 }
 

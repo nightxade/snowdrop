@@ -51,6 +51,8 @@ interface ListContext {
   title: string;
   /** One line per message with a name on every row (the TUI shell). */
   oneLine: boolean;
+  /** 12-hour times: the gutter is wider so a continuation row's "12:58 PM" fits (MessageItem.module.css). */
+  clock12: boolean;
   hasMoreBefore: boolean;
   loaded: boolean;
   loading: boolean;
@@ -125,6 +127,7 @@ const ListEl = forwardRef<
       aria-busy={context?.loading ?? false}
       aria-label={context ? `Messages in ${context.title}` : 'Messages'}
       data-snowdrop="message-log"
+      data-clock12={context?.clock12 ? '' : undefined}
     >
       {children}
     </div>
@@ -176,6 +179,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const { items, firstItemIndex, epoch, loaded, loading, hasMoreBefore, anchoredToPresent } = model;
   // The TUI shell shows one line per message (the one-line row layout); pictures are ChatAvatar's.
   const tui = useShellStyle();
+  const clock12 = useStore(stores.settings, (st) => !st.appearance.clock24h);
   const unread = useStore(stores.conversations, conversationsSelectors.unread(conversationId));
   const virtuoso = useRef<VirtuosoHandle>(null);
   const [pin] = useState(() => new BottomPin());
@@ -619,6 +623,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     conversationId,
     title,
     oneLine: tui,
+    clock12,
     hasMoreBefore,
     loaded,
     loading,

@@ -18,6 +18,8 @@
   font-size: var(--snowdrop-font-size-xs);
   line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
   text-align: right;
+  /* Half the gutter's right padding: 4px from the text, which leaves "12:58 PM" room in the gutter. */
+  margin-right: calc(var(--snowdrop-space-2) - var(--snowdrop-space-3));
   opacity: 0;
 }
 

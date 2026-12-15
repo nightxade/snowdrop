@@ -351,3 +351,52 @@ def the_gap_under_a_sent_message_is_kept_after_many_two_line_rows(page):
         quiet(page)
         gaps[f'send {n + 1}'] = page.eval(GAP_UNDER_NEWEST)
     assert_one_gap(gaps)
+
+
+# The hovered continuation row's gutter time against its row: px of it left of the row's edge plus the 2px
+# selection bar (negative = cut off or under the bar), and px it runs into the message text.
+GUTTER_TIME_FIT = """(() => {
+  const row = document.querySelector('[data-gutter-probe]');
+  const time = row.querySelector('[data-snowdrop=message-time]');
+  const content = row.querySelector('[data-snowdrop=message-content]');
+  // The widest 12-hour label, whatever the time of day the journey runs at.
+  if (time.textContent.includes('M')) time.textContent = '12:58 PM';
+  const r = row.getBoundingClientRect(), t = time.getBoundingClientRect(), c = content.getBoundingClientRect();
+  return { clear_of_bar: Math.round((t.left - (r.left + 2)) * 10) / 10, into_text: Math.round((t.right - c.left) * 10) / 10,
+           shown: getComputedStyle(time).opacity === '1', text: time.textContent };
+})()"""
+
+
+def gutter_time_fits(page):
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    page.wait_for(AT_BOTTOM)
+    quiet(page)
+    # The newest filler continues Priya's run: no header, so its time is in the gutter.
+    page.eval(f'return ({LAST_MESSAGE}.setAttribute("data-gutter-probe", ""), 1)')
+    page.hover('[data-gutter-probe]')
+    page.wait_for('getComputedStyle(document.querySelector("[data-gutter-probe] [data-snowdrop=message-time]")).opacity === "1"')
+    hovered = page.eval(GUTTER_TIME_FIT)
+    page.shot(SHOTS / f'layout-gutter-time-{page.eval("return document.documentElement.style.getPropertyValue(\"--snowdrop-font-scale\") || getComputedStyle(document.documentElement).getPropertyValue(\"--snowdrop-font-scale\").trim()")}.png')
+    page.click(COMPOSER)
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    quiet(page)
+    selected = page.eval(GUTTER_TIME_FIT)
+    for how, fit in (('hovered', hovered), ('selected', selected)):
+        assert fit['shown'], f'the gutter time is not shown when {how}: {fit}'
+        assert fit['clear_of_bar'] >= 1, f'the gutter time "{fit["text"]}" is cut off or under the selection bar when {how}: {fit}'
+        assert fit['into_text'] <= 0, f'the gutter time "{fit["text"]}" runs into the message text when {how}: {fit}'
+
+
+@journey(settings={'appearance': {'clock24h': False}})
+def the_gutter_time_fits_beside_the_message_in_12_hour_time(page):
+    """A continuation row's time ("10:33 AM") shows whole when the row is hovered or selected: not cut off at the row's edge, not under the selection bar, not over the text."""
+    gutter_time_fits(page)
+
+
+@journey(settings={'appearance': {'clock24h': False, 'fontSize': 24}})
+def the_gutter_time_fits_at_the_largest_font_size(page):
+    """The same at the largest font size (24 px), where the time is larger too."""
+    page.expect('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--snowdrop-font-scale")) === 1.6', 'the 24 px font size is not applied')
+    gutter_time_fits(page)
