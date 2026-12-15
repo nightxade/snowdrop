@@ -442,6 +442,11 @@ class Contact:
         """Sends a sticker of a pack made by `World.sticker_pack`."""
         return self._call('sticks', pack_id=pack['pack_id'], pack_key=pack['pack_key'], sticker_id=sticker_id, emoji=emoji)['timestamp']
 
+    def reinstalls(self):
+        """The person reinstalls Signal: their identity key changes on all their devices, and what they send next comes
+        under the new key (the fake's `reinstall`)."""
+        return self._call('reinstall')
+
     def sets_timer(self, seconds):
         """Sets the chat's disappearing-messages timer (0: off)."""
         return self._call('timer', seconds=seconds)['timestamp']

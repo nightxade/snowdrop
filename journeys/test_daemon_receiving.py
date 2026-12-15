@@ -113,3 +113,41 @@ def a_contact_setting_the_disappearing_timer_shows_a_line_in_the_chat(page, worl
     page.wait_for(chat_shows('hi'))
     ada.sets_timer(3600)
     page.wait_for('/disappearing/i.test(document.body.textContent) && /1 hour/i.test(document.body.textContent)', ARRIVAL_MS)
+
+
+SYSTEM_LINES = '[...document.querySelectorAll("[data-snowdrop=system-message]")].map((m) => m.textContent)'
+SAFETY_LINES = f'{SYSTEM_LINES}.filter((t) => t.includes("Safety Number with") && t.includes("has changed")).length'
+OTHER_LINES = f'{SYSTEM_LINES}.filter((t) => !t.includes("Safety Number with")).length'
+
+
+@journey(backend='daemon')
+def a_contact_who_reinstalls_shows_one_safety_number_line_then_their_message(page, world):
+    """A contact reinstalls Signal and writes: the chat shows one "Safety Number ... has changed" line and their message, with no
+    unreadable-message line and no error; a second message adds no second line; and sending to them is not done without approval."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('hello')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('hello'))
+    send(page, 'ping')
+    until(page, lambda: 'ping' in ada.texts(), 'the contact to receive the message')
+    ada.reinstalls()
+    ada.says('i am new here')
+    page.wait_for(chat_shows('i am new here'), ARRIVAL_MS)
+    page.wait_for(f'{SAFETY_LINES} === 1', ARRIVAL_MS)
+    page.expect(f'{OTHER_LINES} === 0', 'the chat shows a line besides the safety number one, such as an unreadable message')
+    ada.says('and again')
+    page.wait_for(chat_shows('and again'), ARRIVAL_MS)
+    page.expect(f'{SAFETY_LINES} === 1', 'a second message from the same new key drew a second safety number line')
+    page.expect(chat_shows('i am new here'), 'the message under the new key is not shown once')
+    # Sending is held for approval: the failed message offers the safety number review, and nothing reaches the contact.
+    send(page, 'are you there?')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button, [data-snowdrop=message] button")].some((b) => /safety number/i.test(b.textContent))', ARRIVAL_MS)
+    page.expect('!!document.querySelector("[role=dialog]") || [...document.querySelectorAll("[data-snowdrop=message] button")].some((b) => b.textContent.trim() === "Review safety number")', 'sending to the contact did not ask for approval')
+    assert 'are you there?' not in ada.texts(), 'the message went to the contact without approval'
+    # Everything we send her is refused while her new key is unapproved, so the app's read receipt, typing indicator and the
+    # send itself log their failures (console.error), as they do under signal-cli once the changed key is on file.
+    page.eval(
+        'const keep = window.__errors.filter((e) => !["[send] send failed", "[sync] read receipt failed", "[send] typing indicator failed"].some((k) => e.includes(k)));'
+        ' window.__errors.length = 0; window.__errors.push(...keep); return 1'
+    )
