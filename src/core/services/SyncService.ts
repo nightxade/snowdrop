@@ -366,7 +366,6 @@ export class SyncService {
         schedulePurge: (delayMs) => {
           this.expiry.schedulePurge(delayMs);
         },
-        onError: this.onError,
       });
     this.phonePrivacy =
       deps.phonePrivacy ??
@@ -788,10 +787,16 @@ export class SyncService {
     }
     const self = stores.session.getState().self;
     if (self && contact.id === self.id) {
+      // A photo set this session stands in for one the listing doesn't carry, but only while
+      // the profile still has the photo it had: a photo that came with this update, or a
+      // changed or removed one (`hasAvatar` / `avatarVersion` moved), replaces it.
       const avatarUrl = self.avatarUrl;
+      const sameAvatar =
+        contact.hasAvatar === self.hasAvatar && contact.avatarVersion === self.avatarVersion;
+      const keep = avatarUrl && !contact.avatarUrl && sameAvatar;
       stores.session
         .getState()
-        .setSelf({ ...contact, isSelf: true, ...(avatarUrl ? { avatarUrl } : {}) });
+        .setSelf({ ...contact, isSelf: true, ...(keep ? { avatarUrl } : {}) });
     }
   }
 

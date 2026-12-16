@@ -635,9 +635,6 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     schedulePurge: (delayMs) => {
       expiry.schedulePurge(delayMs);
     },
-    onError: (error, context) => {
-      syncLog.error(context, error);
-    },
   });
   const phonePrivacy = new PhonePrivacyService({
     backend,

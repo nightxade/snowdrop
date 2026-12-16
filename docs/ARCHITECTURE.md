@@ -247,8 +247,10 @@ Adapters translate protocol quirks into the domain-level `BackendEvents`
   quiet period (signal-cli may not have reconnected, so no `caughtUp` is
   promised); a `catchingUp` that follows upgrades it. signal-cli only sends
   `caughtUp` and `catchingUp` with the `receiveCaughtUp` and
-  `receiveCatchingUp` patches (`patches/signal-cli/README.md`); other backends
-  rely on the quiet-period/ceiling fallback.
+  `receiveCatchingUp` patches (`patches/signal-cli/README.md`), and only on its JSON-RPC
+  channel (the desktop app's); the HTTP daemon's event stream carries `receive` alone, so
+  over HTTP the adapter drops the `catchingUpSignal`/`orderedCatchingUp` features and, like
+  other backends, relies on the quiet-period/ceiling fallback.
 - **Everything else goes through one ordered queue,** so an edit can never
   overtake the message it edits and a group refresh can't be overtaken by the
   next message. A handler that throws is reported and skipped; it never stalls

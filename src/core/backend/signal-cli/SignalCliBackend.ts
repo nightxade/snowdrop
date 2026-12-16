@@ -156,6 +156,8 @@ export interface SignalCliBackendOptions {
   debug?: (message: string, detail?: unknown) => void;
   rpcTimeoutMs?: number;
   stream?: { initialDelayMs?: number; maxDelayMs?: number; idleTimeoutMs?: number };
+  /** Tests only: the default HTTP transport's fake daemon sends signal-cli's patched notifications. */
+  deliversNotifications?: boolean;
   /** Makes previews of sent images (tests inject one; the default uses canvas). */
   thumbnailer?: Thumbnailer;
   /** Where a big file waits to be sent by path (the desktop app's own signal-cli only); none sends every file inline. */
@@ -285,6 +287,9 @@ export class SignalCliBackend implements ChatBackend {
         scheduler: this.scheduler,
         ...(options.random ? { random: options.random } : {}),
         ...(options.stream ? { stream: options.stream } : {}),
+        ...(options.deliversNotifications === undefined
+          ? {}
+          : { deliversNotifications: options.deliversNotifications }),
       });
     this.rpc = new JsonRpcClient({
       transport: this.transport,
@@ -444,7 +449,14 @@ export class SignalCliBackend implements ChatBackend {
       await this.rpc.check({ timeoutMs: this.transport.checkTimeoutMs ?? 5_000 });
       const version = await this.probeVersion();
       this.historyStickerPackSupported = detectHistoryStickerPackSupport(version);
-      this.capabilities.set([...SignalCliBackend.FEATURES, ...featuresForVersion(version)]);
+      const features = featuresForVersion(version);
+      // A build that sends the catch-up notifications still can't be waited on for them over a
+      // transport that never carries them: the run would only end at its long ceiling.
+      if (this.transport.deliversNotifications === false) {
+        features.delete('catchingUpSignal');
+        features.delete('orderedCatchingUp');
+      }
+      this.capabilities.set([...SignalCliBackend.FEATURES, ...features]);
       this.selectAccount(await this.discoverAccount());
       // Stream first: nothing sent to us while we load the directory is missed.
       this.openStream();

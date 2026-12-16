@@ -1993,8 +1993,8 @@ export class SendService {
     try {
       await this.deps.backend.setTyping(conversationId, typing);
     } catch (error) {
-      // Typing indicators are best-effort; never bother the user about them.
-      this.onError(error, 'typing indicator failed');
+      // Typing indicators are best-effort: debug-level, class only (no message, no identifiers).
+      ignore(error, 'typing indicator failed');
     }
   }
 

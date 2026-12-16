@@ -720,7 +720,7 @@ describe('a read sync of reactions that does not go through', () => {
     await sync.idle();
     markRead.mockRejectedValueOnce(new Error('offline'));
     await sync.markConversationRead(conv);
-    expect(onError).toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
     expect(stores.local.getState().unreadActivity[conv]).toEqual([NOW + 1]);
     // The daemon answers, but the own devices were not reached.
     markRead.mockResolvedValueOnce({ receipt: 'none', sync: 'network' });

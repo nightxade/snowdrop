@@ -39,7 +39,6 @@ async function setup() {
     clock: scheduler,
     scheduler,
     schedulePurge,
-    onError,
   });
   const sync = new SyncService({
     backend,
@@ -75,20 +74,36 @@ describe('ReadStateService', () => {
     expect(stores.conversations.getState().readCursors[conv]).toBe(stored!.seq);
   });
 
-  it('reports a receipt that failed for some recipients through onError', async () => {
+  it('a receipt that failed for some recipients is quiet too', async () => {
     const { backend, stores, sync, readState, onError, conv, peer } = await setup();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     stores.ui.getState().setWindowFocused(false);
     backend.deliver(incoming(conv, peer, NOW + 1));
     await sync.idle();
-    const failure = new Error('boom');
     vi.spyOn(backend, 'markRead').mockResolvedValue({
       receipt: 'unknown',
       sync: 'unknown',
-      failure: { error: failure, failed: 1, of: 2 },
+      failure: { error: new Error('boom'), failed: 1, of: 2 },
     });
     await readState.markConversationRead(conv);
     await readState.waitForReceipts();
-    expect(onError).toHaveBeenCalledWith(failure, 'read receipt failed (1 of 2 recipients)');
+    expect(onError).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('a read receipt that fails is quiet: no onError, no console.error', async () => {
+    const { backend, stores, sync, readState, onError, conv, peer } = await setup();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    stores.ui.getState().setWindowFocused(false);
+    backend.deliver(incoming(conv, peer, NOW + 1));
+    await sync.idle();
+    vi.spyOn(backend, 'markRead').mockRejectedValue(new Error('+15551234567 unreachable'));
+    await readState.markConversationRead(conv);
+    await readState.waitForReceipts();
+    expect(onError).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   describe('a read that could not be sent while the connection was down', () => {

@@ -27,6 +27,8 @@ export interface HttpTransportOptions {
   scheduler?: Scheduler;
   random?: () => number;
   stream?: { initialDelayMs?: number; maxDelayMs?: number; idleTimeoutMs?: number };
+  /** Tests only: a fake daemon that sends the notifications a real HTTP daemon never does. */
+  deliversNotifications?: boolean;
 }
 
 export function joinUrl(base: string, path: string): string {
@@ -46,6 +48,15 @@ export class HttpTransport implements SignalCliTransport {
 
   get resumeScope(): string {
     return 'http';
+  }
+
+  /**
+   * signal-cli's HTTP daemon sends the `receive` event on `/api/v1/events` and nothing else: the
+   * patched notifications (`receiveCaughtUp`, `receiveCatchingUp`, ...) are written only by its
+   * JSON-RPC dispatcher (stdin/stdout and socket mode), which the HTTP server does not use.
+   */
+  get deliversNotifications(): boolean {
+    return this.options.deliversNotifications ?? false;
   }
 
   get description(): string {

@@ -13,7 +13,14 @@
  */
 import type { BackendEvents, ChatBackend, MessageRef } from '@/core/backend';
 import { isConversationBlocked, messageId, type ConversationId, type Message } from '@/core/domain';
-import { createLogger, ignored, type Cancel, type Clock, type Scheduler } from '@/core/lib';
+import {
+  createLogger,
+  describeError,
+  ignored,
+  type Cancel,
+  type Clock,
+  type Scheduler,
+} from '@/core/lib';
 import type { MessageRepository } from '@/core/persistence';
 import {
   computeUnread,
@@ -26,7 +33,6 @@ import {
   PENDING_OPS_PER_AUTHOR_MAX,
   PENDING_OPS_TTL_MS,
 } from './PendingOpsBuffer';
-import { consoleReporter, type ErrorReporter } from './types';
 
 export interface ReadStateServiceDeps {
   backend: ChatBackend;
@@ -36,7 +42,6 @@ export interface ReadStateServiceDeps {
   scheduler: Scheduler;
   /** Purge expired messages after this many ms (a countdown just started). */
   schedulePurge: (delayMs: number) => void;
-  onError?: ErrorReporter;
 }
 
 /** How long `waitForReceipts` waits for a receipt that is still in flight. */
@@ -49,7 +54,6 @@ const MAX_FAILED_READ_CHATS = 100;
 const log = createLogger('sync');
 
 export class ReadStateService {
-  private readonly onError: ErrorReporter;
   /** Bumped on teardown; receipt work from an older generation is dropped. */
   private generation = 0;
   /** Read receipts in flight, one at a time (see `sendReceiptsInOrder`); not part of SyncService's queue. */
@@ -86,9 +90,7 @@ export class ReadStateService {
   /** Unread activity whose sync is on its way (`${conversation}\0${sentAt}`). */
   private readonly activityInFlight = new Set<string>();
 
-  constructor(private readonly deps: ReadStateServiceDeps) {
-    this.onError = deps.onError ?? consoleReporter;
-  }
+  constructor(private readonly deps: ReadStateServiceDeps) {}
 
   private selfId(): string | undefined {
     return this.deps.stores.session.getState().self?.id;
@@ -514,12 +516,12 @@ export class ReadStateService {
         reportReadSync(refs.length, 'sync-only', summary);
         if (summary?.failure && generation === this.generation) {
           const { error, failed, of } = summary.failure;
-          this.onError(error, `read sync failed (${failed} of ${of} recipients)`);
+          log.warn(`read sync failed (${failed} of ${of} recipients)`, describeError(error));
         }
         // Only a sync that reached the user's devices counts; anything else stays unread.
         if (readSyncReached(summary) && generation === this.generation) forget();
       } catch (error) {
-        if (generation === this.generation) this.onError(error, 'read sync failed');
+        if (generation === this.generation) log.warn('read sync failed', describeError(error));
       }
     }).finally(() => {
       for (const key of keys) this.activityInFlight.delete(key);
@@ -587,12 +589,12 @@ export class ReadStateService {
       // Some recipients' receipts failed outright: report it as a failed receipt, as when all do.
       if (summary?.failure && generation === this.generation) {
         const { error, failed, of } = summary.failure;
-        this.onError(error, `read receipt failed (${failed} of ${of} recipients)`);
+        log.warn(`read receipt failed (${failed} of ${of} recipients)`, describeError(error));
       }
     } catch (error) {
       // A receipt that fails because the session was torn down under it is not news.
       if (generation === this.generation) {
-        this.onError(error, 'read receipt failed');
+        log.warn('read receipt failed', describeError(error));
         // The cursor has moved, so this read is never asked for again: keep it for the next try.
         this.rememberFailedRead(conversationId, messages, accepted, syncWithoutReceipt);
       }

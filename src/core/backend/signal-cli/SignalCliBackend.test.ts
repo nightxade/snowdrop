@@ -141,6 +141,8 @@ function setup(
     daemon?: FakeDaemon;
     thumbnailer?: Thumbnailer;
     stager?: AttachmentStager;
+    /** The fake daemon stands in for one that sends signal-cli's patched notifications (socket mode). */
+    deliversNotifications?: boolean;
   } = {},
 ) {
   const made = options.daemon
@@ -162,6 +164,9 @@ function setup(
     debug,
     ...(options.thumbnailer ? { thumbnailer: options.thumbnailer } : {}),
     ...(options.stager ? { stager: options.stager } : {}),
+    ...(options.deliversNotifications === undefined
+      ? {}
+      : { deliversNotifications: options.deliversNotifications }),
   });
   const statuses: ConnectionStatus[] = [];
   backend.on('status', (s) => statuses.push(s));
@@ -446,7 +451,7 @@ describe('SignalCliBackend: connection', () => {
     ] as const) {
       const { daemon } = daemonWithAccount();
       daemon.reply('version', { version });
-      const { backend } = await connected({ daemon });
+      const { backend } = await connected({ daemon, deliversNotifications: true });
       expect(backend.capabilities.features.has('catchingUpSignal')).toBe(expected);
       await backend.disconnect();
       expect(backend.capabilities.features.has('catchingUpSignal')).toBe(false);
@@ -461,11 +466,23 @@ describe('SignalCliBackend: connection', () => {
     ] as const) {
       const { daemon } = daemonWithAccount();
       daemon.reply('version', { version });
-      const { backend } = await connected({ daemon });
+      const { backend } = await connected({ daemon, deliversNotifications: true });
       expect(backend.capabilities.features.has('orderedCatchingUp')).toBe(expected);
       await backend.disconnect();
       expect(backend.capabilities.features.has('orderedCatchingUp')).toBe(false);
     }
+  });
+
+  it('does not offer the catching-up signals over HTTP, whose event stream never sends them', async () => {
+    const { daemon } = daemonWithAccount();
+    daemon.reply('version', { version: '0.14.8-snowdrop-history.30' });
+    const { backend } = await connected({ daemon });
+    const { features } = backend.capabilities;
+    expect(features.has('catchingUpSignal')).toBe(false);
+    expect(features.has('orderedCatchingUp')).toBe(false);
+    // Other build-dependent features are untouched.
+    expect(features.has('readSync')).toBe(true);
+    await backend.disconnect();
   });
 
   it('can connect again after the stream failed fatally', async () => {
@@ -760,6 +777,35 @@ describe('SignalCliBackend: directory', () => {
     const updated = collect(backend, 'contactUpdated');
     await backend.ingest(fixtures.contactsSync);
     expect(updated.map((c) => c.name)).toEqual(['Robert Ross']);
+    await backend.disconnect();
+  });
+
+  it('re-lists contacts after the phone asks for our profile to be fetched again, and announces our own change', async () => {
+    const { backend, contacts, scheduler } = await connected();
+    const updated = collect(backend, 'contactUpdated');
+    const fetchLatest = receive('self', { syncMessage: {} });
+    // Twice, a profile edit apart: neither may be answered with the listing the other already read.
+    for (const [name, [given, family]] of [
+      ['Ada Lovelace', ['Ada', 'Lovelace']],
+      ['Ada King', ['Ada', 'King']],
+    ] as const) {
+      contacts[0] = contact(SELF_ACI, SELF_NUMBER, name, {
+        name: null,
+        profile: {
+          lastUpdateTimestamp: T0,
+          givenName: given,
+          familyName: family,
+          about: 'Hello',
+          aboutEmoji: '🙂',
+          hasAvatar: false,
+          mobileCoinAddress: null,
+        },
+      });
+      await backend.ingest(fetchLatest);
+      scheduler.advance(30_000);
+      await flush();
+      expect(updated.at(-1)).toMatchObject({ id: SELF_ACI, isSelf: true, profileName: name });
+    }
     await backend.disconnect();
   });
 

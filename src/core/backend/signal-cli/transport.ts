@@ -78,6 +78,13 @@ export interface SignalCliTransport {
   readonly description: string;
   /** How long `check` may take (starting signal-cli takes longer than pinging a daemon). */
   readonly checkTimeoutMs?: number;
+  /**
+   * Whether this transport carries signal-cli's own JSON-RPC notifications beyond `receive`
+   * (`receiveCaughtUp`, `receiveCatchingUp`, `receiveConfigurationChanged`, `attachmentBackfill`).
+   * Default true. The HTTP daemon's SSE stream sends `receive` only, so a build whose version
+   * would say it sends them must not be waited on for them there (see `HttpTransport`).
+   */
+  readonly deliversNotifications?: boolean;
   /** Resolves when signal-cli is up (starting it first, if the transport owns it). */
   check(options: TransportCallOptions): Promise<void>;
   request(

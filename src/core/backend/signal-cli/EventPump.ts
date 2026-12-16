@@ -339,7 +339,12 @@ export class EventPump {
         await this.sideFetch(() => this.directory.loadGroups(true));
         return;
       case 'directoryHint':
-        this.directory.scheduleContactsRefresh(`sync:${event.syncType ?? ''}`);
+        // A sync with no type is what the phone's "fetch your profile again" looks like (the
+        // JSON has no field for it), and an edit to our own profile can follow another within
+        // the window a typed reason is held to: it is only debounced, never held to one a window.
+        this.directory.scheduleContactsRefresh(
+          event.syncType === undefined ? undefined : `sync:${event.syncType}`,
+        );
         return;
       case 'messageEdited':
         this.emitter.emit('messageEdited', event.payload);

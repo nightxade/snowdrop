@@ -102,3 +102,45 @@ describe('SyncService.updateProfile', () => {
     expect(self().avatarUrl).toBe('data:image/png;base64,AAAA');
   });
 });
+
+describe('the own profile changing somewhere else', () => {
+  const photo = { contentType: 'image/png', base64: 'AAAA' };
+
+  it('shows a name and about text changed on another device', async () => {
+    const { backend, sync, self, stores } = await setup();
+    await sync.updateProfile({ ...text, avatar: photo });
+    backend.emit('contactUpdated', {
+      ...self(),
+      name: 'Grace Hopper',
+      profileName: 'Grace Hopper',
+      profileGivenName: 'Grace',
+      about: 'From the phone',
+    });
+    expect(self()).toMatchObject({ profileName: 'Grace Hopper', about: 'From the phone' });
+    expect(stores.contacts.getState().byId[self().id]).toMatchObject({ name: 'Grace Hopper' });
+  });
+
+  it('shows a photo that arrives with the change instead of the one set earlier', async () => {
+    const { backend, sync, self } = await setup();
+    await sync.updateProfile({ ...text, avatar: photo });
+    backend.emit('contactUpdated', { ...self(), avatarUrl: 'data:image/png;base64,BBBB' });
+    expect(self().avatarUrl).toBe('data:image/png;base64,BBBB');
+  });
+
+  it('drops the photo set earlier when the profile now says it has changed or is gone', async () => {
+    const { backend, sync, self } = await setup();
+    await sync.updateProfile({ ...text, avatar: photo });
+    const { avatarUrl: _kept, ...bare } = self();
+    backend.emit('contactUpdated', { ...bare, hasAvatar: true, avatarVersion: 2 });
+    expect(self()).not.toHaveProperty('avatarUrl');
+    expect(self().avatarVersion).toBe(2);
+  });
+
+  it('keeps the photo set this session when the same photo is listed again', async () => {
+    const { backend, sync, self } = await setup();
+    await sync.updateProfile({ ...text, avatar: photo });
+    const { avatarUrl: _kept, ...bare } = self();
+    backend.emit('contactUpdated', { ...bare, name: 'Ada L' });
+    expect(self().avatarUrl).toBe('data:image/png;base64,AAAA');
+  });
+});

@@ -316,6 +316,11 @@ def a_failed_send_of_a_file_still_shows_the_file_and_retry_sends_it_again(page):
     failed = f'{LAST_MESSAGE}?.textContent.includes("report.txt") && [...{LAST_MESSAGE}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Retry")'
     page.wait_for(failed, 5000)
     quiet(page)
+    # The Safety Number Changes dialog opens on the refusal unless a key came after the send began, which
+    # for the Enter that sent it is a matter of timing: Cancel leaves the message failed with Retry.
+    if page.eval('return !!document.querySelector("[role=dialog]")'):
+        click_text(page, '[role=dialog] button', 'Cancel')
+        page.wait_for('!document.querySelector("[role=dialog]")')
     page.expect(f'!{LAST_MESSAGE}.textContent.includes("Not available")', 'a failed file said it is not available on this device')
     page.eval('__journey.setSendDelay(2000)')
     # The retried message's pending state is recorded when it appears, so a poll under load can't miss it.

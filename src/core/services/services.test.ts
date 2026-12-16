@@ -2296,6 +2296,18 @@ describe('SendService', () => {
   });
 });
 
+describe('best-effort typing indicator', () => {
+  it('a failed typing send is quiet: no onError, no console.error', async () => {
+    const { send, backend, onError, conv } = await setup();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(backend, 'setTyping').mockRejectedValue(new Error('+15551234567 unreachable'));
+    await send.setTyping(conv('dm-ines'), true);
+    expect(onError).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
 describe('HistoryService', () => {
   it.each([undefined, 'snapshot:9007199254740993'])(
     'passes boundary identity and any persisted cursor (%s)',
