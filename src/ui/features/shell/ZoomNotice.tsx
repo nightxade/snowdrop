@@ -7,7 +7,7 @@ import styles from './ZoomNotice.module.css';
 export const ZOOM_NOTICE_MS = 1200;
 
 /**
- * The zoom level, flashed at the bottom of the window after a zoom key or wheel step ("125%"). It never
+ * The zoom level, flashed at the top of the window after a zoom key or wheel step ("125%"). It never
  * takes focus or the pointer, and the region is always there so a screen reader announces each level.
  */
 export function ZoomNotice() {

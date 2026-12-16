@@ -1,7 +1,8 @@
 /* Above dialogs and Settings (z-index 40-41), below nothing: it is the only thing that may overlap them. */
 .region {
   position: fixed;
-  inset: auto 0 var(--snowdrop-space-8);
+  /* At the top, clear of the composer (at the bottom it sat over its placeholder). */
+  inset: var(--snowdrop-space-3) 0 auto;
   z-index: 60;
   display: flex;
   justify-content: center;

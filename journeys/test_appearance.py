@@ -596,3 +596,24 @@ def reduce_motion_on_leaves_no_element_with_a_transition(page):
         ' window.__slowest = Math.max(...[...document.querySelectorAll("*")].map((e) => { const c = getComputedStyle(e); return Math.max(secs(c.transitionDuration), secs(c.animationDuration)); })); return 1;'
     )
     page.expect('window.__slowest < 0.001', 'something still moves for ' + str(page.eval('window.__slowest')) + ' s')
+
+
+# The zoom level's pill, with the box of the composer: [top, bottom, left, right] of each, and the window's height.
+ZOOM_PILL = """(() => {
+  const pill = document.querySelector('[data-snowdrop=zoom-notice] span');
+  if (!pill) return null;
+  const p = pill.getBoundingClientRect(), c = document.querySelector('[data-snowdrop=composer]').getBoundingClientRect();
+  return { top: p.top, bottom: p.bottom, overlapsComposer: p.bottom > c.top && p.top < c.bottom && p.right > c.left && p.left < c.right, height: innerHeight };
+})()"""
+
+
+@journey()
+def the_zoom_level_shows_at_the_top_of_the_window(page):
+    """Ctrl+= in a chat: the zoom level's pill shows near the top edge of the window, inside it, and clear of the composer (it sat over the composer's placeholder at the bottom)."""
+    open_conversation(page, 'dm-priya')
+    page.key('equal', ['ctrl'])
+    page.wait_for(f'{ZOOM_PILL} !== null')
+    box = page.eval(f'return {ZOOM_PILL}')
+    page.expect(f'(() => {{ const b = {ZOOM_PILL}; return b.top >= 0 && b.bottom <= b.height * 0.2; }})()', f'the zoom pill is not at the top of the window: {box}')
+    page.expect(f'!{ZOOM_PILL}.overlapsComposer', f'the zoom pill covers the composer: {box}')
+    page.key('0', ['ctrl'])
