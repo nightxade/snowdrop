@@ -586,7 +586,7 @@ def saving_the_profile_keeps_focus_off_the_page(page):
 
 @journey()
 def resetting_plugin_settings_keeps_focus_off_the_page(page):
-    """A plugin's settings dialog (over Settings > Plugins) with a setting changed: Reset to defaults from the keyboard leaves nothing customised, so the button goes inert; focus must stay in the dialog, not fall to the page (M15)."""
+    """A plugin's settings dialog (over Settings > Plugins) with a setting changed: Reset to defaults from the keyboard (confirmed in its alertdialog, T21) leaves nothing customised, so the button goes inert; focus must stay in the dialog, not fall to the page (M15)."""
     open_settings_page(page, 'Plugins')
     page.eval('const b = document.querySelector("[role=dialog] button[aria-label=\\"Clear URLs settings\\"]"); b.scrollIntoView(); b.focus(); return 1')
     page.key('Enter')
@@ -597,6 +597,12 @@ def resetting_plugin_settings_keeps_focus_off_the_page(page):
     page.wait_for('[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Reset to defaults") && !b.disabled)')
     page.eval('const b = [...document.querySelectorAll("button")].find((e) => e.textContent.includes("Reset to defaults")); b.focus(); return 1')
     page.key('Enter')
+    # It asks first (T21), with Cancel focused: Tab to Reset and confirm from the keyboard.
+    page.wait_for('document.activeElement && document.activeElement.textContent.trim() === "Cancel" && !!document.activeElement.closest("[role=alertdialog]")')
+    page.key('Tab')
+    page.wait_for('document.activeElement && document.activeElement.textContent.trim() === "Reset"')
+    page.key('Enter')
+    page.wait_for('!document.querySelector("[role=alertdialog]")')
     page.wait_for('[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Reset to defaults") && (b.disabled || b.getAttribute("aria-disabled") === "true"))')
     quiet(page)
     page.expect('document.activeElement !== document.body', 'focus fell to the page when Reset to defaults had nothing left to reset')
@@ -1062,7 +1068,13 @@ def resetting_vim_settings_does_not_bring_the_intro_toast_back(page):
     page.wait_for(f'{INTRO_COUNT} === 1')
     page.click('[aria-label="Vim Mode settings"]')
     quiet(page)
+    # A visible setting changed, so Reset to defaults has something to reset (it is inert otherwise).
+    page.eval('const d = [...document.querySelectorAll("[data-modal-dialog][data-state=open]")].pop(); d.querySelector("input, [role=switch]").click(); return 1')
+    page.wait_for('[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Reset to defaults" && !b.disabled)')
     click_text(page, 'button', 'Reset to defaults')
+    page.wait_for('!!document.querySelector("[role=alertdialog]")')
+    click_text(page, '[role=alertdialog] button', 'Reset')
+    page.wait_for('!document.querySelector("[role=alertdialog]")')
     quiet(page)
     click_text(page, 'button', 'Done')
     quiet(page)

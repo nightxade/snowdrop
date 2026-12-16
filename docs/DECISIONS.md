@@ -3046,36 +3046,36 @@ accessibility.
   confirmations use `ConfirmDialog` (R7) or the Modal equivalent, danger ones focus Cancel. Audit
   (2026-12-15):
 
-  | Action                                                              | Where                                        | Reversible                            | Confirms                   | Verdict            |
-  | ------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- | -------------------------- | ------------------ |
-  | Delete message (for me, for everyone)                               | message menu, bar, key                       | no                                    | yes (Ctrl+Shift skips, M3) | ok                 |
-  | Pin or unpin a message                                              | message menu                                 | yes, but visible to others            | yes (M-pin)                | ok                 |
-  | Delete failed (unsent) message                                      | failed-message note                          | no                                    | no                         | unsure, see report |
-  | End poll                                                            | message                                      | no                                    | yes                        | ok                 |
-  | Delete a message request chat                                       | request bar                                  | no                                    | yes                        | ok                 |
-  | Block, unblock                                                      | menus, Settings > Privacy                    | yes, reaches the other person         | yes                        | ok, pinned         |
-  | Leave group                                                         | group menu                                   | no                                    | yes                        | ok                 |
-  | Remove member, remove admin, revoke invite                          | member menu                                  | partly, reaches others                | yes                        | ok                 |
-  | Reset group link                                                    | group link dialog                            | no                                    | yes                        | ok                 |
-  | Delete space                                                        | rail menu                                    | partly (chats return to Home)         | yes                        | ok                 |
-  | Delete category                                                     | sidebar header menu                          | no (chats move to the first category) | no                         | unsure             |
-  | Delete imported theme                                               | Themes                                       | yes                                   | Undo toast                 | ok                 |
-  | Clear history                                                       | Settings > Data                              | no                                    | yes                        | ok                 |
-  | Reset all settings                                                  | Settings > Data                              | no                                    | yes                        | ok                 |
-  | Free up sent photos                                                 | Settings > Data                              | no                                    | yes                        | ok                 |
-  | Erase all local data                                                | Settings > Privacy                           | no                                    | yes                        | ok                 |
-  | Remove recovery key, remove passphrase                              | Settings > Privacy                           | partly                                | yes                        | ok                 |
-  | Sign out, leave the demo                                            | Settings > Connection                        | no                                    | yes                        | ok                 |
-  | Apply a connection change                                           | Settings > Connection                        | yes                                   | yes (reload dialog)        | ok                 |
-  | Remove a custom emoji                                               | Settings > Custom emoji, composer "My emoji" | no, no Undo                           | **added** (user decision)  | ok                 |
-  | Keybinds Reset all                                                  | Settings > Keybinds                          | no                                    | **added**                  | ok                 |
-  | Reset one shortcut                                                  | Settings > Keybinds                          | yes, one local change                 | no                         | no confirm         |
-  | Custom CSS Reset                                                    | Settings > Custom CSS                        | no                                    | no                         | unsure, see report |
-  | Plugin Reset to defaults                                            | plugin settings                              | no                                    | no                         | unsure, see report |
-  | Remove from space, folder; archive; mute; pin chat                  | menus                                        | yes                                   | no                         | no confirm         |
-  | Plugin on or off, other toggles                                     | Settings                                     | yes                                   | no                         | no confirm         |
-  | Mark verified or not verified                                       | safety number                                | yes                                   | no                         | no confirm         |
-  | Discard a recorded voice note, remove an attachment or link preview | composer                                     | yes, quick to redo                    | no                         | no confirm         |
+  | Action                                                              | Where                                        | Reversible                            | Confirms                   | Verdict           |
+  | ------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------- | -------------------------- | ----------------- |
+  | Delete message (for me, for everyone)                               | message menu, bar, key                       | no                                    | yes (Ctrl+Shift skips, M3) | ok                |
+  | Pin or unpin a message                                              | message menu                                 | yes, but visible to others            | yes (M-pin)                | ok                |
+  | Delete failed (unsent) message                                      | failed-message note                          | no                                    | no                         | no confirm (user) |
+  | End poll                                                            | message                                      | no                                    | yes                        | ok                |
+  | Delete a message request chat                                       | request bar                                  | no                                    | yes                        | ok                |
+  | Block, unblock                                                      | menus, Settings > Privacy                    | yes, reaches the other person         | yes                        | ok, pinned        |
+  | Leave group                                                         | group menu                                   | no                                    | yes                        | ok                |
+  | Remove member, remove admin, revoke invite                          | member menu                                  | partly, reaches others                | yes                        | ok                |
+  | Reset group link                                                    | group link dialog                            | no                                    | yes                        | ok                |
+  | Delete space                                                        | rail menu                                    | partly (chats return to Home)         | yes                        | ok                |
+  | Delete category                                                     | sidebar header menu                          | no (chats move to the first category) | no                         | no confirm (user) |
+  | Delete imported theme                                               | Themes                                       | yes                                   | Undo toast                 | ok                |
+  | Clear history                                                       | Settings > Data                              | no                                    | yes                        | ok                |
+  | Reset all settings                                                  | Settings > Data                              | no                                    | yes                        | ok                |
+  | Free up sent photos                                                 | Settings > Data                              | no                                    | yes                        | ok                |
+  | Erase all local data                                                | Settings > Privacy                           | no                                    | yes                        | ok                |
+  | Remove recovery key, remove passphrase                              | Settings > Privacy                           | partly                                | yes                        | ok                |
+  | Sign out, leave the demo                                            | Settings > Connection                        | no                                    | yes                        | ok                |
+  | Apply a connection change                                           | Settings > Connection                        | yes                                   | yes (reload dialog)        | ok                |
+  | Remove a custom emoji                                               | Settings > Custom emoji, composer "My emoji" | no, no Undo                           | **added** (user decision)  | ok                |
+  | Keybinds Reset all                                                  | Settings > Keybinds                          | no                                    | **added**                  | ok                |
+  | Reset one shortcut                                                  | Settings > Keybinds                          | yes, one local change                 | no                         | no confirm        |
+  | Custom CSS Reset                                                    | Settings > Custom CSS                        | no                                    | yes                        | ok (user)         |
+  | Plugin Reset to defaults                                            | plugin settings                              | no                                    | yes                        | ok (user)         |
+  | Remove from space, folder; archive; mute; pin chat                  | menus                                        | yes                                   | no                         | no confirm        |
+  | Plugin on or off, other toggles                                     | Settings                                     | yes                                   | no                         | no confirm        |
+  | Mark verified or not verified                                       | safety number                                | yes                                   | no                         | no confirm        |
+  | Discard a recorded voice note, remove an attachment or link preview | composer                                     | yes, quick to redo                    | no                         | no confirm        |
 
 - **Why**: User request (2026-12-15): custom emoji removal and Reset all asked nothing; ask for the
   sensitive, but do not turn every action into a dialog.

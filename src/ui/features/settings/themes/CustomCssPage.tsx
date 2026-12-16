@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { MAX_CSS, removedSummary, sanitizeUserCss, STYLE_HOOKS, TOKEN_NAMES } from '@/core/themes';
 import { useSnowdrop } from '@/ui/hooks';
-import { Button } from '@/ui/primitives';
+import { Button, ConfirmDialog } from '@/ui/primitives';
 import { CodeEditor } from '@/ui/primitives/CodeEditor';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
@@ -28,6 +28,7 @@ export function CustomCssPage() {
   const [draft, setDraft] = useState(saved);
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(draft);
   useEffect(() => {
@@ -95,6 +96,22 @@ export function CustomCssPage() {
     probation.end();
   };
 
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setPending(false);
+    setRefused(false);
+    kept.current = '';
+    probation.end();
+    setDraft('');
+    stores.settings.getState().setCustomCss('');
+    stores.ui.getState().pushToast({
+      message: 'Custom CSS cleared',
+      kind: 'info',
+      source: 'core',
+    });
+  };
+
   const summary = removedSummary(sanitizeUserCss(draft).removed);
   const lines = draft ? draft.split('\n').length : 0;
 
@@ -140,20 +157,9 @@ export function CustomCssPage() {
                   variant="ghost"
                   icon={<RotateCcw size={14} />}
                   disabled={!draft}
+                  // Handwritten CSS is gone for good once cleared: ask first (T21).
                   onClick={() => {
-                    if (timer.current) clearTimeout(timer.current);
-                    timer.current = null;
-                    setPending(false);
-                    setRefused(false);
-                    kept.current = '';
-                    probation.end();
-                    setDraft('');
-                    stores.settings.getState().setCustomCss('');
-                    stores.ui.getState().pushToast({
-                      message: 'Custom CSS cleared',
-                      kind: 'info',
-                      source: 'core',
-                    });
+                    setConfirmingClear(true);
                   }}
                 >
                   Reset
@@ -216,6 +222,23 @@ export function CustomCssPage() {
           </details>
         </SettingRow>
       </SettingsSection>
+      {confirmingClear && (
+        <ConfirmDialog
+          title="Clear your custom CSS?"
+          description="All of it is deleted, with no undo."
+          confirmLabel="Clear CSS"
+          danger
+          // Reset goes inert once the CSS is empty: focus moves to the editor.
+          returnFocus={() => document.querySelector<HTMLElement>('[aria-label="Custom CSS"]')}
+          run={() => {
+            clear();
+            return Promise.resolve(null);
+          }}
+          onClose={() => {
+            setConfirmingClear(false);
+          }}
+        />
+      )}
       {probation.running && (
         <ProbationBar
           question="Keep these styles?"

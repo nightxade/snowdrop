@@ -3,7 +3,7 @@
  * go back to the last kept CSS when the countdown runs out or the page is left, and a paste past
  * the size limit is refused.
  */
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { MAX_CSS } from '@/core/themes';
@@ -123,5 +123,37 @@ describe('CustomCssPage: probation', () => {
     await advance(400);
     expect(css()).toHaveLength(MAX_CSS);
     expect(screen.queryByText(/too large/u)).toBeNull();
+  });
+});
+
+describe('CustomCssPage: Reset', () => {
+  const reset = () => screen.getByRole('button', { name: 'Reset' });
+
+  it('asks first, with Cancel focused, and Cancel keeps the CSS', async () => {
+    renderWithSnowdrop(snowdrop, <CustomCssPage />);
+    fireEvent.click(reset());
+    const dialog = screen.getByRole('alertdialog', { name: 'Clear your custom CSS?' });
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await advance(500);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(css()).toBe('a { color: green; }');
+    expect(editor().value).toBe('a { color: green; }');
+  });
+
+  it('clears the CSS once confirmed, and focus lands in the editor', async () => {
+    // The dialog hands focus back on a timer of its own (Radix): let real time run.
+    vi.useRealTimers();
+    renderWithSnowdrop(snowdrop, <CustomCssPage />);
+    fireEvent.click(reset());
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear CSS' }),
+    );
+    await waitFor(() => {
+      expect(document.activeElement).toBe(editor());
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(css()).toBe('');
+    expect(editor().value).toBe('');
   });
 });

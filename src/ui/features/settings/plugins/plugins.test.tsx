@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineExtension, defineSettings } from '@/core/plugins';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
@@ -288,8 +288,31 @@ describe('Reset to defaults', () => {
     act(() => {
       fireEvent.click(reset);
     });
+    // It asks first (several settings go at once), with Cancel focused; Cancel changes nothing.
+    const dialog = screen.getByRole('alertdialog', { name: 'Reset Reset demo settings?' });
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    act(() => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(stored()).toEqual({ seen: true, on: true });
+    act(() => {
+      fireEvent.click(reset);
+    });
+    act(() => {
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset' }),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
     expect(stored()).toEqual({ seen: true });
     expect(reset.disabled).toBe(true);
+    // The button went inert: focus moves on to Done rather than falling to the page.
+    expect(document.activeElement?.textContent).toBe('Done');
     await settle(snowdrop);
   });
 });
