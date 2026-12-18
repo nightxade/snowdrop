@@ -3,7 +3,7 @@ The daemon tier, sending: each thing a user can send from a chat, driven in the 
 cast (the fake Signal's people) receives checked through `Contact.sent` (see journeys/daemon_world.py).
 """
 from common import COMPOSER, DISTANCE, MESSAGE, SCROLLER, click_text, send
-from daemon_steps import HOVER_BAR, QUOTE, chat_shows, contact_has, contact_has_received, focus_message, hover_target, message_with, open_chat, open_group, reply_to, row_of, stage_file, until, wait_for_row
+from daemon_steps import HOVER_BAR, QUOTE, choose, chat_shows, confirm, open_message_menu, contact_has, contact_has_received, focus_message, hover_target, message_with, open_chat, open_group, reply_to, row_of, stage_file, until, wait_for_row
 from daemon_world import ARRIVAL_MS
 from harness import journey
 
@@ -222,3 +222,22 @@ def sending_in_a_long_daemon_chat_shows_the_message_with_no_further_input(page, 
     until(page, contact_has_received(ada, 'a message that must be seen'), 'the contact to receive the message')
     page.wait_for(f'({message_with("a message that must be seen")}).hasAttribute("data-pending") === false', ARRIVAL_MS)
     page.expect_stays(f'{LAST_IN_VIEW} && {DISTANCE} < 3', 1000)
+
+
+@journey(backend='daemon')
+def deleting_a_message_for_me_removes_it_here_and_tells_our_phone(page, world):
+    """From the message menu we choose Delete for me on the contact's message and confirm: it leaves the chat, the contact is told nothing, and our phone is sent a delete-for-me sync."""
+    ada = world.contact('Ada')
+    world.phone()
+    page.open()
+    ada.says('keep this')
+    ada.says('lose this')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('lose this'))
+    open_message_menu(page, 'lose this')
+    choose(page, 'Delete for me')
+    confirm(page, 'Delete for me')
+    page.wait_for(chat_shows('lose this', 0), ARRIVAL_MS)
+    page.expect(chat_shows('keep this'), 'the other message went too')
+    until(page, lambda: bool(world.phone_sent('sync_kinds') and any('deleteForMe' in m['sync_kinds'] for m in world.phone_sent('sync_kinds'))), 'our phone to be sent the delete-for-me sync')
+    assert not ada.sent('delete'), 'the contact was sent a delete for everyone'

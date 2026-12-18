@@ -235,24 +235,35 @@ class World:
             self.fake = FakeSignal(self.dir)
             # Unlinked: no account yet; `phone()` makes the phone that links it (see `approve_link`).
             self.account = self.fake.call('account', n=1) if linked else None
-            self.daemon = spawn(
-                [
-                    str(daemon_binary()), '--config', str(self.dir),
-                    '--test-server', self.fake.hello['address'], '--test-ca', self.fake.hello['ca'],
-                    '--test-trust-root', self.fake.hello['trust_root'],
-                    'daemon', '--http', f'127.0.0.1:{self.preview.daemon_port}', f'--receive-mode={receive}',
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=open(self.dir / 'daemon.log', 'wb'),
-            )
-            check = f'http://127.0.0.1:{self.preview.daemon_port}/api/v1/check'
-            try:
-                wait_until(lambda: http_ok(check), 30, 'the daemon', self.daemon)
-            except WorldError as exc:
-                raise WorldError(f'{exc}; its log ends: {self.log_tail()}') from exc
+            self._receive = receive
+            self.start_daemon()
         except BaseException:
             self.stop()
             raise
+
+    def start_daemon(self):
+        """Starts the daemon over this world's config directory and waits until it answers (also after `stop_daemon`)."""
+        self.daemon = spawn(
+            [
+                str(daemon_binary()), '--config', str(self.dir),
+                '--test-server', self.fake.hello['address'], '--test-ca', self.fake.hello['ca'],
+                '--test-trust-root', self.fake.hello['trust_root'],
+                'daemon', '--http', f'127.0.0.1:{self.preview.daemon_port}', f'--receive-mode={self._receive}',
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=open(self.dir / 'daemon.log', 'ab'),
+        )
+        check = f'http://127.0.0.1:{self.preview.daemon_port}/api/v1/check'
+        try:
+            wait_until(lambda: http_ok(check), 30, 'the daemon', self.daemon)
+        except WorldError as exc:
+            raise WorldError(f'{exc}; its log ends: {self.log_tail()}') from exc
+
+    def stop_daemon(self):
+        """Stops the daemon (the one this world started, by its process group); the fake Signal and the config stay."""
+        if self.daemon is not None:
+            stop(self.daemon, grace=3.0)
+            self.daemon = None
 
     def log_tail(self, lines=5):
         """The daemon's last log lines (it logs no personal data, daemon D8)."""
@@ -354,6 +365,13 @@ class World:
         """The server closes the daemon's chat connection; the daemon reconnects by itself."""
         self.fake.call('drop_connections')
 
+    def fail_next(self, verb, path, status, times=1, retry_after=None):
+        """The next `times` requests to that chat route get `status` instead of the normal answer."""
+        fields = {'verb': verb, 'path': path, 'status': status, 'times': times}
+        if retry_after is not None:
+            fields['retry_after'] = retry_after
+        self.fake.call('fail_next', **fields)
+
     def queue_empty(self):
         self.fake.call('queue_empty')
 
@@ -366,8 +384,7 @@ class World:
         return self.fake.call('inbox', who='phone')['messages']
 
     def stop(self):
-        if self.daemon is not None:
-            stop(self.daemon, grace=3.0)
+        self.stop_daemon()
         if self.fake is not None:
             self.fake.quit()
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -383,6 +400,14 @@ class Group:
         """`contact` writes to the group; returns the timestamp."""
         return self.world.fake.call('group_says', group=self.n, contact=contact.n, text=text)['timestamp']
 
+    def adds(self, editor, member):
+        """`editor` adds `member` to the group on the server; returns the group's new revision."""
+        return self.world.fake.call('group_edit', group=self.n, contact=editor.n, member=member.n, edit='add_member')['revision']
+
+    def removes(self, editor, member):
+        """`editor` removes `member` from the group on the server; returns the group's new revision."""
+        return self.world.fake.call('group_edit', group=self.n, contact=editor.n, member=member.n, edit='remove_member')['revision']
+
 
 class Contact:
     """One person of the cast: thin wrappers over fake-signal's commands. Timestamps are ours to keep."""
@@ -395,9 +420,10 @@ class Contact:
     def _call(self, cmd, **fields):
         return self.world.fake.call(cmd, contact=self.n, **fields)
 
-    def says(self, text):
-        """Sends us a text; returns its timestamp."""
-        return self._call('says', text=text)['timestamp']
+    def says(self, text, expire_timer=None):
+        """Sends us a text (under a disappearing-messages timer of `expire_timer` seconds, if given); returns its timestamp."""
+        fields = {} if expire_timer is None else {'expire_timer': expire_timer}
+        return self._call('says', text=text, **fields)['timestamp']
 
     def reacts(self, emoji, to, remove=False, author=None):
         """Reacts to a message sent at `to` (a timestamp, or an inbox message dict). It is ours unless `author`
@@ -421,9 +447,9 @@ class Contact:
         """Writes `text` with a mention of us over `start`..`start + length` (UTF-16 units; the placeholder is U+FFFC)."""
         return self._call('mentions', text=text, start=start, length=length)['timestamp']
 
-    def sends_file(self, name, content_type, text=None, size=64, data=None):
-        """Sends a message with one attachment (`data` is base64, else `size` filler bytes) and an optional caption."""
-        fields = {'name': name, 'content_type': content_type, 'size': size}
+    def sends_file(self, name, content_type, text=None, size=64, data=None, voice_note=False, view_once=False):
+        """Sends a message with one attachment (`data` is base64, else `size` filler bytes) and an optional caption; as a voice note or to be viewed once if asked."""
+        fields = {'name': name, 'content_type': content_type, 'size': size, 'voice_note': voice_note, 'view_once': view_once}
         if text is not None:
             fields['text'] = text
         if data is not None:

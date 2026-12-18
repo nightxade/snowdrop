@@ -157,3 +157,24 @@ def a_group_we_make_opens_and_its_members_are_sent_the_group(page, world):
     new_group(page, 'Weekend plans', ada, bo)
     page.wait_for('document.querySelector("[data-snowdrop=chat-header]")?.textContent.includes("Weekend plans")', ARRIVAL_MS)
     until(page, lambda: bool(ada.sent('group')) and bool(bo.sent('group')), 'both members to be sent the group')
+
+
+@journey(backend='daemon')
+def a_member_added_and_one_removed_by_someone_else_show_in_the_member_list(page, world):
+    """The group's creator adds a third person and removes another on the server: the group's member list follows each, after the next message of the group tells us the group changed."""
+    ada = world.contact('Ada')
+    bo = world.contact('Bo')
+    cy = world.contact('Cy')
+    club = world.group('Book club', ada, [bo])
+    page.open()
+    club.says(ada, 'welcome')
+    open_group(page, 'Book club')
+    page.wait_for(chat_shows('welcome'))
+    page.wait_for(f'!!document.querySelector({member_row(bo)!r})', ARRIVAL_MS)
+    club.adds(ada, cy)
+    club.says(ada, 'cy is in')
+    page.wait_for(f'!!document.querySelector({member_row(cy)!r})', ARRIVAL_MS)
+    club.removes(ada, bo)
+    club.says(ada, 'bo is out')
+    page.wait_for(f'!document.querySelector({member_row(bo)!r})', ARRIVAL_MS)
+    page.expect(f'!!document.querySelector({member_row(cy)!r}) && !!document.querySelector({member_row(ada)!r})', 'the other members left the list')

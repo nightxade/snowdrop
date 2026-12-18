@@ -2,7 +2,7 @@
 The daemon tier, our own account: the profile (name, about, photo), the privacy settings the daemon stores for the phone,
 and linking.
 """
-from common import click_text, quiet
+from common import COMPOSER, click_text, quiet
 from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, solid_png, until, wait_for_row
 from harness import journey
 
@@ -118,3 +118,26 @@ def linking_snowdrop_to_a_phone_shows_a_code_and_opens_the_account_once_scanned(
     ada = world.contact('Ada')
     ada.says('welcome aboard')
     wait_for_row(page, ada)
+
+
+@journey(backend='daemon')
+def turning_off_typing_indicators_is_synced_to_our_phone_and_stops_telling_contacts(page, world):
+    """Settings > Privacy & security: we turn off Send typing indicators: our phone is sent the configuration with typing indicators off, and typing in a chat afterwards tells the contact nothing."""
+    world.phone()
+    ada = start(page, world)
+    open_settings_page(page, 'Privacy & security')
+    page.wait_for(f'/Synced with your phone/.test(document.querySelector("{DIALOG}").textContent)', ARRIVAL_MS)
+    world.phone_configuration(read_receipts=True, typing_indicators=True, link_previews=True)
+    page.wait_for(f'document.querySelectorAll("{DIALOG} [role=switch][aria-checked=true]").length >= 2', ARRIVAL_MS)
+    page.eval(
+        f'(() => {{ const l = [...document.querySelectorAll("{DIALOG} label")].find((l) => l.textContent.trim().startsWith("Send typing indicators"));'
+        ' document.getElementById(l.htmlFor).click(); return 1; })()'
+    )
+    told = lambda: any(k.get('kind') == 'configuration' and k.get('typing_indicators') is False for m in world.phone_sent('sync_kinds') for k in m['sync_kinds'] if isinstance(k, dict))
+    until(page, told, 'our phone to be sent the configuration with typing indicators off', 4000)
+    page.key('Escape')
+    page.wait_for(f'!document.querySelector("{DIALOG}")')
+    page.click(COMPOSER)
+    page.type('typing in private')
+    page.eval('new Promise((r) => setTimeout(r, 1500))')
+    assert not ada.sent('typing'), 'the contact was told we are typing after we turned typing indicators off'

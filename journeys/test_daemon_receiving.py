@@ -115,7 +115,49 @@ def a_contact_setting_the_disappearing_timer_shows_a_line_in_the_chat(page, worl
     page.wait_for('/disappearing/i.test(document.body.textContent) && /1 hour/i.test(document.body.textContent)', ARRIVAL_MS)
 
 
-SYSTEM_LINES = '[...document.querySelectorAll("[data-snowdrop=system-message]")].map((m) => m.textContent)'
+@journey(backend='daemon')
+def a_message_under_a_disappearing_timer_goes_when_its_time_is_up_after_it_is_read(page, world):
+    """A contact's message arrives under a 3 second timer in the open chat: it shows, and goes from the chat a few seconds after it was read, while the message before it stays."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('stays')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('stays'))
+    ada.says('here and gone', expire_timer=3)
+    page.wait_for(chat_shows('here and gone'), ARRIVAL_MS)
+    page.wait_for(chat_shows('here and gone', 0), 20000)
+    page.expect(chat_shows('stays'), 'the untimed message went too')
+
+
+@journey(backend='daemon')
+def a_voice_note_from_a_contact_is_drawn_as_a_voice_note(page, world):
+    """A contact sends a voice note: the chat draws it as a voice note (not a file card), with its caption."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('listen')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('listen'))
+    ada.sends_file('voice.aac', 'audio/aac', text='a voice note', voice_note=True)
+    page.wait_for(f'!!({message_with("a voice note")})', ARRIVAL_MS)
+    page.wait_for(f'!!({message_with("a voice note")}).querySelector("[class*=_voice_]")', ARRIVAL_MS)
+    page.expect(f'!({message_with("a voice note")}).querySelector("[data-audio]")', 'the voice note is drawn as an ordinary audio file')
+
+
+@journey(backend='daemon')
+def a_view_once_picture_says_to_open_it_on_the_phone_and_shows_no_picture(page, world):
+    """A contact sends a view-once picture: the chat says to open it on the phone and draws no picture."""
+    ada = world.contact('Ada')
+    page.open()
+    ada.says('one look')
+    open_chat(page, ada)
+    page.wait_for(chat_shows('one look'))
+    ada.sends_file('once.png', 'image/png', text='for your eyes', data=PNG, view_once=True)
+    page.wait_for(f'!!({message_with("for your eyes")})', ARRIVAL_MS)
+    page.wait_for(f'({message_with("for your eyes")}).textContent.includes("View-once")', ARRIVAL_MS)
+    page.expect(f'!({message_with("for your eyes")}).querySelector("img")', 'a view-once picture was drawn')
+
+
+SYSTEM_LINES ='[...document.querySelectorAll("[data-snowdrop=system-message]")].map((m) => m.textContent)'
 SAFETY_LINES = f'{SYSTEM_LINES}.filter((t) => t.includes("Safety Number with") && t.includes("has changed")).length'
 OTHER_LINES = f'{SYSTEM_LINES}.filter((t) => !t.includes("Safety Number with")).length'
 
