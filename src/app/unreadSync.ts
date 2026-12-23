@@ -5,7 +5,7 @@
  * Pulled out of `createSnowdrop.ts` so the debounce/change-only logic is
  * unit-testable on its own, without booting a whole Snowdrop instance or
  * faking `isTauri()` (createSnowdrop.test.ts never runs inside Tauri, so
- * this code path is otherwise untested there — see docs/DESKTOP.md).
+ * this code path is otherwise untested there — see docs/agents/DESKTOP.md).
  */
 import type { Cancel, Scheduler } from '@/core/lib';
 import type { ConversationId, LocalConversationState } from '@/core/domain';

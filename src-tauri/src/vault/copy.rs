@@ -1,4 +1,4 @@
-//! Per-file copy strategies for `sync` (docs/ENCRYPTION.md, "Sync"):
+//! Per-file copy strategies for `sync` (docs/agents/ENCRYPTION.md, "Sync"):
 //!
 //! - **`*.db` (SQLite):** [`copy_sqlite`] uses the online backup API, so a
 //!   consistent snapshot comes out even while signal-cli still has the
@@ -128,7 +128,7 @@ pub(crate) fn copy_locked(path: &Path) -> Result<Vec<u8>, Retry> {
 }
 
 /// OFD (`F_OFD_SETLK`) record locks: Linux-only, and the one the whole vault
-/// is scoped to (docs/ENCRYPTION.md: the runtime dir only exists where a
+/// is scoped to (docs/agents/ENCRYPTION.md: the runtime dir only exists where a
 /// RAM-backed directory is available, which today means Linux). Elsewhere,
 /// there's nothing to interoperate with signal-cli's own `FileChannel.lock`
 /// over, so locking is a no-op; the JSON parse check still applies.

@@ -238,7 +238,7 @@ export interface Attachment {
 
 /**
  * A custom emoji the sender delivered alongside this specific message (a
- * patched signal-cli extension; see docs/SIGNAL_CLI.md "Custom emoji").
+ * patched signal-cli extension; see docs/agents/SIGNAL_CLI.md "Custom emoji").
  * `name` is the `:name:` token used in `body`; `attachment` is its image,
  * downloadable through the normal attachment path (useAttachmentUrl).
  * Never carries the viewer's own collection for someone else's message —

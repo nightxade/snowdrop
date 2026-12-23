@@ -1,7 +1,7 @@
 /**
  * The recovery key itself, once created: the grouped code, Copy/Save
  * buttons, and the "type the last group to confirm" step
- * (docs/ENCRYPTION.md, "Recovery slot"). Shared by `StorageSetup` (first
+ * (docs/agents/ENCRYPTION.md, "Recovery slot"). Shared by `StorageSetup` (first
  * run) and Settings → Privacy & security (create/replace) — the caller owns
  * the surrounding heading and lede, since those differ by context; this is
  * only the part that was previously duplicated.

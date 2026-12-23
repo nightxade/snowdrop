@@ -125,7 +125,7 @@ import {
  * A plaintext-named, but storage-encrypted (it goes through the same
  * `storage` every other persisted key does — see `HydratedKeyValue`), flag
  * set when sign-out's `clearHistory()` fails after the vault has already
- * been signed out of (docs/ENCRYPTION.md, "Sign out"): the next boot unlocks
+ * been signed out of (docs/agents/ENCRYPTION.md, "Sign out"): the next boot unlocks
  * with the same key, so the old account's cache would otherwise survive.
  * `start()` below honours it before connecting.
  */
@@ -160,7 +160,7 @@ export interface SnowdropOptions {
   /** The transports to choose from (tests); defaults to `BUILTIN_BACKENDS`. */
   backends?: BackendRegistry;
   /**
-   * The plain config tier (docs/ENCRYPTION.md, "Two tiers"): the desktop app passes the folder it
+   * The plain config tier (docs/agents/ENCRYPTION.md, "Two tiers"): the desktop app passes the folder it
    * has read, and the settings that cannot name a person, conversation or message then live in its
    * files, not in `storage`. Omitted in the browser build, which keeps every setting in storage.
    */
@@ -214,7 +214,7 @@ export interface Snowdrop {
   /** The desktop app's signal-cli management; null in the browser. */
   desktop: DesktopAdmin | null;
   /**
-   * Encrypted storage (docs/ENCRYPTION.md): Settings → Privacy & security's
+   * Encrypted storage (docs/agents/ENCRYPTION.md): Settings → Privacy & security's
    * recovery key, passphrase, keyring and erase controls. The same admin
    * `StorageGate` used to unlock before this instance existed; null in the
    * browser, where there's no vault.
@@ -294,7 +294,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     });
   };
   if (isHydrated(storage)) cleanups.push(storage.onWriteError(reportSaveFailure));
-  // The plain config tier (docs/ENCRYPTION.md, "Two tiers"): read before this point and applied now,
+  // The plain config tier (docs/agents/ENCRYPTION.md, "Two tiers"): read before this point and applied now,
   // before anything reads the settings. From here the settings that cannot name a person,
   // conversation or message are written to the config folder, and `storage` holds only the rest.
   let configSync: ConfigSync | null = null;
@@ -437,7 +437,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   };
 
   // A plaintext mirror of theme/shell (the encrypted-storage bootstrap
-  // allow-list, docs/ENCRYPTION.md "Web cache"): the setup/unlock screens
+  // allow-list, docs/agents/ENCRYPTION.md "Web cache"): the setup/unlock screens
   // can read it straight from storage, before any vault is open, to paint
   // themselves in the user's theme instead of flashing the default one.
   let lastAppearanceBoot: string | undefined;
@@ -1001,7 +1001,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     stopPersistence: () => {
       // Flushes each binding, then unsubscribes it: nothing writes to
       // storage again after this (Settings → Privacy & security, Erase —
-      // docs/ENCRYPTION.md, "Erase" — must not let a later debounced write
+      // docs/agents/ENCRYPTION.md, "Erase" — must not let a later debounced write
       // or pagehide flush re-create what was just cleared). Also stops a
       // later `rebindToAccount` from creating a fresh binding.
       persistenceStopped = true;

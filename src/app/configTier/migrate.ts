@@ -1,6 +1,6 @@
 /**
  * First run of the config tier on a desktop that already has settings: moves the config-tier
- * keys out of the encrypted store into the config folder (docs/ENCRYPTION.md, "Two tiers").
+ * keys out of the encrypted store into the config folder (docs/agents/ENCRYPTION.md, "Two tiers").
  *
  * Safe to interrupt and idempotent, by order:
  *  1. themes and custom.css are written first (only where no file by that id or name exists);

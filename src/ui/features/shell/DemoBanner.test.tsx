@@ -1,5 +1,5 @@
 /**
- * The demo banner (PLAN §4.10): shown only while the mock backend is
+ * The demo banner: shown only while the mock backend is
  * running, and its button leaves the demo directly — no confirm dialog,
  * since clicking it is already the explicit intent.
  */

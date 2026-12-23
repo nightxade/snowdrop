@@ -164,7 +164,7 @@ export type StorageReason =
 /**
  * The storage state machine's status (src-tauri/src/storage.rs), the one
  * shape every `storage_*` command returns so the UI always re-renders from a
- * single source of truth (docs/ENCRYPTION.md).
+ * single source of truth (docs/agents/ENCRYPTION.md).
  */
 export interface StorageStatus {
   state: 'needsSetup' | 'locked' | 'unlocked' | 'unavailable';
@@ -181,7 +181,7 @@ export interface StorageStatus {
   /**
    * `true` once "Erase all local data" has run in this process: `state` is
    * `'needsSetup'`, but every other storage command refuses until the app
-   * restarts (docs/ENCRYPTION.md, "Erase").
+   * restarts (docs/agents/ENCRYPTION.md, "Erase").
    */
   restartRequired: boolean;
 }
@@ -203,7 +203,7 @@ export interface EraseResult {
 
 /**
  * Encrypted storage, as the bootstrap gate and the setup/unlock screens see
- * it (docs/ENCRYPTION.md, "UX"). Implemented by `src/platform/tauri`; the
+ * it (docs/agents/ENCRYPTION.md, "UX"). Implemented by `src/platform/tauri`; the
  * gate (`src/app/StorageGate.tsx`) is the only thing that calls it directly.
  */
 export interface StorageAdmin {
@@ -230,13 +230,13 @@ export interface StorageAdmin {
   webcacheKey(): Promise<string>;
   /**
    * Encrypts a history export under a passphrase the user typed, in Rust
-   * (docs/ENCRYPTION.md, "Encrypted history export"). Resolves with the
+   * (docs/agents/ENCRYPTION.md, "Encrypted history export"). Resolves with the
    * file's bytes as base64. Never log either argument.
    */
   encryptExport(passphrase: string, plaintext: string): Promise<string>;
   eraseAll(): Promise<EraseResult>;
   /**
-   * Signs out of Signal on this computer (docs/ENCRYPTION.md, "Sign out"):
+   * Signs out of Signal on this computer (docs/agents/ENCRYPTION.md, "Sign out"):
    * removes this computer's signal-cli vault (keys, sessions, contacts and
    * message history), but keeps `keys.json`, the keyring entry and every
    * Snowdrop setting — storage stays set up, so a restart finds it already
@@ -248,7 +248,7 @@ export interface StorageAdmin {
   /**
    * Restarts the whole app process. Only needed after `eraseAll`: the vault
    * bridge and the single-instance lock are one-shot per process
-   * (docs/ENCRYPTION.md, "Erase").
+   * (docs/agents/ENCRYPTION.md, "Erase").
    */
   restart(): Promise<void>;
 }

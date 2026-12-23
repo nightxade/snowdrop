@@ -1,6 +1,6 @@
 /**
  * Encryption-specific behaviour of IdbMessageRepository: what actually lands
- * on disk (docs/ENCRYPTION.md, "Web cache"), and the v1 → v2 migration that
+ * on disk (docs/agents/ENCRYPTION.md, "Web cache"), and the v1 → v2 migration that
  * clears the old plaintext schema rather than attempting an async-crypto
  * migration inside IndexedDB's versionchange transaction (see the "why" in
  * IdbMessageRepository.ts's file header).

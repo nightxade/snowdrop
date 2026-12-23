@@ -50,7 +50,7 @@ export async function storageKeyringStatus(ipc: TauriIpc = tauriIpc): Promise<Ke
   return validateKeyringStatus('storage_keyring_status', raw);
 }
 
-/** The storage state machine's status — the UI's one source of truth (docs/ENCRYPTION.md). */
+/** The storage state machine's status — the UI's one source of truth (docs/agents/ENCRYPTION.md). */
 export async function storageStatus(ipc: TauriIpc = tauriIpc): Promise<StorageStatus> {
   const raw = await ipc.invoke<unknown>('storage_status');
   return validateStorageStatus('storage_status', raw);
@@ -119,7 +119,7 @@ export async function storageEnrollKeyring(ipc: TauriIpc = tauriIpc): Promise<St
 
 /**
  * Base64 of the 32-byte web cache key, only while unlocked
- * (docs/ENCRYPTION.md, "Web cache"). Fetched once and imported as a
+ * (docs/agents/ENCRYPTION.md, "Web cache"). Fetched once and imported as a
  * non-extractable WebCrypto key; the raw bytes are then dropped.
  */
 export async function storageWebcacheKey(ipc: TauriIpc = tauriIpc): Promise<string> {
@@ -129,7 +129,7 @@ export async function storageWebcacheKey(ipc: TauriIpc = tauriIpc): Promise<stri
 
 /**
  * Encrypts a history export under a passphrase the user typed (Argon2id +
- * XChaCha20-Poly1305, in Rust: docs/ENCRYPTION.md, "Encrypted history
+ * XChaCha20-Poly1305, in Rust: docs/agents/ENCRYPTION.md, "Encrypted history
  * export"). Resolves with the file's bytes as base64. Never log either
  * argument.
  */
@@ -152,7 +152,7 @@ export async function storageEraseAll(ipc: TauriIpc = tauriIpc): Promise<EraseRe
 }
 
 /**
- * Signs out of Signal on this computer (docs/ENCRYPTION.md, "Sign out"):
+ * Signs out of Signal on this computer (docs/agents/ENCRYPTION.md, "Sign out"):
  * deletes the vault's manifests, blobs and runtime dir, but keeps
  * `keys.json` and the keyring entry. Like `storageEraseAll`, this latches a
  * restart-required state — call `appRestart` afterwards.
@@ -166,14 +166,14 @@ export async function storageSignOut(ipc: TauriIpc = tauriIpc): Promise<StorageS
  * Restarts the whole app process (`AppHandle::request_restart`,
  * src-tauri/src/commands.rs), through the normal exit.
  * Only needed after `storageEraseAll`: the vault bridge and the
- * single-instance lock are one-shot per process (docs/ENCRYPTION.md, "Erase").
+ * single-instance lock are one-shot per process (docs/agents/ENCRYPTION.md, "Erase").
  */
 export async function appRestart(ipc: TauriIpc = tauriIpc): Promise<void> {
   await ipc.invoke('app_restart');
 }
 
 /**
- * Answers the close handshake (docs/ENCRYPTION.md, "signal-cli vault"):
+ * Answers the close handshake (docs/agents/ENCRYPTION.md, "signal-cli vault"):
  * tells Rust it's safe to actually close/exit now. See
  * `./closeHandshake.ts`'s `onFlushBeforeClose`, which calls this after
  * running the frontend's own last-write-before-close work.

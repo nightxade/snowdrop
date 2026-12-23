@@ -1,6 +1,6 @@
 /**
  * Settings → Privacy & security's encryption controls (desktop only;
- * docs/ENCRYPTION.md, "UX" §4 and §5): status, recovery key, passphrase,
+ * docs/agents/ENCRYPTION.md, "UX" §4 and §5): status, recovery key, passphrase,
  * keyring and "Erase all local data". Shown only when `app.storageAdmin` is
  * set — the same pattern `ConnectionPage` uses for `DesktopConnectionRows`
  * with `app.desktop`.
@@ -143,7 +143,7 @@ function RecoverySection({
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [revealNudge, setRevealNudge] = useState(0);
 
-  // docs/ENCRYPTION.md, "Key hierarchy": removing a slot that would leave
+  // docs/agents/ENCRYPTION.md, "Key hierarchy": removing a slot that would leave
   // `keys.json` with zero of them (no keyring, recovery or passphrase) is
   // refused server-side; this disables the button pre-emptively instead of
   // letting someone hit that error.
@@ -671,7 +671,7 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
     setError(null);
     try {
       // Erase first: if it throws, persistence must keep running so settings
-      // keep saving. Only stop persistence (docs/ENCRYPTION.md, "Erase")
+      // keep saving. Only stop persistence (docs/agents/ENCRYPTION.md, "Erase")
       // once the erase has actually succeeded — any encrypted value a
       // lingering debounced write (or the pagehide flush on restart)
       // re-creates afterward is dropped on the next boot anyway, by

@@ -1,5 +1,5 @@
 //! The vault manifest: `{ generation, entries: { relpath: { blob, size,
-//! mtime_ns, sha256 } } }` (docs/ENCRYPTION.md, "signal-cli vault"), sealed
+//! mtime_ns, sha256 } } }` (docs/agents/ENCRYPTION.md, "signal-cli vault"), sealed
 //! under AAD `"snowdrop/vault/manifest/v1" || vault_id`. The generation
 //! number lives inside the plaintext, not the AAD, since it's exactly the
 //! thing a restore needs to read before it knows which file it opened.

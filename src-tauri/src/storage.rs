@@ -1,4 +1,4 @@
-//! The storage state machine (docs/ENCRYPTION.md, "Implementation plan",
+//! The storage state machine (docs/agents/ENCRYPTION.md, "Implementation plan",
 //! step 4): `NeedsSetup → Locked → Unlocked`, plus `Unavailable` when
 //! nothing can proceed at all (no RAM dir, or another instance already
 //! running). Tauri commands are the thin binding layer in `commands.rs`;
@@ -36,7 +36,7 @@ pub type RuntimeDirResolver = Box<dyn Fn() -> Result<PathBuf, Error> + Send + Sy
 /// released — the whole point being that nothing here can still be holding
 /// storage's own lock while a hook reaches back into `Service`, which takes
 /// its own lock to stop the backend, while `Service::connect` holds that
-/// same lock across a call back into storage (docs/ENCRYPTION.md, "Erase";
+/// same lock across a call back into storage (docs/agents/ENCRYPTION.md, "Erase";
 /// this is the deadlock `begin_erase`/`finish_erase` avoid).
 pub type EraseHook = Arc<dyn Fn() + Send + Sync>;
 
@@ -54,7 +54,7 @@ pub struct StoragePaths {
     /// Whether `SNOWDROP_SIGNAL_CLI_DATA` pointed signal-cli somewhere
     /// outside Snowdrop's management when the app started (`lib.rs`'s
     /// `data_dir` resolution) — that data is never Snowdrop's to encrypt or
-    /// migrate (docs/ENCRYPTION.md, "Not covered"). Read once at startup and
+    /// migrate (docs/agents/ENCRYPTION.md, "Not covered"). Read once at startup and
     /// carried in here, the same way `vault::runtime::resolve_with` takes
     /// its environment lookup as a parameter rather than reading it live:
     /// the real value can never change during a run, and a live read would
@@ -85,7 +85,7 @@ impl StoragePaths {
 }
 
 /// An existing plaintext `<app data>/signal-cli/` left by a build that
-/// predates the vault (docs/ENCRYPTION.md, "Migration").
+/// predates the vault (docs/agents/ENCRYPTION.md, "Migration").
 fn legacy_signal_cli_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("signal-cli")
 }
@@ -102,7 +102,7 @@ fn bin_dir(app_data_dir: &Path) -> PathBuf {
 
 /// Whether `<app data>/signal-cli/` looks like signal-cli's own plaintext
 /// *data* dir, left by a build that predates the vault
-/// (docs/ENCRYPTION.md, "Migration") — not just any directory happening to
+/// (docs/agents/ENCRYPTION.md, "Migration") — not just any directory happening to
 /// exist at that path. signal-cli's own layout is exactly `data/`,
 /// `attachments/`, `avatars/`, `stickers/` (`PathConfig.createDefault`
 /// upstream), so this requires a `data/` *subdirectory* specifically.
@@ -195,18 +195,18 @@ enum StorageState {
     /// nothing had ever been set up — the vault bridge and the
     /// single-instance lock are one-shot per process either way, so only a
     /// fresh process can actually return to `NeedsSetup`
-    /// (docs/ENCRYPTION.md, "Erase").
+    /// (docs/agents/ENCRYPTION.md, "Erase").
     Erased,
     /// Terminal for this process: [`StorageService::sign_out`] has run.
     /// Like `Erased`, every other command refuses until a restart — but
     /// unlike `Erased`, `keys.json` and the keyring entry are left alone, so
     /// a fresh process finds storage already set up (and, with a working
     /// keyring, unlocks the same way it did before) around a freshly empty
-    /// vault (docs/ENCRYPTION.md, "Sign out").
+    /// vault (docs/agents/ENCRYPTION.md, "Sign out").
     SignedOut,
 }
 
-/// The one JSON shape every storage command returns (docs/ENCRYPTION.md;
+/// The one JSON shape every storage command returns (docs/agents/ENCRYPTION.md;
 /// task contract). `reason` is only present for `locked`/`unavailable`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -227,7 +227,7 @@ pub struct StorageStatus {
     /// `true` only once [`StorageService::erase_all`] has run in this
     /// process: `state` still reads `"needsSetup"` (nothing is actually
     /// configured any more), but every other command refuses until the app
-    /// restarts (docs/ENCRYPTION.md, "Erase").
+    /// restarts (docs/agents/ENCRYPTION.md, "Erase").
     pub restart_required: bool,
 }
 
@@ -589,7 +589,7 @@ impl<S: SecretStore> StorageService<S> {
         Ok(self.build_status())
     }
 
-    /// The 32-byte web cache key, only while `Unlocked` (docs/ENCRYPTION.md,
+    /// The 32-byte web cache key, only while `Unlocked` (docs/agents/ENCRYPTION.md,
     /// "Web cache").
     pub fn webcache_key(&self) -> Option<[u8; 32]> {
         match &self.state {
@@ -618,7 +618,7 @@ impl<S: SecretStore> StorageService<S> {
         Ok((vault, runtime_dir, lock))
     }
 
-    /// Phase 1 of `storage_erase_all` (docs/ENCRYPTION.md, "Erase"):
+    /// Phase 1 of `storage_erase_all` (docs/agents/ENCRYPTION.md, "Erase"):
     /// validates the confirmation string and, before anything on disk is
     /// touched, captures the keyring account `keys.json` currently names —
     /// once `keys_path` is gone there's no other way to know which account
@@ -664,7 +664,7 @@ impl<S: SecretStore> StorageService<S> {
         // crate exposes no cross-backend way to enumerate every
         // `keyslot-*` account for this service, so any other leftover from
         // an aborted enrolment is simply left behind — harmless, since
-        // nothing references it (docs/ENCRYPTION.md, "Key hierarchy").
+        // nothing references it (docs/agents/ENCRYPTION.md, "Key hierarchy").
         if let Some(entry) = prep.keyring_entry {
             if let Err(e) = self.keyring_slot.delete(&entry) {
                 failures.push(format!("keyring entry: {e}"));
@@ -678,7 +678,7 @@ impl<S: SecretStore> StorageService<S> {
         if let Some(log_file) = self.paths.log_file.clone() {
             remove_log_files_best_effort(&log_file, &mut failures);
         }
-        // The plain config folder too (docs/ENCRYPTION.md, "Two tiers"). A symlink to a dotfiles
+        // The plain config folder too (docs/agents/ENCRYPTION.md, "Two tiers"). A symlink to a dotfiles
         // folder is only unlinked; sign-out leaves all of it.
         if let Some(config_dir) = self.paths.config_dir.clone() {
             failures.extend(crate::configdir::erase_config_dir(&config_dir));
@@ -793,7 +793,7 @@ impl<S: SecretStore> StorageService<S> {
         }
     }
 
-    /// docs/ENCRYPTION.md, "Migration": syncs the legacy dir straight into
+    /// docs/agents/ENCRYPTION.md, "Migration": syncs the legacy dir straight into
     /// the vault (`Vault::sync` takes any dir, not just the real runtime
     /// one, and only ever reads `ALLOWED_TOP_DIRS` out of it — see that
     /// constant's docs), verifies by restoring into a scratch spot under the
@@ -906,7 +906,7 @@ fn is_sync_sidecar(name: &str) -> bool {
 /// (`vault::ALLOWED_TOP_DIRS` — the only ones `Vault::sync` ever reads) made
 /// it into `restored_dir` with the same content. SQLite databases are
 /// exempted from the byte-for-byte check: the online backup API
-/// (docs/ENCRYPTION.md, "Sync") folds in any WAL content, so a `.db` file's
+/// (docs/agents/ENCRYPTION.md, "Sync") folds in any WAL content, so a `.db` file's
 /// bytes can legitimately differ from the original even though the data is
 /// unchanged. Every other file must match exactly.
 fn verify_migration(legacy_dir: &Path, restored_dir: &Path) -> Result<(), Error> {

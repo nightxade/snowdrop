@@ -1,5 +1,5 @@
 /**
- * Create/Edit Space suggestions (PLAN §4.2): conversations that share the
+ * Create/Edit Space suggestions: conversations that share the
  * most members with what's already picked. With nothing picked, the most
  * recently active groups not yet in a space. Pure, for tests.
  */

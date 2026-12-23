@@ -13,7 +13,7 @@ export async function disposeAll(): Promise<void> {
   for (const h of live.splice(0)) await h.dispose();
 }
 
-/** Makes `matchMedia` report the given layout (breakpoints from PLAN §4.1). */
+/** Makes `matchMedia` report the given layout. */
 export function setViewport(width: number): void {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,

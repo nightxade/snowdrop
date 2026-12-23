@@ -253,7 +253,7 @@ describe('UnlockScreen: no recovery and no passphrase', () => {
     expect(eraseAll).toHaveBeenCalledTimes(1);
     expect(onStatusChange).toHaveBeenCalledWith(expect.objectContaining({ state: 'needsSetup' }));
     // Matches EncryptionSection's erase flow: the app restarts afterwards
-    // (docs/ENCRYPTION.md, "Erase").
+    // (docs/agents/ENCRYPTION.md, "Erase").
     expect(restart).toHaveBeenCalledTimes(1);
   });
 

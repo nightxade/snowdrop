@@ -1,5 +1,5 @@
 """
-Randomised user journeys that check invariants (see docs/ARCHITECTURE.md, Testing, Journeys).
+Randomised user journeys that check invariants (see docs/agents/ARCHITECTURE.md, Testing, Journeys).
 
 A seeded random walk of real user actions (clicks, keys, wheel, resizes) interleaved with
 live events (arrivals, receipts, typing, a catch-up with backlog) against the demo world.

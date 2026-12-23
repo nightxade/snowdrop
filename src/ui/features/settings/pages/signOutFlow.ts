@@ -1,5 +1,5 @@
 /**
- * Signing out (docs/ENCRYPTION.md, "Sign out"; README, "Signing out"): pure
+ * Signing out (docs/agents/ENCRYPTION.md, "Sign out"; README, "Signing out"): pure
  * so the three flows — and their ordering — are unit-tested without
  * mounting `SignOutDialog`. Which flow applies is read straight off the
  * running backend (`app/backends.ts`), the same way `ConnectionPage` and
@@ -95,7 +95,7 @@ export async function disconnectExternalDaemon(app: ReloadApp): Promise<void> {
  * already succeeded — including `storageAdmin.signOut()` — but the restart
  * IPC itself rejected. There is nothing left to retry but the restart
  * itself: `SignOutDialog` catches this specifically to offer a "Restart
- * Snowdrop" fallback instead of re-enabling "Sign out" (docs/ENCRYPTION.md,
+ * Snowdrop" fallback instead of re-enabling "Sign out" (docs/agents/ENCRYPTION.md,
  * "Sign out").
  */
 export class SignOutRestartFailed extends Error {
@@ -119,7 +119,7 @@ type DesktopSignOutApp = Pick<AppServices, 'storageAdmin'> & {
 };
 
 /**
- * "Sign out" of signal-cli run by the desktop app itself (docs/ENCRYPTION.md,
+ * "Sign out" of signal-cli run by the desktop app itself (docs/agents/ENCRYPTION.md,
  * "Sign out"). Order matters:
  *
  * 1. the backend/account choice is cleared first (Settings → Connection

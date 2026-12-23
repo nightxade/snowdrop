@@ -1,5 +1,5 @@
 /**
- * Encrypted localStorage (docs/ENCRYPTION.md, "Web cache").
+ * Encrypted localStorage (docs/agents/ENCRYPTION.md, "Web cache").
  *
  * localStorage's API is synchronous but a `RecordCipher` is async (WebCrypto
  * never blocks). So `hydrateKeyValue` runs once, after unlock: it decrypts

@@ -20,7 +20,7 @@ export function normaliseAccount(value: string): string {
   return UUID.test(v) ? v.toLowerCase() : v.replace(/[\s()-]/gu, '');
 }
 
-/** Single-account daemons can't say whose they are: ask (PLAN §4.10, `account-required`). */
+/** Single-account daemons can't say whose they are: ask (`account-required`). */
 export function AccountPrompt({ onSubmit }: { onSubmit: (account: string) => void }) {
   const [value, setValue] = useState('');
   const [touched, setTouched] = useState(false);

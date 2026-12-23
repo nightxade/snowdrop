@@ -1,5 +1,5 @@
 //! System tray icon, its unread badge, and the close-to-tray decision. See
-//! docs/DESKTOP.md, "System tray and badges".
+//! docs/agents/DESKTOP.md, "System tray and badges".
 //!
 //! Three independent pieces, in order below:
 //!

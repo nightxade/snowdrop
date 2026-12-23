@@ -1,5 +1,5 @@
 //! The signal-cli vault: pure filesystem logic that persists the RAM-backed
-//! signal-cli runtime dir as an encrypted blob store (docs/ENCRYPTION.md,
+//! signal-cli runtime dir as an encrypted blob store (docs/agents/ENCRYPTION.md,
 //! "signal-cli vault"). No Tauri commands and no service wiring live here —
 //! that's the storage service (task 4), which wires a [`VaultSession`] into
 //! the signal-cli process lifecycle. This module knows how to `open` a vault
@@ -87,7 +87,7 @@ pub(crate) fn is_allowlisted(relpath: &str) -> bool {
 }
 
 /// The crash-recovery marker's file name, written directly in the runtime
-/// dir by `session::VaultSession::start` (docs/ENCRYPTION.md, "Crash
+/// dir by `session::VaultSession::start` (docs/agents/ENCRYPTION.md, "Crash
 /// recovery"). Named here, not in `session`, so `sync`'s walk can skip it
 /// without a dependency between the two sibling modules — a marker must
 /// never end up as a tracked manifest entry.
@@ -154,7 +154,7 @@ impl Vault {
     /// — the plain behaviour, right for every caller here (none hydrates
     /// media lazily). [`VaultSession`] is the one caller that can't use
     /// this: it calls [`sync::sync_walked`] directly with a predicate that
-    /// also keeps a not-yet-hydrated media relpath (docs/ENCRYPTION.md,
+    /// also keeps a not-yet-hydrated media relpath (docs/agents/ENCRYPTION.md,
     /// "Sync", "Attachment budget").
     pub fn sync(&self, runtime_dir: &Path) -> Result<SyncReport, Error> {
         sync::sync(self, runtime_dir, |_| false)

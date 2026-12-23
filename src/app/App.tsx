@@ -101,7 +101,7 @@ export function App({ onBackendChange }: AppProps) {
       </Suspense>
     );
   }
-  // signal-cli without a usable account: link this device, or name the account (PLAN §4.10).
+  // signal-cli without a usable account: link this device, or name the account.
   // In the desktop app, also: no signal-cli program to run.
   if (screen === 'connection-setup' && setupReason !== null) {
     return (

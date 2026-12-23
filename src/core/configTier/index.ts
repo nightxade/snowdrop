@@ -1,5 +1,5 @@
 /**
- * The window's view of the plain config tier (src-tauri/src/configdir.rs; docs/ENCRYPTION.md,
+ * The window's view of the plain config tier (src-tauri/src/configdir.rs; docs/agents/ENCRYPTION.md,
  * "Two tiers"). A port, so the Tauri adapter, an in-memory double (tests) and the journey bridge
  * all fit. The logic that uses it lives in src/app/configTier.
  */

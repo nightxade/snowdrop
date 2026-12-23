@@ -204,7 +204,7 @@ export function rebindScopedStore<FullState extends Data, Data extends { seeded:
   const target = scopedSchema(schema, scope);
   const existingRaw = storage.getItem(target.key);
   // Only what was written under the pending placeholder (an account not yet known) is folded in.
-  // A real account's state is never merged into another's (docs/DECISIONS.md, R4/V8): the new
+  // A real account's state is never merged into another's (docs/agents/DECISIONS.md, R4/V8): the new
   // scope then simply loads its own data, or starts from defaults.
   const foldsIn = isPendingScope(previousScope) || previousScope === scope;
   const incoming = foldsIn ? select(store.getState()) : schema.defaults();

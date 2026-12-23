@@ -3,8 +3,8 @@
  *
  * - The browser build, and the desktop app until it has read its config folder, use
  *   `APPEARANCE_BOOT_KEY`: the plaintext `{ themeId, shell }` mirror kept for exactly this
- *   (docs/ENCRYPTION.md, "Web cache"; `core/persistence/hydratedKeyValue.ts`).
- * - The desktop app then reads the config tier (docs/ENCRYPTION.md, "Two tiers"): plain files that
+ *   (docs/agents/ENCRYPTION.md, "Web cache"; `core/persistence/hydratedKeyValue.ts`).
+ * - The desktop app then reads the config tier (docs/agents/ENCRYPTION.md, "Two tiers"): plain files that
  *   need no vault key, so the unlock screen paints in the user's real look, accent, custom theme
  *   and CSS included, instead of flashing the default one.
  */

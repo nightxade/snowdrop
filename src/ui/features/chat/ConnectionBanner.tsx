@@ -8,8 +8,8 @@ import { friendlyAppError } from '@/ui/lib/connectionErrors';
 import styles from './ConnectionBanner.module.css';
 
 /**
- * Slim banner at the top of the chat column when the connection degrades
- * (PLAN §4.10). The raw detail is never shown here, only the mapped copy —
+ * Slim banner at the top of the chat column when the connection degrades.
+ * The raw detail is never shown here, only the mapped copy —
  * and it's never logged here either: SyncService already logged it once,
  * at the right level, when the failure happened (see
  * `wasConnectionErrorReported`); logging it again on every render this

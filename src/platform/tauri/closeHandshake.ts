@@ -1,5 +1,5 @@
 /**
- * The close handshake (docs/ENCRYPTION.md, "signal-cli vault" — the last
+ * The close handshake (docs/agents/ENCRYPTION.md, "signal-cli vault" — the last
  * write isn't lost): `lib.rs` intercepts the main window's close, emits
  * `snowdrop://flush-before-close`, and waits for the `app_close_ready`
  * command before actually exiting (with its own 3s fallback if nothing ever

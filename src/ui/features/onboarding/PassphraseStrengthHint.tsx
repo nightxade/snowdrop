@@ -1,5 +1,5 @@
 /**
- * A rough passphrase strength hint (docs/ENCRYPTION.md, "Passphrase slot").
+ * A rough passphrase strength hint (docs/agents/ENCRYPTION.md, "Passphrase slot").
  * Shared by `StorageSetup` (first run) and Settings → Privacy & security
  * (add/change passphrase), so both read the same way.
  */

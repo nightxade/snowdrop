@@ -7,7 +7,7 @@ import { OnboardingShell } from './OnboardingShell';
 import setupStyles from './Setup.module.css';
 
 export interface StorageUnavailableProps {
-  /** `'alreadyRunning'` or `'noRamDir'` (docs/ENCRYPTION.md, "signal-cli vault" and "Keyring availability"). */
+  /** `'alreadyRunning'` or `'noRamDir'` (docs/agents/ENCRYPTION.md, "signal-cli vault" and "Keyring availability"). */
   reason: StorageReason | null;
   onRetry: () => Promise<void>;
 }

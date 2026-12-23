@@ -4,7 +4,7 @@ import { Button } from '@/ui/primitives';
 import styles from './DemoBanner.module.css';
 
 /**
- * Persistent reminder that the running backend is the demo (PLAN §4.10): a
+ * Persistent reminder that the running backend is the demo: a
  * slim, non-dismissible strip above the shell with a one-click way out. The
  * button's intent is explicit, so it leaves straight away — no confirm
  * dialog, unlike the Settings → "Sign out…" entry point for the same flow.

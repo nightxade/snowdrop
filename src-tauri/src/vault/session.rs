@@ -1,5 +1,5 @@
 //! Orchestrates restore, sync and crash recovery around the signal-cli
-//! runtime dir (docs/ENCRYPTION.md, "signal-cli vault", "Attachment
+//! runtime dir (docs/agents/ENCRYPTION.md, "signal-cli vault", "Attachment
 //! budget", "Crash recovery"). The Tauri commands and the signal-cli
 //! service wiring live elsewhere (`vault_bridge`, `service`); this is where
 //! the three pieces (`Vault`, the RAM-backed runtime dir, the instance
@@ -35,14 +35,14 @@ use super::{from_hex, io_err, restore, to_hex, validate_relpath, write_secure_fi
 
 /// Manifest relpath prefixes [`VaultSession::start`] never restores up
 /// front: the bulk of a vault's bytes, hydrated instead by
-/// [`VaultSession::ensure_media`] on demand (docs/ENCRYPTION.md,
+/// [`VaultSession::ensure_media`] on demand (docs/agents/ENCRYPTION.md,
 /// "Attachment budget").
 pub const MEDIA_PREFIXES: &[&str] = &["attachments/", "avatars/", "stickers/"];
 
-/// Default runtime media budget (docs/ENCRYPTION.md, "Attachment budget").
+/// Default runtime media budget (docs/agents/ENCRYPTION.md, "Attachment budget").
 pub const DEFAULT_MEDIA_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
 /// Default idle time before an already-synced media file is eligible for
-/// eviction (docs/ENCRYPTION.md, "Attachment budget").
+/// eviction (docs/agents/ENCRYPTION.md, "Attachment budget").
 pub const DEFAULT_MEDIA_IDLE: Duration = Duration::from_secs(10 * 60);
 
 fn is_media(relpath: &str) -> bool {
@@ -167,7 +167,7 @@ fn relock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The in-memory media bookkeeping, behind `Inner::state`.
 #[derive(Default)]
 struct MediaState {
-    /// In-memory only, per docs/ENCRYPTION.md's "Attachment budget": lost on
+    /// In-memory only, per docs/agents/ENCRYPTION.md's "Attachment budget": lost on
     /// restart, which just means every media file looks freshly accessed
     /// again right after a restore — never a correctness problem, since
     /// `evict_media` only ever removes files already safely in the vault.
@@ -178,7 +178,7 @@ struct MediaState {
     /// in-memory only, lost on restart exactly like `last_access` — a fresh
     /// session has hydrated nothing yet, so starting empty is always
     /// correct, never a reason a real deletion could be missed
-    /// (docs/ENCRYPTION.md, "Sync").
+    /// (docs/agents/ENCRYPTION.md, "Sync").
     ///
     /// `sync` consults this to tell a media relpath signal-cli genuinely
     /// deleted (materialized, now gone: drop it) from one this session
@@ -290,7 +290,7 @@ impl SessionHandle {
         state.materialized_media.insert(relpath.to_string());
     }
 
-    /// Syncs the runtime dir into the vault (docs/ENCRYPTION.md, "Sync",
+    /// Syncs the runtime dir into the vault (docs/agents/ENCRYPTION.md, "Sync",
     /// "When to sync"). Unlike [`Vault::sync`](super::Vault::sync), a media
     /// relpath absent from the runtime dir is only treated as deleted once
     /// this session has actually seen it materialized there. Does nothing on
@@ -337,7 +337,7 @@ impl SessionHandle {
     }
 
     /// Hydrates `relpath` into the runtime dir if it's missing there but
-    /// present in the vault's manifest (docs/ENCRYPTION.md, "Attachment
+    /// present in the vault's manifest (docs/agents/ENCRYPTION.md, "Attachment
     /// budget"): decrypts it in place, verified, exactly like a full
     /// restore verifies every entry. Returns whether it actually restored
     /// anything — `false` when the file was already there, when the
@@ -387,7 +387,7 @@ impl SessionHandle {
     }
 
     /// Evicts already-synced, idle media once the runtime media total
-    /// exceeds `budget_bytes` (docs/ENCRYPTION.md, "Attachment budget"):
+    /// exceeds `budget_bytes` (docs/agents/ENCRYPTION.md, "Attachment budget"):
     /// oldest-accessed first, stopping as soon as the total is back under
     /// budget. A media file is only ever a candidate if it's tracked in the
     /// current manifest with matching size, mtime and sha256 — an unsynced
@@ -445,7 +445,7 @@ impl SessionHandle {
             fs::remove_file(&entry.path).map_err(|e| io_err(&entry.path, e))?;
             state.last_access.remove(&entry.relpath);
             // No longer materialized: the next sync must not treat its
-            // absence as a real deletion (docs/ENCRYPTION.md, "Sync").
+            // absence as a real deletion (docs/agents/ENCRYPTION.md, "Sync").
             state.materialized_media.remove(&entry.relpath);
             drop(state);
             remaining -= entry.len;
@@ -569,7 +569,7 @@ impl VaultSession {
 
         // Clean up any manifest entry left over from before `ALLOWED_TOP_DIRS`
         // existed — in particular one pointing at an installed signal-cli
-        // binary rather than its data (docs/ENCRYPTION.md, "Migration") —
+        // binary rather than its data (docs/agents/ENCRYPTION.md, "Migration") —
         // right at the start of every session rather than waiting on
         // ordinary sync activity to notice it's gone from the runtime dir.
         match vault.purge_non_allowlisted() {

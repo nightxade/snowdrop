@@ -18,7 +18,7 @@
   border-radius: var(--snowdrop-radius-xs);
 }
 
-/* Small buttons look small but keep a 32px hit target (PLAN §4.12). */
+/* Small buttons look small but keep a 32px hit target. */
 .button[data-size='sm']::before {
   content: '';
   position: absolute;

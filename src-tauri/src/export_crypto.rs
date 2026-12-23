@@ -1,5 +1,5 @@
 //! Passphrase-encrypted history exports (Settings → Data & storage →
-//! Export history; docs/ENCRYPTION.md, "Encrypted history export").
+//! Export history; docs/agents/ENCRYPTION.md, "Encrypted history export").
 //!
 //! The same primitives as the passphrase keyslot — Argon2id for the key,
 //! XChaCha20-Poly1305 (via [`aead`]) for the data — around a small,

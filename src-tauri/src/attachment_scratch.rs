@@ -1,4 +1,4 @@
-//! Where a file waits on its way to signal-cli (docs/ENCRYPTION.md, "Outgoing attachments").
+//! Where a file waits on its way to signal-cli (docs/agents/ENCRYPTION.md, "Outgoing attachments").
 //!
 //! A big file sent as a base64 `data:` URI inside one JSON-RPC line made signal-cli's reader refuse the line (and, before
 //! its patch 0030, exit). `send` also takes a file *path*, so the desktop shell stages the bytes in a private scratch

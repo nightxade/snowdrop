@@ -14,7 +14,7 @@ type Resolve = (name: string) => string | undefined;
  * (`sentEmoji`: references to images the repository keeps once each, so removing
  * or replacing an emoji in your collection leaves what you already sent as it was); one sent before
  * that was kept falls back to your collection. Received messages use only the emoji delivered with that
- * message (patches/signal-cli's custom-emoji extension, docs/SIGNAL_CLI.md),
+ * message (patches/signal-cli's custom-emoji extension, docs/agents/SIGNAL_CLI.md),
  * never your collection, which says nothing about what the sender meant.
  *
  * Delivered emoji download through the normal attachment path, one hidden

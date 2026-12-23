@@ -2,7 +2,7 @@
  * Zoom and text size, as the Appearance page, the zoom keys and the engine share them.
  *
  * The stored `appearance.zoom` is the number the user sees (1 = "100%"); the page is scaled by that
- * times `ZOOM_BASE`, so the user-facing 100% is what used to be 90% (DECISIONS H18a).
+ * times `ZOOM_BASE`, so the user-facing 100% is what used to be 90% (DECISIONS H18b).
  */
 
 /** The scale under the user's zoom: 100% in the UI renders as the old 90%. */

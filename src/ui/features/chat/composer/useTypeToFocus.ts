@@ -3,7 +3,7 @@ import { conversationFocusPolicyActive, describeFocus, useStores } from '@/ui/ho
 
 /**
  * Typing a printable character while nothing text-like has focus sends it
- * to the composer (PLAN §4.11). Menus, dialogs and listboxes keep their own
+ * to the composer. Menus, dialogs and listboxes keep their own
  * typeahead, and keys something else already handled are left alone.
  *
  * Off entirely while a conversation-focus policy is active (Vim mode's

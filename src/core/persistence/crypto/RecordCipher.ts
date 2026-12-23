@@ -1,6 +1,6 @@
 /**
  * The seam between persistence (IndexedDB, localStorage) and encryption
- * (docs/ENCRYPTION.md, "Web cache"). Callers never touch WebCrypto directly:
+ * (docs/agents/ENCRYPTION.md, "Web cache"). Callers never touch WebCrypto directly:
  * they hand a record's bytes and an AAD string to `encrypt`/`decrypt`, or an
  * id to `blindId`, and never see a key.
  *

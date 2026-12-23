@@ -24,7 +24,7 @@ export interface StorageSetupProps {
 }
 
 /**
- * First run, before linking (docs/ENCRYPTION.md, "UX" §1): "Protect your
+ * First run, before linking (docs/agents/ENCRYPTION.md, "UX" §1): "Protect your
  * data", then a recovery-key suggestion. Two internal steps, like
  * `Welcome`'s choose/connect — the caller only hears about it once both are
  * done.

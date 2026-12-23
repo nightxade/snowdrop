@@ -53,7 +53,7 @@ const adapterZones = ['mock', 'signal-cli'].map((adapter) => ({
   message: 'Backend adapters may only be imported by the composition root (src/app).',
 }));
 
-/** Architecture boundaries from docs/PLAN.md §3. Applies to all source files. */
+/** Architecture boundaries from docs/agents/ARCHITECTURE.md, "Layers and dependency rules". Applies to all source files. */
 const boundaryZones = [
   {
     target: src('core'),
@@ -155,7 +155,7 @@ const BACKEND_VALUES = {
 
 const NO_DEFAULT_EXPORT = {
   selector: 'ExportDefaultDeclaration',
-  message: 'Use named exports only (PLAN §7).',
+  message: 'Use named exports only.',
 };
 
 /**

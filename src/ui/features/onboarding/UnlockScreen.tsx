@@ -19,7 +19,7 @@ export interface UnlockScreenProps {
 const ERASE_WORD = 'ERASE';
 
 /**
- * Shown while storage is locked (docs/ENCRYPTION.md, "UX" §3): no keyring
+ * Shown while storage is locked (docs/agents/ENCRYPTION.md, "UX" §3): no keyring
  * service, a locked or empty keyring, or passphrase mode. Purely controlled
  * by `status` — a status change (unlock, retry, erase) is reported upward
  * and `StorageGate` re-routes from the new status.
@@ -178,7 +178,7 @@ export function UnlockScreen({ status, admin, onStatusChange }: UnlockScreenProp
           </div>
         ) : (
           // Either no recovery key/passphrase and no keyring angle left to
-          // try (docs/ENCRYPTION.md, "UX" §3), or the keyring secret itself
+          // try (docs/agents/ENCRYPTION.md, "UX" §3), or the keyring secret itself
           // is gone — a re-check might still turn it up, but starting over
           // is the reliable way forward, so it leads here.
           <div className={setupStyles.actions}>
@@ -244,7 +244,7 @@ function StartFreshDialog({
       // still show "Restart Snowdrop to finish" from `restartRequired`
       // rather than leaving this dialog spinning.
       onErased(result.status);
-      // One-shot per process (docs/ENCRYPTION.md, "Erase") — matches
+      // One-shot per process (docs/agents/ENCRYPTION.md, "Erase") — matches
       // EncryptionSection's DangerZone erase flow.
       await admin.restart();
     } catch (e) {

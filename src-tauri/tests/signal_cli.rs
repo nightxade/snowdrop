@@ -679,7 +679,7 @@ async fn vault_backed_service_spawns_into_the_runtime_dir_and_stops_signal_cli_b
     let cwd = svc.request("cwd", None, Duration::from_secs(10)).await.unwrap();
     assert_eq!(PathBuf::from(cwd["result"]["cwd"].as_str().unwrap()), dir.join("runtime").canonicalize().unwrap());
     // The managed child's pid file landed in the vault's runtime dir, never
-    // in the plaintext fallback (docs/ENCRYPTION.md: "Snowdrop never lets
+    // in the plaintext fallback (docs/agents/ENCRYPTION.md: "Snowdrop never lets
     // its folder exist on disk in plaintext").
     assert!(dir.join("runtime/fake.pid").exists());
     assert!(!dir.join("plaintext-should-not-be-used").exists());

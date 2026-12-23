@@ -1,4 +1,4 @@
-//! The single-instance lock (docs/ENCRYPTION.md, "Restore", step 1):
+//! The single-instance lock (docs/agents/ENCRYPTION.md, "Restore", step 1):
 //! `<app data>/snowdrop.lock`, taken exclusively and non-blocking so a
 //! second Snowdrop instance fails fast instead of waiting on the first.
 //!

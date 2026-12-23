@@ -47,7 +47,7 @@ interface NavPage extends SettingsPageMeta {
 const isPageId = (id: string): id is SettingsPageId => (PAGE_IDS as readonly string[]).includes(id);
 
 /**
- * Full-screen settings (PLAN §4.9): grouped nav, search across every page,
+ * Full-screen settings: grouped nav, search across every page,
  * and changes that apply as made. Only a page whose change reaches Signal or restarts the
  * backend commits explicitly (Profile, Connection), through one shared UnsavedBar (DECISIONS
  * T20). Lazy-loaded from the modal host.

@@ -31,7 +31,7 @@ if (!container) throw new Error('Missing #root element');
 const onCaughtError = () => {};
 
 if (isTauri()) {
-  // The desktop app's data is encrypted at rest (docs/ENCRYPTION.md):
+  // The desktop app's data is encrypted at rest (docs/agents/ENCRYPTION.md):
   // `StorageGate` owns everything that has to happen before a Snowdrop
   // instance — needing setup, locked, or unavailable — can even exist.
   const report = installTerminalErrorLog();

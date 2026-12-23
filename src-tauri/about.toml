@@ -1,5 +1,5 @@
 # Config for `cargo about generate` (see package.json's `notices:rust` script
-# and docs/DESKTOP.md). Regenerates src-tauri/THIRD_PARTY_NOTICES-rust.txt.
+# and docs/agents/DESKTOP.md). Regenerates src-tauri/THIRD_PARTY_NOTICES-rust.txt.
 accepted = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",

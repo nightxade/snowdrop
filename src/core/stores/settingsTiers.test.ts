@@ -1,6 +1,6 @@
 /**
  * The classification of every persisted setting into the plain, watched config tier or the
- * encrypted private tier (docs/ENCRYPTION.md, "Two tiers"). The rule: config only if the value
+ * encrypted private tier (docs/agents/ENCRYPTION.md, "Two tiers"). The rule: config only if the value
  * cannot name or reveal a person, conversation or message; unknown means private.
  */
 import { describe, expect, it } from 'vitest';

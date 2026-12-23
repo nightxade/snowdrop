@@ -1,6 +1,6 @@
 //! `keys.json` — the LUKS-style keyslots that wrap the vault's data
 //! encryption key (DEK) under the OS keyring, a recovery code or a
-//! passphrase (docs/ENCRYPTION.md, "Key hierarchy"). Pure logic plus file
+//! passphrase (docs/agents/ENCRYPTION.md, "Key hierarchy"). Pure logic plus file
 //! IO: no Tauri commands live here.
 //!
 //! The DEK itself never touches disk. Each slot stores `aead::seal(KEK,
@@ -37,7 +37,7 @@ const TAG_RECOVERY: u8 = 2;
 const TAG_PASSPHRASE: u8 = 3;
 const ALG_ARGON2ID: u8 = 1;
 
-/// Real Argon2id parameters (docs/ENCRYPTION.md). Dialed down under
+/// Real Argon2id parameters (docs/agents/ENCRYPTION.md). Dialed down under
 /// `cfg(test)` so the test suite runs in milliseconds, not seconds; the KDF
 /// itself, and every byte of the AAD it feeds into, is exercised exactly as
 /// in production — only the cost is different.
@@ -122,7 +122,7 @@ pub enum Slot {
     /// which keyring account that secret lives under
     /// (`secrets::account_name`) — a fresh random id per enrolment, bound
     /// into this slot's own AAD so a swapped-in different account's secret
-    /// can never be mistaken for the right one (docs/ENCRYPTION.md, "Key
+    /// can never be mistaken for the right one (docs/agents/ENCRYPTION.md, "Key
     /// hierarchy").
     Keyring { entry: String, wrapped: String },
     /// `wrapped` = `aead::seal(Argon2id(recovery code, kdf), DEK, aad)`.
@@ -163,7 +163,7 @@ impl Slot {
 }
 
 /// The on-disk format: wrapped DEKs and KDF parameters only, never the DEK
-/// itself. Safe to back up (docs/ENCRYPTION.md).
+/// itself. Safe to back up (docs/agents/ENCRYPTION.md).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyFile {
     pub format: u32,
@@ -473,7 +473,7 @@ impl Unlocked {
     }
 
     /// Refuses with [`ErrorKind::LastUnlockMethod`] if the recovery slot is
-    /// the only slot left (docs/ENCRYPTION.md, "Key hierarchy").
+    /// the only slot left (docs/agents/ENCRYPTION.md, "Key hierarchy").
     pub fn remove_recovery(&mut self) -> Result<(), Error> {
         self.refuse_if_last_slot(SlotKind::Recovery)?;
         self.file.remove_slot(SlotKind::Recovery);
@@ -503,7 +503,7 @@ impl Unlocked {
     }
 
     /// Re-enrols the keyring slot under a brand-new entry id and secret
-    /// (docs/ENCRYPTION.md, "Key hierarchy") — never an overwrite of the
+    /// (docs/agents/ENCRYPTION.md, "Key hierarchy") — never an overwrite of the
     /// previous one. Returns the superseded entry id, if there was one, so
     /// the caller can best-effort delete its keyring account *after*
     /// [`save`](Self::save) has committed the new reference: a late write to
@@ -640,7 +640,7 @@ fn refuse_if_exists(path: &Path) -> Result<(), Error> {
 /// entry id (never a fixed one — see `secrets.rs`). Refuses if `path`
 /// already exists. Any keyring secret left over from before (an interrupted
 /// setup, a partial erase) is simply orphaned, not reused or overwritten —
-/// harmless, since nothing ever references it (docs/ENCRYPTION.md, "Key
+/// harmless, since nothing ever references it (docs/agents/ENCRYPTION.md, "Key
 /// hierarchy").
 pub fn init_with_keyring<S: SecretStore>(path: &Path, slot: &KeyringSlot<S>) -> Result<Unlocked, Error> {
     refuse_if_exists(path)?;
@@ -1172,7 +1172,7 @@ mod tests {
         let (stale_entry, stale_key) = slot.create_new().unwrap();
         let unlocked = init_with_keyring(&path, &slot).unwrap();
         // The pre-existing entry is simply orphaned, not touched or reused
-        // (docs/ENCRYPTION.md: "orphaned leftovers are harmless").
+        // (docs/agents/ENCRYPTION.md: "orphaned leftovers are harmless").
         assert_eq!(slot.get(&stale_entry).unwrap().unwrap().as_bytes(), stale_key.as_bytes());
         let reopened = load(&path).unwrap().unwrap().unlock_keyring(&slot).unwrap();
         assert_eq!(reopened.vault_key().as_bytes(), unlocked.vault_key().as_bytes());
@@ -1191,7 +1191,7 @@ mod tests {
         assert_eq!(old_entry.as_deref(), Some(first_entry.as_str()));
         // enroll_keyring itself never deletes the superseded account —
         // that's the caller's job, done only after `save()` commits the new
-        // reference (docs/ENCRYPTION.md, "Key hierarchy").
+        // reference (docs/agents/ENCRYPTION.md, "Key hierarchy").
         assert!(slot.get(&first_entry).unwrap().is_some());
         unlocked.save().unwrap();
         slot.delete(&first_entry).unwrap();

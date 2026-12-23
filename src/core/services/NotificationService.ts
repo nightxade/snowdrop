@@ -1,5 +1,5 @@
 /**
- * Desktop notifications (PLAN §3.3) for new incoming messages.
+ * Desktop notifications (docs/agents/ARCHITECTURE.md, "Data flow") for new incoming messages.
  *
  * Rules, in order (see `decideNotification`):
  * 1. Notifications on, mode not "none", permission granted.

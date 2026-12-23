@@ -1,4 +1,4 @@
-// Proves the architecture boundary rules (PLAN §3) actually fire.
+// Proves the architecture boundary rules actually fire.
 //
 // Lint rules that silently stop matching (a resolver change, a typo in a
 // glob) are worse than no rules, so this lints small fixture files placed in

@@ -26,7 +26,7 @@ const MESSAGE_ACTIONS: readonly [id: string, title: string, action: MessageActio
 ];
 
 /**
- * Registers the commands that need the message list (PLAN §4.11): jump to
+ * Registers the commands that need the message list: jump to
  * present, search, and the hidden list/message actions that key layers
  * (Vim mode) drive through the registry.
  */

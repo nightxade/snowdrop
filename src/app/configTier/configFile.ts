@@ -1,6 +1,6 @@
 /**
  * `config.json`: the config-tier settings as a plain, versioned file
- * (docs/ENCRYPTION.md, "Two tiers"). Themes live in `themes/*.json` and custom CSS in
+ * (docs/agents/ENCRYPTION.md, "Two tiers"). Themes live in `themes/*.json` and custom CSS in
  * `custom.css`; neither is in this file.
  *
  * The file is read as untrusted input: every field is checked like a stored setting, a field that

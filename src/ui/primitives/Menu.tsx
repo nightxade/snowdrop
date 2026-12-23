@@ -126,7 +126,7 @@ export interface ContextMenuProps extends TriggerPassthrough {
   disabled?: boolean;
 }
 
-/** Keys that open an item's context menu from the keyboard (PLAN §4.11). */
+/** Keys that open an item's context menu from the keyboard. */
 export function isContextMenuKey(
   e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>,
 ): boolean {

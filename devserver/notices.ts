@@ -80,7 +80,7 @@ export function bundledProgramNotices(root: string): string {
  * binary, e.g. cssparser/selectors/ring — see src-tauri/about.toml) next to
  * the web notices above, at the same dist root: `src-tauri/
  * THIRD_PARTY_NOTICES-rust.txt` is generated separately (`npm run
- * notices:rust`, docs/DESKTOP.md) since it needs `cargo about`, not Vite's
+ * notices:rust`, docs/agents/DESKTOP.md) since it needs `cargo about`, not Vite's
  * own module graph. A desktop build without it still succeeds — this is
  * attribution for a native dependency tree the web build doesn't even have
  * — but logs a warning so it isn't forgotten before a release.

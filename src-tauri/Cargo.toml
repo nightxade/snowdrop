@@ -79,11 +79,11 @@ base64 = "0.22"
 chacha20poly1305 = "0.10"
 getrandom = "0.2"
 # Argon2id key derivation for the recovery/passphrase keyslots
-# (docs/ENCRYPTION.md, "Key hierarchy"). Only the low-level `hash_password_into`
+# (docs/agents/ENCRYPTION.md, "Key hierarchy"). Only the low-level `hash_password_into`
 # API is used, not the PHC-string password-hashing API, so default features
 # ("password-hash", "rand") are dropped.
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
-# signal-cli vault (docs/ENCRYPTION.md, "signal-cli vault"): a consistent
+# signal-cli vault (docs/agents/ENCRYPTION.md, "signal-cli vault"): a consistent
 # snapshot of account.db while signal-cli still has it open, via SQLite's own
 # online backup API. `bundled` compiles SQLite from source so the copy's
 # version always matches what this crate links against.
@@ -98,7 +98,7 @@ notify = "8"
 # Already a transitive dependency of `keyring`'s Secret Service backend;
 # depended on directly here too for secrets.rs's own fast availability probe
 # (is `org.freedesktop.secrets` owned on the session bus?), run ahead of the
-# slow real keyring call (docs/ENCRYPTION.md, "Keyring availability").
+# slow real keyring call (docs/agents/ENCRYPTION.md, "Keyring availability").
 zbus = "4"
 # The same GTK version already used by Tauri, for native file/image paste.
 gtk = "0.18"

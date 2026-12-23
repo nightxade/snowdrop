@@ -21,7 +21,7 @@ export interface WelcomeProps {
 
 type ConnectFormProbe = Parameters<typeof ConnectForm>[0]['probe'];
 
-/** First run (PLAN §4.10): the one screen where the brand gets room to breathe. */
+/** First run: the one screen where the brand gets room to breathe. */
 export function Welcome({ onDemo, onConnect, defaultDaemonUrl, probe, desktop }: WelcomeProps) {
   const [step, setStep] = useState<'choose' | 'connect'>('choose');
   return (

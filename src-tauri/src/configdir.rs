@@ -1,4 +1,4 @@
-//! The plain, watched config tier (docs/ENCRYPTION.md, "Two tiers").
+//! The plain, watched config tier (docs/agents/ENCRYPTION.md, "Two tiers").
 //!
 //! Everything in Snowdrop's settings that cannot name or reveal a person, a
 //! conversation or a message lives in plain files under

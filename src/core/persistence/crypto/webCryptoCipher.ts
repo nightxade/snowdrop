@@ -1,7 +1,7 @@
 /**
  * The real `RecordCipher`, keyed from the 32-byte web cache key (fetched
  * once over IPC after unlock, see `storage_webcache_key` in
- * src/platform/tauri/desktop.ts; docs/ENCRYPTION.md, "Web cache").
+ * src/platform/tauri/desktop.ts; docs/agents/ENCRYPTION.md, "Web cache").
  *
  * HKDF derives two non-extractable sub-keys from it, domain-separated by
  * `info`, so the two uses can't be confused or replayed against each other:

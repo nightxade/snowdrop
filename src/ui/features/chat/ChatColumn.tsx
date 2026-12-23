@@ -50,7 +50,7 @@ function listedRow(id: string): HTMLElement | null {
  * Header across the top; below it the conversation (messages + composer)
  * and, for groups, the member list: inline when wide, a modal sheet when
  * narrow. Subscribes only to the selected id, its kind and the member-list
- * flag; each part subscribes to what it renders (PLAN §8, P2 review).
+ * flag; each part subscribes to what it renders.
  */
 export function ChatColumn() {
   // One controller per column: lets header, commands, list and composer drive each other.

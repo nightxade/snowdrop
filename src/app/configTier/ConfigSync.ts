@@ -1,5 +1,5 @@
 /**
- * Keeps the settings store and the config files (docs/ENCRYPTION.md, "Two tiers") in step.
+ * Keeps the settings store and the config files (docs/agents/ENCRYPTION.md, "Two tiers") in step.
  *
  * - **Outside edits** (a dotfiles tool, HyDE's wallbash) arrive as snapshots from the port and
  *   apply live. A file that is bad keeps the last good values and raises a notice naming it.

@@ -1,5 +1,5 @@
 /**
- * Boots the desktop app behind encrypted storage (docs/ENCRYPTION.md, "UX").
+ * Boots the desktop app behind encrypted storage (docs/agents/ENCRYPTION.md, "UX").
  * The one state machine for "what do we show before the vault is open":
  * `StorageStatus.state` picks the screen, and every screen only ever reports
  * a fresh `StorageStatus` back up — this is the only place that decides what
@@ -44,7 +44,7 @@ export interface StorageGateProps {
   /**
    * Rendered once storage is unlocked and the encrypted persistence layer is
    * ready. `registerFlusher` lets the booted app plug into the close
-   * handshake this gate registers once, for every screen (docs/ENCRYPTION.md,
+   * handshake this gate registers once, for every screen (docs/agents/ENCRYPTION.md,
    * "Close handshake"): call it with a function that flushes everything
    * pending before the window closes.
    */
@@ -54,7 +54,7 @@ export interface StorageGateProps {
     configTier: ConfigTierBoot | undefined,
   ) => ReactNode;
   /**
-   * Snowdrop's plain config folder (docs/ENCRYPTION.md, "Two tiers"): read before unlock to paint
+   * Snowdrop's plain config folder (docs/agents/ENCRYPTION.md, "Two tiers"): read before unlock to paint
    * the unlock screen, and migrated into once unlocked. Defaults to the desktop app's own; none in
    * the browser build.
    */
@@ -177,7 +177,7 @@ export function StorageGate({ admin, document, children, configTier }: StorageGa
     // Registered once, here, so it's active on every screen this gate can
     // show — onboarding and locked included, where there's nothing to flush
     // yet and the no-op resolves immediately — not just once a Snowdrop
-    // instance exists (docs/ENCRYPTION.md, "Close handshake"). A no-op in the
+    // instance exists (docs/agents/ENCRYPTION.md, "Close handshake"). A no-op in the
     // browser build (`installFlushBeforeClose` checks `isTauri()` itself).
     return installFlushBeforeClose(() => flusherRef.current());
   }, []);

@@ -126,7 +126,7 @@ pub struct Service {
     active: tokio::sync::Mutex<Option<Active>>,
     me: Weak<Service>,
     timeouts: Timeouts,
-    /// The signal-cli vault (docs/ENCRYPTION.md, "signal-cli vault"; task
+    /// The signal-cli vault (docs/agents/ENCRYPTION.md, "signal-cli vault"; task
     /// 4b): where to spawn a managed child's `--config` dir, sync triggers,
     /// on-demand media, and the vault half of shutdown. A no-op pass-through
     /// when the vault is disabled ([`VaultBridge::disabled`]).
@@ -225,7 +225,7 @@ impl Service {
 
     /// Whether the active backend (if any) is an external daemon rather than
     /// a managed child — used for `StorageStatus::vault_disabled`
-    /// (docs/ENCRYPTION.md: external-daemon mode is explicitly "not covered"
+    /// (docs/agents/ENCRYPTION.md: external-daemon mode is explicitly "not covered"
     /// by the vault; the user owns that data themselves). A `try_lock` that
     /// doesn't succeed (a connect/disconnect briefly in flight) reads as
     /// "not external", which only means the flag can lag by the instant of
@@ -429,7 +429,7 @@ impl Service {
                 let binary = self.locate(binary_path.as_deref())?;
                 // The vault's RAM-backed runtime dir once storage is unlocked
                 // and the vault applies, or `paths.data_dir` unchanged when
-                // it's disabled (docs/ENCRYPTION.md, "signal-cli vault").
+                // it's disabled (docs/agents/ENCRYPTION.md, "signal-cli vault").
                 // Off the async workers: the first start restores the whole
                 // non-media vault (decrypt, write, fsync) and takes storage's lock.
                 let vault = self.vault.clone();
@@ -548,7 +548,7 @@ impl Service {
 
     /// Stops the active backend (if any) without touching the vault — the
     /// half of shutdown the storage erase hook needs
-    /// (docs/ENCRYPTION.md, "Erase": stop signal-cli, but the vault must
+    /// (docs/agents/ENCRYPTION.md, "Erase": stop signal-cli, but the vault must
     /// never sync as part of an erase). [`shutdown`](Self::shutdown) is this
     /// plus the vault's own stop, in that order.
     pub async fn stop_backend(&self) {
@@ -569,7 +569,7 @@ impl Service {
     }
 
     /// Stops everything (app exit): signal-cli first, waited for, then the
-    /// vault's final sync and wipe (docs/ENCRYPTION.md, "signal-cli vault",
+    /// vault's final sync and wipe (docs/agents/ENCRYPTION.md, "signal-cli vault",
     /// "When to sync": "On shutdown, while still blocking exit").
     pub async fn shutdown(&self) {
         self.stop_backend().await;
@@ -626,7 +626,7 @@ impl Service {
         }
         // Before forwarding: hydrate the attachment into the runtime dir if
         // the vault has it but the runtime copy was evicted or never
-        // restored (docs/ENCRYPTION.md, "Attachment budget").
+        // restored (docs/agents/ENCRYPTION.md, "Attachment budget").
         if method == "getAttachment" {
             if let Some(id) = params.as_ref().and_then(|p| p.get("id")).and_then(Value::as_str).map(str::to_owned) {
                 let vault = self.vault.clone();
@@ -658,7 +658,7 @@ impl Service {
             }
         };
         // After a successful send*/updateGroup/updateContact/finishLink:
-        // mark the vault dirty (docs/ENCRYPTION.md, "When to sync"). A no-op
+        // mark the vault dirty (docs/agents/ENCRYPTION.md, "When to sync"). A no-op
         // when the vault is disabled or no session has been built yet.
         // A timeout or an abort after the request was written to signal-cli
         // may still have been carried out (its outcome is unknown), so those
@@ -812,7 +812,7 @@ impl Service {
     /// The UI stored everything up to `cursor`.
     pub fn acknowledge(&self, cursor: &str) {
         self.log.lock().expect("log lock").acknowledge(cursor);
-        // Mark the vault dirty (docs/ENCRYPTION.md, "When to sync": "about
+        // Mark the vault dirty (docs/agents/ENCRYPTION.md, "When to sync": "about
         // 2s, debounced, after a receive batch is acknowledged").
         self.vault.trigger();
     }

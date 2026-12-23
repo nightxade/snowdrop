@@ -31,7 +31,7 @@ let platformModule: ReturnType<typeof importPlatform> | null = null;
 const platform = () => (platformModule ??= importPlatform());
 
 /**
- * Encrypted storage (docs/ENCRYPTION.md): lazily wraps the real
+ * Encrypted storage (docs/agents/ENCRYPTION.md): lazily wraps the real
  * `StorageAdmin` so `StorageGate` can call it before anything else in the
  * desktop app has loaded, without this module (or the browser build) ever
  * loading `@tauri-apps/*` directly.
@@ -44,7 +44,7 @@ export function desktopStorageAdmin(): StorageAdmin {
 }
 
 /**
- * The plain config tier (docs/ENCRYPTION.md, "Two tiers"): Snowdrop's config folder, read, written
+ * The plain config tier (docs/agents/ENCRYPTION.md, "Two tiers"): Snowdrop's config folder, read, written
  * and watched by the Rust side. Lazy, like the other desktop services, so `StorageGate` can read it
  * before anything else has loaded.
  */
@@ -179,7 +179,7 @@ export function desktopSetCloseToTray(enabled: boolean): void {
 }
 
 /**
- * The close handshake (docs/ENCRYPTION.md, "Close handshake"): lazily wires
+ * The close handshake (docs/agents/ENCRYPTION.md, "Close handshake"): lazily wires
  * up `onFlushBeforeClose` the same way the other desktop services above do,
  * so `StorageGate` (the one caller) never has to load `@tauri-apps/*`
  * directly. A no-op in the browser build, where there's no close handshake

@@ -104,7 +104,7 @@ fn build_session(
             app_data_dir: app_data_dir.to_path_buf(),
             // Never used while the vault applies — the managed child always
             // spawns into the vault's own runtime dir instead
-            // (docs/ENCRYPTION.md: "Snowdrop never lets its folder exist on
+            // (docs/agents/ENCRYPTION.md: "Snowdrop never lets its folder exist on
             // disk in plaintext").
             data_dir: app_data_dir.join("plaintext-should-not-be-used"),
             bundled: None,
@@ -273,7 +273,7 @@ async fn real_signal_cli_round_trips_through_the_vault() {
         build_session(&app_data_dir, &log_file, runtime2.path().to_path_buf(), store, recorder2);
 
     // The same keyring secret (shared `FakeStore`) auto-unlocks a fresh
-    // process, same as a real relaunch (docs/ENCRYPTION.md).
+    // process, same as a real relaunch (docs/agents/ENCRYPTION.md).
     assert_eq!(storage2.lock().unwrap().status().state, "unlocked");
 
     let config2 = ConnectConfig::Spawn { binary_path: Some(signal_cli.display().to_string()), account: None };

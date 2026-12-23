@@ -2,7 +2,7 @@
 //! signal-cli process lifecycle (`service::Service`): where to spawn
 //! signal-cli's `--config` dir, when to sync, how a `getAttachment` request
 //! hydrates media on demand, and the stop-then-sync shutdown and
-//! discard-on-erase orderings (docs/ENCRYPTION.md, "signal-cli vault").
+//! discard-on-erase orderings (docs/agents/ENCRYPTION.md, "signal-cli vault").
 //!
 //! Kept separate from `service.rs` and `storage.rs` so neither has to know
 //! the other's shape: this module reaches `storage::StorageService` only
@@ -45,18 +45,18 @@ pub type IsUnlocked = Box<dyn Fn() -> bool + Send + Sync>;
 /// `Inner::pending_parts`), so it asks once per session that starts.
 pub type TakeSessionParts = Box<dyn Fn() -> Result<VaultSessionParts, Error> + Send + Sync>;
 
-/// How long a sync debounces after the last trigger (docs/ENCRYPTION.md,
+/// How long a sync debounces after the last trigger (docs/agents/ENCRYPTION.md,
 /// "When to sync").
 const DEBOUNCE: Duration = Duration::from_secs(2);
 /// The periodic fallback while dirty — covers a sync that failed and is
 /// waiting to be retried, or a trigger that never got a quiet moment.
 const PERIODIC: Duration = Duration::from_secs(60);
 /// Longest [`VaultBridge::shutdown`] waits for the final sync before giving
-/// up on it (docs/ENCRYPTION.md: "Keep exit bounded").
+/// up on it (docs/agents/ENCRYPTION.md: "Keep exit bounded").
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(10);
 
 /// The methods a successful `signal_cli_request` should mark the vault dirty
-/// for (docs/ENCRYPTION.md, "When to sync"): any `send*` except `sendTyping`,
+/// for (docs/agents/ENCRYPTION.md, "When to sync"): any `send*` except `sendTyping`,
 /// plus every other call that writes signal-cli state: groups and contacts
 /// (`updateGroup`, `updateContact`, `quitGroup`, `block`, `unblock`),
 /// `remoteDelete`, the profile (`updateProfile`, and `getAvatar`, which
@@ -155,7 +155,7 @@ impl VaultBridge {
     }
 
     /// A bridge that never builds a session: `SNOWDROP_SIGNAL_CLI_DATA` or an
-    /// external daemon (docs/ENCRYPTION.md, "Not covered") — every method
+    /// external daemon (docs/agents/ENCRYPTION.md, "Not covered") — every method
     /// here is a cheap pass-through/no-op, and no background task is needed.
     pub fn disabled() -> Arc<Self> {
         Self::new(true, Box::new(|| false), Box::new(|| Err(Error::new(ErrorKind::StorageLocked, "Local storage isn't in use.")))).0
@@ -240,7 +240,7 @@ impl VaultBridge {
     }
 
     /// Hydrates `attachments/<sanitized id>` into the runtime dir before a
-    /// `getAttachment` request reaches signal-cli (docs/ENCRYPTION.md,
+    /// `getAttachment` request reaches signal-cli (docs/agents/ENCRYPTION.md,
     /// "Attachment budget"). A no-op when disabled or no session has been
     /// built yet — signal-cli then reports the file missing itself, same as
     /// it would with no vault at all.
@@ -282,7 +282,7 @@ impl VaultBridge {
     /// the time this is called, so the final sync never races a still-live
     /// signal-cli writing to the same files. Bounded to about
     /// [`SHUTDOWN_BUDGET`]: past that, the runtime dir is left exactly as it
-    /// is, for the next launch's crash recovery (docs/ENCRYPTION.md).
+    /// is, for the next launch's crash recovery (docs/agents/ENCRYPTION.md).
     pub async fn shutdown(self: &Arc<Self>) {
         // Closing the session waits for a sync that is mid-pass, so that wait
         // is inside the budget too.
@@ -303,7 +303,7 @@ impl VaultBridge {
         }
     }
 
-    /// `storage::StorageService`'s erase hook (docs/ENCRYPTION.md, "Erase"):
+    /// `storage::StorageService`'s erase hook (docs/agents/ENCRYPTION.md, "Erase"):
     /// discards the session *without* syncing it first — erasing can't be
     /// allowed to re-create what it just deleted — and wipes the runtime dir
     /// directly. Marks the bridge erased for good: `storage_erase_all`

@@ -4,7 +4,6 @@ dist-journey
 journeys/shots
 coverage
 package-lock.json
-docs/PLAN.md
 # Rust build output and generated/downloaded files
 src-tauri/target
 src-tauri/gen

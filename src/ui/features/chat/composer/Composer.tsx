@@ -108,7 +108,7 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
   });
 
   /**
-   * Escape: cancel the reply, else mark read when the draft is empty (PLAN §4.6).
+   * Escape: cancel the reply, else mark read when the draft is empty.
    * With `onlyIfUnread` (the plain field, which then leaves) an empty draft in a
    * conversation with nothing unread is 'none'. Vim's Normal-mode Esc keeps the
    * default, so its behaviour is unchanged.

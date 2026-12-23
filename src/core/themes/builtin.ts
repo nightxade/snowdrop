@@ -1,6 +1,6 @@
 /**
  * Built-in themes as token overrides on top of tokens.css (which *is* Dusk).
- * Raw colour values are allowed here and in tokens.css only (PLAN §7).
+ * Raw colour values are allowed here and in tokens.css only (docs/agents/ARCHITECTURE.md, "Code conventions").
  */
 import { PALETTE_THEMES } from './palettes';
 import type { TokenOverrides } from './tokens';

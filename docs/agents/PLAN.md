@@ -1,7 +1,7 @@
 # Open items
 
 Product principles and conventions are in [ARCHITECTURE.md](ARCHITECTURE.md); behaviour rules in
-[../DECISIONS.md](../DECISIONS.md). The old build plan and its history are in git. Delete an item when done.
+[DECISIONS.md](DECISIONS.md). The old build plan and its history are in git. Delete an item when done.
 
 - **Security review** of encrypted storage (crypto and vault; flows and UI): not recorded as done.
 - **Native signal-cli** is opt-in because some account-bound paths still hang on it

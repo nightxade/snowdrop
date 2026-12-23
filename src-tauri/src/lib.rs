@@ -1,6 +1,6 @@
 //! Snowdrop's desktop shell (Tauri v2): one window running the web UI, and
 //! the signal-cli connection the UI drives through a handful of commands.
-//! See docs/DESKTOP.md.
+//! See docs/agents/DESKTOP.md.
 
 pub mod aead;
 #[cfg(target_os = "linux")]
@@ -56,7 +56,7 @@ pub const EVENT_RECEIVE: &str = "signal-cli://event";
 pub const EVENT_STATE: &str = "signal-cli://state";
 /// Download progress for the first-run signal-cli install (`signal_cli_install.rs`).
 pub const EVENT_INSTALL_PROGRESS: &str = "signal-cli-install-progress";
-/// The close handshake (docs/ENCRYPTION.md, "signal-cli vault"): emitted at
+/// The close handshake (docs/agents/ENCRYPTION.md, "signal-cli vault"): emitted at
 /// the main window's `CloseRequested`, which this module intercepts and
 /// prevents so the frontend gets a chance to flush its own last write first.
 /// Answered by the `app_close_ready` command.
@@ -146,7 +146,7 @@ fn open_in_safe_mode(app: &AppHandle) {
     }
 }
 
-/// Starts the close handshake (docs/ENCRYPTION.md, "signal-cli vault"):
+/// Starts the close handshake (docs/agents/ENCRYPTION.md, "signal-cli vault"):
 /// emits [`EVENT_FLUSH_BEFORE_CLOSE`] and arms [`CLOSE_FALLBACK`], same as a
 /// normal window close. Also used by the tray menu's "Quit Snowdrop"
 /// (`tray.rs`), which must always actually quit regardless of the
@@ -266,7 +266,7 @@ pub fn run() {
             };
             app.manage(AppPaths { data_dir, log_file: log_file.clone() });
 
-            // The storage state machine (docs/ENCRYPTION.md): its own lock,
+            // The storage state machine (docs/agents/ENCRYPTION.md): its own lock,
             // its own keys.json, held behind a std Mutex since every command
             // that touches it is a brief, synchronous critical section.
             // The plain, watched config tier (`configdir.rs`): `$XDG_CONFIG_HOME/snowdrop`.
@@ -297,7 +297,7 @@ pub fn run() {
             storage_service.setup()?;
             startup::mark("storage setup done");
 
-            // The signal-cli vault bridge (docs/ENCRYPTION.md, "signal-cli
+            // The signal-cli vault bridge (docs/agents/ENCRYPTION.md, "signal-cli
             // vault"; task 4b): reaches the storage service it's managed
             // alongside only through two closures, so `vault_bridge` stays
             // independent of `storage::StorageService`'s own shape. Managed
@@ -319,7 +319,7 @@ pub fn run() {
 
             let service = Service::new(paths, Arc::new(WebviewSink(handle)), vault.clone());
 
-            // Erase hook (docs/ENCRYPTION.md, "Erase"): stop signal-cli, then
+            // Erase hook (docs/agents/ENCRYPTION.md, "Erase"): stop signal-cli, then
             // discard the vault session *without* a final sync — erasing
             // can't be allowed to re-create what it just deleted — before
             // `storage::StorageService::erase_all` deletes the vault and

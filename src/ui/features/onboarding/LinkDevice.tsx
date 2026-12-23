@@ -21,7 +21,7 @@ export interface LinkDeviceProps {
 
 /**
  * Link this device to a Signal account as a secondary device: a QR code
- * from signal-cli, scanned in the Signal app (PLAN §4.10).
+ * from signal-cli, scanned in the Signal app.
  */
 export function LinkDevice({ link, onLinked, desktop = false }: LinkDeviceProps) {
   const flow = useLinkFlow(link, onLinked, desktop);

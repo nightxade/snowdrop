@@ -1,5 +1,5 @@
 //! XChaCha20-Poly1305 sealing and the 32-byte key type the storage layer is
-//! built from (see docs/ENCRYPTION.md, "Key hierarchy"). Everything above
+//! built from (see docs/agents/ENCRYPTION.md, "Key hierarchy"). Everything above
 //! this module — the keyring slot, later the recovery/passphrase slots, the
 //! vault and the web cache key — wraps or derives keys through here rather
 //! than touching an AEAD cipher directly.

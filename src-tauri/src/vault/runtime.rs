@@ -1,4 +1,4 @@
-//! Resolves the RAM-backed signal-cli runtime dir (docs/ENCRYPTION.md,
+//! Resolves the RAM-backed signal-cli runtime dir (docs/agents/ENCRYPTION.md,
 //! "signal-cli vault"): `$XDG_RUNTIME_DIR/snowdrop/signal-cli` on Linux,
 //! after confirming `XDG_RUNTIME_DIR` itself is owned by this process's uid,
 //! mode `0700`, and backed by tmpfs or ramfs. Anything else — the variable

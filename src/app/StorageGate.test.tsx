@@ -1,6 +1,6 @@
 /**
  * `StorageGate` routes a desktop boot by `StorageStatus.state`
- * (docs/ENCRYPTION.md, "UX"). A fake `StorageAdmin` stands in for
+ * (docs/agents/ENCRYPTION.md, "UX"). A fake `StorageAdmin` stands in for
  * src/platform/tauri, in the style of DownloadSignalCli.test.tsx's
  * `fakeAdmin()`.
  */

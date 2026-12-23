@@ -1,5 +1,5 @@
 /**
- * IndexedDB-backed MessageRepository, encrypted (docs/ENCRYPTION.md, "Web
+ * IndexedDB-backed MessageRepository, encrypted (docs/agents/ENCRYPTION.md, "Web
  * cache").
  *
  * Every record's body lives only as ciphertext (`payload`), AEAD-bound to
@@ -9,7 +9,7 @@
  * index key, so the index itself never reveals who a message is with.
  * `seq` and `expiresAt` stay plaintext: ordering, paging and the
  * disappearing-message purge need range queries over them, and
- * docs/ENCRYPTION.md accepts that as a documented leak of *when*, not *what*
+ * docs/agents/ENCRYPTION.md accepts that as a documented leak of *when*, not *what*
  * or *who*. With `plaintextCipher` (browser/dev/mock, no vault), all of this
  * is the identity transform, so the stored shape is the same as before this
  * feature existed, just with the bytes passed through `TextEncoder`.

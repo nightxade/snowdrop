@@ -179,7 +179,7 @@ export interface AppServices {
   admin: AppAdmin;
   /** The desktop app's signal-cli management (Settings → Connection, About); null in the browser. */
   desktop: DesktopAdmin | null;
-  /** Encrypted storage (Settings → Privacy & security, docs/ENCRYPTION.md); null in the browser. */
+  /** Encrypted storage (Settings → Privacy & security, docs/agents/ENCRYPTION.md); null in the browser. */
   storageAdmin: StorageAdmin | null;
   /** Settings → Data & storage → Diagnostics (the on-disk log + verbose floor); null in the browser. */
   logs: LogAdmin | null;

@@ -53,7 +53,7 @@ export function markSpaceRead(app: AppServices, spaceId: SpaceId): void {
   for (const id of ids) void app.sync.markConversationRead(id);
 }
 
-/** Space context/dropdown menu (PLAN §4.2): mark read, mute, edit, delete + plugin items. */
+/** Space context/dropdown menu: mark read, mute, edit, delete + plugin items. */
 export function useSpaceMenu(spaceId: SpaceId): () => MenuEntry[] {
   const app = useSnowdrop();
   return useCallback(() => {

@@ -1,5 +1,5 @@
 /**
- * Which tier every persisted setting lives in (docs/ENCRYPTION.md, "Two tiers").
+ * Which tier every persisted setting lives in (docs/agents/ENCRYPTION.md, "Two tiers").
  *
  * - **config**: plain files under `$XDG_CONFIG_HOME/snowdrop/`, watched live, so a dotfiles repo or
  *   a theming tool (HyDE's wallbash) can set Snowdrop's look. Only for a value that cannot name or

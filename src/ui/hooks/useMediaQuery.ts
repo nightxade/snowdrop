@@ -88,7 +88,7 @@ const CSS_LIMITS = {
   1100: 1099.98,
 } as const;
 
-/** Layout breakpoints from PLAN §4.1, in layout px: window px divided by the Zoom setting. */
+/** Layout breakpoints, in layout px: window px divided by the Zoom setting. */
 const BREAKPOINT_LIMITS = {
   /** Member list becomes an overlay sheet below this width. */
   members: CSS_LIMITS[1100],

@@ -575,7 +575,7 @@ pub struct WebcacheKeyResult {
 }
 
 /// Hands the webview the web cache key once, right after unlock
-/// (docs/ENCRYPTION.md, "Web cache"). This looks like it defeats the vault,
+/// (docs/agents/ENCRYPTION.md, "Web cache"). This looks like it defeats the vault,
 /// but it doesn't: any code running inside the webview could already read
 /// the *decrypted* cache it's about to use this key to decrypt, so handing
 /// over the key itself exposes nothing a compromised webview doesn't already
@@ -596,7 +596,7 @@ pub async fn storage_webcache_key(app: AppHandle) -> Result<WebcacheKeyResult, E
 }
 
 /// Encrypts a history export under a passphrase the user typed
-/// (`export_crypto`; docs/ENCRYPTION.md, "Encrypted history export"). The
+/// (`export_crypto`; docs/agents/ENCRYPTION.md, "Encrypted history export"). The
 /// Argon2id derivation takes a noticeable fraction of a second, so it runs
 /// off the async runtime. Returns the file's bytes as base64.
 #[derive(Serialize)]
@@ -634,7 +634,7 @@ pub struct EraseResult {
 /// signal-cli, which needs `Service`'s own `active` lock — the exact lock
 /// `Service::connect` holds while calling back into storage. Holding
 /// `storage`'s lock across the hooks would deadlock against a concurrent
-/// `connect` (docs/ENCRYPTION.md, "Erase"; see `storage.rs`'s
+/// `connect` (docs/agents/ENCRYPTION.md, "Erase"; see `storage.rs`'s
 /// `begin_erase` for the full account).
 #[tauri::command]
 pub async fn storage_erase_all(app: AppHandle, confirm: String) -> Result<EraseResult, Error> {
@@ -653,7 +653,7 @@ pub async fn storage_erase_all(app: AppHandle, confirm: String) -> Result<EraseR
     .expect("storage_erase_all: blocking task panicked")
 }
 
-/// Signs out of Signal on this computer (docs/ENCRYPTION.md, "Sign out"):
+/// Signs out of Signal on this computer (docs/agents/ENCRYPTION.md, "Sign out"):
 /// removes this computer's signal-cli vault, but keeps `keys.json` and the
 /// keyring entry so storage stays set up. Like `storage_erase_all`, the
 /// webview must restart the app (`app_restart`) before storage is usable
@@ -682,7 +682,7 @@ pub async fn storage_sign_out(app: AppHandle) -> Result<StorageStatus, Error> {
 /// the vault bridge and the single-instance lock (`snowdrop.lock`) are both
 /// one-shot per process, so the only way back to a clean `needsSetup` boot
 /// is a fresh process, not just a webview reload
-/// (docs/ENCRYPTION.md, "Erase").
+/// (docs/agents/ENCRYPTION.md, "Erase").
 ///
 /// Goes through the normal exit (`request_restart`: `ExitRequested`, then the
 /// `Exit` handler in `lib.rs`, which stops signal-cli and runs the vault's
@@ -693,7 +693,7 @@ pub fn app_restart(app: AppHandle) {
     app.request_restart();
 }
 
-/// Answers `snowdrop://flush-before-close` (docs/ENCRYPTION.md, "signal-cli
+/// Answers `snowdrop://flush-before-close` (docs/agents/ENCRYPTION.md, "signal-cli
 /// vault": the close handshake that keeps the last write from being lost):
 /// the frontend has finished (or given up on) its own last-write-before-close
 /// work, so it's safe to actually exit now. A no-op if the close already

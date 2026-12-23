@@ -1,5 +1,5 @@
 /**
- * The persistence seam for encrypted storage (docs/ENCRYPTION.md, "Web
+ * The persistence seam for encrypted storage (docs/agents/ENCRYPTION.md, "Web
  * cache"). `createPersistence` is the one call the setup/unlock screens
  * (a later piece of work) need to make, once storage is `Unlocked`:
  *
@@ -33,7 +33,7 @@ const DEFAULT_DB_NAME = 'snowdrop-signal-cli';
  * needs setup, i.e. there is no key (after "Erase all local data", "Start
  * fresh", or an erase interrupted midway). Sealed localStorage values and the
  * encrypted message database go; legacy plaintext values stay, because setup
- * migrates them (docs/ENCRYPTION.md, "Web cache"). Nothing holds the
+ * migrates them (docs/agents/ENCRYPTION.md, "Web cache"). Nothing holds the
  * database open yet at this point, so the delete can't be blocked.
  */
 export async function discardUnreadableWebCache({

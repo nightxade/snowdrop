@@ -1,6 +1,6 @@
 /**
  * `DesktopBootedApp`'s half of the close handshake (task 3,
- * docs/ENCRYPTION.md, "Close handshake"): it registers a flusher with
+ * docs/agents/ENCRYPTION.md, "Close handshake"): it registers a flusher with
  * `StorageGate` via `registerFlusher`, and that flusher flushes the
  * `Snowdrop` instance's debounced writes, then waits for the hydrated
  * storage's queued encrypted writes to actually land.

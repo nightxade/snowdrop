@@ -1,5 +1,5 @@
 /**
- * Settings → Privacy & security's encryption controls (docs/ENCRYPTION.md,
+ * Settings → Privacy & security's encryption controls (docs/agents/ENCRYPTION.md,
  * "UX" §4 and §5). A fake `StorageAdmin` stands in for the real one
  * (src/platform/tauri, never loaded here); `EncryptionSection` is rendered
  * inside a real (demo-backed) `Snowdrop` so `useSnowdrop()` — used by the
@@ -558,7 +558,7 @@ describe('EncryptionSection: erase all local data', () => {
       expect(spies.restart.mock.calls.length).toBeGreaterThan(0);
     });
     // eraseAll runs first: persistence is only stopped once the erase has
-    // actually succeeded (docs/ENCRYPTION.md, "Erase").
+    // actually succeeded (docs/agents/ENCRYPTION.md, "Erase").
     expect(order).toEqual(['eraseAll', 'stopPersistence', 'restart']);
   });
 

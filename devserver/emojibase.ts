@@ -3,7 +3,7 @@
  *
  * frimousse fetches `${emojibaseUrl}/${locale}/{data,messages}.json` and
  * defaults to a public CDN, which would tell a third party whenever someone
- * opens the picker (PLAN §0: privacy by default, no CDNs). We ship the files
+ * opens the picker (privacy by default, no CDNs). We ship the files
  * from the `emojibase-data` package instead: middleware in dev/preview, and
  * emitted assets in the build, at the same fixed paths.
  */

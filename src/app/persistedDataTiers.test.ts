@@ -1,4 +1,4 @@
-/** Every storage key Snowdrop writes has a tier (docs/ENCRYPTION.md, "Two tiers"). */
+/** Every storage key Snowdrop writes has a tier (docs/agents/ENCRYPTION.md, "Two tiers"). */
 import { describe, expect, it } from 'vitest';
 import { APPEARANCE_BOOT_KEY } from '@/core/persistence';
 import { HISTORY_IMPORT_KEY_PREFIX } from '@/core/services/historyImport';

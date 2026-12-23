@@ -1,7 +1,7 @@
 /**
  * Built-in themes ported from popular palettes: Rosé Pine, Catppuccin, Gruvbox, Nord, Everforest,
  * Tokyo Night, Dracula and Kanagawa (19 themes). Raw colours are allowed here, in builtin.ts and in
- * tokens.css only (PLAN §7).
+ * tokens.css only (docs/agents/ARCHITECTURE.md, "Code conventions").
  *
  * The palette objects below are the upstream values, verbatim (sources and licences: credits.ts and
  * THIRD_PARTY_NOTICES.md). Each theme's `Spec` maps palette roles onto Snowdrop's tokens the way the

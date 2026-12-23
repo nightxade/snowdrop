@@ -1,4 +1,4 @@
-//! Vault → runtime restore (docs/ENCRYPTION.md, "Restore"): decrypt the
+//! Vault → runtime restore (docs/agents/ENCRYPTION.md, "Restore"): decrypt the
 //! manifest (falling back to `manifest.prev`), write every entry the caller's
 //! filter accepts into the runtime dir, verify each one's hash, and set its
 //! mtime back to what the manifest recorded.
@@ -44,7 +44,7 @@ pub(crate) fn restore(vault: &Vault, runtime_dir: &Path, filter: impl Fn(&str) -
 /// Restores one manifest entry by relpath, verified the same way a full
 /// [`restore`] verifies every entry it writes — used by
 /// `session::VaultSession::ensure_media` to hydrate a single on-demand media
-/// file (docs/ENCRYPTION.md, "Attachment budget"). `Ok(false)` if `relpath`
+/// file (docs/agents/ENCRYPTION.md, "Attachment budget"). `Ok(false)` if `relpath`
 /// isn't tracked in the current manifest at all; nothing is written then.
 ///
 /// Unlike a full restore, this runs while a sync may be walking the runtime

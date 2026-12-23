@@ -19,7 +19,7 @@
  *  3. JDK — read from SNOWDROP_JDK, else .snowdrop.local.env, else this
  *     prints one-time setup instructions instead of guessing.
  *
- * See docs/DESKTOP.md ("Updating your local install"). The decision logic
+ * See docs/DESKTOP.md ("Updating a local install"). The decision logic
  * is pure and unit-tested in scripts/lib/updateState.mjs; this file is just
  * the glue (reading files, shelling out, printing).
  *

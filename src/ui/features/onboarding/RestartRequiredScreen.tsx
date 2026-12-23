@@ -1,7 +1,7 @@
 /**
  * `StorageStatus.restartRequired`: "Erase all local data" (or "Start
  * fresh…") has run in this process, but the actual restart hasn't happened
- * yet (docs/ENCRYPTION.md, "Erase" §4 — the vault bridge and the
+ * yet (docs/agents/ENCRYPTION.md, "Erase" §4 — the vault bridge and the
  * single-instance lock are one-shot per process, so `state` stays
  * `'needsSetup'` and every other storage command refuses until a fresh
  * process starts). Shown instead of the setup wizard whenever this flag is

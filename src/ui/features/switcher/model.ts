@@ -1,5 +1,5 @@
 /**
- * Quick switcher search model (PLAN §4.8), pure so ranking is unit-tested.
+ * Quick switcher search model, pure so ranking is unit-tested.
  *
  * Prefixes narrow the scope: `>` commands, `@` direct messages, `#` groups,
  * `*` spaces. Without a prefix everything is searched; commands rank a little

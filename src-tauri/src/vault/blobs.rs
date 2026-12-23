@@ -1,5 +1,5 @@
 //! Blob storage: `vault/blobs/<32 hex chars>`, one sealed file per tracked
-//! path, each under its own random id (docs/ENCRYPTION.md, "signal-cli
+//! path, each under its own random id (docs/agents/ENCRYPTION.md, "signal-cli
 //! vault"). AAD: `"snowdrop/vault/blob/v1" || vault_id || blob_id`, so a
 //! blob's ciphertext authenticates only at its own id and in its own vault —
 //! swapped or replayed elsewhere, it simply fails to open.

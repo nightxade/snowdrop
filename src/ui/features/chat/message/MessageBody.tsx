@@ -35,7 +35,7 @@ export interface MessageBodyProps {
    * inline here. Own messages resolve from the viewer's own collection;
    * received messages resolve from that specific message's own delivered
    * emoji, when the sender's signal-cli could deliver them (see
-   * docs/SIGNAL_CLI.md) — never the viewer's own collection, which has
+   * docs/agents/SIGNAL_CLI.md) — never the viewer's own collection, which has
    * nothing to do with what the sender used. Omitting this prop, or the
    * resolver returning undefined (not found, or still loading), renders
    * `:name:` as plain text.

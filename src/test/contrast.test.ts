@@ -1,5 +1,5 @@
 /**
- * WCAG contrast for every built-in theme (PLAN §4.12: ≥ 4.5:1 for text).
+ * WCAG contrast for every built-in theme (≥ 4.5:1 for text).
  * Base values come from tokens.css itself, so the test can't drift from it.
  */
 import { describe, expect, it } from 'vitest';

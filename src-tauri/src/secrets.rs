@@ -1,5 +1,5 @@
 //! The keyring slot: a random 32-byte secret stored in the platform's
-//! credential store, which wraps the vault's DEK (docs/ENCRYPTION.md, "Key
+//! credential store, which wraps the vault's DEK (docs/agents/ENCRYPTION.md, "Key
 //! hierarchy"). `SecretStore` is the seam between that logic and the actual
 //! OS keyring, so `KeyringSlot` is tested against an in-memory fake and a
 //! real keyring is never touched in tests.
@@ -41,7 +41,7 @@ const AVAILABILITY_TIMEOUT: Duration = Duration::from_secs(2);
 /// unlock prompt, which can legitimately take a while to answer.
 const KEYRING_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// This enrolment's keyring account name (docs/ENCRYPTION.md: `keyslot-<entry>`).
+/// This enrolment's keyring account name (docs/agents/ENCRYPTION.md: `keyslot-<entry>`).
 pub fn account_name(entry: &str) -> String {
     format!("{ACCOUNT_PREFIX}{entry}")
 }
@@ -406,7 +406,7 @@ mod tests {
         assert_ne!(entry1, entry2);
         assert_ne!(key1.as_bytes(), key2.as_bytes());
         // Both accounts coexist; the first is simply orphaned, never
-        // overwritten (docs/ENCRYPTION.md: "orphaned leftovers are harmless").
+        // overwritten (docs/agents/ENCRYPTION.md: "orphaned leftovers are harmless").
         assert!(slot.get(&entry1).unwrap().is_some());
         assert!(slot.get(&entry2).unwrap().is_some());
     }

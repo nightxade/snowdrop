@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the storage setup/unlock screens (docs/ENCRYPTION.md,
+ * Pure helpers for the storage setup/unlock screens (docs/agents/ENCRYPTION.md,
  * "UX", "Recovery slot", "What a fresh start loses"). Kept dependency-free
  * (no platform imports — see linkFlow.ts's `isExpiry` for the same pattern)
  * so they're trivial to unit test and reusable from `StorageSetup`,

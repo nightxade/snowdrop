@@ -5,7 +5,7 @@ import { useSnowdrop } from '@/ui/hooks';
 import { Tooltip } from '@/ui/primitives';
 import styles from './HealthDot.module.css';
 
-/** Only shown when the connection isn't healthy (PLAN §4.2); click retries. */
+/** Only shown when the connection isn't healthy; click retries. */
 export function HealthDot() {
   const { stores, sync } = useSnowdrop();
   const status = useStore(stores.session, sessionSelectors.link);

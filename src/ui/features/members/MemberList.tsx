@@ -31,7 +31,7 @@ export interface MemberSection {
   members: Contact[];
 }
 
-/** Admins first, then members; each alphabetical, you included (PLAN §4.7). */
+/** Admins first, then members; each alphabetical, you included. */
 export function buildMemberSections(
   conversation: { memberIds: readonly string[]; adminIds: readonly string[] },
   contacts: Readonly<Record<string, Contact>>,

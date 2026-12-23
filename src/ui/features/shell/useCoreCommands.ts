@@ -55,7 +55,7 @@ export function stepSidebar(stores: Stores, delta: 1 | -1): boolean {
 }
 
 /**
- * Registers the navigation commands that need view state (PLAN §4.11). The
+ * Registers the navigation commands that need view state. The
  * headless ones (switcher, member list, settings, mark read) are registered
  * by the composition root.
  */

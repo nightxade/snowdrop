@@ -77,7 +77,7 @@ export type WireAttachment = Infer<typeof wireAttachment>;
 /**
  * JsonPreview (org.asamk.signal.json.JsonPreview): no `date` field on the
  * wire, unlike the daemon's internal domain model — see
- * docs/SIGNAL_CLI.md-style notes in link-previews-notes.md.
+ * docs/agents/SIGNAL_CLI.md-style notes in link-previews-notes.md.
  */
 export const wirePreview = object({
   url: str,

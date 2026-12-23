@@ -1,5 +1,5 @@
 /**
- * The "Protect your data" wizard (docs/ENCRYPTION.md, "UX" §1): keyring vs
+ * The "Protect your data" wizard (docs/agents/ENCRYPTION.md, "UX" §1): keyring vs
  * passphrase setup, then the recovery-key suggestion. A fake `StorageAdmin`
  * stands in for src/platform/tauri (never loaded here), in the style of
  * DownloadSignalCli.test.tsx's `fakeAdmin()`.

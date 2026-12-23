@@ -1,5 +1,5 @@
 /**
- * The journey build's stand-in for the desktop's config folder (docs/DESKTOP.md, "Config folder").
+ * The journey build's stand-in for the desktop's config folder (docs/DESKTOP.md, "Settings files").
  *
  * Journeys drive the browser build in real WebKitGTK, which has no Tauri IPC. This `vite preview`
  * middleware gives the page a plain directory to read and write instead, so a journey can edit the

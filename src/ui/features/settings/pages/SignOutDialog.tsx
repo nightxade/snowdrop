@@ -1,6 +1,6 @@
 /**
  * "Sign out…" / "Leave demo…" / "Disconnect…": one dialog for all three
- * flows (docs/ENCRYPTION.md, "Sign out"), picked by `signOutFlowFor` from
+ * flows (docs/agents/ENCRYPTION.md, "Sign out"), picked by `signOutFlowFor` from
  * whatever backend is actually running — not from an unapplied Settings →
  * Connection edit. Shared by the user panel's menu (sidebar bottom-left),
  * Settings → Connection, and the `core.signOut` command, so there's one

@@ -24,7 +24,7 @@ import { MenuEntryButtons } from './MenuEntryButtons';
 import styles from './ProfilePopout.module.css';
 
 /**
- * Profile card for a contact (PLAN §4.7): identity on a header tinted with the
+ * Profile card for a contact: identity on a header tinted with the
  * contact's colour, about, number, actions and a private note (local-only,
  * persisted). `conversationId` is the group it was opened from, if any, and
  * adds that group's role.

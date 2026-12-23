@@ -7,7 +7,7 @@ import { SpaceForm, type SpaceDraft } from './SpaceForm';
 
 /**
  * Create a space: name, icon, colour and a searchable checklist of groups and
- * DMs, with suggestions that share members with what's picked (PLAN §4.2).
+ * DMs, with suggestions that share members with what's picked.
  */
 export function CreateSpaceDialog({
   conversationIds = [],

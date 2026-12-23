@@ -35,7 +35,7 @@ import { pluginMenuEntries } from './pluginMenu';
 const ICON = 16;
 
 /**
- * Builds the conversation context menu on demand (PLAN §4.3). Reads state at
+ * Builds the conversation context menu on demand. Reads state at
  * open time rather than subscribing, so a list of rows doesn't re-render for
  * menus nobody opened.
  */

@@ -3,7 +3,7 @@
  * place so signing out (`app/dataScope.ts`, `accountDataKeys`) can find
  * exactly what the adapter wrote without duplicating the formats. On the
  * desktop these names never reach the disk: the encrypted store blinds every
- * key name (docs/ENCRYPTION.md, "Web cache").
+ * key name (docs/agents/ENCRYPTION.md, "Web cache").
  */
 
 /** Every resume cursor key starts with this; the account id is the last dot-separated part. */

@@ -152,7 +152,7 @@ export function unshownAttachmentIds(data: WireDataMessage): string[] {
 /**
  * A sticker this data message carries. The live wire never gives a pack
  * decryption key (`JsonSticker` is just `{packId, stickerId}`) — signal-cli
- * already stores the pack itself on receipt (see docs/SIGNAL_CLI.md), so
+ * already stores the pack itself on receipt (see docs/agents/SIGNAL_CLI.md), so
  * `getSticker` can retrieve it from just these two.
  */
 function toSticker(data: WireDataMessage): StickerContent | undefined {

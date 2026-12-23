@@ -1,5 +1,5 @@
 /**
- * The desktop's two tiers wired into the composition root (docs/ENCRYPTION.md, "Two tiers"): the
+ * The desktop's two tiers wired into the composition root (docs/agents/ENCRYPTION.md, "Two tiers"): the
  * config tier is what the settings store reads at boot and writes to, and the encrypted store keeps
  * only what is private.
  */

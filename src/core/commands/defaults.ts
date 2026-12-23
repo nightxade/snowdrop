@@ -1,5 +1,5 @@
 /**
- * Ids and default keybinds of the core commands (PLAN §4.11). The app
+ * Ids and default keybinds of the core commands. The app
  * registers the implementations; keeping ids here lets settings, docs and
  * plugins refer to them without importing UI code.
  */

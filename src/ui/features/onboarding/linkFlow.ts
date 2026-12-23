@@ -1,5 +1,5 @@
 /**
- * Device-linking state machine (PLAN §4.10), pure so every transition is
+ * Device-linking state machine, pure so every transition is
  * tested. The driver (useLinkFlow) calls `link.start()` for a code, then
  * `link.finish(uri, name)`, which resolves once the phone has scanned it.
  */

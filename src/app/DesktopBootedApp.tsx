@@ -19,7 +19,7 @@ export interface DesktopBootedAppProps {
   document?: ThemeDocument;
   /**
    * `StorageGate`'s registration hook for the close handshake
-   * (docs/ENCRYPTION.md, "Close handshake"): called once, here, with the
+   * (docs/agents/ENCRYPTION.md, "Close handshake"): called once, here, with the
    * function that flushes everything pending before the window closes.
    */
   registerFlusher?: (flusher: () => Promise<void>) => void;

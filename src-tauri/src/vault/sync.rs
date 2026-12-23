@@ -1,4 +1,4 @@
-//! Runtime → vault sync (docs/ENCRYPTION.md, "Sync"): diff the runtime dir
+//! Runtime → vault sync (docs/agents/ENCRYPTION.md, "Sync"): diff the runtime dir
 //! against the current manifest, copy every changed file with whichever
 //! strategy `copy` picks for it, write each one to a brand new blob, commit
 //! a new manifest generation, then garbage-collect. Writes nothing at all
@@ -12,7 +12,7 @@
 //! passes a predicate that never keeps anything (today's plain behaviour:
 //! absent always means deleted); `VaultSession` passes one that also keeps
 //! a media relpath this session hasn't materialized (seen present on a walk,
-//! or hydrated via `ensure_media`) — see docs/ENCRYPTION.md, "Sync" and
+//! or hydrated via `ensure_media`) — see docs/agents/ENCRYPTION.md, "Sync" and
 //! "Attachment budget".
 
 use sha2::{Digest, Sha256};
