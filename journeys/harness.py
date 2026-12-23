@@ -874,6 +874,28 @@ class Page:
         self._move_to(*self._centre(selector))
 
     @_step
+    def drag(self, selector, onto, dy=0.0):
+        """Presses the left button on `selector`, moves in small steps to the centre of `onto` (offset
+        down by `dy` of its height) and lets go: a pointer drag, as dnd-kit sees one."""
+        x0, y0 = self._centre(selector)
+        target = self.rect(onto)
+        x1, y1 = target['x'] + target['w'] / 2.0, target['y'] + target['h'] * (0.5 + dy)
+        self._move_to(x0, y0)
+        self._pointer_event(Gdk.EventType.BUTTON_PRESS, x0, y0, button=1)
+        pump(30)
+        held = self.mods | Gdk.ModifierType.BUTTON1_MASK
+        steps = 16
+        for i in range(1, steps + 1):
+            self._pointer_event(
+                Gdk.EventType.MOTION_NOTIFY, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, state=held
+            )
+            pump(30)
+        pump(60)
+        self._pointer_event(Gdk.EventType.BUTTON_RELEASE, x1, y1, button=1, state=held)
+        pump(30)
+        self._input_barrier(2)
+
+    @_step
     def click(self, selector):
         """Moves to the element's centre and clicks the left button."""
         x, y = self._centre(selector)

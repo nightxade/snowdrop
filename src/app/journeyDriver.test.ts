@@ -56,14 +56,19 @@ interface Edge {
   guarded: boolean;
 }
 
+/**
+ * Whether a file needs parsing at all: it spells the driver's name, or imports something by a
+ * specifier that is not written as a string. Parsing the whole tree took over a second on an idle
+ * machine and once ran past the test's time limit on a busy one.
+ */
+const mayReachDriver = (text: string): boolean =>
+  text.includes('journeyDriver') || /\b(?:import|require)\s*\(\s*[^\s'")]/u.test(text);
+
 /** Every edge from a source file into the driver. */
 function edgesIntoDriver(file: string): Edge[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const text = readFileSync(file, 'utf8');
+  if (!mayReachDriver(text)) return [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const edges: Edge[] = [];
   const rel = relative(SRC, file);
   const isGuard = (n: ts.Expression) => n.getText(source).replace(/\s+/gu, ' ') === GUARD;

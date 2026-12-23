@@ -6,6 +6,7 @@ from common import (
     MESSAGE,
     MODE_PILL,
     ON_LIST,
+    SCROLLER,
     TUI_SETTINGS,
     VIM_CARET,
     VIM_SETTINGS,
@@ -13,6 +14,7 @@ from common import (
     click_text,
     colour_of,
     open_conversation,
+    quiet,
     select_space,
     settle,
 )
@@ -433,3 +435,47 @@ def safe_mode_starts_without_vim_and_says_so_on_the_plugins_page(page):
     page.wait_for('[...document.querySelectorAll("[role=dialog] [role=status]")].some((e) => e.textContent.includes("plugins don\u2019t run"))')
     page.expect('document.querySelector("[role=dialog] [role=switch][aria-label=\'Disable Vim Mode\']")?.getAttribute("aria-checked") === "true"', 'the stored Vim choice changed')
     page.expect(f'!document.querySelector({MODE_PILL!r})', 'the Vim pill appeared')
+
+
+# The focused message (its id, and how far its middle is from the list's middle) and where the list is scrolled.
+LIST_AT = f'''(() => {{ const s = document.querySelector({SCROLLER!r}); const a = document.activeElement;
+  const v = s.getBoundingClientRect(); const r = a.getBoundingClientRect();
+  return {{ top: Math.round(s.scrollTop), height: s.clientHeight, id: a.getAttribute("data-message-id"),
+    offCentre: Math.round(r.top + r.height / 2 - v.top - v.height / 2), inView: r.bottom > v.top && r.top < v.bottom,
+    from: Math.round(r.top - v.top), to: Math.round(r.bottom - v.top) }}; }})()'''
+
+
+def list_at(page):
+    quiet(page)
+    return page.eval(LIST_AT)
+
+
+@journey(settings=VIM_SETTINGS)
+def vim_scroll_keys_move_the_list_and_keep_a_message_focused(page):
+    """Vim mode, a long chat: Ctrl+U and Ctrl+D scroll half a page and the focus stays at the same height in the list; Ctrl+Y and Ctrl+E scroll about a line; zz puts the focused message in the middle."""
+    select_space(page, 'Climbing')
+    open_conversation(page, 'crux')
+    page.wait_for(ON_LIST)
+    page.key('G', ['shift'])
+    newest = list_at(page)
+    page.key('u', ['ctrl'])
+    page.wait_for(f'document.querySelector({SCROLLER!r}).scrollTop < {newest["top"] - newest["height"] // 4}')
+    up = list_at(page)
+    level = lambda was, now: now['from'] <= max(was['from'], 0) < now['to']
+    half = lambda a, b: a['height'] / 4 < abs(a['top'] - b['top']) < a['height'] * 3 / 4
+    page.expect(str(level(newest, up) and half(newest, up) and up['id'] != newest['id']).lower(), f'half a page up: {newest} -> {up}')
+    page.key('d', ['ctrl'])
+    page.wait_for(f'document.querySelector({SCROLLER!r}).scrollTop > {up["top"] + up["height"] // 4}')
+    down = list_at(page)
+    page.expect(str(level(up, down) and half(up, down)).lower(), f'half a page down: {up} -> {down}')
+    page.key('u', ['ctrl'])
+    before = list_at(page)
+    page.key('y', ['ctrl'])
+    page.wait_for(f'Math.abs(document.querySelector({SCROLLER!r}).scrollTop - {before["top"] - 40}) <= 3')
+    page.key('e', ['ctrl'])
+    page.wait_for(f'Math.abs(document.querySelector({SCROLLER!r}).scrollTop - {before["top"]}) <= 3')
+    for _ in range(3):
+        page.key('k')
+    page.key('z')
+    page.key('z')
+    page.wait_for(f'Math.abs(({LIST_AT}).offCentre) <= 20')

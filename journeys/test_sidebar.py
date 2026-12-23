@@ -646,3 +646,26 @@ def a_chat_jumping_to_the_top_leaves_the_rows_the_drawer_shows_in_place(page):
     page.wait_for(f'document.querySelector("[data-snowdrop=drawer] " + {row_button(rows[-1])!r}) === [...document.querySelectorAll("[data-snowdrop=drawer] [data-conversation-id][data-roving-item]")][1]', 3000)
     quiet(page)
     page.expect(f'Math.abs({top_of_watched} - {before}) < 3', 'the drawer rows moved under the user')
+
+
+RAIL = '[...document.querySelectorAll("[data-snowdrop=rail] [data-rail-id]")].map((e) => e.getAttribute("data-rail-id"))'
+
+
+def rail_tile(rail_id):
+    return f'[data-snowdrop=rail] [data-rail-id="{rail_id}"]'
+
+
+@journey()
+def dragging_rail_tiles_reorders_them_and_makes_a_folder(page):
+    """A space's tile dragged with the pointer past another's middle changes places with it; dropped onto the middle of another, the two become a folder."""
+    page.wait_for(f'{RAIL}.length >= 2')
+    first, second = page.eval(RAIL)[:2]
+    quiet(page)
+    page.drag(rail_tile(first), rail_tile(second), dy=0.4)
+    page.wait_for(f'{RAIL}.slice(0, 2).join() === {f"{second},{first}"!r}')
+    page.expect(f'!document.querySelector({FOLDER_HEADER!r})', 'a reorder made a folder')
+    quiet(page)
+    page.drag(rail_tile(first), rail_tile(second))
+    page.wait_for(f'!!document.querySelector({FOLDER_HEADER!r})')
+    inside = page.eval(f'[...document.querySelector({FOLDER_HEADER!r}).closest("[role=group]").querySelectorAll("[data-rail-id^=space]")].map((e) => e.getAttribute("data-rail-id"))')
+    page.expect(f'{sorted([first, second])!r}.join() === {",".join(sorted(inside))!r}', f'the folder holds {inside}')
