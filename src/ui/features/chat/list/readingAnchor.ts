@@ -103,10 +103,11 @@ export class ReadingAnchor {
   }
 
   /** Scrolls the list by `drift`: the anchor is back where the reader had it. */
-  hold(scroller: HTMLElement, firstItemIndex: number): void {
+  hold(scroller: HTMLElement, firstItemIndex: number): boolean {
     const drift = this.drift(scroller, firstItemIndex);
-    if (drift === 0) return;
+    if (drift === 0) return false;
     scroller.scrollTop += drift;
     this.heldTop = scroller.scrollTop;
+    return true;
   }
 }

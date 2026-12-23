@@ -604,6 +604,19 @@ accessibility.
   of its end (the unread rows below the fold) and nothing re-aimed it; a send from there still lands
   (C3, "little scrolled up"), but opening has no re-aim loop like `scrollToBottom`'s. Not fixed here.
 
+### C3a. A list left short of its end is recorded (temporary diagnostic)
+
+- **Rule**: The list holds the end once it landed there or was sent there (own send, a followed arrival,
+  jump to present, opened at the end), until reader input, a press that scrolls up, or a deliberate move.
+  Holding it and more than 1 px short 400 ms after the last scroll or height change, it logs one
+  `list-end-short` warning (`ui` scope) with the last 30 events, at most one per 10 s. It scrolls
+  nothing. Numbers and fixed words only.
+- **Why**: Bug report: a message sometimes ends up partly below the view. The cause is unknown (not
+  reproduced), and correcting the position without knowing it was rejected.
+- **Temporary**: Remove `endWatch.ts`, `useEndWatch.ts` and their calls once the cause is found.
+- **Pinned by**: ui/features/chat/list/endWatch.test.ts; journeys/test_scrolling.py ::
+  a_list_left_short_of_its_end_is_recorded_once, reading_and_a_normal_exchange_record_nothing.
+
 ### C4. Jump pill
 
 - **Rule**: "Jump to latest" shows as soon as someone else's message arrives below a scrolled-up

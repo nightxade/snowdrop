@@ -58,6 +58,11 @@ export class BottomPin {
     return this.heldAway;
   }
 
+  /** Whether the list is scrolling itself to the newest message (see `following`). */
+  get isFollowing(): boolean {
+    return this.following;
+  }
+
   /** The current slack in px (see `slackFor`). */
   get slackPx(): number {
     return this.slack;
