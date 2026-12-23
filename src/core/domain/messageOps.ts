@@ -159,14 +159,14 @@ export function mergeDuplicate(existing: Message, incoming: Message): Message {
   };
   // A countdown that already runs is not "after reading" any more, whichever copy says so.
   if (merged.expiresAt !== undefined) delete merged.expiresAfterReadMs;
+  // Deleted for everyone: the other copy still carries the content, and none of it may come back.
+  if (existing.deleted) return applyDelete(merged, existing.deletedBy);
   // Votes and the end of a poll accumulate from every copy, wherever they came from.
-  if (existing.deleted) delete merged.poll;
-  else if (existing.poll && incoming.poll) merged.poll = mergePolls(existing.poll, incoming.poll);
+  if (existing.poll && incoming.poll) merged.poll = mergePolls(existing.poll, incoming.poll);
   // A newer edit carried by the incoming copy still applies.
   if (
     incoming.editedAt !== undefined &&
-    (existing.editedAt === undefined || incoming.editedAt > existing.editedAt) &&
-    !existing.deleted
+    (existing.editedAt === undefined || incoming.editedAt > existing.editedAt)
   ) {
     merged.body = incoming.body;
     merged.ranges = incoming.ranges;

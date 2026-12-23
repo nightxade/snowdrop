@@ -392,6 +392,19 @@ describe('messageOps', () => {
     expect(mergeDuplicate(makeMessage(), redelivered).expiresAfterReadMs).toBe(3_600_000);
   });
 
+  it('brings no content back when a message deleted for everyone is delivered again', () => {
+    const sent = makeMessage({
+      body: 'secret',
+      quote: { authorId: 'aci-2', sentAt: 1, text: 'quoted' },
+      previews: [{ url: 'https://example.org', title: 'Example' }],
+      sticker: { packId: 'ab', stickerId: 1 },
+      unshownAttachmentIds: ['thumb'],
+      failedRecipients: ['aci-3'],
+    });
+    const deleted = { ...applyDelete(sent, 'admin'), seq: 7 };
+    expect(mergeDuplicate(deleted, sent)).toEqual(deleted);
+  });
+
   it('(regression) commitOutgoing merge keeps our seq, nonce and attachment preview over a sync echo', () => {
     // A sync-transcript echo of our own send landed first and created the row
     // under the final (author:sentAt) id, with its own independently
