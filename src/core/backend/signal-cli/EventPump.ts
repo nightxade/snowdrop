@@ -349,12 +349,21 @@ export class EventPump {
       case 'messageEdited':
         this.emitter.emit('messageEdited', event.payload);
         return;
-      case 'messageDeleted':
-        this.emitter.emit('messageDeleted', event.payload);
+      case 'messageDeleted': {
+        const { conversationId, deletedBy } = event.payload;
+        // With `deletedBy` it is an admin's delete of somebody else's message.
+        if (deletedBy === undefined || (await this.allowed(conversationId, deletedBy, () => true)))
+          this.emitter.emit('messageDeleted', event.payload);
         return;
-      case 'messagePinned':
-        this.emitter.emit('messagePinned', event.payload);
+      }
+      case 'messagePinned': {
+        const { conversationId, by } = event.payload;
+        // Signal lets any member pin unless only admins may edit the group.
+        const restricted = (g: Conversation) => g.permissions?.editDetails === 'only-admins';
+        if (await this.allowed(conversationId, by, restricted))
+          this.emitter.emit('messagePinned', event.payload);
         return;
+      }
       case 'reaction':
         this.emitter.emit('reaction', event.payload);
         return;
@@ -383,6 +392,35 @@ export class EventPump {
         this.emitter.emit('deleteForMe', event.payload);
         return;
     }
+  }
+
+  /**
+   * Whether `senderId` may do something in a group that takes an admin when `needsAdmin` says so.
+   * signal-cli passes such actions on from anyone. A "no" from the cached group is asked again of
+   * the daemon (they may have been promoted since it was listed). When nobody can say who the
+   * admins are the answer is yes: this is a second line, and refusing would leave up what a real
+   * moderator removed. Our own linked devices are trusted.
+   */
+  private async allowed(
+    conversationId: ConversationId,
+    senderId: string,
+    needsAdmin: (group: Conversation) => boolean,
+  ): Promise<boolean> {
+    const parsed = parseConversationId(conversationId);
+    if (parsed?.kind !== 'group' || senderId === this.selfId) return true;
+    const judge = (group: Conversation | undefined): boolean | undefined =>
+      !group || group.adminIds.length === 0
+        ? undefined
+        : !needsAdmin(group) || group.adminIds.includes(senderId);
+    const cached = judge(this.directory.group(conversationId));
+    if (cached === true) return true;
+    let listed: Conversation | null = null;
+    try {
+      listed = await this.sideFetch(() => this.directory.fetchGroup(parsed.target));
+    } catch (error) {
+      this.debugLog('could not list a group to check an admin action', describeError(error));
+    }
+    return judge(listed ?? undefined) ?? cached ?? true;
   }
 
   /** Stale-directory triggers: a stranger wrote, or a group we don't know. */

@@ -1,3 +1,4 @@
+import LinkifyIt from 'linkify-it';
 import { describe, expect, it } from 'vitest';
 import { explicitUrls, findLinks } from './links';
 import { firstUrlInText, previewUrlInText } from './linkPreviews';
@@ -108,4 +109,53 @@ describe('trailing closers', () => {
     expect(explicitUrls('https://a.com/[1]]').map((l) => l.text)).toEqual(['https://a.com/[1]']);
     expect(explicitUrls('https://a.com/a)(b)').map((l) => l.text)).toEqual(['https://a.com/a)(b']);
   });
+});
+
+/**
+ * A hostile 64 KiB body must not cost much more than four times a 16 KiB one. WebKitGTK's regex
+ * engine is about 200 times slower here than the one these tests run on: a quadratic scan that
+ * reads as a second here freezes the app for minutes.
+ */
+describe('findLinks on a hostile message', () => {
+  const KIB = 1024;
+  const cost = (unit: string, size: number) => {
+    const text = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+    let best = Infinity;
+    for (let i = 0; i < 2; i++) {
+      const start = performance.now();
+      findLinks(text);
+      best = Math.min(best, performance.now() - start);
+    }
+    return best;
+  };
+
+  it.each(['x.co/(', 'x.co/[', 'x.co/{', 'x.co/(a[b{', 'mailto:', 'www.', 'a.com ', 'x.co/"'])(
+    'grows no worse than linearly on %j repeated',
+    (unit) => {
+      const small = cost(unit, 16 * KIB);
+      expect(cost(unit, 64 * KIB)).toBeLessThan(8 * Math.max(small, 5));
+    },
+    60_000,
+  );
+});
+
+describe('findLinks and brackets', () => {
+  it('links what linkify-it itself would, however the brackets and quotes pair up', () => {
+    const linkify = new LinkifyIt({ fuzzyLink: true, fuzzyEmail: false, fuzzyIP: false });
+    const plain = (text: string) =>
+      (linkify.match(text) ?? []).filter((m) => m.schema === '').map((m) => [m.index, m.text]);
+    const parts = ['x.co', '/', '(', ')', '[', ']', '{', '}', ' ', '\n', 'a', '.', '"', "'", ':'];
+    let texts = [''];
+    const differ: string[] = [];
+    for (let length = 1; length <= 4; length++) {
+      texts = texts.flatMap((t) => parts.map((p) => t + p));
+      for (const tail of texts) {
+        for (const text of [tail, `x.co/${tail}`]) {
+          const ours = findLinks(text).map((l) => [l.start, l.text]);
+          if (JSON.stringify(ours) !== JSON.stringify(plain(text))) differ.push(text);
+        }
+      }
+    }
+    expect(differ).toEqual([]);
+  }, 60_000);
 });

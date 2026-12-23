@@ -26,6 +26,7 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import type { OutgoingAttachment, SendInput } from '@/core/backend';
 import {
+  capMessage,
   GALLERY_KINDS,
   attachmentIdsOf,
   hasGalleryItems,
@@ -837,7 +838,8 @@ export class IdbMessageRepository implements MessageRepository {
 
   private async fromRow(row: MessageRow): Promise<Message> {
     const plain = await this.cipher.decrypt(row.payload, row.id);
-    return JSON.parse(utf8Decode(plain)) as Message;
+    // Rows written before bodies were capped on the way in can still be longer.
+    return capMessage(JSON.parse(utf8Decode(plain)) as Message);
   }
 
   /**

@@ -1197,3 +1197,37 @@ describe('toBodyRanges limits', () => {
     expect(ranges.filter((r) => r.mentionId !== undefined)).toHaveLength(1);
   });
 });
+
+describe('a body longer than any Signal client sends is cut as it comes in', () => {
+  const long = 'a'.repeat(64 * 1024 + 500);
+  const textStyles = [{ style: 'BOLD', start: 64 * 1024 - 2, length: 100 }];
+  const cut = [{ start: 64 * 1024 - 2, length: 2, style: 'bold' }];
+  const sent = dataMessage({
+    message: long,
+    textStyles,
+    quote: { id: T0 - 1, author: ALICE, authorUuid: ALICE, text: long, attachments: [] },
+  });
+
+  it('a live message and the text it quotes', () => {
+    const { payload } = only(run(receive('alice', { dataMessage: sent })).events, 'message');
+    expect(payload.body).toHaveLength(64 * 1024);
+    expect(payload.ranges).toEqual(cut);
+    expect(payload.quote?.text).toHaveLength(64 * 1024);
+  });
+
+  it('our own message from another device', () => {
+    const payload = receive('self', {
+      syncMessage: { sentMessage: { destinationUuid: BOB, ...sent } },
+    });
+    expect(only(run(payload).events, 'message').payload.body).toHaveLength(64 * 1024);
+  });
+
+  it('an edit', () => {
+    const payload = receive('alice', {
+      editMessage: { targetSentTimestamp: T0 - 5, dataMessage: sent },
+    });
+    const { payload: edit } = only(run(payload).events, 'messageEdited');
+    expect(edit.body).toHaveLength(64 * 1024);
+    expect(edit.ranges).toEqual(cut);
+  });
+});

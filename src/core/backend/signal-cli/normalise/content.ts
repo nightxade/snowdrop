@@ -9,6 +9,7 @@
  * into those notes.
  */
 import {
+  capMessage,
   MAX_ATTACHMENTS,
   MAX_RECEIVED_PREVIEWS,
   MAX_RECEIVED_QUOTE_ATTACHMENTS,
@@ -279,7 +280,7 @@ export function buildMessage(data: WireDataMessage, meta: MessageMeta): Message 
     if (meta.own) message.expiresAt = meta.timerStart + expires * 1000;
     else message.expiresAfterReadMs = expires * 1000;
   }
-  return message;
+  return capMessage(message);
 }
 
 /**

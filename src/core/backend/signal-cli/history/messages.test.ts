@@ -523,3 +523,20 @@ describe('phone-history messages from other people', () => {
     expect(reaction?.reactions[0]?.at).toBe(5000);
   });
 });
+
+describe('phone-history text longer than any Signal client sends', () => {
+  const long = 'a'.repeat(64 * 1024 + 500);
+
+  it('cuts the body and the quoted text, keeping ranges inside', () => {
+    const message = convert({
+      ...base,
+      standardMessage: {
+        text: { body: long, bodyRanges: [{ start: 64 * 1024 - 2, length: 100, style: 'BOLD' }] },
+        quote: { targetSentTimestamp: '900', authorId: '1', text: { body: long } },
+      },
+    });
+    expect(message?.body).toHaveLength(64 * 1024);
+    expect(message?.ranges).toEqual([{ start: 64 * 1024 - 2, length: 2, style: 'bold' }]);
+    expect(message?.quote?.text).toHaveLength(64 * 1024);
+  });
+});

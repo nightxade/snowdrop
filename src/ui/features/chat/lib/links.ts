@@ -91,17 +91,43 @@ export function explicitUrls(text: string): FoundLink[] {
 
 const linkify = new LinkifyIt({ fuzzyLink: true, fuzzyEmail: false, fuzzyIP: false });
 
+const SPACE_OR_CONTROL = /[\p{Z}\p{Cc}]/u;
+const OPENERS = /[([{]/u;
+const CLOSER_OF: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+
+/**
+ * `text` with every opening bracket that nothing closes before the next space turned into its
+ * closing one, offsets unchanged. An address ends at either just the same, but for an opener
+ * linkify-it first reads on to the end looking for the closer, once per bracket: quadratic, and
+ * seconds for 16 KiB of `x.co/(` on WebKitGTK.
+ */
+function closeUnclosed(text: string): string {
+  if (!OPENERS.test(text)) return text;
+  const chars = text.split('');
+  const closed = new Set<string>();
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const c = chars[i] as string;
+    const opener = CLOSERS[c];
+    if (opener !== undefined) closed.add(opener);
+    else if (SPACE_OR_CONTROL.test(c)) closed.clear();
+    else if (OPENERS.test(c) && !closed.has(c)) chars[i] = CLOSER_OF[c] as string;
+  }
+  return chars.join('');
+}
+
 /** Explicit addresses plus bare domains; mailto:, ftp: and the like stay plain text. */
 export function findLinks(text: string): FoundLink[] {
   const found: FoundLink[] = [];
   let last = 0;
   const bareIn = (from: number, to: number) => {
     if (to <= from) return;
-    for (const m of linkify.match(text.slice(from, to)) ?? []) {
-      if (m.schema !== '' || HAS_BIDI_CONTROL.test(m.text)) continue;
+    const part = text.slice(from, to);
+    for (const m of linkify.match(closeUnclosed(part)) ?? []) {
+      const typed = part.slice(m.index, m.lastIndex);
+      if (m.schema !== '' || HAS_BIDI_CONTROL.test(typed)) continue;
       found.push({
-        text: m.text,
-        href: `https://${m.text}`,
+        text: typed,
+        href: `https://${typed}`,
         start: from + m.index,
         end: from + m.lastIndex,
       });

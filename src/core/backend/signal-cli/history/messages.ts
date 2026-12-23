@@ -1,4 +1,5 @@
 import {
+  capMessage,
   MAX_ATTACHMENTS,
   MAX_BODY_RANGES,
   MAX_RECEIVED_PREVIEWS,
@@ -198,7 +199,12 @@ export interface BackupMessageInput {
 }
 
 /** Convert a current ChatItem; revisions supply identity, never resurrected content. */
-export function backupMessage({
+export function backupMessage(input: BackupMessageInput): Message | null {
+  const message = readChatItem(input);
+  return message && capMessage(message);
+}
+
+function readChatItem({
   archiveId,
   cursor,
   item,

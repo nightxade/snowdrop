@@ -671,3 +671,19 @@ describe.each(implementations)('MessageRepository (%s)', (_name, create) => {
     expect(await repo.listOutbox()).toEqual([]);
   });
 });
+
+describe('a row stored before bodies were capped', () => {
+  it('is cut when it is read back from the database', async () => {
+    const repo = await IdbMessageRepository.open(`snowdrop-test-${++dbCounter}`);
+    const stored = incoming({
+      conversationId: a,
+      sentAt: 1,
+      body: 'needle ' + 'x'.repeat(70_000),
+    });
+    await repo.upsertMany([stored], { backfill: false, merge: mergeDuplicate });
+    expect((await repo.get(stored.id))?.body).toHaveLength(64 * 1024);
+    expect((await repo.latest(a))?.body).toHaveLength(64 * 1024);
+    expect((await repo.page(a, { limit: 5 }))[0]?.body).toHaveLength(64 * 1024);
+    repo.close();
+  });
+});

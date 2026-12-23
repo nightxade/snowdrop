@@ -54,7 +54,7 @@
     "emojibase-data": "^17.0.0",
     "frimousse": "^0.4.0",
     "idb": "^8.0.3",
-    "linkify-it": "5.0.0",
+    "linkify-it": "5.0.4",
     "lucide-react": "^1.49.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

@@ -381,6 +381,43 @@ export function isJumbo(
   return graphemes.length <= 10 && graphemes.every((g) => JUMBO_GRAPHEME.test(g));
 }
 
+/**
+ * Most addresses a message may have and still show them as links. Signal sets no limit, but
+ * WebKit takes seconds to lay out ten thousand links without a space between them, again on every
+ * reflow; past this the message is shown as plain text.
+ */
+const MAX_LINKS = 1000;
+/** The shortest address (`a.co`): a shorter body than this many of them needs no count. */
+const tooManyLinks = (body: string): boolean =>
+  body.length > MAX_LINKS * 4 && findLinks(body).length > MAX_LINKS;
+
+/**
+ * Likewise for custom emoji pictures: a few thousand in one message take seconds to draw (64 KiB
+ * of them ran past ten). Past this, their `:names:` are shown as typed.
+ */
+const MAX_EMOJI_IMAGES = 1000;
+const tooManyImages = (body: string, resolve: (name: string) => string | undefined): boolean => {
+  if (body.length <= MAX_EMOJI_IMAGES * 3) return false; // the shortest is `:a:`
+  let images = 0;
+  for (const match of body.matchAll(CUSTOM_EMOJI_TOKEN))
+    if (resolve(match[1] as string) && ++images > MAX_EMOJI_IMAGES) return true;
+  return false;
+};
+
+/** The props with whatever this body has too much of turned off. */
+function withinLimits(props: MessageBodyProps): MessageBodyProps {
+  const { body, resolveCustomEmoji } = props;
+  const plainLinks = tooManyLinks(body);
+  const plainEmoji = resolveCustomEmoji !== undefined && tooManyImages(body, resolveCustomEmoji);
+  if (!plainLinks && !plainEmoji) return props;
+  const { resolveCustomEmoji: resolve, ...rest } = props;
+  return {
+    ...rest,
+    ...(plainEmoji || !resolve ? {} : { resolveCustomEmoji: resolve }),
+    ...(plainLinks ? { linksEnabled: false } : {}),
+  };
+}
+
 /** Renders a Signal body with its native formatting, mentions and spoilers. */
 export const MessageBody = memo(function MessageBody(props: MessageBodyProps) {
   const { body, ranges, className } = props;
@@ -393,7 +430,7 @@ export const MessageBody = memo(function MessageBody(props: MessageBodyProps) {
       data-jumbo={isJumbo(body, ranges, props.resolveCustomEmoji) ? '' : undefined}
       dir="auto"
     >
-      {render(segments, props, 'b')}
+      {render(segments, withinLimits(props), 'b')}
       {props.trailing}
     </div>
   );

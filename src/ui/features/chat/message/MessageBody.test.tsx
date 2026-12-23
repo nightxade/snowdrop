@@ -314,3 +314,42 @@ describe('MessageBody under monospace', () => {
     expect(rule).toMatch(/user-select:\s*none/u);
   });
 });
+
+describe('a message that is nothing but addresses', () => {
+  const links = (body: string) => {
+    render(<MessageBody body={body} ranges={[]} selfId="me" nameFor={() => 'N'} />);
+    const found = screen.queryAllByRole('link').length;
+    cleanup();
+    return found;
+  };
+
+  // WebKit takes seconds to lay out ten thousand links without a space, on every reflow.
+  it('links up to 1000, and past that shows the text alone', () => {
+    expect(links('a.co '.repeat(1000))).toBe(1000);
+    expect(links('a.co '.repeat(1001))).toBe(0);
+    expect(links(`${'x.co/('.repeat(1001)} https://example.org`)).toBe(0);
+  });
+});
+
+describe('a message that is nothing but custom emoji', () => {
+  const images = (body: string) => {
+    render(
+      <MessageBody
+        body={body}
+        ranges={[]}
+        selfId="me"
+        nameFor={() => 'N'}
+        resolveCustomEmoji={() => 'data:image/png;base64,AAAA'}
+      />,
+    );
+    const found = document.querySelectorAll('img').length;
+    cleanup();
+    return found;
+  };
+
+  // Six thousand images in one message ran past ten seconds in WebKit.
+  it('draws up to 1000 as pictures, and past that shows their names', () => {
+    expect(images(':a:'.repeat(1000))).toBe(1000);
+    expect(images(':a:'.repeat(1001))).toBe(0);
+  });
+});

@@ -8,6 +8,7 @@
  * with a debug log — never an exception.
  */
 import {
+  capBody,
   directConversationId,
   groupConversationId,
   isSentTime,
@@ -478,9 +479,12 @@ function fromEdit(
   serverAt: number | undefined,
 ): AdapterEvent[] {
   const data = edit.dataMessage;
-  const body = data.message ?? '';
-  const ranges = toBodyRanges(body, data.textStyles, data.mentions).map((r) =>
-    r.mentionId === undefined ? r : { ...r, mentionId: resolve(r.mentionId) },
+  const text = data.message ?? '';
+  const { body, ranges } = capBody(
+    text,
+    toBodyRanges(text, data.textStyles, data.mentions).map((r) =>
+      r.mentionId === undefined ? r : { ...r, mentionId: resolve(r.mentionId) },
+    ),
   );
   const previews = toLinkPreviews(
     data.previews,
@@ -554,6 +558,11 @@ function fromData(
   }
 
   if (data.adminDelete) {
+    // Only a group has admins: anywhere else it would let a peer delete our own messages.
+    if (!data.groupInfo) {
+      ctx.debug('ignored an admin delete outside a group');
+      return [];
+    }
     const targetAuthorId = target(data.adminDelete);
     if (!targetAuthorId) return [];
     return [
