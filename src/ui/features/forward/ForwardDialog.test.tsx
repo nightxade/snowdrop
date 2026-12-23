@@ -693,10 +693,12 @@ describe('Forward dialog: a large address book', () => {
     const options = screen.getAllByRole('option');
     expect(options.length).toBeLessThan(120);
     expect(Number(options[0]?.getAttribute('aria-setsize'))).toBeGreaterThanOrEqual(3000);
+    // The demo's chat order follows the time of day, and the first may be one you can't send to.
+    const pickable = options.find((o) => !o.querySelector('[data-unavailable]'))!;
     act(() => {
-      fireEvent.click(options[0]!);
+      fireEvent.click(pickable);
     });
-    expect(options[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(pickable.getAttribute('aria-checked')).toBe('true');
     expect((await axe(screen.getByRole('dialog'), { rules })).violations).toEqual([]);
   });
 });
