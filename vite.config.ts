@@ -97,6 +97,7 @@ export default defineConfig(({ mode }) => {
       environment: 'happy-dom',
       include: ['src/**/*.test.{ts,tsx}', 'devserver/**/*.test.ts', 'scripts/**/*.test.mjs'],
       restoreMocks: true,
+      setupFiles: ['./devserver/vitestSetup.ts'],
       // Deterministic day grouping and clock formatting.
       env: { TZ: 'UTC' },
       // Let ?raw imports of our token sheet through (vitest blanks CSS by default).

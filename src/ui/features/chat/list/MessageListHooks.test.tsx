@@ -38,6 +38,125 @@ describe('useJumpTarget', () => {
     return { hook, rows, virtuoso };
   }
 
+  /**
+   * A jump to `idA` whose row the virtualiser has not drawn yet. As in a browser, `focus()` on a
+   * `visibility: hidden` element does nothing (happy-dom would focus it).
+   */
+  function jumpToHiddenRow() {
+    const scroller = document.createElement('div');
+    const row = document.createElement('div');
+    row.tabIndex = -1;
+    row.dataset.messageId = idA;
+    row.style.visibility = 'hidden';
+    const focus = row.focus.bind(row);
+    row.focus = () => {
+      if (row.style.visibility !== 'hidden') focus();
+    };
+    const elsewhere = document.createElement('button');
+    scroller.append(row);
+    document.body.append(scroller, elsewhere);
+    const items = [messageItem(idA)];
+    const virtuoso = { current: { scrollToIndex: vi.fn() } };
+    const hook = renderHook(() =>
+      useJumpTarget({
+        items,
+        virtuoso: virtuoso as never,
+        scroller: { current: scroller },
+        rows: new RowState(),
+        reducedMotion: () => true,
+      }),
+    );
+    act(() => {
+      hook.result.current.setTarget({ id: idA, flash: false, focus: true });
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    const show = () => {
+      row.style.visibility = '';
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+    };
+    const remove = () => {
+      hook.unmount();
+      scroller.remove();
+      elsewhere.remove();
+    };
+    return { row, elsewhere, show, remove };
+  }
+
+  it('focuses a target that the list draws late, once it is drawn', () => {
+    const { row, show, remove } = jumpToHiddenRow();
+    show();
+    expect(document.activeElement).toBe(row);
+    remove();
+  });
+
+  it('leaves focus that moved elsewhere while the target was not drawn yet', () => {
+    const { elsewhere, show, remove } = jumpToHiddenRow();
+    elsewhere.focus();
+    show();
+    expect(document.activeElement).toBe(elsewhere);
+    remove();
+  });
+
+  // A smooth scroll can pass over the target, or older history can load above it and carry the view
+  // away, after it was first seen on screen: the jump is not over until the list holds still.
+  it('keeps aiming at a target that drifts off screen after first being seen, and focuses it once still', () => {
+    const scroller = document.createElement('div');
+    const row = document.createElement('div');
+    row.tabIndex = -1;
+    row.dataset.messageId = idA;
+    let offset = 0;
+    const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+    scroller.getBoundingClientRect = () => box(0, 100);
+    row.getBoundingClientRect = () => box(40 + offset, 60 + offset);
+    scroller.append(row);
+    document.body.append(scroller);
+    const focus = vi.spyOn(row, 'focus');
+    const items = [messageItem(idA)];
+    const virtuoso = { current: { scrollToIndex: vi.fn() } };
+    const hook = renderHook(() =>
+      useJumpTarget({
+        items,
+        virtuoso: virtuoso as never,
+        scroller: { current: scroller },
+        rows: new RowState(),
+        reducedMotion: () => false,
+      }),
+    );
+    act(() => {
+      hook.result.current.setTarget({ id: idA, flash: false, focus: true });
+    });
+    scroller.scrollTop = 500;
+    act(() => {
+      vi.advanceTimersByTime(260); // on screen at the first look
+    });
+    scroller.scrollTop = 400; // still on screen, but the list is moving
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(focus).not.toHaveBeenCalled();
+    scroller.scrollTop = 200;
+    offset = 900; // and then carried away
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(focus).not.toHaveBeenCalled();
+    expect(virtuoso.current.scrollToIndex).toHaveBeenLastCalledWith(
+      expect.objectContaining({ behavior: 'auto' }),
+    );
+    offset = 0;
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(row);
+    hook.unmount();
+    scroller.remove();
+  });
+
   it('releases the flash timer when the list unmounts', () => {
     const { hook, rows } = setup();
     act(() => {

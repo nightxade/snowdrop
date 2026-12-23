@@ -13,9 +13,7 @@ const IMAGE =
 
 const RESERVED = /(^|\.)example(\.com|\.org|\.net)?$/u;
 
-export function journeyLinkPreviewFetch(
-  url: string,
-): Promise<OutgoingLinkPreview | undefined> {
+export function journeyLinkPreviewFetch(url: string): Promise<OutgoingLinkPreview | undefined> {
   return Promise.resolve(madeUpPreview(url));
 }
 

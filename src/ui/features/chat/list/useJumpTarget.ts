@@ -41,14 +41,7 @@ interface Options {
  * request (a reveal that failed after a newer one took over) cannot clear
  * the newer target.
  */
-export function useJumpTarget({
-  items,
-  virtuoso,
-  scroller,
-  rows,
-  reducedMotion,
-  onMove,
-}: Options) {
+export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion, onMove }: Options) {
   const move = useRef(onMove);
   useEffect(() => {
     move.current = onMove;
@@ -115,28 +108,71 @@ export function useJumpTarget({
         for (const e of readerEvents) el?.removeEventListener(e, stop);
       };
       let timer: ReturnType<typeof setTimeout>;
+      /** What had focus when the target was first found on screen but not drawn yet. */
+      let heldBy: Element | null | undefined;
+      const retry = () => {
+        timer = setTimeout(step, SETTLE_RETRY_MS);
+        pendingFocus.current = { id, timer };
+      };
+      /** Where the list was at the last look with the target on screen. */
+      let seen: string | undefined;
+      const place = (at: number) => `${String(el?.scrollTop)}:${String(at)}`;
+      const indexNow = () => itemsRef.current.findIndex((it) => 'id' in it && it.id === id);
+      const rowNow = () => el?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+      /** One look before the first step, without acting, so a list already still is done then. */
+      const glance = () => {
+        if (pendingFocus.current?.id !== id || pendingFocus.current.timer !== timer) {
+          release();
+          return;
+        }
+        const row = rowNow();
+        if (row && el && centreIsShown(row, el)) seen = place(indexNow());
+        retry();
+      };
       const step = () => {
         if (pendingFocus.current?.id !== id || pendingFocus.current.timer !== timer) {
           release();
           return;
         }
-        const row = el?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+        const row = rowNow();
         const waited = Date.now() - startedAt;
-        if (!reader && waited < SETTLE_GIVE_UP_MS && !(row && el && centreIsShown(row, el))) {
-          const at = itemsRef.current.findIndex((it) => 'id' in it && it.id === id);
-          if (at >= 0) {
-            move.current?.();
-            virtuoso.current?.scrollToIndex({ index: at, align: 'center', behavior: 'auto' });
+        const at = indexNow();
+        if (!reader && waited < SETTLE_GIVE_UP_MS) {
+          if (!(row && el && centreIsShown(row, el))) {
+            seen = undefined;
+            if (at >= 0) {
+              move.current?.();
+              virtuoso.current?.scrollToIndex({ index: at, align: 'center', behavior: 'auto' });
+            }
+            retry();
+            return;
           }
-          timer = setTimeout(step, SETTLE_RETRY_MS);
-          pendingFocus.current = { id, timer };
+          // On screen once is not enough: a smooth scroll may still be passing, and older history
+          // loading above the target (it moves the target's index) can carry the view away.
+          const now = place(at);
+          if (now !== seen) {
+            seen = now;
+            retry();
+            return;
+          }
+        }
+        // A list remounted for the jump keeps its rows `visibility: hidden` (placed, but not
+        // drawn) until it has scrolled there, and `focus()` on a hidden row does nothing.
+        const wanted = focus && !reader && row !== null && row !== undefined;
+        if (wanted && waited < SETTLE_GIVE_UP_MS && getComputedStyle(row).visibility === 'hidden') {
+          heldBy ??= document.activeElement;
+          retry();
           return;
         }
         release();
         pendingFocus.current = null;
-        if (focus && !reader) row?.focus({ preventScroll: true });
+        if (!wanted) return;
+        // Focus put somewhere else during that wait stays there.
+        const active = document.activeElement;
+        if (heldBy !== undefined && active !== heldBy && active !== document.body) return;
+        row.focus({ preventScroll: true });
       };
-      timer = setTimeout(step, FOCUS_DELAY_MS);
+      timer = setTimeout(glance, FOCUS_DELAY_MS - SETTLE_RETRY_MS);
       pendingFocus.current = { id, timer };
       setTargetState(null);
     });

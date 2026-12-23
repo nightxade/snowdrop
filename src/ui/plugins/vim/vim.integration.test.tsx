@@ -7,6 +7,7 @@ import { canEditMessage, messageId, type ConversationId, type Message } from '@/
 import { createMemoryStorage } from '@/core/persistence';
 import { HOME, spacesSelectors, uiSelectors } from '@/core/stores';
 import { setViewport } from '@/test/bootDemo';
+import '@/test/wholeApp';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -534,8 +535,11 @@ describe('Vim mode: Esc returns to Normal mode from anywhere', () => {
     expect(onMessageList()).toBe(true);
   });
 
-  it('from the chat search panel: Esc closes it, empty or not, and focuses the message list', async () => {
-    for (const typed of ['', 'orchard']) {
+  // One boot per case: a test that boots the app twice can outrun its time limit on a busy machine,
+  // and the loop it leaves running then renders a second app under the tests after it.
+  it.each(['', 'orchard'])(
+    'from the chat search panel holding "%s": Esc closes it and focuses the message list',
+    async (typed) => {
       const { snowdrop } = await bootVim();
       await act(async () => {
         await snowdrop.commands.execute(CoreCommand.SearchConversation);
@@ -550,9 +554,8 @@ describe('Vim mode: Esc returns to Normal mode from anywhere', () => {
       await settle();
       expect(screen.queryByRole('searchbox', { name: 'Search messages' })).toBeNull();
       expect(onMessageList()).toBe(true);
-      cleanup();
-    }
-  });
+    },
+  );
 });
 
 describe('Vim mode: composer', () => {

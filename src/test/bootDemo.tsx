@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { App, createSnowdrop, SnowdropProvider, type Snowdrop } from '@/app';
 import { createMemoryStorage } from '@/core/persistence';
+import './wholeApp';
 
 // Tell React this environment supports act().
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

@@ -103,7 +103,8 @@ def wallbash_theme_file_repaints_while_selected(page):
     assert not page.eval('document.body.textContent.includes("Using Dusk")'), 'a rewrite showed the missing-theme notice'
     assert not page.eval('document.body.textContent.includes("themes/wallbash.json")'), 'a write in progress showed a bad-file notice'
     seen = page.eval('window.__themesSeen')
-    assert all(t == 'wallbash' for t in seen[1:]), f'data-theme left wallbash: {seen}'
+    # From the switch to Wallbash on: before it, the theme file alone may be read first, and Dusk applied again.
+    assert all(t == 'wallbash' for t in seen[seen.index('wallbash'):]), f'data-theme left wallbash: {seen}'
     SHOTS.mkdir(exist_ok=True)
     page.shot(SHOTS / 'config-tier-wallbash-repaint.png')
     os.remove(config_dir(name) / 'themes' / 'wallbash.json')

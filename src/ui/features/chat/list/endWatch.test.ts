@@ -280,7 +280,8 @@ describe('EndWatch ring', () => {
   });
 
   it('stays inside one log line, in shapes the log redaction leaves alone', () => {
-    for (let i = 0; i < RING_SIZE; i += 1) watch.scrolled({ top: 123456.5, height: 234567, client: 1234 });
+    for (let i = 0; i < RING_SIZE; i += 1)
+      watch.scrolled({ top: 123456.5, height: 234567, client: 1234 });
     at(SHORT);
     watch.sent('jump-present');
     wait(400);

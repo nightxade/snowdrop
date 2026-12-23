@@ -14,10 +14,17 @@ LAST_MESSAGE = f'(() => {{ const m = document.querySelectorAll({MESSAGE!r}); ret
 
 
 def open_conversation(page, key):
-    """Clicks a conversation in the sidebar, as a user would, and waits for its messages."""
+    """Clicks a conversation in the sidebar, as a user would, and waits until its messages are shown.
+
+    Being on the page is not enough: the virtualised list renders its rows `visibility: hidden` for a few
+    frames while it scrolls to where it opens. A hidden row takes neither focus nor a click (`focus()`
+    silently does nothing), and nobody can aim at what is not drawn yet."""
     conversation = page.eval(f'__journey.conversationId({key!r})')
     page.click(f'[data-conversation-id="{conversation}"]')
-    page.wait_for(f'!!document.querySelector({COMPOSER!r}) && document.querySelectorAll({MESSAGE!r}).length > 0')
+    page.wait_for(
+        f'!!document.querySelector({COMPOSER!r}) && document.querySelectorAll({MESSAGE!r}).length > 0'
+        f' && getComputedStyle({LAST_MESSAGE}).visibility === "visible"'
+    )
     return conversation
 
 
@@ -192,7 +199,9 @@ def forget_expected_send_failures(page):
 
 def open_menu(page, selector):
     """Focuses the element and opens its context menu from the keyboard (Shift+F10)."""
-    page.eval(f'(document.querySelector({selector!r}).focus(), 1)')
+    # Until focus has landed: `focus()` on an element not shown yet does nothing, and Shift+F10 would then
+    # open the menu of whatever still has focus (the chat's row in the sidebar).
+    page.wait_for(f'(() => {{ const e = document.querySelector({selector!r}); e.focus(); return document.activeElement === e; }})()')
     page.key('F10', ['shift'])
     page.wait_for('!!document.querySelector("[role=menu]")')
 

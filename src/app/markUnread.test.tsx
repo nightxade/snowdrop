@@ -13,6 +13,7 @@ import { spacesSelectors, uiSelectors } from '@/core/stores';
 import { App } from './App';
 import { createSnowdrop, type Snowdrop } from './createSnowdrop';
 import { SnowdropProvider } from './SnowdropProvider';
+import '@/test/wholeApp';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

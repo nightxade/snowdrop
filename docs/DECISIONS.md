@@ -812,7 +812,9 @@ accessibility.
 
 - **Rule**: Clicking a quote (or Enter on it) jumps to and focuses the original, and says so when it
   isn't stored locally. A second quick jump cancels the first pending focus; a stale failed jump
-  never clears a newer one; the flash timer is cleared on unmount.
+  never clears a newer one; the flash timer is cleared on unmount. The jump re-aims until the
+  target is on screen and the list holds still, and a target not drawn yet is focused once it is,
+  unless focus has moved meanwhile (MessageListHooks.test.tsx).
 - **Why**: Plan; bug fixes for racing jumps.
 - **Pinned by**: ui/features/chat/list/MessageList.test.tsx :: loads history around an old message
   and detaches from the present; a second quick "jump to" with focus cancels the first pending focus

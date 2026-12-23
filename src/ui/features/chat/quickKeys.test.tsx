@@ -13,6 +13,7 @@ import {
 import { createMemoryStorage } from '@/core/persistence';
 import { HOME, spacesSelectors } from '@/core/stores';
 import { setViewport } from '@/test/bootDemo';
+import '@/test/wholeApp';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
