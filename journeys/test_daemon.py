@@ -8,7 +8,7 @@ build never holds its sidebar for a catch-up: what arrives shows as it arrives. 
 """
 from common import COMPOSER, MESSAGE, PREVIEW, send
 from daemon_steps import (
-    PREVIEW_TEXTS, ROW, ROW_LABELS, TYPING_LINE, chat_shows, contact_has_received, open_chat, our_status, row_of, until, wait_for_row,
+    PREVIEW_TEXTS, ROW, ROW_LABELS, TYPING_LINE, chat_shows, contact_has_received, message_with, open_chat, our_status, row_of, until, wait_for_row,
 )
 from daemon_world import ARRIVAL_MS
 from harness import journey
@@ -98,12 +98,12 @@ def reactions_to_their_message_and_to_ours_show(page, world):
     open_chat(page, ada)
     page.wait_for(chat_shows('react to this'))
     ada.reacts('👍', theirs, author=ada.aci)
-    page.wait_for(f'!!document.querySelector("[data-reaction=\\"👍\\"]")', ARRIVAL_MS)
+    page.wait_for(f'!!({message_with("react to this")}).querySelector("[data-reaction=\\"👍\\"]")', ARRIVAL_MS)
     send(page, 'and to this')
     until(page, contact_has_received(ada, 'and to this'), 'the contact to receive the message')
     ours = [m for m in ada._received if m.get('text') == 'and to this'][0]
     ada.reacts('❤️', ours)
-    page.wait_for('!!document.querySelector("[data-reaction=\\"❤️\\"]")', ARRIVAL_MS)
+    page.wait_for(f'!!({message_with("and to this")}).querySelector("[data-reaction=\\"❤️\\"]")', ARRIVAL_MS)
 
 
 @journey(backend='daemon')

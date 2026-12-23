@@ -1,5 +1,4 @@
 import {
-  isSentTime,
   MAX_ATTACHMENTS,
   MAX_BODY_RANGES,
   MAX_RECEIVED_PREVIEWS,
@@ -23,7 +22,16 @@ import { isReactionEmoji } from '@/core/lib';
 import { isRecord, MAX_EXPIRE_SECONDS } from '../validate';
 import { backupUuid, type BackupDirectory } from './directory';
 import { additionalContent, clean } from './content';
-import { decimal, record, records, text, timestamp, uint32, type BackupRecord } from './wire';
+import {
+  decimal,
+  record,
+  records,
+  sentTime,
+  text,
+  timestamp,
+  uint32,
+  type BackupRecord,
+} from './wire';
 
 function bodyRanges(value: BackupRecord): BodyRange[] {
   const body = text(value.body);
@@ -48,8 +56,7 @@ function bodyRanges(value: BackupRecord): BodyRange[] {
 
 /** A time from the archive, or `fallback` when it is not a real sent time (see DECISIONS V21). */
 function validTime(value: unknown, fallback: number): number {
-  const t = timestamp(value);
-  return isSentTime(t) ? t : fallback;
+  return sentTime(value) ?? fallback;
 }
 
 /** Only single-emoji reactions, at most one per member and a bounded count, as on the live path. */
@@ -68,15 +75,16 @@ function reactions(value: unknown, directory: BackupDirectory, now: number): Rea
 function quote(value: unknown, directory: BackupDirectory): Quote | undefined {
   if (!isRecord(value) || value.targetSentTimestamp === undefined) return undefined;
   const authorId = directory.author(decimal(value.authorId));
-  if (!authorId) return undefined;
+  const sentAt = sentTime(value.targetSentTimestamp);
+  if (!authorId || sentAt === undefined) return undefined;
   const body = record(value.text);
   // View-once quotes must never expose thumbnails or captions from old archives.
   if (value.type === 'VIEW_ONCE') {
-    return { authorId, sentAt: timestamp(value.targetSentTimestamp), text: 'View-once media' };
+    return { authorId, sentAt, text: 'View-once media' };
   }
   return {
     authorId,
-    sentAt: timestamp(value.targetSentTimestamp),
+    sentAt,
     text: text(body.body),
     ranges: bodyRanges(body),
     attachments: records(value.attachments)
@@ -205,8 +213,7 @@ export function backupMessage({
   const revisions = records(item.revisions);
   const original = revisions[0] ?? item;
   // A time beyond the Date range is replaced by the receive time, else now.
-  const received = timestamp(record(original.incoming ?? original.outgoing).dateReceived);
-  const receivedValid = isSentTime(received) ? received : undefined;
+  const receivedValid = sentTime(record(original.incoming ?? original.outgoing).dateReceived);
   const sentAt = validTime(original.dateSent, receivedValid ?? now);
   const receivedAt = receivedValid ?? sentAt;
   // A timer is at most what the protocol can carry (a uint32 of seconds), never negative.

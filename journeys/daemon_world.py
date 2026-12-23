@@ -287,9 +287,10 @@ class World:
     def contact(self, name, accepted=True):
         """A person who can write to us. Known to the account (a profile is on file, nothing is fetched), and,
         unless `accepted=False`, someone we have accepted, so their chat is an ordinary one; otherwise they are
-        a stranger, and the app shows their chat as a message request. They have no display name (the daemon
-        cannot set one yet): the app titles the chat by their number (`Contact.number`). Like a contact whose
-        profile key we hold, they take sealed sender (the daemon sends typing sealed only, as signal-cli does)."""
+        a stranger, and the app shows their chat as a message request. They have no display name until they publish a
+        profile (`Contact.publishes_profile`) or our phone syncs one (`phone_contacts`): until then the app titles the
+        chat by their number (`Contact.number`). Like a contact whose profile key we hold, they take sealed sender
+        (the daemon sends typing sealed only, as signal-cli does)."""
         n = len(self._contacts) + 1
         reply = self.fake.call('contact', n=n, befriend=True, sealed=True)
         contact = Contact(self, name, n, reply)
@@ -333,11 +334,22 @@ class World:
         """The fake Signal takes the attachments we send (it hands out upload forms and the fake CDN takes the bytes)."""
         self.fake.call('accept_uploads')
 
-    def phone(self):
+    def phone(self, history=False):
         """Our phone, the account's primary device: it is told what we do on this device (sync messages), which
-        `phone_sent` shows. Call it before the page opens, so the daemon knows the device when it first sends."""
+        `phone_sent` shows. Call it before the page opens, so the daemon knows the device when it first sends. On an
+        unlinked world, `history` makes it a phone with old messages to hand over when it links (the golden archive
+        sd-history's tests use)."""
         self._phone_seen = []
-        self.fake.call('phone')
+        self.fake.call('phone', history=history)
+
+    def phone_contacts(self, *entries):
+        """Our phone syncs its contact list: each entry is `(contact, name)` or `(contact, name, avatar_base64)`."""
+        contacts = [{'contact': c.n, 'name': name, **({'avatar': rest[0]} if rest else {})} for c, name, *rest in entries]
+        self.fake.call('phone_contacts', contacts=contacts)
+
+    def group_state(self, master_key):
+        """What the groups server holds for a group: `title`, `members`, `admins` (ACIs), `avatar`, `link`, `announcements_only`."""
+        return self.fake.call('group_state', master_key=master_key)
 
     def phone_configuration(self, read_receipts=None, typing_indicators=None, link_previews=None):
         """Our phone syncs its privacy settings (those given), as it does when they change. Call `phone()` first; the
@@ -408,6 +420,10 @@ class Group:
         """`editor` removes `member` from the group on the server; returns the group's new revision."""
         return self.world.fake.call('group_edit', group=self.n, contact=editor.n, member=member.n, edit='remove_member')['revision']
 
+    def only_admins_may_send(self, editor, on=True):
+        """`editor` turns "only admins can send messages" on or off; returns the group's new revision."""
+        return self.world.fake.call('group_edit', group=self.n, contact=editor.n, edit='announcements_only', on=on)['revision']
+
 
 class Contact:
     """One person of the cast: thin wrappers over fake-signal's commands. Timestamps are ours to keep."""
@@ -420,10 +436,23 @@ class Contact:
     def _call(self, cmd, **fields):
         return self.world.fake.call(cmd, contact=self.n, **fields)
 
-    def says(self, text, expire_timer=None):
-        """Sends us a text (under a disappearing-messages timer of `expire_timer` seconds, if given); returns its timestamp."""
+    def says(self, text, expire_timer=None, preview=None):
+        """Sends us a text (under a disappearing-messages timer of `expire_timer` seconds, if given, and with a link
+        `preview`: `url`, `title`, `description`, `image` as base64 PNG); returns its timestamp."""
         fields = {} if expire_timer is None else {'expire_timer': expire_timer}
+        if preview is not None:
+            fields['preview'] = preview
         return self._call('says', text=text, **fields)['timestamp']
+
+    def publishes_profile(self, given_name, family_name=None, avatar=None):
+        """Publishes their profile (again: a rename), `avatar` as base64. The daemon's copy is made due for a refresh, as
+        it is once six hours have passed, so the next listing of contacts reads it."""
+        fields = {'given_name': given_name}
+        if family_name is not None:
+            fields['family_name'] = family_name
+        if avatar is not None:
+            fields['avatar'] = avatar
+        self._call('profile', **fields)
 
     def reacts(self, emoji, to, remove=False, author=None):
         """Reacts to a message sent at `to` (a timestamp, or an inbox message dict). It is ours unless `author`

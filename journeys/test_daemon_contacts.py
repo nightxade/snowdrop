@@ -88,3 +88,5 @@ def blocking_a_contact_and_unblocking_them_reaches_our_phone_both_times(page, wo
         lambda: len([1 for m in world.phone_sent('sync_kinds') for item in m['sync_kinds'] if isinstance(item, dict) and item.get('kind') == 'blocked']) > sent_so_far,
         'our phone to be sent the block list again after the unblock',
     )
+    last = [item for m in world.phone_sent('sync_kinds') for item in m['sync_kinds'] if isinstance(item, dict) and item.get('kind') == 'blocked'][-1]
+    assert ada.aci not in last['acis'] and last['blocked_acis'] == 0, f'the list sent after the unblock still names someone: {last}'

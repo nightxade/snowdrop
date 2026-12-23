@@ -1,3 +1,4 @@
+import { isSentTime } from '@/core/domain';
 import { array, bool, DecodeError, isRecord, object, opt, str, type Decoder } from '../validate';
 
 export type BackupRecord = Record<string, unknown>;
@@ -16,6 +17,15 @@ export function decimal(value: unknown): string {
   )
     throw new Error('Invalid archive integer');
   return value;
+}
+
+/**
+ * A sent time, or undefined when the archive's number is none (DECISIONS V21). Times of messages
+ * are the sender's own uint64, so a nonsense one is skipped or replaced, never thrown on.
+ */
+export function sentTime(value: unknown): number | undefined {
+  const number = Number(decimal(value));
+  return isSentTime(number) ? number : undefined;
 }
 
 /** Timestamps must be representable before crossing into the domain model. */

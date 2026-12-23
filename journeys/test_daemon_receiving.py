@@ -112,7 +112,7 @@ def a_contact_setting_the_disappearing_timer_shows_a_line_in_the_chat(page, worl
     open_chat(page, ada)
     page.wait_for(chat_shows('hi'))
     ada.sets_timer(3600)
-    page.wait_for('/disappearing/i.test(document.body.textContent) && /1 hour/i.test(document.body.textContent)', ARRIVAL_MS)
+    page.wait_for('[...document.querySelectorAll("[data-snowdrop=system-message]")].some((m) => /disappearing/i.test(m.textContent) && /1 hour/i.test(m.textContent))', ARRIVAL_MS)
 
 
 @journey(backend='daemon')

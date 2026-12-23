@@ -6,7 +6,7 @@ import type { CallOptions, JsonRpcClient } from '../rpc';
 import { isRecord } from '../validate';
 import { BackupDirectory } from './directory';
 import { backupMessage } from './messages';
-import { decimal, historyPage, historyReadStates, timestamp } from './wire';
+import { decimal, historyPage, historyReadStates, sentTime, timestamp } from './wire';
 
 type ArchivePage = ReturnType<typeof historyPage>;
 const PAGE_SIZE = 500;
@@ -185,7 +185,9 @@ export class HistoryArchive {
       const items = page.entries.map((entry) => entry.frame.chatItem as Record<string, unknown>);
       for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i];
-        if (item && !isRecord(item.updateMessage)) return timestamp(item.dateSent);
+        if (!item || isRecord(item.updateMessage)) continue;
+        const at = sentTime(item.dateSent);
+        if (at !== undefined) return at;
       }
       if (!page.hasMore) return undefined;
       before = page.nextCursor;

@@ -24,6 +24,23 @@ const convert = (item: Record<string, unknown>) =>
   backupMessage({ archiveId: 'snapshot', cursor: '10', item, directory: directory(), now: 5000 });
 
 describe('phone-history messages', () => {
+  // A sent time is the sender's own uint64, so anything can be in it; one such message must not
+  // cost the whole chat its history.
+  it('takes the receive time for a sent time no number can hold, and drops such a quote', () => {
+    const huge = '18446744073709551615';
+    const message = convert({
+      ...base,
+      dateSent: huge,
+      standardMessage: {
+        text: { body: 'still here' },
+        quote: { targetSentTimestamp: huge, authorId: '1', text: { body: 'x' } },
+        reactions: [{ authorId: '2', emoji: '👍', sentTimestamp: huge }],
+      },
+    });
+    expect(message).toMatchObject({ body: 'still here', sentAt: 1200, receivedAt: 1200 });
+    expect(message?.quote).toBeUndefined();
+    expect(message?.reactions).toMatchObject([{ at: 5000 }]);
+  });
   it('retains a downloadable full-text file when a message has a long-text attachment', () => {
     const message = convert({
       ...base,

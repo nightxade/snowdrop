@@ -75,6 +75,14 @@ if (isTauri()) {
       const { snapshot, notices } = await prepareConfigTier({ port, storage: defaultStorage() });
       bootBrowser(container, { port, snapshot, notices });
     })();
+  } else if (
+    import.meta.env.MODE === 'journey' &&
+    new URLSearchParams(window.location.search).has('journeyLinkPreviews')
+  ) {
+    // Journey build only: made-up previews for the reserved example domains (journeyLinkPreview.ts).
+    void import('@/app/journeyLinkPreview').then(({ journeyLinkPreviewFetch }) => {
+      bootBrowser(container, undefined, journeyLinkPreviewFetch);
+    });
   } else {
     bootBrowser(container);
   }
@@ -95,7 +103,11 @@ if (isTauri()) {
  * latency and a long local history so scrolling through thousands of
  * messages is reproducible without a real signal-cli account.
  */
-function bootBrowser(container: HTMLElement, configTier?: SnowdropOptions['configTier']): void {
+function bootBrowser(
+  container: HTMLElement,
+  configTier?: SnowdropOptions['configTier'],
+  linkPreviewFetch?: SnowdropOptions['linkPreviewFetch'],
+): void {
   const params = new URLSearchParams(window.location.search);
   const safeMode = params.get('safe') === '1';
   const mockLatencyMs = intParam(params, 'mockLatencyMs');
@@ -104,6 +116,7 @@ function bootBrowser(container: HTMLElement, configTier?: SnowdropOptions['confi
     document,
     safeMode,
     ...(configTier ? { configTier } : {}),
+    ...(linkPreviewFetch ? { linkPreviewFetch } : {}),
     ...(mockLatencyMs === undefined ? {} : { mockLatencyMs }),
     ...(mockBulkMessages === undefined ? {} : { mockBulkMessages }),
   });

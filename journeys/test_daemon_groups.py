@@ -2,8 +2,8 @@
 The daemon tier, groups: making one, renaming it, adding and removing members, leaving it, each driven through the dialogs a
 user uses, with the fake Signal's people checked for what they were sent.
 """
-from common import COMPOSER, click_text
-from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, open_group, until, wait_for_row
+from common import COMPOSER, click_text, click_text_starting
+from daemon_steps import ARRIVAL_MS, chat_shows, confirm, open_chat, open_group, row_titled, solid_png, until, wait_for_row
 from harness import journey
 
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
@@ -45,7 +45,8 @@ def group_dialog(page, action, dialog_text):
     """From the open group's header (its name opens the details), the action that opens a dialog containing `dialog_text`."""
     page.click('[data-snowdrop=chat-header] h1 button')
     page.wait_for(f'!!document.querySelector({DIALOG!r})')
-    click_text(page, f'{DIALOG} button', action)
+    # A row may carry its current value after its name ("Group link Off").
+    click_text_starting(page, f'{DIALOG} button', action)
     page.wait_for(f'[...document.querySelectorAll("[role=dialog], [role=alertdialog]")].some((d) => d.textContent.includes({dialog_text!r}))')
 
 
@@ -86,7 +87,7 @@ def renaming_a_group_we_made_shows_the_new_name_and_tells_the_members(page, worl
 
 @journey(backend='daemon')
 def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, world):
-    """We add a third contact to the group we made and then remove the first: the member list follows each step, and the people involved and the remaining members are sent group messages."""
+    """We add a third contact to the group we made and then remove the first: the member list follows each step, and the new member and the remaining members are sent group messages."""
     ada = world.contact('Ada')
     bo = world.contact('Bo')
     cy = world.contact('Cy')
@@ -102,6 +103,8 @@ def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, worl
     click_text(page, f'{DIALOG} button', 'Add 1 member')
     page.wait_for(f'!!document.querySelector({member_row(cy)!r})', ARRIVAL_MS)
     until(page, lambda: bool(cy.sent('group')), 'the new member to be sent the group')
+    # The members who stay are told. The removed one is not, as under signal-cli (daemon DECISIONS D54).
+    told = {person: len(person.sent('group')) for person in (bo, cy)}
     page.hover(member_row(ada))
     page.eval(f'(document.querySelector({member_row(ada)!r}).focus(), 1)')
     page.key('F10', ['shift'])
@@ -110,6 +113,8 @@ def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, worl
     page.wait_for('!!document.querySelector("[role=dialog], [role=alertdialog]")')
     click_text(page, '[role=dialog] button, [role=alertdialog] button', 'Remove from group')
     page.wait_for(f'!document.querySelector({member_row(ada)!r})', ARRIVAL_MS)
+    for person, count in told.items():
+        until(page, lambda: len(person.sent('group')) > count, 'the remaining members to be told of the removal')
     page.expect(f'!!document.querySelector({member_row(bo)!r}) && !!document.querySelector({member_row(cy)!r})', 'the other members left the list')
 
 
@@ -129,6 +134,107 @@ def leaving_a_group_we_made_tells_the_members_and_closes_the_chat_for_sending(pa
     page.wait_for('!document.querySelector("[role=alertdialog], [role=dialog]")', ARRIVAL_MS)
     until(page, lambda: len(ada.sent('group')) > before, 'a member to be told we left')
     page.wait_for(f'!document.querySelector({COMPOSER!r}) || document.querySelector({COMPOSER!r}).disabled || document.body.textContent.includes("no longer in this group")', ARRIVAL_MS)
+
+
+def our_group(page, world, title):
+    """Makes the group `title` with Ada and Bo, as a user does; returns Ada, Bo and the group's master key (as Ada was sent it)."""
+    ada = world.contact('Ada')
+    bo = world.contact('Bo')
+    world.our_profile()
+    page.open()
+    made_group(page, world, title, ada, bo)
+    until(page, lambda: bool(ada.sent('group')), 'the members to be sent the group')
+    return ada, bo, ada.sent('group')[-1]['group']
+
+
+def switch(page, label):
+    """Clicks the switch with this label in the open dialog."""
+    page.eval(
+        f'(() => {{ const l = [...document.querySelectorAll("{DIALOG} label")].find((l) => l.textContent.trim().startsWith({label!r}));'
+        ' document.getElementById(l.htmlFor).click(); return 1; })()'
+    )
+
+
+@journey(backend='daemon')
+def a_photo_chosen_for_a_group_we_made_is_set_on_the_group(page, world):
+    """Edit group: we choose a photo and save: the group holds an avatar at the server, the members are told, and the chat's row shows the photo."""
+    ada, _, key = our_group(page, world, 'Weekend plans')
+    before = len(ada.sent('group'))
+    group_dialog(page, 'Edit group', 'Group name')
+    page.eval(
+        f"(() => {{ const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob('{solid_png()}'), (c) => c.charCodeAt(0))], 'g.png', {{ type: 'image/png' }}));"
+        f" const i = document.querySelector('{DIALOG} input[type=file]'); i.files = dt.files;"
+        " i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()"
+    )
+    page.wait_for(f'[...document.querySelectorAll("{DIALOG} button")].some((b) => b.textContent.trim() === "Save" && !b.disabled)', ARRIVAL_MS)
+    click_text(page, f'{DIALOG} button', 'Save')
+    page.wait_for(f'!document.querySelector({DIALOG!r})', ARRIVAL_MS)
+    until(page, lambda: world.group_state(key)['avatar'], 'the group to hold a photo')
+    until(page, lambda: len(ada.sent('group')) > before, 'a member to be told of the photo')
+    page.wait_for(f'!!({row_titled("Weekend plans")})?.closest("[data-snowdrop=conversation-row]").querySelector("img")', ARRIVAL_MS)
+
+
+@journey(backend='daemon')
+def making_a_member_an_admin_is_set_on_the_group(page, world):
+    """From a member's menu we make them an admin: the group holds two admins at the server, and the member list shows them among the admins."""
+    ada, bo, key = our_group(page, world, 'Weekend plans')
+    page.wait_for(f'!!document.querySelector({member_row(ada)!r})', ARRIVAL_MS)
+    page.eval(f'(document.querySelector({member_row(ada)!r}).focus(), 1)')
+    page.key('F10', ['shift'])
+    page.wait_for('!!document.querySelector("[role=menu]")')
+    click_text(page, '[role=menu] [role=menuitem]', 'Make admin')
+    confirm(page, 'Make admin')
+    until(page, lambda: ada.aci in world.group_state(key)['admins'], 'Ada to be an admin at the server')
+    assert bo.aci not in world.group_state(key)['admins']
+    page.wait_for('!!document.querySelector("[data-snowdrop=members] section[aria-label^=Admins]")?.querySelector(' + repr(member_row(ada)) + ')', ARRIVAL_MS)
+
+
+@journey(backend='daemon')
+def letting_only_admins_send_in_a_group_we_made_is_set_on_the_group(page, world):
+    """Permissions: we let only admins send messages: the group says so at the server, and we (its admin) can still write."""
+    _, _, key = our_group(page, world, 'Weekend plans')
+    group_dialog(page, 'Permissions', 'Who can send messages')
+    page.eval(
+        '(() => { const s = document.getElementById("rule-sendMessages");'
+        ' Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "only-admins");'
+        ' s.dispatchEvent(new Event("change", { bubbles: true })); return 1; })()'
+    )
+    until(page, lambda: world.group_state(key)['announcements_only'], 'the group to take messages from admins only')
+    page.wait_for('document.getElementById("rule-sendMessages").value === "only-admins" && !document.getElementById("rule-sendMessages").disabled', ARRIVAL_MS)
+    page.key('Escape')
+    page.wait_for(f'!document.querySelector({DIALOG!r})')
+    page.expect(f'!!document.querySelector({COMPOSER!r})', 'an admin lost the composer')
+
+
+@journey(backend='daemon')
+def a_group_where_only_admins_may_send_takes_no_message_from_us(page, world):
+    """An admin of a group we are in turns on "only admins can send": the composer gives way to a line saying so, and comes back when they turn it off."""
+    ada = world.contact('Ada')
+    club = world.group('Book club', ada)
+    page.open()
+    club.says(ada, 'welcome')
+    open_group(page, 'Book club')
+    page.wait_for(chat_shows('welcome'))
+    notice = '[...document.querySelectorAll("section[aria-label=\\"Announcement group\\"]")].some((s) => s.textContent.includes("Only admins can send messages"))'
+    club.only_admins_may_send(ada)
+    page.wait_for(notice, ARRIVAL_MS)
+    page.expect(f'!document.querySelector({COMPOSER!r})', 'the composer is still there')
+    club.only_admins_may_send(ada, on=False)
+    page.wait_for(f'!!document.querySelector({COMPOSER!r}) && !({notice})', ARRIVAL_MS)
+
+
+@journey(backend='daemon')
+def turning_the_group_link_on_and_off_is_set_on_the_group(page, world):
+    """Group link: we switch it on, and the dialog shows a signal.group address and the group has a link at the server; we switch it off, and both are gone."""
+    _, _, key = our_group(page, world, 'Weekend plans')
+    group_dialog(page, 'Group link', 'Anyone with the link')
+    switch(page, 'Group link')
+    until(page, lambda: world.group_state(key)['link'], 'the group to have a link')
+    page.wait_for('document.querySelector("[data-testid=group-link]")?.textContent.startsWith("https://signal.group/#")', ARRIVAL_MS)
+    page.wait_for(f'!document.querySelector("{DIALOG} [role=switch]").disabled', ARRIVAL_MS)
+    switch(page, 'Group link')
+    until(page, lambda: not world.group_state(key)['link'], 'the group to have no link')
+    page.wait_for('!document.querySelector("[data-testid=group-link]")', ARRIVAL_MS)
 
 
 def pick_contacts_in(page, scope, *contacts):
@@ -161,7 +267,7 @@ def a_group_we_make_opens_and_its_members_are_sent_the_group(page, world):
 
 @journey(backend='daemon')
 def a_member_added_and_one_removed_by_someone_else_show_in_the_member_list(page, world):
-    """The group's creator adds a third person and removes another on the server: the group's member list follows each, after the next message of the group tells us the group changed."""
+    """The group's creator adds a third person and removes another: the member list follows each at once (within 3 s), from the group update message the change sends, and a line says who joined."""
     ada = world.contact('Ada')
     bo = world.contact('Bo')
     cy = world.contact('Cy')
@@ -171,10 +277,10 @@ def a_member_added_and_one_removed_by_someone_else_show_in_the_member_list(page,
     open_group(page, 'Book club')
     page.wait_for(chat_shows('welcome'))
     page.wait_for(f'!!document.querySelector({member_row(bo)!r})', ARRIVAL_MS)
+    # Each change reaches us as the editor's group update message; the list follows it at once.
     club.adds(ada, cy)
-    club.says(ada, 'cy is in')
-    page.wait_for(f'!!document.querySelector({member_row(cy)!r})', ARRIVAL_MS)
+    page.wait_for(f'!!document.querySelector({member_row(cy)!r})', 3000)
+    page.wait_for('/joined the group/.test([...document.querySelectorAll("[data-snowdrop=system-message]")].map((m) => m.textContent).join())', ARRIVAL_MS)
     club.removes(ada, bo)
-    club.says(ada, 'bo is out')
-    page.wait_for(f'!document.querySelector({member_row(bo)!r})', ARRIVAL_MS)
+    page.wait_for(f'!document.querySelector({member_row(bo)!r})', 3000)
     page.expect(f'!!document.querySelector({member_row(cy)!r}) && !!document.querySelector({member_row(ada)!r})', 'the other members left the list')

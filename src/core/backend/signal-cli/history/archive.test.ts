@@ -69,6 +69,22 @@ describe('phone history archive remap', () => {
 });
 
 describe('phone history archive paging', () => {
+  it('orders a chat by its newest message with a usable time, past one without', async () => {
+    const { daemon, open } = fixture();
+    const archive = await open();
+    const item = (cursor: string, dateSent: string) => ({
+      cursor,
+      frame: {
+        chatItem: { chatId: '3', authorId: '1', dateSent, incoming: { dateReceived: '1000' } },
+      },
+    });
+    daemon.reply(
+      'getHistoryChat',
+      page([item('9', '700'), item('10', '18446744073709551615')], '9'),
+    );
+    await expect(archive?.chatLatestMessageAt('3')).resolves.toBe(700);
+  });
+
   it('locates a cached message by identity across pages despite skewed sender clocks', async () => {
     const { daemon, open } = fixture();
     const archive = await open();

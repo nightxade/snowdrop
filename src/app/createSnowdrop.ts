@@ -145,6 +145,8 @@ export interface SnowdropOptions {
   mockBulkMessages?: number;
   /** signal-cli transport override (tests). */
   fetch?: FetchLike;
+  /** The link preview fetcher where there is no desktop side (the journey build, tests). */
+  linkPreviewFetch?: Snowdrop['linkPreviewFetch'];
   /** Message repository override (tests); defaults per backend. */
   repository?: MessageRepository;
   /** Desktop notifications (tests inject a fake); defaults to the browser's (native in the desktop app). */
@@ -1042,7 +1044,7 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     safeMode: options.safeMode ?? false,
     notifications,
     readClipboardFiles: isTauri() ? desktopClipboardFiles : null,
-    linkPreviewFetch: isTauri() ? desktopLinkPreviewFetch : null,
+    linkPreviewFetch: isTauri() ? desktopLinkPreviewFetch : (options.linkPreviewFetch ?? null),
     admin,
     desktop: isTauri() ? desktopAdmin() : null,
     storageAdmin,

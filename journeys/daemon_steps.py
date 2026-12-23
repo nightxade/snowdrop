@@ -150,6 +150,8 @@ def focus_message(page, text):
         f'(() => {{ const all = [...document.querySelectorAll({MESSAGE!r})]; return all.length - 1 - all.indexOf({message_with(text)}); }})()'
     )
     page.click(COMPOSER)
+    # While the open chat is still unread, Escape marks it read and stays in the composer: let it be read first.
+    page.wait_for(f'!(document.querySelector({ROW + "[aria-current=page]"!r})?.getAttribute("aria-label") || "").includes("unread")', ARRIVAL_MS)
     page.key('Escape')
     page.wait_for(is_current(0))
     for step in range(1, back + 1):

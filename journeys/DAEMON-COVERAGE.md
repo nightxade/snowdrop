@@ -1,8 +1,8 @@
 # Daemon-tier coverage map
 
-The mock tier (`test_*.py` without `daemon`, 287 journeys) drives Snowdrop through `__journey` fakes. The daemon tier
+The mock tier (`test_*.py` without `daemon`, 290 `@journey` functions; a run counts 301 with the generated variants) drives Snowdrop through `__journey` fakes. The daemon tier
 (`test_daemon*.py`, run with `npm run journeys -- --backend daemon`) drives the same build against the real snowdrop-daemon and
-`fake-signal`. 41 daemon journeys existed before this map; 10 were added with it (51 now).
+`fake-signal`. 41 daemon journeys existed before this map, round 1 added 10 and round 2 added 12 (63 now).
 
 ## UI-only mock files (no daemon version needed)
 
@@ -14,7 +14,7 @@ The mock tier (`test_*.py` without `daemon`, 287 journeys) drives Snowdrop throu
 | test_vim.py | 15 | vim mode |
 | test_sidebar.py | 35 | rows, spaces, archive, drawer, narrowing (local state) |
 | test_list.py | 19 | scrolling, jumps, jumbo emoji (local rendering) |
-| test_scrolling.py | 3 | scroll and unread position |
+| test_scrolling.py | 5 | scroll and unread position |
 | test_send.py | 23 | where the list ends up after a send (the daemon tier has one such journey, `sending_in_a_long_daemon_chat...`, for the real round trip) |
 | test_config_tier.py | 4 | config.json and theme files |
 | test_settings_ux.py | 1 | settings focus |
@@ -25,6 +25,7 @@ The mock tier (`test_*.py` without `daemon`, 287 journeys) drives Snowdrop throu
 ## Backend-dependent areas
 
 "Mock" names the mock journeys; "Daemon" the daemon journey that covers the same behaviour on the real daemon.
+"added" is round 1, "added (2)" round 2.
 
 | Area | Daemon journeys | Status |
 |---|---|---|
@@ -33,10 +34,11 @@ The mock tier (`test_*.py` without `daemon`, 287 journeys) drives Snowdrop throu
 | Send delete for me | `deleting_a_message_for_me_removes_it_here_and_tells_our_phone` | added |
 | Send reaction | `a_reaction_from_the_hover_bar...` | covered |
 | Send mention (group) | `a_mention_picked_in_a_group...` | covered |
-| Send attachment, 20 MB video | `a_file_with_a_caption...`, `a_20_mb_video...` | covered |
+| Send attachment, 20 MB video | `a_file_with_a_caption...`, `a_20_mb_video...` (the size is checked) | covered |
 | Send sticker | `a_sticker_picked_from_the_picker...` | covered |
-| Send voice note | none | missing: the journey browser has no microphone; the composer's recorder is covered by the mock tier only |
-| Send link preview | none | missing: the daemon fetches the page itself; fake-signal has no web to fetch from |
+| Send voice note | none | mock-only: the journey browser has no microphone |
+| Send link preview | `a_link_we_send_carries_its_preview_to_the_contact` | added (2). Snowdrop builds the preview and passes it with the send; the daemon fetches no page. The journey build answers the page fetch with a made-up preview for example domains only and contacts nothing |
+| Receive link preview | `a_link_preview_a_contact_sends_shows_as_a_card` | added (2) |
 | Failed send, retry | `a_send_the_server_refuses_fails_and_retry_delivers_it` | added |
 | Untrusted identity on send | `a_contact_who_reinstalls...`, `send_anyway_after_a_contacts_key_changed...` | covered, send anyway added |
 | Receive text, quote, mention, file, image, edit, delete, sticker, reaction | `test_daemon_receiving.py`, `test_daemon.py` | covered |
@@ -49,21 +51,34 @@ The mock tier (`test_*.py` without `daemon`, 287 journeys) drives Snowdrop throu
 | Notifications | `a_message_in_another_chat_is_announced...` | added (mock `test_notifications.py`: hold rules on the mock catch-up are mock-only) |
 | Message requests: accept, delete | `accepting_...`, `deleting_a_message_request...`, `a_strangers_message_is_a_message_request` | covered |
 | Block, unblock | `blocking_a_contact_and_unblocking...` | covered |
-| Contacts: names, avatars | none | missing: the daemon sets no contact display names yet (see `Contact` in daemon_world.py) and fake-signal serves no contact avatars |
-| Safety numbers: change line | `a_contact_who_reinstalls...` | covered; verify (mark as verified) missing: no fake-signal command checks the daemon's stored trust level |
-| Groups: create, rename, add and remove members, leave | `test_daemon_groups.py` (4) | covered |
+| Contacts: names, pictures | `a_contacts_profile_name_and_picture_show...`, `our_phones_contact_list_names_and_pictures_a_contact`, `a_contact_who_renames_themself...` | added (2) |
+| Safety numbers: change line, verify | `a_contact_who_reinstalls...`, `a_safety_number_marked_verified_is_unverified_again...` | covered, verify added (2) |
+| Groups: create, rename, add and remove members, leave | `test_daemon_groups.py` | covered |
 | Groups: members changed by someone else | `a_member_added_and_one_removed_by_someone_else...` | added |
-| Groups: avatar, admins, announcement-only, group link | none | missing: fake-signal's group server only edits members (`group_edit`) |
-| Account: profile name, photo | `test_daemon_account.py` (2) | covered |
-| Account: username, linked devices | none | missing: no fake username or device-list server |
+| Groups: picture, making an admin, announcement-only (both sides), group link on and off | `a_photo_chosen_for_a_group...`, `making_a_member_an_admin...`, `letting_only_admins_send...`, `a_group_where_only_admins_may_send...`, `turning_the_group_link_on_and_off...` | added (2) |
+| Account: profile name, photo | `test_daemon_account.py` | covered |
+| Account: username (set, remove) | none | no surface: Snowdrop only finds others by username |
+| Account: list of linked devices | none | no surface: Snowdrop only tells you where the phone lists them |
 | Settings: read receipts | `turning_off_read_receipts...` | covered |
 | Settings: typing indicators | `turning_off_typing_indicators...` | added (also checks nothing is sent after) |
-| Settings: sealed sender | none | missing: no journey surface (the setting has no page control) |
-| History | none | missing: the history transfer after linking needs `phone(history=True)` and a visible result; not done here |
+| Settings: sealed sender | none | mock-only: the setting has no page control |
+| History transferred at link | `linking_to_a_phone_that_hands_over_its_history_shows_the_older_messages` | added (2) |
 | Onboarding and linking | `linking_snowdrop_to_a_phone...` | covered |
 
 ## Findings
 
-- fake-signal's clock started at the fake's start time and ticked 1 ms per message, so messages looked sent before the page launched and
-  the app (correctly) did not announce them. Not a daemon or Snowdrop bug: fixed in the fake (`Clock::live`, unit test
-  `a_live_clock_does_not_fall_behind_the_real_time`).
+- Round 1: fake-signal's clock started at the fake's start time and ticked 1 ms per message, so messages looked sent before the page
+  launched and the app (correctly) did not announce them. Fixed in the fake (`Clock::live`).
+- The member-list journey took 22 s because the fake's group edits sent no group update message, so the list only caught up on
+  Snowdrop's later group listings (5 s and 20 s after connecting). Real clients send the message. Fixed in the fake; a user does
+  not wait that long.
+- Snowdrop bug: one message in a transferred history with a sent time no number can hold (sender-chosen) failed the whole chat,
+  which stayed on loading placeholders. Fixed in `signal-cli/history` (`sentTime`).
+- Daemon bug: `updateGroup` took an avatar only as a file path, while Snowdrop sends a `data:` URI (as signal-cli accepts), so
+  setting a group photo failed. Fixed in the daemon (`sending/editing.rs`).
+- Daemon bug: a contacts sync was announced before it was applied, so Snowdrop could re-list too early and keep the old names
+  (seen once in four tier runs). Fixed in the daemon (`Hooks::contacts_syncs`).
+- Journey helper race: Escape in the composer of a still-unread chat marks it read and stays there, by design. `focus_message`
+  now waits for the chat to be read.
+- For a decision: a member we remove is not sent the group update, as under signal-cli (daemon DECISIONS D54). Their app learns
+  of it when it next fetches the group.

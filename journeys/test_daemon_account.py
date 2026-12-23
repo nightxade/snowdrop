@@ -3,7 +3,7 @@ The daemon tier, our own account: the profile (name, about, photo), the privacy 
 and linking.
 """
 from common import COMPOSER, click_text, quiet
-from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, solid_png, until, wait_for_row
+from daemon_steps import ARRIVAL_MS, chat_shows, open_chat, open_group, solid_png, until, wait_for_row
 from harness import journey
 
 DIALOG = '[role=dialog]'
@@ -118,6 +118,24 @@ def linking_snowdrop_to_a_phone_shows_a_code_and_opens_the_account_once_scanned(
     ada = world.contact('Ada')
     ada.says('welcome aboard')
     wait_for_row(page, ada)
+
+
+@journey(backend='daemon', linked=False)
+def linking_to_a_phone_that_hands_over_its_history_shows_the_older_messages(page, world):
+    """We link to a phone that has messages: once linked, the chat with a contact from that history is listed, and it
+    shows what was said before we linked, ours and theirs. The history holds one message whose sent time is nonsense
+    (sender-chosen): it costs the chat nothing."""
+    world.phone(history=True)
+    page.open()
+    page.wait_for('!!document.querySelector("[data-snowdrop=link-device]")', ARRIVAL_MS)
+    click_text(page, '[data-snowdrop=link-device] button', 'Show code')
+    page.wait_for('!!document.querySelector("[data-snowdrop=link-device] svg")', ARRIVAL_MS)
+    world.approve_link(page)
+    page.wait_for('!document.querySelector("[data-snowdrop=link-device]") && !!document.querySelector("[data-snowdrop=sidebar-header]")', 30000)
+    open_group(page, 'Ada')
+    page.wait_for(chat_shows('hello'), ARRIVAL_MS)
+    page.wait_for(chat_shows('reply'))
+    page.wait_for(chat_shows('see attached'))
 
 
 @journey(backend='daemon')
