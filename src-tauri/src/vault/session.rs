@@ -303,6 +303,18 @@ impl SessionHandle {
         self.sync_locked(false)
     }
 
+    /// A sync that commits only if every changed file could be copied, and fails otherwise.
+    pub fn sync_whole(&self) -> Result<(), Error> {
+        let _pass = relock(&self.0.maintenance);
+        if self.is_closed() {
+            return Ok(());
+        }
+        let walked = sync::walk(&self.0.runtime_dir)?;
+        let known = relock(&self.0.state).materialized_media.clone();
+        let keep_if_absent = |relpath: &str| is_media(relpath) && !known.contains(relpath);
+        sync::sync_walked_whole(&self.0.vault, &walked, keep_if_absent).map(drop)
+    }
+
     /// The body of a sync; the caller holds `maintenance`. `forget_prints`
     /// ignores what was last copied of each database, so every one with a
     /// non-empty WAL is copied again (the final sync: a write that landed in

@@ -332,7 +332,22 @@ pub(crate) fn sync_walked_with(
     prints: &mut DbPrints,
 ) -> Result<SyncReport, Error> {
     let mut written: Vec<BlobId> = Vec::new();
-    let result = sync_walked_inner(vault, walked, keep_if_absent, prints, &mut written);
+    let result = sync_walked_inner(vault, walked, keep_if_absent, prints, false, &mut written);
+    if result.is_err() {
+        discard_uncommitted_blobs(vault, &written);
+    }
+    result
+}
+
+/// [`sync_walked`], but all or nothing: a file that cannot be copied fails the pass and no generation is
+/// committed. Every database with a WAL is copied again, as at the final sync.
+pub(crate) fn sync_walked_whole(
+    vault: &Vault,
+    walked: &[WalkEntry],
+    keep_if_absent: impl Fn(&str) -> bool,
+) -> Result<SyncReport, Error> {
+    let mut written: Vec<BlobId> = Vec::new();
+    let result = sync_walked_inner(vault, walked, keep_if_absent, &mut DbPrints::new(), true, &mut written);
     if result.is_err() {
         discard_uncommitted_blobs(vault, &written);
     }
@@ -362,6 +377,7 @@ fn sync_walked_inner(
     walked: &[WalkEntry],
     keep_if_absent: impl Fn(&str) -> bool,
     prints: &mut DbPrints,
+    whole: bool,
     written: &mut Vec<BlobId>,
 ) -> Result<SyncReport, Error> {
     let (old_manifest, _source) = manifest::load_with_fallback(&vault.dir, &vault.key, &vault.vault_id)?;
@@ -429,6 +445,13 @@ fn sync_walked_inner(
                 // absent and will be retried as "new" again next sync.
             }
         }
+    }
+
+    if let Some(first) = skipped.first().filter(|_| whole) {
+        return Err(Error::new(
+            crate::error::ErrorKind::Internal,
+            format!("vault: {} couldn't be copied ({}), so nothing was saved.", first.relpath, first.reason),
+        ));
     }
 
     if new_entries == old_manifest.entries {

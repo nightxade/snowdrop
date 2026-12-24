@@ -30,6 +30,9 @@ pub struct HeldEvent {
     #[serde(rename = "type")]
     pub kind: String,
     pub data: Value,
+    /// snowdrop-daemon keeps the message until this id is acknowledged to it.
+    #[serde(skip)]
+    pub ack: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -55,6 +58,11 @@ impl EventLog {
 
     /// Numbers and holds an event; returns it (with its cursor) for forwarding.
     pub fn push(&mut self, account: &str, kind: &str, data: Value) -> HeldEvent {
+        self.push_to_acknowledge(account, kind, data, None)
+    }
+
+    /// [`push`](Self::push) for an event the backend wants to hear about once the UI has stored it.
+    pub fn push_to_acknowledge(&mut self, account: &str, kind: &str, data: Value, ack: Option<u64>) -> HeldEvent {
         let seq = self.next;
         self.next += 1;
         let event = HeldEvent {
@@ -62,6 +70,7 @@ impl EventLog {
             account: account.to_owned(),
             kind: kind.to_owned(),
             data,
+            ack,
         };
         self.held.push_back((seq, event.clone()));
         while self.held.len() > self.max {
@@ -100,12 +109,19 @@ impl EventLog {
     /// A cursor whose event is no longer held changes nothing: it was released
     /// already (an acknowledgement of a later one, or this one) or dropped at
     /// the cap together with everything older.
-    pub fn acknowledge(&mut self, cursor: &str) {
-        let Some(upto) = self.seq_of(cursor) else { return };
-        let Some(account) = self.held.iter().find(|(seq, _)| *seq == upto).map(|(_, e)| e.account.clone()) else {
-            return;
-        };
-        self.held.retain(|(seq, e)| *seq > upto || e.account != account);
+    /// Returns the account and the backend's ids of what was released, when any of it carried one.
+    pub fn acknowledge(&mut self, cursor: &str) -> Option<(String, Vec<u64>)> {
+        let upto = self.seq_of(cursor)?;
+        let account = self.held.iter().find(|(seq, _)| *seq == upto).map(|(_, e)| e.account.clone())?;
+        let mut ids = Vec::new();
+        self.held.retain(|(seq, e)| {
+            let keep = *seq > upto || e.account != account;
+            if !keep {
+                ids.extend(e.ack);
+            }
+            keep
+        });
+        (!ids.is_empty()).then_some((account, ids))
     }
 
     pub fn held_count(&self) -> usize {
@@ -117,6 +133,19 @@ impl EventLog {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn acknowledging_hands_back_the_ids_of_what_was_released() {
+        let mut log = EventLog::new("r1");
+        log.push_to_acknowledge("+1", "receive", json!(1), Some(10));
+        log.push_to_acknowledge("+2", "receive", json!(2), Some(20));
+        log.push("+1", "receiveCaughtUp", json!(3));
+        let third = log.push_to_acknowledge("+1", "receive", json!(4), Some(11));
+        log.push_to_acknowledge("+1", "receive", json!(5), Some(12));
+        assert_eq!(log.acknowledge(&third.cursor), Some(("+1".to_owned(), vec![10, 11])));
+        assert_eq!(log.acknowledge(&third.cursor), None, "released already");
+        assert_eq!(log.held_count(), 2);
+    }
 
     #[test]
     fn numbers_events_per_run() {

@@ -180,6 +180,17 @@ ENCRYPTION.md's "Migration"). Override the data directory with the
 `SNOWDROP_SIGNAL_CLI_DATA` environment variable (useful for tests or running
 more than one profile).
 
+## snowdrop-daemon (off by default)
+
+snowdrop-daemon (its own repository) can run in signal-cli's place on the same vault. No setting and no UI; a person puts the binary at `<app data>/bin/snowdrop-daemon/snowdrop-daemon` and starts Snowdrop once with `--switch-to-daemon`.
+
+- **Which runs** (`daemon_switch::backend`): the daemon exactly when `data/daemon/accounts.json` in the signal-cli directory has an account whose import finished. Then signal-cli is never started; a missing daemon binary is an error. Same arguments for both. `binaryPath` is ignored.
+- **`--switch-to-daemon`**: after unlocking and before anything starts, `snowdrop-daemon import`, then an all-or-nothing vault sync, then the daemon. On any failure (including the daemon not starting) the import is undone and signal-cli starts as before; a notification says why.
+- **`--switch-back`**: `import --undo`. The daemon refuses once it has connected as the account, which is as soon as the UI subscribes while online.
+- Quit Snowdrop first: a second launch with either option only says so.
+- **Acknowledgement**: the shell subscribes with `acknowledge`, and passes each `acknowledgeId` back (`acknowledgeReceive`) once the UI has acknowledged the event. A message not acknowledged is told again, so applying an event twice must change nothing (`redelivery.test.ts`).
+- Tests: `src-tauri/tests/daemon_switch.rs` (fakes), `src-tauri/examples/shell_driver.rs` (driven by the daemon repository's gated tests).
+
 ## Transport layer
 
 `core/backend/signal-cli/transport.ts` defines `SignalCliTransport` — the

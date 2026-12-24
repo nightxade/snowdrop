@@ -7,12 +7,14 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use tokio::sync::mpsc::UnboundedSender;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, BinarySource, ConnectConfig, ResolvedBinary};
+use crate::daemon_switch::{self, Backend, Switch};
 use crate::error::{Error, ErrorKind};
 use crate::events::{EventLog, HeldEvent};
 use crate::external::{ExternalDaemon, StreamUpdate, CURSOR_PREFIX};
@@ -26,6 +28,8 @@ use crate::vault_bridge::{self, VaultBridge};
 pub trait EventSink: Send + Sync {
     fn event(&self, event: &HeldEvent);
     fn state(&self, state: &StreamState);
+    /// Something the user asked for on the command line happened, or did not.
+    fn notice(&self, _title: &str, _body: &str) {}
 }
 
 /// The event stream's state, as the UI's `EventStreamState` expects it.
@@ -118,6 +122,9 @@ pub struct Subscribed {
     pub token: u64,
 }
 
+/// Where acknowledgements for the daemon are handed on: the account and the ids.
+type Stored = UnboundedSender<(String, Vec<u64>)>;
+
 pub struct Service {
     paths: Paths,
     sink: Arc<dyn EventSink>,
@@ -150,6 +157,10 @@ pub struct Service {
     next_token: AtomicU64,
     /// In-flight requests the UI may cancel ([`crate::cancel`]).
     cancels: crate::cancel::CancelRegistry,
+    /// `--switch-to-daemon` or `--switch-back`, until the first start that gets as far as the restored directory.
+    switch: Mutex<Option<Switch>>,
+    /// Set while the backend is snowdrop-daemon: what the UI has stored, on its way to it.
+    stored: Mutex<Option<Stored>>,
 }
 
 /// What [`Service::prespawn`] did.
@@ -212,7 +223,14 @@ impl Service {
             stop_epoch: AtomicU64::new(0),
             next_token: AtomicU64::new(1),
             cancels: crate::cancel::CancelRegistry::new(),
+            switch: Mutex::new(None),
+            stored: Mutex::new(None),
         })
+    }
+
+    /// Asks the next start to hand the account to snowdrop-daemon, or back, before anything runs.
+    pub fn request_switch(&self, switch: Switch) {
+        *self.switch.lock().expect("switch lock") = Some(switch);
     }
 
     pub fn run_id(&self) -> String {
@@ -426,7 +444,14 @@ impl Service {
         match &config {
             ConnectConfig::Spawn { binary_path, account } => {
                 let account = account.as_deref().map(str::trim).filter(|a| !a.is_empty()).map(config::validate_account).transpose()?;
-                let binary = self.locate(binary_path.as_deref())?;
+                // Looked up first, so a missing signal-cli is reported without unlocking; but an account that
+                // snowdrop-daemon runs needs no signal-cli, so then the answer has to wait for the directory.
+                let signal_cli = self.locate(binary_path.as_deref());
+                if let Err(error) = &signal_cli {
+                    if !self.vault.ready_to_spawn() {
+                        return Err(error.clone());
+                    }
+                }
                 // The vault's RAM-backed runtime dir once storage is unlocked
                 // and the vault applies, or `paths.data_dir` unchanged when
                 // it's disabled (docs/agents/ENCRYPTION.md, "signal-cli vault").
@@ -440,6 +465,21 @@ impl Service {
                     .map_err(|e| Error::new(ErrorKind::Internal, format!("Couldn't create {}: {e}", config_dir.display())))?;
                 // Keys and message history live here; no other local account should read them.
                 config::secure_dir(&config_dir)?;
+                let pending = self.switch.lock().expect("switch lock").take();
+                let switched = match pending {
+                    Some(switch) => self.apply_switch(switch, &config_dir, account.as_deref()).await?,
+                    None => false,
+                };
+                let backend = daemon_switch::backend(&config_dir)?;
+                let binary = match backend {
+                    Backend::SignalCli => {
+                        daemon_switch::clear_leftovers(&config_dir)?;
+                        signal_cli?
+                    }
+                    Backend::Daemon => self.daemon()?,
+                };
+                // The daemon writes with no request behind it (prekeys, profiles, groups).
+                self.vault.set_continuous(backend == Backend::Daemon);
                 // A native build with the Java build beside it: if it can't run here, the
                 // supervisor switches to the Java build, and the failure is remembered for
                 // exactly this build once the Java one has answered.
@@ -485,6 +525,8 @@ impl Service {
                     }
                 });
                 let process = Arc::new(RpcProcess::start(options, on_notification, on_state));
+                *self.stored.lock().expect("stored lock") =
+                    (backend == Backend::Daemon).then(|| forward_stored(process.clone()));
                 startup::mark_once("signal-cli spawned");
                 // Reachable by `stop_backend` while it comes up. Registered
                 // first and the epoch checked after, so a stop either sees the
@@ -513,6 +555,11 @@ impl Service {
                         // now and the child finishes stopping in the background (bounded by
                         // the grace period). A stop that cancelled this start awaits it itself.
                         process.request_stop();
+                        // The daemon has not connected yet: it was only just given the account.
+                        if switched && self.stop_epoch.load(Ordering::SeqCst) == epoch {
+                            process.shutdown().await;
+                            return self.give_up_switch(config, &config_dir, account.as_deref(), &error).await;
+                        }
                         return Err(error);
                     }
                 };
@@ -523,6 +570,10 @@ impl Service {
                 Ok(Active::Child { config, process, binary, version })
             }
             ConnectConfig::External { url } => {
+                // Dropped, not kept: it must not take effect at some later change of settings.
+                if self.switch.lock().expect("switch lock").take().is_some() {
+                    self.notice_not_switched("Snowdrop connects to an external signal-cli, which it doesn't manage.");
+                }
                 let url = config::validate_daemon_url(url)?;
                 let daemon = ExternalDaemon::new(&url);
                 let probe = daemon.clone();
@@ -530,6 +581,81 @@ impl Service {
                 Ok(Active::External { config, daemon })
             }
         }
+    }
+
+    /// The daemon, for an account that was imported into it. There is no fallback: signal-cli must not run on it.
+    fn daemon(&self) -> Result<ResolvedBinary, Error> {
+        let path = daemon_switch::daemon_binary(&self.paths.app_data_dir);
+        if !path.is_file() {
+            // Not `NotInstalled`, which offers to download signal-cli.
+            return Err(Error::new(
+                ErrorKind::Config,
+                format!(
+                    "This account now runs on snowdrop-daemon, which isn't at {}. Put it there to connect; signal-cli must not use the account.",
+                    path.display()
+                ),
+            ));
+        }
+        Ok(ResolvedBinary::new(path, BinarySource::Configured))
+    }
+
+    /// Hands the account over (or back) and saves that in the vault, or leaves everything as it was. Returns whether
+    /// the daemon has just been given it. Fails only when neither program may be started.
+    async fn apply_switch(&self, switch: Switch, config_dir: &Path, account: Option<&str>) -> Result<bool, Error> {
+        let (wanted, undo) = match switch {
+            Switch::ToDaemon => (Backend::Daemon, false),
+            Switch::Back => (Backend::SignalCli, true),
+        };
+        if daemon_switch::backend(config_dir)? == wanted {
+            self.sink.notice("Snowdrop", "Nothing to switch: it already runs that way.");
+            return Ok(false);
+        }
+        let program = daemon_switch::daemon_binary(&self.paths.app_data_dir);
+        let run = daemon_switch::run_import(&program, config_dir, account, undo).await;
+        // The files say what happened, also for a program that was killed on its way out.
+        if daemon_switch::backend(config_dir)? != wanted {
+            let why = run.err().map_or_else(|| "snowdrop-daemon changed nothing".into(), |e| e.message);
+            self.notice_not_switched(&why);
+            return Ok(false);
+        }
+        if let Err(error) = self.commit_vault().await {
+            // Put the directory back to what the vault still holds. If that fails too, start nothing.
+            daemon_switch::run_import(&program, config_dir, account, !undo).await?;
+            self.commit_vault().await.ok();
+            self.notice_not_switched(&error.message);
+            return Ok(false);
+        }
+        let done = match switch {
+            Switch::ToDaemon => "Your account now runs on snowdrop-daemon.",
+            Switch::Back => "Your account is back on signal-cli.",
+        };
+        self.sink.notice("Snowdrop", done);
+        Ok(switch == Switch::ToDaemon)
+    }
+
+    fn notice_not_switched(&self, why: &str) {
+        log::warn!("not switched: {why}");
+        self.sink.notice("Snowdrop did not switch", &format!("Nothing changed. {why}"));
+    }
+
+    async fn commit_vault(&self) -> Result<(), Error> {
+        let vault = self.vault.clone();
+        blocking(move || vault.commit_now()).await
+    }
+
+    /// The daemon did not start right after the import: give the account back and start signal-cli.
+    async fn give_up_switch(
+        &self,
+        config: ConnectConfig,
+        config_dir: &Path,
+        account: Option<&str>,
+        error: &Error,
+    ) -> Result<Active, Error> {
+        let program = daemon_switch::daemon_binary(&self.paths.app_data_dir);
+        daemon_switch::run_import(&program, config_dir, account, true).await?;
+        self.commit_vault().await?;
+        self.notice_not_switched(&format!("snowdrop-daemon didn't start: {}", error.message));
+        Box::pin(self.start(config)).await
     }
 
     async fn stop_active(&self, active: Active) {
@@ -542,6 +668,7 @@ impl Service {
             }
         }
         if let Active::Child { process, .. } = active {
+            self.stored.lock().expect("stored lock").take();
             process.shutdown().await;
         }
     }
@@ -733,6 +860,7 @@ impl Service {
                         account: account_key.clone(),
                         kind,
                         data,
+                        ack: None,
                     }),
                     StreamUpdate::Waiting { attempt, delay, reason } => sink.state(&StreamState::Waiting {
                         attempt,
@@ -752,6 +880,10 @@ impl Service {
         let mut params = Map::new();
         if !key.is_empty() {
             params.insert("account".into(), json!(key));
+        }
+        // snowdrop-daemon then keeps each message until the UI has stored it. signal-cli is sent what it always was.
+        if self.stored.lock().expect("stored lock").is_some() {
+            params.insert("acknowledge".into(), json!(true));
         }
         let reply = process.request("subscribeReceive", Some(&params), Duration::from_secs(30)).await?;
         let id = reply.get("result").and_then(Value::as_u64).ok_or_else(|| {
@@ -811,7 +943,10 @@ impl Service {
 
     /// The UI stored everything up to `cursor`.
     pub fn acknowledge(&self, cursor: &str) {
-        self.log.lock().expect("log lock").acknowledge(cursor);
+        let released = self.log.lock().expect("log lock").acknowledge(cursor);
+        if let (Some(released), Some(forward)) = (released, self.stored.lock().expect("stored lock").as_ref()) {
+            let _ = forward.send(released);
+        }
         // Mark the vault dirty (docs/agents/ENCRYPTION.md, "When to sync": "about
         // 2s, debounced, after a receive batch is acknowledged").
         self.vault.trigger();
@@ -855,12 +990,13 @@ impl Service {
                 }
             }
         };
+        let ack = params.get("acknowledgeId").and_then(Value::as_u64);
         let payload = receive_payload(params);
         // Numbered and forwarded under one hold of the log lock, so a
         // concurrent subscribe's replay (which emits under it too) can't slip
         // the same event out first, or reorder it against a later one.
         let mut log = self.log.lock().expect("log lock");
-        let event = log.push(&account, method, payload);
+        let event = log.push_to_acknowledge(&account, method, payload, ack);
         if deliver {
             self.sink.event(&event);
         }
@@ -943,7 +1079,11 @@ impl Service {
                 if let Some(account) = account.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
                     config::validate_account(account)?;
                 }
-                let mut binary = self.locate(binary_path.as_deref())?;
+                let daemon_runs_it = match self.vault.cached_runtime_dir() {
+                    Some(dir) => daemon_switch::backend(&dir)? == Backend::Daemon,
+                    None => false,
+                };
+                let mut binary = if daemon_runs_it { self.daemon()? } else { self.locate(binary_path.as_deref())? };
                 let version = match (binary_version(&binary).await, binary.fallback.take()) {
                     (Ok(version), _) => version,
                     // A native build that can't even print its version: the app would run the
@@ -980,6 +1120,29 @@ impl Service {
     }
 }
 
+/// Tells snowdrop-daemon what the UI has stored, in order, until the sender is dropped. A request that gets no
+/// answer is made again: the daemon keeps the messages until it hears.
+fn forward_stored(process: Arc<RpcProcess>) -> UnboundedSender<(String, Vec<u64>)> {
+    let (send, mut stored) = tokio::sync::mpsc::unbounded_channel::<(String, Vec<u64>)>();
+    tokio::spawn(async move {
+        while let Some((account, ids)) = stored.recv().await {
+            let mut params = Map::new();
+            if !account.is_empty() {
+                params.insert("account".into(), json!(account));
+            }
+            params.insert("ids".into(), json!(ids));
+            while let Err(error) = process.request("acknowledgeReceive", Some(&params), Duration::from_secs(30)).await {
+                if stored.is_closed() {
+                    return;
+                }
+                log::debug!("acknowledgeReceive didn't complete ({:?}); trying again", error.kind);
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        }
+    });
+    send
+}
+
 /// What is actually running: the resolved binary, or the Java build that took over from it.
 fn running_binary(resolved: &ResolvedBinary, process: &RpcProcess) -> ResolvedBinary {
     let running = process.running_program();
@@ -1004,7 +1167,9 @@ async fn binary_version(binary: &ResolvedBinary) -> Result<String, Error> {
     .map_err(|_| Error::new(ErrorKind::Timeout, "signal-cli --version didn't finish in time."))?
     .map_err(|e| Error::new(ErrorKind::NotInstalled, format!("Couldn't run {}: {e}", binary.path.display())))?;
     let text = String::from_utf8_lossy(&output.stdout);
-    let version = text.trim().strip_prefix("signal-cli").map(str::trim).filter(|v| !v.is_empty());
+    // Only Snowdrop itself points at a program by this name (a configured one must be called signal-cli).
+    let name = if binary.path.ends_with("snowdrop-daemon") { "snowdrop-daemon" } else { "signal-cli" };
+    let version = text.trim().strip_prefix(name).map(str::trim).filter(|v| !v.is_empty());
     match (output.status.success(), version) {
         (true, Some(v)) => Ok(v.to_owned()),
         _ => Err(Error::new(

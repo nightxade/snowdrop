@@ -118,6 +118,8 @@ struct Inner {
     /// Set once, by [`VaultBridge::discard`]: no sync may run again, even
     /// one already mid-flight when it finds the session gone.
     erased: AtomicBool,
+    /// Set while snowdrop-daemon is the backend: the periodic pass runs whether or not anything marked it dirty.
+    continuous: AtomicBool,
     /// Incremented every time [`VaultBridge::sync_once`] actually touches a
     /// session (disabled/no-session/erased calls don't count) — test-only
     /// instrumentation for the debouncer's "coalesces a burst" behaviour,
@@ -146,6 +148,7 @@ impl VaultBridge {
                 session: Mutex::new(None),
                 pending_parts: Mutex::new(None),
                 erased: AtomicBool::new(false),
+                continuous: AtomicBool::new(false),
                 #[cfg(test)]
                 sync_attempts: AtomicUsize::new(0),
             },
@@ -220,7 +223,8 @@ impl VaultBridge {
         self.cached_runtime_dir().is_some() || (self.inner.is_unlocked)()
     }
 
-    fn cached_runtime_dir(&self) -> Option<PathBuf> {
+    /// The restored runtime dir, once there is one.
+    pub(crate) fn cached_runtime_dir(&self) -> Option<PathBuf> {
         self.inner.session.lock().expect("vault session lock").as_ref().map(|s| s.runtime_dir().to_path_buf())
     }
 
@@ -237,6 +241,22 @@ impl VaultBridge {
     /// simply nothing for the loop to do once it wakes.
     pub fn trigger(&self) {
         let _ = self.trigger_tx.send(());
+    }
+
+    /// Whether the periodic pass runs without a trigger. On while snowdrop-daemon is the backend: it writes with
+    /// no request from the UI behind it, and a sync that finds nothing changed only reads file times.
+    pub fn set_continuous(&self, on: bool) {
+        self.inner.continuous.store(on, Ordering::SeqCst);
+    }
+
+    /// Syncs now, and commits nothing unless every file could be copied: for a change that only makes sense whole
+    /// (handing the account over between signal-cli and snowdrop-daemon). A no-op without a session.
+    pub fn commit_now(&self) -> Result<(), Error> {
+        if self.inner.disabled || self.inner.erased.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let Some(session) = self.current_session() else { return Ok(()) };
+        session.sync_whole()
     }
 
     /// Hydrates `attachments/<sanitized id>` into the runtime dir before a
@@ -361,7 +381,7 @@ pub async fn run_sync_loop(bridge: Arc<VaultBridge>, mut trigger_rx: mpsc::Unbou
             }
             _ = ticker.tick() => {}
         }
-        if dirty {
+        if dirty || bridge.inner.continuous.load(Ordering::SeqCst) {
             let bridge = bridge.clone();
             let clean = tokio::task::spawn_blocking(move || bridge.sync_once()).await.unwrap_or(false);
             dirty = !clean;
@@ -617,6 +637,51 @@ mod tests {
         assert_eq!(bridge.sync_attempts(), 2, "a later, separate trigger gets its own sync");
 
         handle.abort();
+    }
+
+    /// snowdrop-daemon writes with no request from the UI (prekeys, refreshed profiles, group and storage state),
+    /// so while it runs the periodic pass needs no trigger.
+    #[tokio::test(start_paused = true)]
+    async fn a_continuous_bridge_syncs_every_period_without_a_trigger() {
+        let (_guard, take_parts) = once(fixture("continuous"));
+        let (bridge, rx) = VaultBridge::new(false, always_unlocked(), take_parts);
+        bridge.spawn_config_dir(Path::new("/fallback")).unwrap();
+        let handle = tokio::spawn(run_sync_loop(bridge.clone(), rx));
+
+        sleep(PERIODIC * 2 + Duration::from_secs(1)).await;
+        assert_eq!(bridge.sync_attempts(), 0, "nothing marked it dirty");
+        bridge.set_continuous(true);
+        sleep(PERIODIC * 2).await;
+        assert_eq!(bridge.sync_attempts(), 2);
+        bridge.set_continuous(false);
+        sleep(PERIODIC * 2).await;
+        assert_eq!(bridge.sync_attempts(), 2);
+        handle.abort();
+    }
+
+    #[test]
+    fn commit_now_commits_everything_at_once_or_nothing() {
+        let (guard, parts, key) = keyed_fixture("commit-now");
+        let vault_dir = guard.path().join("vault");
+        let (_guard, take_parts) = once((guard, parts));
+        let (bridge, _rx) = VaultBridge::new(false, always_unlocked(), take_parts);
+        let dir = bridge.spawn_config_dir(Path::new("/fallback")).unwrap();
+        let committed = || {
+            let vault = Vault::open(&vault_dir, Key32::from_slice(&key).unwrap(), [1u8; VAULT_ID_LEN]).unwrap();
+            let restored = temp_dir("commit-now-restored");
+            vault.restore(restored.path(), |_| true).unwrap();
+            fs::read(restored.path().join("data/account")).unwrap()
+        };
+
+        fs::write(dir.join("data/account"), b"changed").unwrap();
+        // A store that cannot be backed up: the rest of the change must not go in without it.
+        write_file(&dir, "data/daemon/store.db", b"not a database");
+        assert!(bridge.commit_now().is_err());
+        assert_eq!(committed(), b"account data");
+
+        fs::remove_file(dir.join("data/daemon/store.db")).unwrap();
+        bridge.commit_now().unwrap();
+        assert_eq!(committed(), b"changed");
     }
 
     #[tokio::test]

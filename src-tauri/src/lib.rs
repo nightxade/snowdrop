@@ -12,6 +12,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod config;
 pub mod configdir;
+pub mod daemon_switch;
 pub mod error;
 pub mod export_crypto;
 pub mod events;
@@ -100,6 +101,27 @@ impl EventSink for WebviewSink {
     fn state(&self, state: &StreamState) {
         let _ = self.0.emit_to("main", EVENT_STATE, state);
     }
+
+    fn notice(&self, title: &str, body: &str) {
+        show_notice(&self.0, title, body);
+    }
+}
+
+/// A desktop notification from the shell itself, for what was asked for on the command line; also logged.
+fn show_notice(app: &AppHandle, title: &str, body: &str) {
+    log::info!("{title}: {body}");
+    #[cfg(target_os = "linux")]
+    {
+        let notifications = app.state::<Arc<notifications::Notifications>>().inner().clone();
+        let (title, body) = (title.to_owned(), body.to_owned());
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Err(error) = notifications.show("snowdrop-switch".into(), title, body) {
+                log::warn!("couldn't show a notification: {error}");
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
 }
 
 /// Shows, un-minimizes and focuses the main window — single-instance
@@ -191,6 +213,10 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if wants_safe_mode(&argv) {
                 open_in_safe_mode(app);
+            }
+            // Only a fresh start switches: nothing may be running on the account while it changes hands.
+            if daemon_switch::Switch::from_args(&argv).is_some() {
+                show_notice(app, "Snowdrop did not switch", "Quit Snowdrop first (tray icon, Quit), then start it again with that option.");
             }
             if !tray::wants_start_in_tray(&argv) {
                 focus_main(app);
@@ -318,6 +344,10 @@ pub fn run() {
             tauri::async_runtime::spawn(vault_bridge::run_sync_loop(vault.clone(), vault_rx));
 
             let service = Service::new(paths, Arc::new(WebviewSink(handle)), vault.clone());
+            // Before anything can start the backend.
+            if let Some(switch) = daemon_switch::Switch::from_args(&std::env::args().collect::<Vec<_>>()) {
+                service.request_switch(switch);
+            }
 
             // Erase hook (docs/agents/ENCRYPTION.md, "Erase"): stop signal-cli, then
             // discard the vault session *without* a final sync — erasing

@@ -106,7 +106,8 @@ def a_20_mb_video_reaches_the_contact_where_one_over_the_old_request_limit_used_
     page.type_fast('the clip')
     page.key('Enter')
     page.wait_for(f'!!({message_with("the clip")}) && ({message_with("the clip")}).hasAttribute("data-pending") === false', ARRIVAL_MS)
-    until(page, contact_has(ada, 'attachments'), 'the contact to receive the video')
+    # 20 MB through the page, the daemon and the server takes a few seconds, and several times that on a busy machine.
+    until(page, contact_has(ada, 'attachments'), 'the contact to receive the video', 3 * ARRIVAL_MS)
     got = ada.sent('attachments')[0]
     assert [(a['file_name'], a['content_type'], a['size']) for a in got['attachments']] == [('clip.mp4', 'video/mp4', 20 * 1024 * 1024)], got
     page.expect(f'!document.body.textContent.includes("too large")', 'the app refused the file')
