@@ -47,6 +47,8 @@ describe('settings search', () => {
     ['text size', 'appearance', 'appearance.fontSize'],
     ['bigger text', 'appearance', 'appearance.fontSize'],
     ['dark mode', 'appearance', 'appearance.theme'],
+    ['wallpaper', 'appearance', 'appearance.theme'],
+    ['pywal', 'appearance', 'appearance.theme'],
     ['grey', 'accessibility', 'a11y.saturation'],
     // A plural finds the singular a label or keyword uses.
     ['colours', 'appearance', 'appearance.accent'],

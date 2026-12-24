@@ -12,7 +12,7 @@ import {
   ZOOM_STEPS,
   zoomPercent,
 } from '@/core/themes';
-import { useKeybindLabel } from '@/ui/hooks';
+import { useKeybindLabel, useSnowdrop } from '@/ui/hooks';
 import { Button, ColorField, Kbd, Segmented, Select, Switch } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
@@ -20,6 +20,9 @@ import { useAllThemes } from '../themes/ThemeCards';
 import { ThemePicker } from '../themes/ThemePicker';
 import { useSettingsSection } from '../useSettingsSection';
 import { AppearancePreview } from './AppearancePreview';
+
+const WALLPAPER_GUIDE =
+  'https://github.com/nightxade/snowdrop/blob/main/docs/THEMING.md#match-your-wallpaper';
 
 /** Text-on-accent contrast for a custom accent (the engine picks the better of dark/white). */
 function accentContrast(accent: string, kind: 'dark' | 'light'): number {
@@ -29,6 +32,7 @@ function accentContrast(accent: string, kind: 'dark' | 'light'): number {
 
 export function AppearancePage() {
   const [a, set] = useSettingsSection('appearance');
+  const { desktop } = useSnowdrop();
   const zoomIn = useKeybindLabel(CoreCommand.ZoomIn);
   const zoomOut = useKeybindLabel(CoreCommand.ZoomOut);
   const zoomReset = useKeybindLabel(CoreCommand.ZoomReset);
@@ -44,6 +48,18 @@ export function AppearancePage() {
         <SettingRow
           id="appearance.theme"
           label="Theme"
+          description={
+            // Only the desktop app has a themes folder for other programs to write to.
+            desktop && (
+              <>
+                Snowdrop can also{' '}
+                <a href={WALLPAPER_GUIDE} target="_blank" rel="noopener noreferrer">
+                  follow your wallpaper’s colours
+                </a>
+                .
+              </>
+            )
+          }
           stacked
           control={(ids) => <ThemePicker ids={ids} label="Theme" />}
         />

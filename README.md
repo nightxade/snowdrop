@@ -7,7 +7,8 @@ list. It connects through [signal-cli](https://github.com/AsamK/signal-cli).
 
 - **Spaces, folders and categories** to organise chats. They exist only on your computer.
 - **Keyboard first:** quick switcher, rebindable shortcuts, optional Vim mode.
-- **Themes and plugins:** 23 themes built in, plus your own CSS.
+- **Themes and plugins:** 23 themes built in, your own CSS, or colours that
+  [follow your wallpaper](docs/THEMING.md#match-your-wallpaper).
 - **Private:** no telemetry and no server of its own. The desktop app encrypts your data on disk.
 
 ## Install

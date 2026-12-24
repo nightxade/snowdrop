@@ -185,6 +185,9 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
           'midnight',
           'linen',
           'contrast',
+          'wallpaper',
+          'wallbash',
+          'pywal',
         ],
       },
       {

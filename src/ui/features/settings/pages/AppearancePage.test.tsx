@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Snowdrop } from '@/app/createSnowdrop';
+import type { DesktopAdmin } from '@/core/backend';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { AppearancePage } from './AppearancePage';
 
@@ -139,5 +140,23 @@ describe('Settings → Appearance: Theme', () => {
     cleanup();
     renderWithSnowdrop(snowdrop!, <AppearancePage />);
     expect(header().getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('Settings → Appearance: colours from the wallpaper', () => {
+  const link = () => screen.queryByRole('link', { name: /follow your wallpaper/u });
+
+  it('points to the guide on the desktop, without opening the themes', async () => {
+    snowdrop = await bootSnowdrop();
+    renderWithSnowdrop({ ...snowdrop, desktop: {} as DesktopAdmin }, <AppearancePage />);
+    expect(link()?.getAttribute('href')).toBe(
+      'https://github.com/nightxade/snowdrop/blob/main/docs/THEMING.md#match-your-wallpaper',
+    );
+    expect(link()?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('is not offered in the browser, which has no themes folder', async () => {
+    await render();
+    expect(link()).toBeNull();
   });
 });
