@@ -87,7 +87,7 @@ def renaming_a_group_we_made_shows_the_new_name_and_tells_the_members(page, worl
 
 @journey(backend='daemon')
 def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, world):
-    """We add a third contact to the group we made and then remove the first: the member list follows each step, and the new member and the remaining members are sent group messages."""
+    """We add a third contact to the group we made and then remove the first: the member list follows each step, and the new member, the remaining members and the removed one are sent group messages."""
     ada = world.contact('Ada')
     bo = world.contact('Bo')
     cy = world.contact('Cy')
@@ -103,8 +103,8 @@ def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, worl
     click_text(page, f'{DIALOG} button', 'Add 1 member')
     page.wait_for(f'!!document.querySelector({member_row(cy)!r})', ARRIVAL_MS)
     until(page, lambda: bool(cy.sent('group')), 'the new member to be sent the group')
-    # The members who stay are told. The removed one is not, as under signal-cli (daemon DECISIONS D54).
-    told = {person: len(person.sent('group')) for person in (bo, cy)}
+    # The members who stay are told, and so is the removed one, as Signal Desktop does (daemon DECISIONS D54).
+    told = {person: len(person.sent('group')) for person in (ada, bo, cy)}
     page.hover(member_row(ada))
     page.eval(f'(document.querySelector({member_row(ada)!r}).focus(), 1)')
     page.key('F10', ['shift'])
@@ -114,7 +114,7 @@ def adding_and_removing_a_member_of_a_group_we_made_reaches_the_group(page, worl
     click_text(page, '[role=dialog] button, [role=alertdialog] button', 'Remove from group')
     page.wait_for(f'!document.querySelector({member_row(ada)!r})', ARRIVAL_MS)
     for person, count in told.items():
-        until(page, lambda: len(person.sent('group')) > count, 'the remaining members to be told of the removal')
+        until(page, lambda: len(person.sent('group')) > count, 'everyone, the removed member included, to be told of the removal')
     page.expect(f'!!document.querySelector({member_row(bo)!r}) && !!document.querySelector({member_row(cy)!r})', 'the other members left the list')
 
 
