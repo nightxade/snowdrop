@@ -123,6 +123,8 @@ export interface UiState {
    * this is set the root keeps showing the running backend.
    */
   signingOut: boolean;
+  /** The "Link again" screen is shown in place of the app. */
+  relinking: boolean;
   /** Settings → Appearance: whether the theme picker is expanded (view state, not a setting). */
   themesOpen: boolean;
   /** The zoom level to flash on screen after a zoom key or wheel step; each one is new (`id`). */
@@ -167,6 +169,7 @@ export interface UiState {
   setUnreadMarker(conversationId: ConversationId, seq: number | null): void;
   setScrolledUp(conversationId: ConversationId, scrolledUp: boolean): void;
   setSigningOut(signingOut: boolean): void;
+  setRelinking(relinking: boolean): void;
   setArchiveOpenIn(space: string | null): void;
   /** A space is gone: forget the chat that was open there and its archive view. */
   forgetSpace(space: string): void;
@@ -219,6 +222,7 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     unreadMarkers: {},
     scrolledUp: {},
     signingOut: false,
+    relinking: false,
     themesOpen: false,
     zoomNotice: null,
 
@@ -400,6 +404,9 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
         const { [conversationId]: _previous, ...rest } = s.scrolledUp;
         return { scrolledUp: scrolledUp ? { ...rest, [conversationId]: true } : rest };
       });
+    },
+    setRelinking: (relinking) => {
+      set({ relinking });
     },
     setSigningOut: (signingOut) => {
       set({ signingOut });

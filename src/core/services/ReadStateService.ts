@@ -117,6 +117,38 @@ export class ReadStateService {
     cancel?.();
   }
 
+  /**
+   * History placed among stored messages (after linking again) is read as the phone says, not as its
+   * place says: what the phone had not read moves the cursor back below it, and what it had read just
+   * past the cursor moves the cursor over it.
+   */
+  async settlePlaced(conversationId: ConversationId, placed: readonly Message[]): Promise<void> {
+    const { repository, stores } = this.deps;
+    const cursor = stores.conversations.getState().readCursors[conversationId];
+    if (cursor !== undefined) {
+      const unread = new Set(placed.filter((m) => m.phoneUnread).map((m) => m.id));
+      const read = new Set(placed.filter((m) => !m.phoneUnread).map((m) => m.id));
+      const below = placed
+        .filter((m) => unread.has(m.id) && m.seq !== undefined && m.seq <= cursor)
+        .map((m) => m.seq ?? cursor);
+      let next = cursor;
+      if (below.length > 0) {
+        // Just under it: closer than any two placed messages are.
+        next = Math.min(...below) - 2 ** -30;
+      } else {
+        for (const m of await repository.listAfter(conversationId, cursor)) {
+          if (m.seq === undefined || !(read.has(m.id) || m.authorId === this.selfId())) break;
+          next = m.seq;
+        }
+      }
+      if (next !== cursor) {
+        stores.conversations.getState().setReadCursors({ [conversationId]: next });
+        await repository.setReadCursor(conversationId, next);
+      }
+    }
+    await this.recomputeUnread(conversationId);
+  }
+
   /** Recounts from the cursor; only reads unread messages, never the whole history. */
   async recomputeUnread(conversationId: ConversationId): Promise<void> {
     const { repository, stores } = this.deps;

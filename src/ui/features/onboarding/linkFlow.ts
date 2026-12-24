@@ -11,14 +11,28 @@ export type LinkState =
   | { step: 'starting'; deviceName: string; attempt: number }
   | { step: 'waiting'; deviceName: string; uri: string; attempt: number }
   | { step: 'linked'; deviceName: string; accountId: string; historyWarning?: string }
-  | { step: 'failed'; deviceName: string; message: string; expired: boolean; attempt: number };
+  | {
+      step: 'failed';
+      deviceName: string;
+      message: string;
+      expired: boolean;
+      /** Linking again reached another account. */
+      otherAccount?: boolean;
+      attempt: number;
+    };
 
 export type LinkAction =
   | { type: 'rename'; deviceName: string }
   | { type: 'start' }
   | { type: 'started'; uri: string; attempt: number }
   | { type: 'linked'; accountId: string; attempt: number; historyWarning?: string }
-  | { type: 'failed'; message: string; expired?: boolean; attempt: number }
+  | {
+      type: 'failed';
+      message: string;
+      expired?: boolean;
+      otherAccount?: boolean;
+      attempt: number;
+    }
   | { type: 'edit' };
 
 export const MAX_DEVICE_NAME = 50;
@@ -71,6 +85,7 @@ export function linkReducer(state: LinkState, action: LinkAction): LinkState {
             deviceName: state.deviceName,
             message: action.message,
             expired: action.expired ?? false,
+            ...(action.otherAccount ? { otherAccount: true } : {}),
             attempt: action.attempt,
           }
         : state;

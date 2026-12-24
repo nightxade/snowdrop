@@ -30,7 +30,9 @@ import {
   type SentOriginalsScope,
   type SentOriginalsUsage,
   type UpsertResult,
+  type UpsertManyOptions,
 } from './MessageRepository';
+import { planBackfill } from './placeBackfill';
 
 const bySeq = (a: Message, b: Message): number => (a.seq ?? 0) - (b.seq ?? 0);
 const clone = (m: Message): Message => structuredClone(m);
@@ -111,12 +113,17 @@ export class MemoryMessageRepository implements MessageRepository {
     return Promise.resolve({ message: clone(stored), created: true });
   }
 
-  upsertMany(
+  async upsertMany(
     messages: readonly Message[],
-    { backfill, merge }: { backfill: boolean; merge: MergeFn },
+    { backfill, merge, place }: UpsertManyOptions,
   ): Promise<Message[]> {
+    const unseen = new Map(messages.filter((m) => !this.messages.has(m.id)).map((m) => [m.id, m]));
+    const plan =
+      backfill && place
+        ? await planBackfill((id, q) => this.page(id, q), [...unseen.values()], this.maxSeq)
+        : new Map<MessageId, number>();
     // A repeated id in the batch is one new message, as in the IndexedDB repository.
-    const fresh = [...new Set(messages.filter((m) => !this.messages.has(m.id)).map((m) => m.id))];
+    const fresh = [...unseen.keys()].filter((id) => !plan.has(id));
     // Backfill seqs count down from below the current minimum, preserving input order.
     let next = backfill ? this.minSeq - fresh.length : this.maxSeq + 1;
     const out: Message[] = [];
@@ -124,11 +131,12 @@ export class MemoryMessageRepository implements MessageRepository {
       const existing = this.messages.get(m.id);
       const stored = existing
         ? clone(merge(clone(existing), clone(m)))
-        : clone({ ...m, seq: m.seq ?? next++ });
+        : clone({ ...m, seq: m.seq ?? plan.get(m.id) ?? next++ });
       this.store(stored);
       out.push(clone(stored));
     }
-    return Promise.resolve(out);
+    if (plan.size > 0) place?.(out.filter((m) => plan.has(m.id)));
+    return out;
   }
 
   update(id: MessageId, fn: (message: Message) => Message): Promise<Message | undefined> {

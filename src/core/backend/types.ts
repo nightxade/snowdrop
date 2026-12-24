@@ -428,6 +428,8 @@ export type SyncedRequestAnswer =
 
 export interface BackendEvents {
   status: ConnectionStatus;
+  /** The server now refuses this computer's account (see `relink`). Not emitted while connecting. */
+  accountRefused: undefined;
   /** Incoming message, or one we sent from another linked device (sync). */
   message: Message;
   messageEdited: {
@@ -592,6 +594,11 @@ export interface BackendEvents {
  */
 export interface AbortOptions {
   signal?: AbortSignal;
+}
+
+export interface RelinkFlow extends LinkFlow {
+  /** Gives up: everything is as it was. A no-op when no link is in progress. */
+  cancel(): Promise<void>;
 }
 
 export interface LinkFlow {
@@ -1055,6 +1062,13 @@ export interface ChatBackend {
 
   /** Device linking; needs `deviceLinking`, otherwise both steps reject. */
   link: LinkFlow;
+  /** Whether `relink` can do anything: the adapter manages the signal-cli that holds the account. */
+  canRelink(): boolean;
+  /**
+   * Links a refused account again. `start` and `finish` are `link`'s, but `finish` accepts only the
+   * same account (it rejects with kind `wrong-account` otherwise, keeping nothing of the new one).
+   */
+  relink: RelinkFlow;
 
   on<E extends keyof BackendEvents>(event: E, fn: (payload: BackendEvents[E]) => void): Unsubscribe;
 }

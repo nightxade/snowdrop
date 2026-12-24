@@ -13,7 +13,7 @@ use crate::config::{ConnectConfig, ResolvedBinary};
 use crate::error::{Error, ErrorKind};
 use crate::perf::CommandTimer;
 use crate::secrets::{self, KeyringStatus, KeyringStore};
-use crate::service::{ConnectInfo, ProbeResult, Service, Subscribed};
+use crate::service::{ConnectInfo, ProbeResult, RelinkOutcome, Service, Subscribed};
 use crate::signal_cli_install::{self, InstallState, InstallStatus, PinnedAsset};
 use crate::storage::{SetupMode, StorageService, StorageStatus, UnlockMethod};
 use crate::tray;
@@ -175,6 +175,31 @@ pub async fn signal_cli_connect(service: Svc<'_>, config: ConnectConfig) -> Resu
 pub async fn signal_cli_restart(service: Svc<'_>, config: ConnectConfig) -> Result<ConnectInfo, Error> {
     let _t = CommandTimer::start("signal_cli_restart");
     service.restart(config).await
+}
+
+/// Whether the server is known to refuse `account` (`Service::account_refused`).
+#[tauri::command]
+pub async fn signal_cli_account_refused(service: Svc<'_>, account: String) -> Result<bool, Error> {
+    service.account_refused(&account).await
+}
+
+/// Link again (`src/relink.rs`): begin, then `startLink`/`finishLink`, then complete or cancel.
+#[tauri::command]
+pub async fn signal_cli_relink_begin(service: Svc<'_>, config: ConnectConfig, account: String) -> Result<(), Error> {
+    let _t = CommandTimer::start("signal_cli_relink_begin");
+    service.relink_begin(config, &account).await
+}
+
+#[tauri::command]
+pub async fn signal_cli_relink_complete(service: Svc<'_>) -> Result<RelinkOutcome, Error> {
+    let _t = CommandTimer::start("signal_cli_relink_complete");
+    service.relink_complete().await
+}
+
+#[tauri::command]
+pub async fn signal_cli_relink_cancel(service: Svc<'_>) -> Result<(), Error> {
+    service.relink_cancel().await;
+    Ok(())
 }
 
 #[tauri::command]

@@ -438,6 +438,13 @@ export interface Message {
   /** A poll, when this message is one (see PollContent). */
   poll?: PollContent;
   reactions: Reaction[];
+  /**
+   * Reactions taken back, and when: an older copy of the message (a history archive read after
+   * linking again) must not bring them back.
+   */
+  reactionRemovals?: { authorId: string; at: number }[];
+  /** A history archive's copy says the phone had not read it (incoming only). Not stored. */
+  phoneUnread?: true;
   /** Number of times the message has been edited. */
   edits?: number;
   editedAt?: number;

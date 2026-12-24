@@ -21,3 +21,4 @@ export * from './NotificationService';
 export * from './historyExport';
 export * from './PostConnect';
 export * from './AttachmentCleanup';
+export * from './accountSnapshot';

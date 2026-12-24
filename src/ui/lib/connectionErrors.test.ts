@@ -57,6 +57,16 @@ describe('friendlyErrorMessage', () => {
     );
   });
 
+  // signal-cli and snowdrop-daemon refuse the account in "User X …" and a recipient in "The user X …".
+  it('tells a refused account apart from a person who isn’t on Signal', () => {
+    expect(friendlyErrorMessage('unregistered', 'User +15550001111 is not registered.')).toBe(
+      'Signal no longer accepts this computer. It may have been removed from your linked devices.',
+    );
+    expect(friendlyErrorMessage('unregistered', 'The user +15550002222 is not registered.')).toBe(
+      "That person isn't on Signal.",
+    );
+  });
+
   it('falls back to a safe default for an empty detail or an unknown kind', () => {
     expect(friendlyErrorMessage('not-installed', '')).toBe("Snowdrop couldn't find signal-cli.");
     expect(friendlyErrorMessage('something-new', 'whatever')).toBe(

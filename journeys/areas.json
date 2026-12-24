@@ -81,7 +81,7 @@
     },
     {
       "match": ["src/core/backend/signal-cli/**"],
-      "run": ["onboarding", "connection"],
+      "run": ["onboarding", "connection", "relink"],
       "why": "the demo backend runs every journey; the signal-cli one only the connection setup and outage journeys reach"
     },
     {
@@ -91,7 +91,7 @@
     },
     {
       "match": ["src/platform/tauri/**"],
-      "run": ["onboarding", "connection", "notifications"],
+      "run": ["onboarding", "connection", "relink", "notifications"],
       "why": "desktop-only adapters: the journeys run in a browser, so only the setup, outage and notification journeys come near"
     },
     {
@@ -164,7 +164,7 @@
     },
     {
       "match": ["src/ui/features/forward/**"],
-      "run": ["dialogs", "connection"],
+      "run": ["dialogs", "connection", "relink"],
       "why": "forwarding"
     },
     {
@@ -184,7 +184,7 @@
     },
     {
       "match": ["src/ui/features/onboarding/**"],
-      "run": ["onboarding", "connection"],
+      "run": ["onboarding", "connection", "relink"],
       "why": "first-run and connection setup"
     },
     {

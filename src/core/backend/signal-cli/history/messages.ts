@@ -240,6 +240,10 @@ function readChatItem({
     reactions: [],
     status: status(item),
     kind: 'normal',
+    // Unset fields are left out of the archive's JSON: unread is anything but `true`.
+    ...(isRecord(item.incoming) && item.incoming.read !== true
+      ? { phoneUnread: true as const }
+      : {}),
     historyCursor: `${archiveId}:${cursor}`,
     ...(expiresAt !== undefined ? { expiresAt } : {}),
     ...(duration && !start ? { expiresAfterReadMs: duration } : {}),

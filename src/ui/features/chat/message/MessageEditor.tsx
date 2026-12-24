@@ -1,3 +1,4 @@
+import { AppError } from '@/core/lib';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 import { editRefusal, type Message } from '@/core/domain';
@@ -172,7 +173,13 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
         encoded.mentionIds,
         outgoing,
       );
-    } catch {
+    } catch (error) {
+      saving.current = false;
+      // Refused for what the text is, not for the connection: say which.
+      if (error instanceof AppError && error.kind === 'user') {
+        setProblem(error.message);
+        return;
+      }
       saved = false;
     }
     saving.current = false;

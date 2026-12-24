@@ -3,8 +3,8 @@ The daemon tier: the web build (`connection.backend = 'signal-cli'`) against the
 with the daemon talking to a fake Signal and the journey driving the cast (journeys/daemon_world.py). Run with
 `journeys/run.py --backend daemon` (or `npm run journeys -- --backend daemon`); never part of the default tier.
 
-Over HTTP neither signal-cli nor the daemon sends `receiveCatchingUp` / `receiveCaughtUp` (daemon D31), so the web
-build never holds its sidebar for a catch-up: what arrives shows as it arrives. The last journey pins that.
+Unlike signal-cli, the daemon says over HTTP too when it is catching up (daemon D49), so the web build holds its sidebar
+until the backlog is in.
 """
 from common import COMPOSER, MESSAGE, PREVIEW, send
 from daemon_steps import (
@@ -144,7 +144,7 @@ def a_dropped_connection_then_a_new_message_arrives_once(page, world):
 
 @journey(backend='daemon')
 def messages_queued_before_the_page_connects_show_in_order(page, world):
-    """Messages from two people wait at the server before the page opens. The web build gets no catching-up signal over HTTP (daemon D31), but its own rule (a quiet period) still holds the sidebar: previews read Loading… while the backlog arrives, then show each chat's newest message, newest chat first, both unread. The chat holds the three messages once, in the order sent."""
+    """Messages from two people wait at the server before the page opens. The sidebar is held while the daemon catches up: previews read Loading… while the backlog arrives, then show each chat's newest message, newest chat first, both unread. The chat holds the three messages once, in the order sent."""
     ada = world.contact('Ada')
     bo = world.contact('Bo')
     for text in ('first of three', 'second of three', 'third of three'):

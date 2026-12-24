@@ -156,6 +156,7 @@ export interface AppServices {
     | 'getStickerPack'
     | 'installStickerPack'
     | 'link'
+    | 'canRelink'
     | 'capabilities'
     | 'requestAttachmentBackfill'
     | 'lookupRecipient'

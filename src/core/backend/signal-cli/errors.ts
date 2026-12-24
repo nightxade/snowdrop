@@ -37,6 +37,14 @@ export type SignalCliErrorKind =
    * account it serves, so the user must enter it (settings `connection.account`).
    */
   | 'account-required'
+  /**
+   * The server refuses this computer's account: the phone removed the device. Only ever said on
+   * evidence (signal-cli's own `registered: false`, or the daemon's "User … is not registered."),
+   * never for a network failure or an account that has merely not loaded.
+   */
+  | 'account-refused'
+  /** Linking again reached a different account; nothing of it was kept. */
+  | 'wrong-account'
   // JSON-RPC error codes (SignalJsonRpcCommandHandler):
   | 'user' // -1  bad input, group not found, …
   | 'unregistered' // -1 with "is not registered"

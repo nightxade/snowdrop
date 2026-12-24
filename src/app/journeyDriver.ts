@@ -125,6 +125,10 @@ export interface JourneyDriver {
   drop(): Promise<void>;
   /** The connection comes back: the backend reconnects, then what waited arrives in a burst. */
   restore(): Promise<void>;
+  /** The server refuses this device (the phone removed it). */
+  refuseAccount(): void;
+  /** A phone scans the link screen's code: one on this account, or on another. False if none was waiting. */
+  scanCode(sameAccount: boolean): boolean;
   /** How many read receipts / read syncs the backend has taken so far. */
   readsTaken(): number;
   /** Shows an info toast; returns its id. */
@@ -332,6 +336,10 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
     emit: (event, payload) => {
       arrive(event, payload);
     },
+    refuseAccount: () => {
+      backend.refuseAccount();
+    },
+    scanCode: (sameAccount) => backend.scanCode(sameAccount),
     readsTaken: () => backend.readReceiptsSent.length,
     drop: async () => {
       waiting ??= [];

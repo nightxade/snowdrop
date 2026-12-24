@@ -1,7 +1,7 @@
 import { describeFailure } from '@/ui/lib/connectionErrors';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { LinkFlow } from '@/core/backend';
-import { isAborted } from '@/core/lib';
+import { isAborted, toAppError } from '@/core/lib';
 import {
   defaultDeviceName,
   initialLinkState,
@@ -15,6 +15,8 @@ export function useLinkFlow(
   link: LinkFlow | undefined,
   onLinked: (accountId: string) => void,
   desktop = false,
+  /** Linking again: the new link is in use by the time `finish` answers, so leaving can't undo it. */
+  again = false,
 ) {
   const [state, dispatch] = useReducer(linkReducer, undefined, () =>
     initialLinkState(
@@ -71,9 +73,8 @@ export function useLinkFlow(
           attempt,
           ...(historyWarning ? { historyWarning } : {}),
         });
-        if (!disposed.current && pending.current === attempt && !historyWarning) {
-          linked.current(accountId);
-        }
+        const left = disposed.current || pending.current !== attempt;
+        if (left ? again : !historyWarning) linked.current(accountId);
       })
       .catch((error: unknown) => {
         // Abandoned on purpose (left, edited, restarted): not a failure.
@@ -83,9 +84,10 @@ export function useLinkFlow(
           attempt,
           expired: uri !== null && isExpiry(error),
           message: describeFailure(error),
+          otherAccount: toAppError(error).kind === 'wrong-account',
         });
       });
-  }, [state, link, abortInFlight]);
+  }, [state, link, again, abortInFlight]);
 
   const start = useCallback(() => {
     dispatch({ type: 'start' });

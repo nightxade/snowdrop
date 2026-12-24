@@ -76,6 +76,7 @@ import type {
   HistoryReadState,
   PhonePrivacySettings,
   LinkFlow,
+  RelinkFlow,
 } from '../types';
 import { describeGroupChange } from '../groupLines';
 import { MOCK_STICKER_PACKS, type MockStickerPack } from './content/stickers';
@@ -333,6 +334,52 @@ export class MockBackend implements ChatBackend {
   hasPendingEvents(): boolean {
     return false;
   }
+
+  // ─── Linking again (tests and journeys: the demo itself is never refused) ───
+
+  private scan: ((sameAccount: boolean) => void) | null = null;
+
+  canRelink(): boolean {
+    return true;
+  }
+
+  /** The "phone" removes this device. */
+  refuseAccount(): void {
+    this.emitter.emit('accountRefused', undefined);
+  }
+
+  /** A phone scans the code `relink.start` gave: one on this account, or on another. */
+  scanCode(sameAccount: boolean): boolean {
+    const scan = this.scan;
+    this.scan = null;
+    scan?.(sameAccount);
+    return scan !== null;
+  }
+
+  readonly relink: RelinkFlow = {
+    start: () => Promise.resolve({ uri: 'sgnl://linkdevice?uuid=demo&pub_key=demo' }),
+    finish: (_uri, _deviceName, options) =>
+      new Promise((resolve, reject) => {
+        this.scan = (sameAccount) => {
+          if (sameAccount) resolve({ accountId: this.world.self.id });
+          else
+            reject(
+              new AppError(
+                'wrong-account',
+                'That phone is on a different Signal account. Nothing from it was kept.',
+              ),
+            );
+        };
+        options?.signal?.addEventListener('abort', () => {
+          this.scan = null;
+          reject(new AppError('aborted', 'Request aborted'));
+        });
+      }),
+    cancel: () => {
+      this.scan = null;
+      return Promise.resolve();
+    },
+  };
   acknowledge(): void {}
 
   async fetchHistory(

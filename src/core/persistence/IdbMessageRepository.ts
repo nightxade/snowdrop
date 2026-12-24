@@ -58,7 +58,9 @@ import {
   type SentOriginalsScope,
   type SentOriginalsUsage,
   type UpsertResult,
+  type UpsertManyOptions,
 } from './MessageRepository';
+import { planBackfill } from './placeBackfill';
 
 const DB_VERSION = 8;
 /** Rows read per slice of a search: decrypted together, then the event loop gets a turn. */
@@ -956,7 +958,7 @@ export class IdbMessageRepository implements MessageRepository {
 
   upsertMany(
     messages: readonly Message[],
-    { backfill, merge }: { backfill: boolean; merge: MergeFn },
+    { backfill, merge, place }: UpsertManyOptions,
   ): Promise<Message[]> {
     return this.mutate(async () => {
       const keyed = await Promise.all(
@@ -976,8 +978,15 @@ export class IdbMessageRepository implements MessageRepository {
         }
       });
       const final = new Map<string, Message>();
-      const freshCount = [...latest.values()].filter((e) => e === undefined).length;
       const seq = await this.seqStateOnce();
+      const unseen = new Map(
+        keyed.filter(({ key }) => latest.get(key) === undefined).map(({ m }) => [m.id, m]),
+      );
+      const plan =
+        backfill && place
+          ? await planBackfill((id, q) => this.page(id, q), [...unseen.values()], seq.max)
+          : new Map<MessageId, number>();
+      const freshCount = unseen.size - plan.size;
       let next = backfill ? seq.min - freshCount : seq.max + 1;
       const out: Message[] = [];
       const dropped: string[] = [];
@@ -985,7 +994,7 @@ export class IdbMessageRepository implements MessageRepository {
       let max = seq.max;
       for (const { m, key } of keyed) {
         const found = latest.get(key);
-        const stored = found ? merge(found, m) : { ...m, seq: m.seq ?? next++ };
+        const stored = found ? merge(found, m) : { ...m, seq: m.seq ?? plan.get(m.id) ?? next++ };
         if (stored.seq !== undefined) {
           min = Math.min(min, stored.seq);
           max = Math.max(max, stored.seq);
@@ -1011,6 +1020,7 @@ export class IdbMessageRepository implements MessageRepository {
         });
         IdbMessageRepository.applySide(tx.objectStore('sideIndex'), side).forEach(add);
       });
+      if (plan.size > 0) place?.(out.filter((m) => plan.has(m.id)));
       return out;
     });
   }

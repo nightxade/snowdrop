@@ -39,6 +39,39 @@ export interface ConnectionSetupProps {
   desktop?: boolean;
 }
 
+export interface RelinkScreenProps {
+  link: LinkFlow;
+  desktop: boolean;
+  onLinked: () => void;
+  onCancel: () => void;
+  onSignOut: () => void;
+}
+
+/** "Link again", in place of the app until it is done or cancelled. */
+export function RelinkScreen({ link, desktop, onLinked, onCancel, onSignOut }: RelinkScreenProps) {
+  return (
+    <TooltipProvider>
+      <main className={styles.screen} data-snowdrop="relink">
+        <div className={styles.glow} aria-hidden />
+        <div className={[styles.column, setup.wide].join(' ')}>
+          <div className={styles.brand}>
+            <SnowdropMark size={40} className={styles.mark} />
+            <h1 className={setup.wordmark}>Snowdrop</h1>
+          </div>
+          <Suspense fallback={<div className={setup.card} aria-busy="true" />}>
+            <LinkDevice
+              link={link}
+              onLinked={onLinked}
+              desktop={desktop}
+              again={{ onSignOut, onCancel }}
+            />
+          </Suspense>
+        </div>
+      </main>
+    </TooltipProvider>
+  );
+}
+
 export function ConnectionSetup({
   reason,
   errorMessage = null,

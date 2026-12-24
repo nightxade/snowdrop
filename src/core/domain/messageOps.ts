@@ -4,6 +4,7 @@
  * identically.
  */
 import type {
+  Attachment,
   BodyRange,
   LinkPreview,
   Message,
@@ -33,6 +34,38 @@ export function applyReaction(
   if (others.length >= MAX_REACTIONS_PER_MESSAGE && others.length === reactions.length)
     return [...reactions];
   return [...others, reaction];
+}
+
+/** `message` with `reaction` added or removed (`applyReaction`), remembering a removal. */
+export function reactTo(message: Message, reaction: Reaction, remove: boolean): Message {
+  const reactions = applyReaction(message.reactions, reaction, remove);
+  const next = { ...message, reactions };
+  const removed = remove && reactions.length < message.reactions.length;
+  if (!removed) return next;
+  const others = (message.reactionRemovals ?? []).filter((r) => r.authorId !== reaction.authorId);
+  next.reactionRemovals = [...others, { authorId: reaction.authorId, at: reaction.at }].slice(
+    -MAX_REACTIONS_PER_MESSAGE,
+  );
+  return next;
+}
+
+/** The history archive a message's cursor points into (`<archive>:<position>`). */
+const archiveOf = (message: Message): string | undefined =>
+  message.historyCursor?.slice(0, message.historyCursor.lastIndexOf(':'));
+
+/**
+ * The stored reactions plus what another archive's copy knows: what was reacted while this computer
+ * was not linked. The newer of the two per person, and nothing removed since.
+ */
+function archivedReactions(existing: Message, incoming: Message): Reaction[] {
+  const archive = archiveOf(incoming);
+  if (archive === undefined || archive === archiveOf(existing)) return existing.reactions;
+  return incoming.reactions.reduce((reactions, reaction) => {
+    const removed = existing.reactionRemovals?.find((r) => r.authorId === reaction.authorId);
+    return removed && reaction.at <= removed.at
+      ? reactions
+      : applyReaction(reactions, reaction, false);
+  }, existing.reactions);
 }
 
 const STATUS_RANK: Record<MessageStatus, number> = {
@@ -144,6 +177,29 @@ export function applyDelete(message: Message, deletedBy?: string): Message {
 }
 
 /**
+ * A copy that carries a history cursor was just read from the phone's archive. Its cursor and its
+ * archive attachment ids replace stored ones: those name an archive, and linking again replaces it.
+ */
+function repointHistory(existing: Message, incoming: Message): Partial<Message> {
+  if (incoming.historyCursor === undefined) return {};
+  const file = (stored: Attachment, fresh: Attachment | undefined): Attachment =>
+    stored.id.startsWith('history:') && fresh?.id.startsWith('history:')
+      ? { ...stored, id: fresh.id }
+      : stored;
+  return {
+    historyCursor: incoming.historyCursor,
+    attachments: existing.attachments.map((a, i) => file(a, incoming.attachments[i])),
+    ...(existing.previews
+      ? {
+          previews: existing.previews.map((p, i) =>
+            p.image ? { ...p, image: file(p.image, incoming.previews?.[i]?.image) } : p,
+          ),
+        }
+      : {}),
+  };
+}
+
+/**
  * Merges a message we already have with a re-delivery of it (duplicate
  * envelope, sync echo of our own send, backfilled history). The stored copy
  * wins for everything later events mutate — edits, reactions, deletion,
@@ -154,13 +210,16 @@ export function mergeDuplicate(existing: Message, incoming: Message): Message {
   const merged: Message = {
     ...incoming,
     ...existing,
+    ...repointHistory(existing, incoming),
     status: advanceStatus(existing.status, incoming.status),
     ...(receipts ? { receipts } : {}),
   };
   // A countdown that already runs is not "after reading" any more, whichever copy says so.
   if (merged.expiresAt !== undefined) delete merged.expiresAfterReadMs;
-  // Deleted for everyone: the other copy still carries the content, and none of it may come back.
-  if (existing.deleted) return applyDelete(merged, existing.deletedBy);
+  // Deleted for everyone, by either copy (the archive records a delete we were not here to
+  // receive): the other one still carries the content, and none of it may stay or come back.
+  if (existing.deleted || incoming.deleted) return applyDelete(merged, merged.deletedBy);
+  merged.reactions = archivedReactions(existing, incoming);
   // Votes and the end of a poll accumulate from every copy, wherever they came from.
   if (existing.poll && incoming.poll) merged.poll = mergePolls(existing.poll, incoming.poll);
   // A newer edit carried by the incoming copy still applies.

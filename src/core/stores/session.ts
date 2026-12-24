@@ -131,6 +131,8 @@ export interface SessionState {
   markSynced(): void;
   /** A connect or reconnect failed. */
   markFailed(error: AppError): void;
+  /** What was saved from an earlier run is shown, with no connection behind it. */
+  markOffline(): void;
   /** The session was stopped. */
   markStopped(): void;
   /** Whether Snowdrop has a try of its own scheduled after a failed connection. */
@@ -193,6 +195,9 @@ export function createSessionStore(): SessionStore {
         error,
         phase: isSynced(s.phase) ? 'degraded' : phaseForConnectError(error),
       }));
+    },
+    markOffline: () => {
+      set({ phase: 'degraded' });
     },
     markStopped: () => {
       set({ phase: 'idle', error: null, retrying: false });

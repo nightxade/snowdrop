@@ -68,7 +68,19 @@ export interface EventSubscription {
   reconnectNow(): void;
 }
 
+/** Linking again after a removed device, for a transport that manages signal-cli's files. */
+export interface TransportRelink {
+  /** Whether the server is known to refuse `account`; false when that cannot be told. */
+  refused(account: string): Promise<boolean>;
+  /** Starts a signal-cli that `startLink`/`finishLink` can link, leaving the account's data alone. */
+  begin(account: string): Promise<void>;
+  /** Takes the new link into use if it is the same account; false (and discards it) otherwise. */
+  complete(): Promise<boolean>;
+  cancel(): Promise<void>;
+}
+
 export interface SignalCliTransport {
+  readonly relink?: TransportRelink;
   /**
    * Scopes persisted resume cursors: cursors of one transport mean nothing
    * to another (an SSE event id vs a desktop session sequence number).

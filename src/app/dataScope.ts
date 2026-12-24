@@ -20,6 +20,7 @@
  * was first loaded), moving the pending scope's data to the account's own
  * scope without losing anything written in between.
  */
+import { SNAPSHOT_KEY_PREFIX } from '@/core/services/accountSnapshot';
 import {
   CURSOR_KEY_PREFIX,
   leftGroupsStorageKey,
@@ -105,6 +106,7 @@ export function accountDataKeys(
       HISTORY_IMPORT_KEY_PREFIX,
       SENT_MARKERS_KEY_PREFIX,
       DELETED_MESSAGES_KEY_PREFIX,
+      SNAPSHOT_KEY_PREFIX,
     ]) {
       const key = scopedKey(base, scope);
       wanted.add(key);

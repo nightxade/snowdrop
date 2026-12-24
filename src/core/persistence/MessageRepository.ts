@@ -114,6 +114,12 @@ export interface SentOriginalsDropped extends SentOriginalsUsage {
   attachmentIds: string[];
 }
 
+export interface UpsertManyOptions {
+  backfill: boolean;
+  merge: MergeFn;
+  place?: (placed: readonly Message[]) => void;
+}
+
 export interface MessageRepository {
   get(id: MessageId): Promise<Message | undefined>;
   /**
@@ -126,11 +132,13 @@ export interface MessageRepository {
    * Bulk insert in timeline order. With `backfill`, new messages get seqs
    * *below* everything stored (older history); otherwise above. Existing
    * messages are merged and keep their seq.
+   *
+   * With `place` (history that arrives after linking again), new messages of a
+   * backfill that are not older than everything stored in their conversation go
+   * between the stored ones by send time instead (`placeBackfill.ts`), and are
+   * handed to it, as stored.
    */
-  upsertMany(
-    messages: readonly Message[],
-    options: { backfill: boolean; merge: MergeFn },
-  ): Promise<Message[]>;
+  upsertMany(messages: readonly Message[], options: UpsertManyOptions): Promise<Message[]>;
   /** Read-modify-write in one transaction; undefined if missing. */
   update(id: MessageId, fn: (message: Message) => Message): Promise<Message | undefined>;
   delete(id: MessageId): Promise<void>;

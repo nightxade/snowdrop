@@ -70,6 +70,34 @@ describe('LinkDevice', () => {
     expect(onLinked).not.toHaveBeenCalled();
   });
 
+  // Linking again puts the new link in use before `finish` answers: Cancel in that instant comes too late, and
+  // the app must reconnect on it rather than sit there as if nothing had happened.
+  it('reports linking again even when the screen was left as it finished', async () => {
+    const onLinked = vi.fn();
+    let finish!: (value: { accountId: string; historyWarning: string }) => void;
+    const link = {
+      start: vi.fn().mockResolvedValue({ uri: 'sgnl://linkdevice?uuid=test' }),
+      finish: vi.fn(
+        () =>
+          new Promise<{ accountId: string; historyWarning: string }>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    };
+    const again = { onSignOut: vi.fn(), onCancel: vi.fn() };
+    const { unmount } = render(<LinkDevice link={link} onLinked={onLinked} again={again} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show code' }));
+    await vi.waitFor(() => {
+      expect(link.finish).toHaveBeenCalledTimes(1);
+    });
+    unmount();
+    await act(async () => {
+      finish({ accountId: 'account', historyWarning: 'History import failed.' });
+      await Promise.resolve();
+    });
+    expect(onLinked).toHaveBeenCalledTimes(1);
+  });
+
   /** A link whose `finish` waits until its signal fires, then rejects the way an adapter does. */
   function abortableLink() {
     const signals: AbortSignal[] = [];

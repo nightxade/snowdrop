@@ -133,6 +133,13 @@ export class HistoryService {
     // finishing after a reopen doesn't clear the new load's loading flag.
   }
 
+  /** Reads a loaded window that shows the present again: history may have been placed inside it. */
+  reload(conversationId: ConversationId): Promise<void> {
+    const window = this.deps.stores.messages.getState().windows[conversationId];
+    if (!window?.loaded || !window.anchoredToPresent) return Promise.resolve();
+    return this.jumpToPresent(conversationId);
+  }
+
   /** Loads the newest page if the conversation hasn't been loaded (or isn't loading) yet. */
   ensureLoaded(conversationId: ConversationId): Promise<void> {
     const window = this.deps.stores.messages.getState().windows[conversationId];

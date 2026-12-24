@@ -1,4 +1,4 @@
-import { RotateCw, WifiOff, LoaderCircle } from 'lucide-react';
+import { Link2, RotateCw, WifiOff, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useStore } from 'zustand';
 import { ignored } from '@/core/lib';
@@ -16,7 +16,7 @@ import styles from './ConnectionBanner.module.css';
  * banner is visible would just be noise.
  */
 export function ConnectionBanner() {
-  const { stores, sync } = useSnowdrop();
+  const { stores, sync, backend: chat } = useSnowdrop();
   const status = useStore(stores.session, sessionSelectors.link);
   const ready = useStore(stores.session, sessionSelectors.ready);
   const error = useStore(stores.session, sessionSelectors.error);
@@ -25,7 +25,9 @@ export function ConnectionBanner() {
   const [retrying, setRetrying] = useState(false);
 
   // Before the first sync, "offline"/"connecting" is just booting; the shell shows skeletons.
-  const shown = status !== 'online' && (ready || status === 'error');
+  // A refused account is said whatever the link's state: the connection was closed on purpose.
+  const refused = error?.kind === 'account-refused';
+  const shown = refused || (status !== 'online' && (ready || status === 'error'));
   const retryShown = shown && status !== 'connecting';
   // Activating Retry takes the button away (the banner turns to "Reconnecting"): focus goes on to
   // where it was before, or the composer, never the page (M15).
@@ -34,6 +36,27 @@ export function ConnectionBanner() {
     stillThere: () => retryShown,
   });
   if (!shown) return null;
+
+  if (refused && chat.canRelink()) {
+    return (
+      <div className={styles.banner} role="status" data-snowdrop="connection-banner">
+        <WifiOff size={16} aria-hidden />
+        <span className={styles.text}>
+          Signal no longer accepts this computer. Your messages stay on this computer.
+        </span>
+        <button
+          type="button"
+          className={styles.retry}
+          onClick={() => {
+            stores.ui.getState().setRelinking(true);
+          }}
+        >
+          <Link2 size={14} aria-hidden />
+          Link again
+        </button>
+      </div>
+    );
+  }
 
   const daemon = backend === 'signal-cli' ? 'the signal-cli daemon' : 'the demo backend';
   const message =

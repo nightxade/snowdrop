@@ -192,7 +192,7 @@ describe('deferredBackend', () => {
         capabilities: new FeatureStore(),
       };
       for (const key of forwarded) {
-        if (key === 'link') continue;
+        if (key === 'link' || key === 'relink') continue;
         const kind = FORWARDING[key];
         spies[key] = vi.fn(() => (kind === 'async' ? Promise.resolve(RESULT) : RESULT));
         real[key] = spies[key];
@@ -200,6 +200,14 @@ describe('deferredBackend', () => {
       spies['link.start'] = vi.fn(() => Promise.resolve(RESULT));
       spies['link.finish'] = vi.fn(() => Promise.resolve(RESULT));
       real['link'] = { start: spies['link.start'], finish: spies['link.finish'] };
+      spies['relink.start'] = vi.fn(() => Promise.resolve(RESULT));
+      spies['relink.finish'] = vi.fn(() => Promise.resolve(RESULT));
+      spies['relink.cancel'] = vi.fn(() => Promise.resolve(RESULT));
+      real['relink'] = {
+        start: spies['relink.start'],
+        finish: spies['relink.finish'],
+        cancel: spies['relink.cancel'],
+      };
       return { real: real as unknown as ChatBackend, spies };
     };
 
@@ -216,12 +224,16 @@ describe('deferredBackend', () => {
       await Promise.resolve();
       for (const key of forwarded) {
         const kind = FORWARDING[key];
-        if (key === 'link') {
-          const link = deferred['link'] as unknown as Record<string, Fn>;
+        if (key === 'link' || key === 'relink') {
+          const link = deferred[key] as unknown as Record<string, Fn>;
           await link['start']!(...ARGS);
           await link['finish']!(...ARGS);
-          expect(spies['link.start']).toHaveBeenCalledWith(...ARGS);
-          expect(spies['link.finish']).toHaveBeenCalledWith(...ARGS);
+          expect(spies[`${key}.start`]).toHaveBeenCalledWith(...ARGS);
+          expect(spies[`${key}.finish`]).toHaveBeenCalledWith(...ARGS);
+          if (key === 'relink') {
+            await link['cancel']!();
+            expect(spies['relink.cancel']).toHaveBeenCalled();
+          }
           continue;
         }
         const result = deferred[key]!(...ARGS);

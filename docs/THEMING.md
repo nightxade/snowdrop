@@ -144,6 +144,7 @@ Class names change between builds. Target the hooks below.
 | `plugin-safe-mode`      | "Off in safe mode" on an enabled plugin's card                                                              |
 | `welcome`               | Welcome / connection setup screens                                                                          |
 | `link-device`           | Device-linking screen                                                                                       |
+| `relink`                | Link again screen                                                                                           |
 | `storage-setup`         | "Protect your data" encrypted-storage setup screen                                                          |
 | `recovery-key`          | Recovery-key suggestion / creation screen                                                                   |
 | `unlock`                | Encrypted-storage unlock screen                                                                             |

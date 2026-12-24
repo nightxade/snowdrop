@@ -28,6 +28,8 @@ export type ErrorKind =
   | 'no-account'
   | 'account-unavailable'
   | 'account-required'
+  | 'account-refused'
+  | 'wrong-account'
   | 'aborted'
   | 'cancelled'
   | 'too-large'

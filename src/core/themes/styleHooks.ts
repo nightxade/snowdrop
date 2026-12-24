@@ -83,6 +83,7 @@ export const STYLE_HOOKS = [
   { hook: 'plugin-safe-mode', what: '"Off in safe mode" on an enabled plugin\'s card' },
   { hook: 'welcome', what: 'Welcome / connection setup screens' },
   { hook: 'link-device', what: 'Device-linking screen' },
+  { hook: 'relink', what: 'Link again screen' },
   { hook: 'storage-setup', what: '"Protect your data" encrypted-storage setup screen' },
   { hook: 'recovery-key', what: 'Recovery-key suggestion / creation screen' },
   { hook: 'unlock', what: 'Encrypted-storage unlock screen' },

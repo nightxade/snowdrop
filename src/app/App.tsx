@@ -11,6 +11,9 @@ const Welcome = lazy(() =>
 const ConnectionSetup = lazy(() =>
   import('@/ui/features/onboarding').then((m) => ({ default: m.ConnectionSetup })),
 );
+const RelinkScreen = lazy(() =>
+  import('@/ui/features/onboarding').then((m) => ({ default: m.RelinkScreen })),
+);
 import { AppShell } from '@/ui/features/shell';
 import { useBackendFeature, useBreakpointAttributes, useCaretOnClick } from '@/ui/hooks';
 import { friendlyAppError } from '@/ui/lib/connectionErrors';
@@ -57,6 +60,7 @@ export function App({ onBackendChange }: AppProps) {
   const matches = choice !== null && choice === snowdrop.backend.kind;
   const phase = useStore(snowdrop.stores.session, sessionSelectors.phase);
   const sessionError = useStore(snowdrop.stores.session, sessionSelectors.error);
+  const relinking = useStore(snowdrop.stores.ui, (s) => s.relinking);
   const desktopBinaryPath = useStore(
     snowdrop.stores.settings,
     (s) => s.connection.desktop.binaryPath,
@@ -154,6 +158,36 @@ export function App({ onBackendChange }: AppProps) {
           onBack={() => {
             snowdrop.stores.settings.getState().update('connection', { backend: null });
             snowdrop.flush();
+          }}
+        />
+      </Suspense>
+    );
+  }
+  if (relinking) {
+    const { ui } = snowdrop.stores;
+    const close = () => {
+      ui.getState().setRelinking(false);
+      snowdrop.backend.relink.cancel().catch((error: unknown) => {
+        log.error('failed to cancel linking again', error);
+      });
+    };
+    return (
+      <Suspense fallback={null}>
+        <RelinkScreen
+          link={snowdrop.backend.relink}
+          desktop={snowdrop.desktop !== null}
+          onCancel={close}
+          onSignOut={() => {
+            close();
+            ui.getState().openModal({ type: 'signOut' });
+          }}
+          onLinked={() => {
+            ui.getState().setRelinking(false);
+            snowdrop.relinked().catch((error: unknown) => {
+              if (!wasConnectionErrorReported(error)) {
+                log.error('failed to start after linking again', error);
+              }
+            });
           }}
         />
       </Suspense>

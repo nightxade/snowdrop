@@ -11,7 +11,12 @@ import {
 } from '@/core/persistence';
 import { createStores, type Stores } from '@/core/stores';
 import { withFrozenPrototype } from '@/test/frozenPrototype';
-import { HistoryImportService, parseState } from './historyImport';
+import {
+  HISTORY_IMPORT_KEY_PREFIX,
+  HistoryImportService,
+  type HistoryImportServiceDeps,
+  parseState,
+} from './historyImport';
 import { PendingOpsBuffer } from './PendingOpsBuffer';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
@@ -50,7 +55,7 @@ class FakeHistoryBackend {
 
   constructor(
     public archiveId: string | null,
-    private readonly chats: Map<ConversationId, Message[]>,
+    readonly chats: Map<ConversationId, Message[]>,
   ) {}
 
   getHistoryArchiveId(): Promise<string | null> {
@@ -124,9 +129,14 @@ function harness(
 
 function service(
   h: Harness,
-  options: { pageSize?: number; pendingOps?: PendingOpsBuffer } = {},
+  options: {
+    pageSize?: number;
+    pendingOps?: PendingOpsBuffer;
+    onStoredChanged?: HistoryImportServiceDeps['onStoredChanged'];
+  } = {},
 ): HistoryImportService {
   return new HistoryImportService({
+    ...(options.onStoredChanged ? { onStoredChanged: options.onStoredChanged } : {}),
     ...(options.pendingOps ? { pendingOps: options.pendingOps } : {}),
     backend: h.backend,
     repository: h.repository,
@@ -552,5 +562,104 @@ describe('stored import state', () => {
     );
     expect(state?.conversations.constructor).toEqual({ done: true });
     expect(Object.keys(state?.conversations ?? {}).sort()).toEqual(['constructor', 'toString']);
+  });
+});
+
+/**
+ * Linking the same account again, when the phone sends its history again: signal-cli has a new
+ * archive over messages Snowdrop already stores. `GAP` messages were sent while unlinked.
+ */
+describe('a history import over stored messages, after linking the same account again', () => {
+  const again = (conversationId: ConversationId, count: number): Message[] =>
+    archive(conversationId, 'alice', count).map((m, i) => ({
+      ...m,
+      historyCursor: `archive-2:${i + 1}`,
+    }));
+
+  /** Four messages stored before the device was removed, then an archive with `count`. */
+  async function relinked(count: number, change: (m: Message[]) => void = () => {}) {
+    const stored = archive(CONV_A, 'alice', 4);
+    const newer = again(CONV_A, count);
+    change(newer);
+    const h = harness({ archiveId: 'archive-2', chats: new Map([[CONV_A, newer]]) });
+    seedConversations(h.stores, [CONV_A]);
+    await h.repository.upsertMany(
+      [
+        stored[0]!,
+        { ...stored[1]!, body: 'edited here', editedAt: 100, edits: 1 },
+        { ...stored[2]!, reactions: [{ authorId: 'me', emoji: '+', at: 50 }], pinned: true },
+        stored[3]!,
+      ],
+      { backfill: false, merge: (_, incoming) => incoming },
+    );
+    await service(h).start();
+    return h;
+  }
+
+  it('merges: nothing is duplicated, and edits, reactions and pins already stored stay', async () => {
+    const h = await relinked(6);
+    expect(await h.repository.count(CONV_A)).toBe(6);
+    expect((await h.repository.get(messageId('alice', 2)))?.body).toBe('edited here');
+    expect(await h.repository.get(messageId('alice', 3))).toMatchObject({
+      pinned: true,
+      reactions: [{ emoji: '+' }],
+    });
+  });
+
+  it('removes what was deleted for everyone while unlinked, content and all', async () => {
+    const h = await relinked(4, (m) => {
+      m[0] = { ...m[0]!, body: '', deleted: true };
+    });
+    const gone = await h.repository.get(messageId('alice', 1));
+    expect(gone).toMatchObject({ deleted: true, body: '' });
+  });
+
+  // The old archive is gone once a new one is imported: whatever still points into it is dead.
+  it('points stored messages and their archive attachments at the new archive', async () => {
+    const file = (archiveId: string) => ({
+      id: `history:${archiveId}:1:attachment:0`,
+      kind: 'file' as const,
+      contentType: 'text/plain',
+      size: 3,
+    });
+    const h = harness({
+      archiveId: 'archive-2',
+      chats: new Map([
+        [CONV_A, again(CONV_A, 1).map((m) => ({ ...m, attachments: [file('archive-2')] }))],
+      ]),
+    });
+    seedConversations(h.stores, [CONV_A]);
+    await h.repository.upsertMany(
+      archive(CONV_A, 'alice', 1).map((m) => ({ ...m, attachments: [file('archive-1')] })),
+      { backfill: false, merge: (_, incoming) => incoming },
+    );
+
+    await service(h).start();
+
+    expect(await h.repository.get(messageId('alice', 1))).toMatchObject({
+      historyCursor: 'archive-2:1',
+      attachments: [{ id: 'history:archive-2:1:attachment:0' }],
+    });
+  });
+
+  it('lists the messages sent while unlinked after the older ones', async () => {
+    const h = await relinked(6);
+    const order = await h.repository.page(CONV_A, { limit: 10 });
+    expect(order.map((m) => m.sentAt)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('keeps that order when the gap spans several pages, and hands over what it placed', async () => {
+    const h = await relinked(4);
+    h.backend.chats.set(CONV_A, again(CONV_A, 13));
+    h.storage.removeItem(`${HISTORY_IMPORT_KEY_PREFIX}:${SCOPE}`);
+    const changed: number[] = [];
+    await service(h, {
+      onStoredChanged: (_, placed) => {
+        changed.push(...placed.map((m) => m.sentAt));
+      },
+    }).start();
+    const order = await h.repository.page(CONV_A, { limit: 20 });
+    expect(order.map((m) => m.sentAt)).toEqual(Array.from({ length: 13 }, (_, i) => i + 1));
+    expect(changed.sort((a, b) => a - b)).toEqual(Array.from({ length: 9 }, (_, i) => i + 5));
   });
 });

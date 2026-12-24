@@ -1,10 +1,18 @@
-import { CircleCheck, LoaderCircle, QrCode as QrIcon, RotateCw, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleCheck,
+  LoaderCircle,
+  QrCode as QrIcon,
+  RotateCw,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { LinkFlow } from '@/core/backend';
 import { Button, TextInput } from '@/ui/primitives';
 import { QrCode } from '@/ui/primitives/QrCode';
 import { MAX_DEVICE_NAME } from './linkFlow';
 import { useLinkFlow } from './useLinkFlow';
+import welcome from './Welcome.module.css';
 import styles from './Setup.module.css';
 
 export interface LinkDeviceProps {
@@ -17,14 +25,16 @@ export interface LinkDeviceProps {
    * Safari, which would otherwise leak into the default name).
    */
   desktop?: boolean;
+  /** Linking an account again after the phone removed this computer. */
+  again?: { onSignOut: () => void; onCancel: () => void };
 }
 
 /**
  * Link this device to a Signal account as a secondary device: a QR code
  * from signal-cli, scanned in the Signal app.
  */
-export function LinkDevice({ link, onLinked, desktop = false }: LinkDeviceProps) {
-  const flow = useLinkFlow(link, onLinked, desktop);
+export function LinkDevice({ link, onLinked, desktop = false, again }: LinkDeviceProps) {
+  const flow = useLinkFlow(link, onLinked, desktop, again !== undefined);
   const { state } = flow;
   const busy = state.step === 'starting' || state.step === 'waiting';
   const retryRef = useRef<HTMLButtonElement>(null);
@@ -33,14 +43,20 @@ export function LinkDevice({ link, onLinked, desktop = false }: LinkDeviceProps)
     if (state.step === 'failed') retryRef.current?.focus();
   }, [state.step]);
 
-  return (
+  const card = (
     <section className={styles.card} aria-labelledby="link-title" data-snowdrop="link-device">
       <h2 id="link-title" className={styles.title}>
-        {state.step === 'linked' ? 'Snowdrop is linked' : 'Link Snowdrop to your phone'}
+        {state.step === 'linked'
+          ? 'Snowdrop is linked'
+          : again
+            ? 'Link Snowdrop again'
+            : 'Link Snowdrop to your phone'}
       </h2>
       <p className={styles.lede}>
         {state.step === 'linked' ? (
           <>Your phone lists this device as {state.deviceName}. Your phone stays the main device.</>
+        ) : again ? (
+          <>Link it to the same Signal account as before. Your messages stay on this computer.</>
         ) : (
           <>
             signal-cli is running but has no account yet. Link it to the Signal account on your
@@ -160,8 +176,15 @@ export function LinkDevice({ link, onLinked, desktop = false }: LinkDeviceProps)
             <p className={styles.error} role="alert">
               {state.expired
                 ? 'The code wasn’t scanned in time. Get a new one and scan it within a minute or two.'
-                : `signal-cli said: ${state.message}`}
+                : state.otherAccount
+                  ? state.message
+                  : `signal-cli said: ${state.message}`}
             </p>
+          )}
+          {state.step === 'failed' && state.otherAccount && again && (
+            <Button variant="secondary" onClick={again.onSignOut}>
+              Sign out first…
+            </Button>
           )}
           {!flow.supported && (
             <p className={styles.error} role="alert">
@@ -171,5 +194,18 @@ export function LinkDevice({ link, onLinked, desktop = false }: LinkDeviceProps)
         </div>
       </div>
     </section>
+  );
+  if (!again) return card;
+  return (
+    <>
+      {card}
+      {/* Gone once linked: there is nothing left to give up, only to carry on. */}
+      {state.step !== 'linked' && (
+        <button type="button" className={welcome.back} onClick={again.onCancel}>
+          <ArrowLeft size={16} aria-hidden />
+          Cancel
+        </button>
+      )}
+    </>
   );
 }

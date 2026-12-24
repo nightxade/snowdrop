@@ -4,7 +4,9 @@
 //!
 //! `shell_driver <root> seed <signal-cli dir>` puts a signal-cli directory in a new vault under `<root>`.
 //! `shell_driver <root> run <signal-cli> [--switch-to-daemon|--switch-back]` connects, then reads commands from
-//! stdin: `{"method":..,"params":..}`, `{"subscribe":"+.."}`, `{"ack":"<cursor>"}`. End of input shuts down.
+//! stdin: `{"method":..,"params":..}`, `{"subscribe":"+.."}`, `{"ack":"<cursor>"}`, and for linking a removed
+//! device again `{"refused":"+.."}`, `{"relinkBegin":"+.."}`, `{"relinkComplete":true}`, `{"relinkCancel":true}`,
+//! `{"connect":true}`. End of input shuts down.
 
 use serde_json::{json, Value};
 use snowdrop_lib::aead::Key32;
@@ -83,7 +85,7 @@ async fn main() {
         service.request_switch(switch);
     }
     let config = ConnectConfig::Spawn { binary_path: Some(signal_cli), account: None };
-    match service.connect(config).await {
+    match service.connect(config.clone()).await {
         Ok(info) => say(json!({ "connected": info.binary.map(|b| b.path) })),
         Err(error) => say(json!({ "failed": error.message })),
     }
@@ -98,7 +100,31 @@ async fn main() {
     });
     while let Some(line) = lines.recv().await {
         let command: Value = serde_json::from_str(&line).expect("a JSON command");
-        if let Some(cursor) = command["ack"].as_str() {
+        let failed = |error: Error| say(json!({ "failed": error.message }));
+        if let Some(account) = command["refused"].as_str() {
+            match service.account_refused(account).await {
+                Ok(refused) => say(json!({ "refused": refused })),
+                Err(error) => failed(error),
+            }
+        } else if let Some(account) = command["relinkBegin"].as_str() {
+            match service.relink_begin(config.clone(), account).await {
+                Ok(()) => say(json!({ "linking": account })),
+                Err(error) => failed(error),
+            }
+        } else if command["relinkComplete"] == true {
+            match service.relink_complete().await {
+                Ok(outcome) => say(json!({ "linked": outcome })),
+                Err(error) => failed(error),
+            }
+        } else if command["relinkCancel"] == true {
+            service.relink_cancel().await;
+            say(json!({ "cancelled": true }));
+        } else if command["connect"] == true {
+            match service.connect(config.clone()).await {
+                Ok(info) => say(json!({ "connected": info.binary.map(|b| b.path) })),
+                Err(error) => failed(error),
+            }
+        } else if let Some(cursor) = command["ack"].as_str() {
             service.acknowledge(cursor);
         } else if let Some(account) = command["subscribe"].as_str() {
             match service.subscribe(Some(account.to_owned()), String::new()).await {

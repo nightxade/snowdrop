@@ -21,7 +21,7 @@ import {
   isTooOldToEdit,
   applyPollTerminate,
   applyPollVote,
-  applyReaction,
+  reactTo,
   applyRecipientReceipt,
   mergeDuplicate,
   mergeReceipts,
@@ -122,6 +122,8 @@ export interface SyncServiceDeps {
   /** Likewise for a safety number marked on the phone (IdentityService). */
   onVerificationSynced?: (e: BackendEvents['identityVerified']) => Promise<void>;
   onError?: ErrorReporter;
+  /** What the app showed last, for a start with a refused account. */
+  snapshot?: { restore(): boolean };
   /** The app's steps for after a successful connect (see PostConnect); run after every one. */
   postConnect?: PostConnectRunner;
   /** Newest messages copied from backend history per conversation on first sync. */
@@ -196,6 +198,7 @@ const SETUP_STATE_MESSAGES: Partial<Record<ErrorKind, string>> = {
   'not-installed': "signal-cli isn't installed yet (first run)",
   'no-account': 'no linked account yet; showing the link screen',
   'account-required': 'signal-cli needs an account number; showing the setup screen',
+  'account-refused': 'Signal refused this computer; offering to link it again',
   'storage-locked': 'local storage is locked; showing the unlock screen',
 };
 
@@ -504,6 +507,7 @@ export class SyncService {
       this.unsubscribeAll();
       this.disposeCatchUp();
       this.failConnect(error, 'initial sync failed');
+      if (toAppError(error).kind === 'account-refused') await this.showSaved();
       throw error;
     }
     this.connected = true;
@@ -803,6 +807,38 @@ export class SyncService {
   /** Contacts announced while the initial sync was loading (see `contactsSeenDuringSync`). */
   private contactsSeenDuringSync: Map<string, Contact> | null = null;
 
+  /**
+   * The history import changed a chat that already had messages: `placed` went among or after the
+   * stored ones. Their read state, the chat's preview and its unread count follow.
+   */
+  async historyPlaced(conversationId: ConversationId, placed: readonly Message[]): Promise<void> {
+    const { repository, stores } = this.deps;
+    await this.readState.settlePlaced(conversationId, placed);
+    const latest = await latestPreviewMessage(repository, conversationId);
+    if (latest) stores.conversations.getState().noteLatest(latest);
+  }
+
+  /**
+   * The account is refused at startup, so nothing can be listed: the chats saved from an earlier run are
+   * shown with their stored history. A failure here only leaves the app as empty as it would have been.
+   */
+  private async showSaved(): Promise<void> {
+    const { repository, stores, snapshot } = this.deps;
+    try {
+      if (!snapshot?.restore()) return;
+      const cursors = await repository.getReadCursors();
+      stores.conversations.getState().setReadCursors(Object.fromEntries(cursors));
+      for (const id of Object.keys(stores.conversations.getState().byId) as ConversationId[]) {
+        const latest = await latestPreviewMessage(repository, id);
+        if (latest) stores.conversations.getState().noteLatest(latest);
+        await this.readState.recomputeUnread(id);
+      }
+      stores.session.getState().markOffline();
+    } catch (error) {
+      this.onError(error, 'showing the saved chats failed');
+    }
+  }
+
   private async initialSync(): Promise<void> {
     this.contactsSeenDuringSync = new Map();
     try {
@@ -998,6 +1034,23 @@ export class SyncService {
         }),
       );
     };
+
+    on(
+      'accountRefused',
+      () => {
+        const error = new AppError(
+          'account-refused',
+          'Signal no longer accepts this computer. It may have been removed from your linked devices.',
+        );
+        this.deps.stores.session.getState().markFailed(error);
+        this.resetReconnect();
+        // Nothing more can come of this connection; what is stored and shown stays.
+        void this.deps.backend
+          .disconnect()
+          .catch(ignored('the account is refused: there is nothing left to close cleanly'));
+      },
+      true,
+    );
 
     // Status and typing are ephemeral: applied immediately, not queued.
     on(
@@ -1379,9 +1432,7 @@ export class SyncService {
     await this.updateMessage(e.conversationId, id, (m) =>
       // A late reaction to a message deleted for everyone has nothing to attach to.
       // A reaction can't reach into a chat it was not sent to, so it is ignored there too.
-      m.deleted || m.conversationId !== e.conversationId
-        ? m
-        : { ...m, reactions: applyReaction(m.reactions, e.reaction, e.remove) },
+      m.deleted || m.conversationId !== e.conversationId ? m : reactTo(m, e.reaction, e.remove),
     );
     const selfId = this.selfId();
     const actorId = e.reaction.authorId;

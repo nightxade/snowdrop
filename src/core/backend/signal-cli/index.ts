@@ -10,6 +10,7 @@ export type {
   RpcReply,
   SignalCliTransport,
   TransportCallOptions,
+  TransportRelink,
   TransportEvent,
 } from './transport';
 export { probeDaemon, probeTransport, type ProbeResult } from './probe';

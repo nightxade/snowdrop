@@ -52,6 +52,7 @@ import {
   ConversationDirectory,
   AttachmentCleanup,
   ExpiryService,
+  AccountSnapshot,
   ProfileService,
   MessageRequestService,
   SendService,
@@ -131,6 +132,8 @@ import {
  */
 /** How long quitting waits for aborted sends to record their outcome (the exit handshake allows 2 s). */
 const ABORT_SETTLE_MS = 500;
+/** How long after a change the chats shown are saved for a start with a refused account. */
+const SNAPSHOT_DELAY_MS = 30_000;
 const PENDING_HISTORY_CLEAR_KEY = 'snowdrop.pendingHistoryClear';
 
 export interface SnowdropOptions {
@@ -226,6 +229,8 @@ export interface Snowdrop {
   readonly safeMode: boolean;
   /** Connects, syncs and starts plugins. Safe to call again after a failed start (retry). */
   start(): Promise<void>;
+  /** Starts over on the link that `backend.relink` just made. */
+  relinked(): Promise<void>;
   /** Writes debounced persisted state now (call on page hide). */
   flush(): void;
   /** Writes pending settings to the config folder and waits for it (the close handshake). */
@@ -701,7 +706,25 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
   const postConnect = new PostConnect((error, context) => {
     syncLog.error(context, error);
   });
+  const snapshot = new AccountSnapshot(stores, storage, accountScope);
+  // Only where a refused account can be linked again is there a use for it (and a place that keeps it encrypted).
+  let cancelSnapshot: Cancel | undefined;
+  const saveSnapshotSoon = (): void => {
+    if (cancelSnapshot || !backend.canRelink()) return;
+    cancelSnapshot = scheduler.setTimeout(() => {
+      cancelSnapshot = undefined;
+      if (!persistenceStopped) snapshot.save();
+    }, SNAPSHOT_DELAY_MS);
+  };
+  cleanups.push(
+    stores.contacts.subscribe(saveSnapshotSoon),
+    stores.conversations.subscribe(saveSnapshotSoon),
+    () => {
+      cancelSnapshot?.();
+    },
+  );
   const sync = new SyncService({
+    snapshot,
     backend,
     repository,
     stores,
@@ -789,6 +812,11 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
     pendingOps,
     deleted,
     storage,
+    onStoredChanged: async (id, placed) => {
+      await sync.historyPlaced(id, placed);
+      // Nothing more is coming for this chat: show it as it is now stored.
+      if (placed.length === 0) await history.reload(id);
+    },
     // Same scoping as spaces/local (app/dataScope.ts): per backend/account,
     // so switching accounts can never resume a different account's import.
     scope: accountScope,
@@ -1070,6 +1098,13 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       // post-connect steps (see `postConnect`), whichever path got it there.
       await sync.start();
       // Boot waits for the steps (Retry, which calls `sync.start()`, doesn't).
+      await sync.settled();
+      started = true;
+    },
+
+    async relinked() {
+      await sync.stop();
+      await sync.start();
       await sync.settled();
       started = true;
     },

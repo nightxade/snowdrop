@@ -10,9 +10,9 @@ import { MockBackend } from '@/core/backend/mock';
 import { AppError, ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
 import { createStores, messagesSelectors } from '@/core/stores';
-import type { ConversationId, Message } from '@/core/domain';
+import { MAX_BODY_BYTES, type ConversationId, type Message } from '@/core/domain';
 import { HistoryService } from './HistoryService';
-import { SendService } from './SendService';
+import { MESSAGE_TOO_LONG, SendService } from './SendService';
 import { SyncService } from './SyncService';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
@@ -257,5 +257,29 @@ describe('SendService: a chat that cannot be sent to', () => {
     await send.settled();
     expect(react).not.toHaveBeenCalled();
     expect(list(id).at(-1)?.reactions).toEqual([]);
+  });
+});
+
+describe('SendService: a text over 64 KiB', () => {
+  const fits = 'é'.repeat(MAX_BODY_BYTES / 2);
+  const tooLong = `${fits}a`;
+  const refused = { kind: 'user', message: MESSAGE_TOO_LONG };
+
+  it('is refused on send and on saving an edit, counted as what would go out', async () => {
+    const { backend, send, history, conv, list, draft } = await setup();
+    const id = conv('dm-priya');
+    await history.open(id);
+    const sent = vi.spyOn(backend, 'send');
+    const before = list(id).length;
+    await expect(send.send(draft(id, tooLong))).rejects.toMatchObject(refused);
+    expect(sent).not.toHaveBeenCalled();
+    expect(list(id)).toHaveLength(before);
+    // Markdown markers don't go out, so they don't count.
+    await send.send({ ...draft(id, `**${fits}**`), format: 'markdown' as const });
+    expect(list(id)).toHaveLength(before + 1);
+    const own = list(id).at(-1)!;
+    const edited = vi.spyOn(backend, 'edit');
+    await expect(send.edit(id, own.id, tooLong)).rejects.toMatchObject(refused);
+    expect(edited).not.toHaveBeenCalled();
   });
 });

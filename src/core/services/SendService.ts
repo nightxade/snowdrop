@@ -40,10 +40,11 @@ import {
   attachmentProblemMessage,
   MAX_ATTACHMENTS,
   applyPollVote,
-  applyReaction,
+  reactTo,
   attachMentions,
   escapeMarkdown,
   isEditableContent,
+  MAX_BODY_BYTES,
   isWithinDeleteWindow,
   isPendingMessageId,
   mergeOutgoingCommit,
@@ -256,6 +257,18 @@ interface Outgoing {
   abandoned?: boolean;
 }
 
+export const MESSAGE_TOO_LONG = 'This message is too long to send.';
+
+/**
+ * Signal Desktop's limit, on the text as it would go out. Refused rather than cut: the draft stays as
+ * the user wrote it.
+ */
+function requireSendableLength(body: string): void {
+  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
+    throw new AppError('user', MESSAGE_TOO_LONG, { outcome: 'not-sent' });
+  }
+}
+
 export class SendService {
   private readonly outgoing = new Map<string, Outgoing>();
   /** Sends whose acknowledgement is being recorded (no longer in `outgoing`): a chat deleted meanwhile still reaches them. */
@@ -431,6 +444,7 @@ export class SendService {
       transformed.format,
     );
     if (body.trim() === '' && transformed.attachments.length === 0) return null;
+    requireSendableLength(body);
     // The composer already refuses these; this is the net for the paths that skip it. Nothing is
     // staged, so no row or Blob is stored for a file that can never go out.
     if (transformed.attachments.length > MAX_ATTACHMENTS)
@@ -1480,6 +1494,7 @@ export class SendService {
     if (body.trim() === '' || (body === original.body && sameRanges(ranges, original.ranges))) {
       return false;
     }
+    requireSendableLength(body);
 
     // Not sent yet (failed): just change what will be sent — no edit needed.
     const nonce = original.nonce;
@@ -1604,7 +1619,7 @@ export class SendService {
     return this.operate(conversationId, target.id, {
       context: 'reaction failed',
       kind: 'react',
-      apply: (m) => ({ ...m, reactions: applyReaction(m.reactions, reaction, remove) }),
+      apply: (m) => reactTo(m, reaction, remove),
       // Undoes only this reaction: if our reaction has since become another one
       // (a later click), that one stays.
       revert: (m) => {

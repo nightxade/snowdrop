@@ -42,9 +42,16 @@ const GENERIC_MESSAGES: Record<string, DetailMessage> = {
       : 'The connection was refused.',
   'invalid-response': () => "Something answered, but it wasn't signal-cli.",
   'account-unavailable': () => "signal-cli couldn't load your account this time. Reconnecting…",
+  'account-refused': () => 'Signal no longer accepts this computer.',
+  'wrong-account': () =>
+    'That phone is on a different Signal account. Nothing from it was kept. Remove this computer from that phone’s linked devices.',
   protocol: () => "signal-cli sent something Snowdrop couldn't understand.",
   user: () => 'signal-cli rejected that request.',
-  unregistered: () => "That person isn't on Signal.",
+  unregistered: (detail) =>
+    // Not "The user …", which is about a recipient.
+    /\bUser \S+ is not registered/u.test(detail)
+      ? 'Signal no longer accepts this computer. It may have been removed from your linked devices.'
+      : "That person isn't on Signal.",
   io: () => 'signal-cli had a problem reading or writing data.',
   'untrusted-identity': () =>
     "The recipient's safety number changed. Verify it before sending again.",

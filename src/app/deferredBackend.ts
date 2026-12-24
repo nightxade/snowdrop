@@ -44,9 +44,10 @@ type Keys = keyof ChatBackend;
  *   are replayed, in order, when it does;
  * - `peek`: synchronous lookup, answering `PEEK_BEFORE_LOAD` until the adapter is known;
  * - `link`: the device-linking object (two async methods);
+ * - `relink`: the same for linking a refused account again, plus `cancel`;
  * - `custom`: written out by hand below (`kind`, `getStatus`, `on`, `capabilities`).
  */
-type Forwarding = 'async' | 'queued' | 'peek' | 'link' | 'custom';
+type Forwarding = 'async' | 'queued' | 'peek' | 'link' | 'relink' | 'custom';
 
 export const FORWARDING: Record<Keys, Forwarding> = {
   kind: 'custom',
@@ -104,6 +105,8 @@ export const FORWARDING: Record<Keys, Forwarding> = {
   updateProfile: 'async',
   acknowledge: 'queued',
   link: 'link',
+  canRelink: 'peek',
+  relink: 'relink',
   syncContactsAndGroups: 'async',
   lookupRecipient: 'async',
 };
@@ -145,7 +148,7 @@ function guarded<T>(
   return run(merged.args).finally(merged.dispose);
 }
 
-type PeekKey = 'peekAvatarUrl' | 'hasPendingEvents';
+type PeekKey = 'peekAvatarUrl' | 'hasPendingEvents' | 'canRelink';
 
 /**
  * What a `peek` member answers before the adapter has loaded. Every `peek`
@@ -154,6 +157,7 @@ type PeekKey = 'peekAvatarUrl' | 'hasPendingEvents';
 export const PEEK_BEFORE_LOAD: { [K in PeekKey]: ReturnType<ChatBackend[K]> } = {
   peekAvatarUrl: undefined,
   hasPendingEvents: false,
+  canRelink: false,
 };
 
 const keysOf = (kind: Forwarding): Keys[] =>
@@ -296,6 +300,17 @@ export function deferredBackend(
     },
   } satisfies Pick<ChatBackend, 'kind' | 'capabilities' | 'getStatus' | 'on'>);
 
+  backend.relink = {
+    start: (...args: Parameters<LinkFlow['start']>) =>
+      guarded(shutdown, args, 0, (merged) =>
+        call((b) => b.relink.start(...(merged as Parameters<LinkFlow['start']>))),
+      ),
+    finish: (...args: Parameters<LinkFlow['finish']>) =>
+      guarded(shutdown, args, 2, (merged) =>
+        call((b) => b.relink.finish(...(merged as Parameters<LinkFlow['finish']>))),
+      ),
+    cancel: () => call((b) => b.relink.cancel()),
+  };
   backend.link = {
     start: (...args: Parameters<LinkFlow['start']>) =>
       guarded(shutdown, args, 0, (merged) =>

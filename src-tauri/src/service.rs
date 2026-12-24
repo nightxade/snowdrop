@@ -15,6 +15,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, BinarySource, ConnectConfig, ResolvedBinary};
 use crate::daemon_switch::{self, Backend, Switch};
+
+#[path = "relink.rs"]
+mod relink;
+pub use relink::RelinkOutcome;
+
+use relink::Relinking;
 use crate::error::{Error, ErrorKind};
 use crate::events::{EventLog, HeldEvent};
 use crate::external::{ExternalDaemon, StreamUpdate, CURSOR_PREFIX};
@@ -161,6 +167,10 @@ pub struct Service {
     switch: Mutex<Option<Switch>>,
     /// Set while the backend is snowdrop-daemon: what the UI has stored, on its way to it.
     stored: Mutex<Option<Stored>>,
+    /// Set while the account is being linked again (`relink.rs`): the child is then the staging one.
+    relinking: Mutex<Option<Relinking>>,
+    /// The account snowdrop-daemon last said is refused: linking again stops it, and a second try must not need it.
+    daemon_refused: Mutex<Option<String>>,
 }
 
 /// What [`Service::prespawn`] did.
@@ -225,6 +235,8 @@ impl Service {
             cancels: crate::cancel::CancelRegistry::new(),
             switch: Mutex::new(None),
             stored: Mutex::new(None),
+            relinking: Mutex::new(None),
+            daemon_refused: Mutex::new(None),
         })
     }
 
@@ -298,6 +310,7 @@ impl Service {
         // meanwhile waits here, then reuses its child if the config matches.
         let mut active = self.active.lock().await;
         self.refuse_if_retired()?;
+        self.refuse_while_relinking()?;
         if let Some(current) = active.as_ref() {
             let reusable = match current {
                 Active::Child { config: c, process, .. } => {
@@ -328,6 +341,7 @@ impl Service {
     pub async fn restart(&self, config: ConnectConfig) -> Result<ConnectInfo, Error> {
         let mut active = self.active.lock().await;
         self.refuse_if_retired()?;
+        self.refuse_while_relinking()?;
         if let Some(old) = active.take() {
             self.stop_active(old).await;
         }
@@ -346,6 +360,14 @@ impl Service {
     fn refuse_if_retired(&self) -> Result<(), Error> {
         if self.retired.load(Ordering::SeqCst) {
             return Err(Error::new(ErrorKind::Aborted, "signal-cli was stopped; restart Snowdrop to connect again."));
+        }
+        Ok(())
+    }
+
+    /// A connect or restart would stop the child the phone is being linked to. `aborted`: no failure, no retry.
+    fn refuse_while_relinking(&self) -> Result<(), Error> {
+        if self.relinking.lock().expect("relinking lock").is_some() {
+            return Err(Error::new(ErrorKind::Aborted, "Snowdrop is being linked again."));
         }
         Ok(())
     }
@@ -461,6 +483,8 @@ impl Service {
                 let data_dir = self.paths.data_dir.clone();
                 let config_dir = blocking(move || vault.spawn_config_dir(&data_dir)).await?;
                 startup::mark_once("storage restored");
+                // What a link that never finished left behind.
+                relink::clear_staging(&config_dir);
                 std::fs::create_dir_all(&config_dir)
                     .map_err(|e| Error::new(ErrorKind::Internal, format!("Couldn't create {}: {e}", config_dir.display())))?;
                 // Keys and message history live here; no other local account should read them.

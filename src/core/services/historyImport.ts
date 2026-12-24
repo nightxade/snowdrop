@@ -44,12 +44,12 @@
  * import begins). New conversations that appear while an import is running
  * are picked up by the same walk (see the fixed-point loop in `doRun`).
  *
- * Side effects: none, deliberately. This only ever calls
- * `repository.upsertMany`, never touches `stores.messages` /
- * `stores.conversations`, and never emits anything `SyncService`/
- * `NotificationService` would treat as a new arrival — imported messages
- * are history, not events. The on-demand path still finds them: it checks
- * the repository before ever calling the backend.
+ * Side effects: none in a chat that had nothing stored. This only calls `repository.upsertMany`,
+ * never touches `stores.messages` / `stores.conversations`, and never emits anything
+ * `SyncService`/`NotificationService` would treat as a new arrival — imported messages are history,
+ * not events. The on-demand path still finds them: it checks the repository before ever calling the
+ * backend. A chat that had messages (history after linking again) may get some among or after
+ * them; `onStoredChanged` says so, for the sidebar, the unread count and a window on screen.
  *
  * Pausing: never runs while the session isn't `ready` yet, or is
  * `catchingUp` (SyncService's CatchUpTracker) — both read from the session
@@ -92,6 +92,11 @@ interface StoredCursor {
   cursor?: string;
   /** True once the backend reports no more history before `cursor`. */
   done: boolean;
+  /**
+   * The chat had stored messages when its walk began: what is new may belong between them (history
+   * that arrives after linking again), not below them all.
+   */
+  place?: true;
 }
 
 interface HistoryImportState {
@@ -108,7 +113,11 @@ interface HistoryImportState {
 function parseCursor(value: unknown): StoredCursor | null {
   if (!isRecord(value) || typeof value.done !== 'boolean') return null;
   if (value.cursor !== undefined && typeof value.cursor !== 'string') return null;
-  return { done: value.done, ...(value.cursor !== undefined ? { cursor: value.cursor } : {}) };
+  return {
+    done: value.done,
+    ...(value.cursor !== undefined ? { cursor: value.cursor } : {}),
+    ...(value.place === true ? { place: true as const } : {}),
+  };
 }
 
 /** Exported for its test. */
@@ -149,6 +158,11 @@ export interface HistoryImportServiceDeps {
   /** What the user deleted for themselves: the import never brings it back. */
   deleted?: DeletedMessages;
   storage: KeyValueStorage;
+  /**
+   * The import changed a chat that already had messages, which is what the app shows: `placed` are
+   * the messages it put among or after the stored ones (empty once, when the chat is done).
+   */
+  onStoredChanged?: (id: ConversationId, placed: readonly Message[]) => void | Promise<void>;
   /**
    * The persisted record's scope (backend kind + account): callers already
    * compute this for spaces/local (`app/dataScope.ts`'s `scopeFor`); passed
@@ -422,6 +436,10 @@ export class HistoryImportService {
       return true;
     }
     const cursor = state.conversations[id]?.cursor;
+    const place =
+      cursor === undefined
+        ? (await this.deps.repository.count(id)) > 0
+        : state.conversations[id]?.place === true;
     const page = await fetchHistory(id, {
       limit: this.pageSize,
       ...(cursor !== undefined ? { beforeCursor: cursor } : {}),
@@ -436,12 +454,22 @@ export class HistoryImportService {
     }
     // The cursor below still follows the whole page; only what is written leaves the deleted out.
     const archived = this.deps.deleted?.keep(page.messages) ?? page.messages;
-    const held = this.deps.pendingOps?.applyTo(archived, this.deps.clock.now());
+    const unread = new Set(archived.filter((m) => m.phoneUnread).map((m) => m.id));
+    const unflagged = archived.map(({ phoneUnread: _phoneUnread, ...m }) => m);
+    const held = this.deps.pendingOps?.applyTo(unflagged, this.deps.clock.now());
+    let placed: readonly Message[] = [];
     let stored: Message[];
     try {
-      stored = await this.deps.repository.upsertMany(held?.messages ?? archived, {
+      stored = await this.deps.repository.upsertMany(held?.messages ?? unflagged, {
         backfill: true,
         merge: mergeDuplicate,
+        ...(place
+          ? {
+              place: (messages: readonly Message[]) => {
+                placed = messages.map((m) => (unread.has(m.id) ? { ...m, phoneUnread: true } : m));
+              },
+            }
+          : {}),
       });
     } catch (error) {
       held?.restore();
@@ -461,8 +489,11 @@ export class HistoryImportService {
       ? {
           done: !page.hasMoreBefore,
           ...(oldest.historyCursor ? { cursor: oldest.historyCursor } : {}),
+          ...(place && page.hasMoreBefore ? { place: true as const } : {}),
         }
       : { done: true };
+    if (placed.length > 0) await this.deps.onStoredChanged?.(id, placed);
+    if (place && state.conversations[id].done) await this.deps.onStoredChanged?.(id, []);
     this.saveState(state);
     this.publish(state);
     await this.yield();

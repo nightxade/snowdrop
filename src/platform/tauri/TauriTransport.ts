@@ -16,6 +16,7 @@ import {
   type SignalCliErrorKind,
   type SignalCliTransport,
   type TransportCallOptions,
+  type TransportRelink,
 } from '@/core/backend/signal-cli';
 import { createLogger, markStartup, ignore, ignored } from '@/core/lib';
 import type { DesktopConnection } from '@/core/stores';
@@ -134,10 +135,37 @@ export class TauriTransport implements SignalCliTransport {
   readonly checkTimeoutMs = 90_000;
   private readonly ipc: TauriIpc;
   private readonly config: Record<string, unknown>;
+  /** Only for the signal-cli this app runs: an external daemon's files are not ours to read or replace. */
+  readonly relink?: TransportRelink;
 
   constructor(private readonly options: TauriTransportOptions) {
     this.ipc = options.ipc ?? tauriIpc;
     this.config = connectConfig(options.desktop);
+    if (options.desktop.mode !== 'external') this.relink = this.relinkCommands();
+  }
+
+  private relinkCommands(): TransportRelink {
+    const invoke = async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
+      try {
+        return await this.ipc.invoke<unknown>(command, args);
+      } catch (error) {
+        throw toSignalCliError(error);
+      }
+    };
+    return {
+      refused: async (account) =>
+        (await invoke('signal_cli_account_refused', { account })) === true,
+      begin: async (account) => {
+        await invoke('signal_cli_relink_begin', { config: this.config, account });
+      },
+      complete: async () => {
+        const outcome = await invoke('signal_cli_relink_complete');
+        return isRecord(outcome) && outcome.sameAccount === true;
+      },
+      cancel: async () => {
+        await invoke('signal_cli_relink_cancel');
+      },
+    };
   }
 
   get resumeScope(): string {

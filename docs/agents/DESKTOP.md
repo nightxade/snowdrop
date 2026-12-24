@@ -191,6 +191,18 @@ snowdrop-daemon (its own repository) can run in signal-cli's place on the same v
 - **Acknowledgement**: the shell subscribes with `acknowledge`, and passes each `acknowledgeId` back (`acknowledgeReceive`) once the UI has acknowledged the event. A message not acknowledged is told again, so applying an event twice must change nothing (`redelivery.test.ts`).
 - Tests: `src-tauri/tests/daemon_switch.rs` (fakes), `src-tauri/examples/shell_driver.rs` (driven by the daemon repository's gated tests).
 
+## Linking again
+
+When the phone removes this computer, the banner offers "Link again" (`src-tauri/src/relink.rs`; only for the signal-cli or daemon Snowdrop runs itself, never an external one).
+
+- **Refused** is only ever said on evidence: signal-cli wrote `registered: false` in the account's file, or the daemon answers "User … is not registered.". A network failure or an account that has not loaded is not a refusal. Checked at a failed connect and every 30 s while connected.
+- signal-cli links in `<config>/relink`, which the vault never saves. Only if the new link is the same account (by ACI) does its `data/` take the old one's place, in one rename exchange followed by an all-or-nothing vault sync. Another account's files are deleted.
+- **signal-cli account**: linked over a copy of `data/`, so contacts and verification marks stay.
+- **Daemon account**: signal-cli runs it from then on. It links into an empty directory, so verification marks are gone; the old folders are kept in `data/before-relink/<time>/` until sign-out.
+- Chats and contacts are also saved in the app's encrypted storage (`accountSnapshot.ts`), because a start with a refused account can list nothing.
+- History from the time in between is placed among the stored messages by send time (`placeBackfill.ts`), read or unread as the phone says.
+- Tests: `src-tauri/tests/relink.rs`, `journeys/test_relink.py`, and end to end in the daemon repository's gated tests (`snowdrop_switch.rs`).
+
 ## Transport layer
 
 `core/backend/signal-cli/transport.ts` defines `SignalCliTransport` — the

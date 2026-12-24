@@ -1,3 +1,5 @@
+import { AppError } from '@/core/lib';
+import { MESSAGE_TOO_LONG } from '@/core/services';
 /**
  * Sending forwarded messages: one ordinary send per message per chat, through
  * the same outbox and optimistic path as typing, so each one shows up in its
@@ -198,10 +200,14 @@ export async function forwardToTarget(
       delivered.add(key);
     }
     return { id, ok: true, sent: delivered.size, delivered: [...delivered] };
-  } catch {
+  } catch (error) {
     // Never what was in the message: only that it failed.
     log.warn('forwarding to a chat failed');
-    return fail(target.id, "Couldn't send.", delivered);
+    const reason =
+      error instanceof AppError && error.message === MESSAGE_TOO_LONG
+        ? MESSAGE_TOO_LONG
+        : "Couldn't send.";
+    return fail(target.id, reason, delivered);
   }
 }
 

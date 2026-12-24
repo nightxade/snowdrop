@@ -64,6 +64,7 @@ import type {
   HistoryReadRef,
   HistoryReadState,
   LinkFlow,
+  RelinkFlow,
   MarkReadOptions,
   ReadSummary,
   MessageRef,
@@ -121,7 +122,12 @@ import { StickerOps } from './StickerOps';
 import { cursorStorageKey } from './storageKeys';
 import { HttpTransport } from './httpTransport';
 import { JsonRpcClient, type FetchLike, type RpcParams } from './rpc';
-import type { EventStreamState, EventSubscription, SignalCliTransport } from './transport';
+import type {
+  EventStreamState,
+  EventSubscription,
+  SignalCliTransport,
+  TransportRelink,
+} from './transport';
 import { isRecord, unknownValue } from './validate';
 import {
   wireAccounts,
@@ -197,6 +203,26 @@ const GROUP_BACKOFF_DELAYS_MS = [5_000, 20_000, 60_000, 180_000];
  */
 const ACCOUNT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
 
+/** How often a connected session asks whether the server has refused the account meanwhile. */
+const REFUSED_CHECK_MS = 30_000;
+
+const accountRefused = () =>
+  new SignalCliError(
+    'account-refused',
+    'Signal no longer accepts this computer. It may have been removed from your linked devices.',
+  );
+
+/** What `link.finish` and `relink.finish` answer. */
+const linked = (result: { accountId: string; historyTransfer?: string | undefined }) => ({
+  accountId: result.accountId,
+  ...(result.historyTransfer === 'FAILED'
+    ? {
+        historyWarning:
+          'Your device is linked, but message history could not be imported. You can use Snowdrop now. Retrying history transfer requires unlinking this device on your phone and linking it again.',
+      }
+    : {}),
+});
+
 export class SignalCliBackend implements ChatBackend {
   /**
    * What every signal-cli connection offers; the version-dependent features
@@ -227,6 +253,7 @@ export class SignalCliBackend implements ChatBackend {
 
   readonly kind = 'signal-cli' as const;
   readonly link: LinkFlow;
+  readonly relink: RelinkFlow;
 
   private readonly rpc: JsonRpcClient;
   private readonly emitter = new Emitter<BackendEvents>();
@@ -393,35 +420,97 @@ export class SignalCliBackend implements ChatBackend {
         return { uri: deviceLinkUri };
       },
       finish: async (uri, deviceName, options) => {
-        const result = await this.rpc.call(
-          'finishLink',
-          { deviceLinkUri: uri, deviceName },
-          wireFinishLink,
-          {
-            account: null,
-            timeoutMs: LINK_TIMEOUT_MS,
-            // Linking may complete on the daemon even if we stop waiting.
-            mutating: true,
-            ...(options?.signal ? { signal: options.signal } : {}),
-          },
-        );
-        const accountId = result.aci ?? result.number;
-        if (!accountId) {
-          throw new SignalCliError('invalid-response', 'finishLink returned no account');
-        }
-        this.preferredAccount = accountId;
-        this.options.onAccountSelected?.(accountId);
-        return {
-          accountId,
-          ...(result.historyTransfer === 'FAILED'
-            ? {
-                historyWarning:
-                  'Your device is linked, but message history could not be imported. You can use Snowdrop now. Retrying history transfer requires unlinking this device on your phone and linking it again.',
-              }
-            : {}),
-        };
+        const result = await this.finishLink(uri, deviceName, options);
+        this.preferredAccount = result.accountId;
+        this.options.onAccountSelected?.(result.accountId);
+        return linked(result);
       },
     };
+    this.relink = this.relinkFlow();
+  }
+
+  canRelink(): boolean {
+    return this.transport.relink !== undefined;
+  }
+
+  private relinkFlow(): RelinkFlow {
+    const shell = (): TransportRelink => {
+      const relink = this.transport.relink;
+      if (!relink) throw new SignalCliError('user', "Snowdrop can't link this signal-cli again.");
+      return relink;
+    };
+    return {
+      start: async (options) => {
+        const account = this.preferredAccount;
+        if (!account) throw new SignalCliError('user', 'There is no account to link again.');
+        await shell().begin(account);
+        return this.link.start(options);
+      },
+      finish: async (uri, deviceName, options) => {
+        const result = await this.finishLink(uri, deviceName, options);
+        if (!(await shell().complete())) {
+          throw new SignalCliError(
+            'wrong-account',
+            'That phone is on a different Signal account. Nothing from it was kept. Remove this computer from its linked devices.',
+          );
+        }
+        // Still the same account; its phone number may have changed since.
+        const { number } = result;
+        if (number && number !== this.preferredAccount && !isUuid(this.preferredAccount ?? '')) {
+          this.preferredAccount = number;
+          this.options.onAccountSelected?.(number);
+        }
+        return linked(result);
+      },
+      cancel: async () => {
+        await this.transport.relink?.cancel();
+      },
+    };
+  }
+
+  private async finishLink(uri: string, deviceName: string, options?: AbortOptions) {
+    const result = await this.rpc.call(
+      'finishLink',
+      { deviceLinkUri: uri, deviceName },
+      wireFinishLink,
+      {
+        account: null,
+        timeoutMs: LINK_TIMEOUT_MS,
+        // Linking may complete on the daemon even if we stop waiting.
+        mutating: true,
+        ...(options?.signal ? { signal: options.signal } : {}),
+      },
+    );
+    const accountId = result.aci ?? result.number;
+    if (!accountId) {
+      throw new SignalCliError('invalid-response', 'finishLink returned no account');
+    }
+    return { ...result, accountId };
+  }
+
+  /** Whether the server is known to refuse the account in use. Never throws: unknown is no. */
+  private async isRefused(): Promise<boolean> {
+    const account = this.preferredAccount;
+    if (!account || !this.transport.relink) return false;
+    try {
+      return await this.transport.relink.refused(account);
+    } catch (error) {
+      this.debugLog('asking whether the account is refused failed', error);
+      return false;
+    }
+  }
+
+  private watchForRefusal(): void {
+    if (!this.transport.relink) return;
+    const session = this.session;
+    this.scheduler.setTimeout(() => {
+      if (session !== this.session) return;
+      void this.isRefused().then((refused) => {
+        if (session !== this.session) return;
+        if (refused) this.emitter.emit('accountRefused', undefined);
+        else this.watchForRefusal();
+      });
+    }, REFUSED_CHECK_MS);
   }
 
   private get selfId(): string {
@@ -465,11 +554,13 @@ export class SignalCliBackend implements ChatBackend {
       await this.directory.loadGroups(true);
       void this.directory.loadContacts(true);
       this.scheduleGroupBackoff();
+      this.watchForRefusal();
     } catch (error) {
       await this.closeStream();
       this.abandonAttempt();
+      const refused = await this.isRefused();
       this.setStatus('error');
-      throw error;
+      throw refused ? accountRefused() : error;
     }
   }
 
@@ -697,6 +788,8 @@ export class SignalCliBackend implements ChatBackend {
           'signal-cli has no account yet. Link this device to your phone to continue.',
         );
       }
+      // Refused is not "not loaded yet": no restart will bring it back.
+      if (await this.isRefused()) throw accountRefused();
       const delayMs = ACCOUNT_RETRY_DELAYS_MS[attempt];
       if (delayMs === undefined) {
         throw new SignalCliError(
