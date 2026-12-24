@@ -1161,3 +1161,17 @@ def reset_all_settings_keeps_the_privacy_switches_the_user_turned_off(page):
     click_text(page, '[role=dialog] button', 'Reset settings')
     page.wait_for('window.__beforeReset === undefined && !!window.__journey && !!document.querySelector("[data-snowdrop=conversation-row]")', 20000)
     page.expect(f'{STORED_BEHAVIOUR}.sendTypingIndicators === false && {STORED_BEHAVIOUR}.sendReadReceipts === false', 'Reset all settings switched typing indicators or read receipts back on')
+
+
+@journey()
+def a_click_waits_for_a_popup_to_take_its_place(page):
+    """The harness: a popup sits above the window until its place is known (as Radix's do). A click on something in it
+    waits for that, rather than land where nothing is."""
+    page.eval(
+        'const b = document.createElement("button"); b.id = "late"; b.textContent = "late";'
+        ' b.style.cssText = "position:fixed;left:300px;top:200px;width:80px;height:40px;z-index:99999;transform:translate(0,-900%)";'
+        ' b.onclick = () => { window.__late = true; }; document.body.append(b);'
+        ' setTimeout(() => { b.style.transform = "none"; }, 400); return 1;'
+    )
+    page.click('#late')
+    page.expect('window.__late === true', 'the click missed the popup')

@@ -713,8 +713,16 @@ class Page:
         return r
 
     def _centre(self, selector):
-        r = self.rect(selector)
-        return r['x'] + r['w'] / 2.0, r['y'] + r['h'] / 2.0
+        """The element's centre, once it is inside the window: a popup is laid out above it until its place
+        is known, and a pointer sent there hits nothing. One that stays outside is measured as it is."""
+        deadline = time.monotonic() + 2
+        while True:
+            r = self.rect(selector)
+            x, y = r['x'] + r['w'] / 2.0, r['y'] + r['h'] / 2.0
+            width, height = self._run('return [innerWidth, innerHeight];', 10000)
+            if (0 <= x < width and 0 <= y < height) or time.monotonic() > deadline:
+                return x, y
+            pump(20)
 
     # ------------------------------------------------------------ input barrier
 

@@ -29,6 +29,8 @@ export class ReadingAnchor {
   private firstItemIndex = 0;
   private scrolledAt = Number.NEGATIVE_INFINITY;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Where the list stood when the anchor was taken, or where `hold` last put it. */
+  private anchoredTop = 0;
   /** The `scrollTop` `hold` set: the scroll event it causes is the anchor's own, not the reader's. */
   private heldTop: number | null = null;
 
@@ -60,6 +62,7 @@ export class ReadingAnchor {
   private rebase(scroller: HTMLElement, firstItemIndex: number): void {
     const top = scroller.getBoundingClientRect().top;
     this.firstItemIndex = firstItemIndex;
+    this.anchoredTop = scroller.scrollTop;
     // The first message that starts in view: one cut off by the top edge is above the reader, and
     // growing (a reaction) or shrinking moves what they are reading. A message so tall that none
     // starts in view is the anchor itself.
@@ -79,8 +82,8 @@ export class ReadingAnchor {
 
   /**
    * How far (px, down is positive) the list must scroll to put the anchor back where it was; 0
-   * when it has not moved, is no longer rendered, the list is being scrolled, or older history was
-   * just prepended (the virtualiser keeps the view then). In each of those cases the anchor is
+   * when it has not moved, is no longer rendered, the list is being or was just scrolled, or older
+   * history was just prepended (the virtualiser keeps the view then). In each of those cases the anchor is
    * taken afresh, once the list is still.
    */
   drift(scroller: HTMLElement, firstItemIndex: number): number {
@@ -88,7 +91,8 @@ export class ReadingAnchor {
     if (
       anchor === null ||
       firstItemIndex !== this.firstItemIndex ||
-      this.now() - this.scrolledAt < SCROLLING_MS
+      this.now() - this.scrolledAt < SCROLLING_MS ||
+      this.movedUnheard(scroller)
     ) {
       this.rebaseSoon(scroller, firstItemIndex);
       return 0;
@@ -102,12 +106,24 @@ export class ReadingAnchor {
     return 0;
   }
 
+  /**
+   * Whether the list was scrolled and its scroll event is still to come (up to a frame later). A
+   * list the browser moved up to its new end, because it became shorter, was not.
+   */
+  private movedUnheard(scroller: HTMLElement): boolean {
+    const by = scroller.scrollTop - this.anchoredTop;
+    const end = scroller.scrollHeight - scroller.clientHeight;
+    const clamped = by < 0 && scroller.scrollTop >= end - 1;
+    return Math.abs(by) >= 1 && !clamped;
+  }
+
   /** Scrolls the list by `drift`: the anchor is back where the reader had it. */
   hold(scroller: HTMLElement, firstItemIndex: number): boolean {
     const drift = this.drift(scroller, firstItemIndex);
     if (drift === 0) return false;
     scroller.scrollTop += drift;
     this.heldTop = scroller.scrollTop;
+    this.anchoredTop = this.heldTop;
     return true;
   }
 }

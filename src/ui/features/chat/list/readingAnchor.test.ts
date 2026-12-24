@@ -128,9 +128,9 @@ describe('ReadingAnchor', () => {
   it('scrolls the list by the drift', () => {
     const { scroller, set } = list({ a: 10, b: 60 });
     const { anchor, wait } = anchored();
+    scroller.scrollTop = 200;
     anchor.noteScroll(scroller, 0);
     wait(SCROLLING_MS);
-    scroller.scrollTop = 200;
     set({ a: 40, b: 90 });
     anchor.hold(scroller, 0);
     expect(scroller.scrollTop).toBe(230);
@@ -139,9 +139,9 @@ describe('ReadingAnchor', () => {
   it('does not take its own correction for the reader scrolling: a second change soon after is corrected too', () => {
     const { scroller, set } = list({ a: 10, b: 60 });
     const { anchor, wait } = anchored();
+    scroller.scrollTop = 200;
     anchor.noteScroll(scroller, 0);
     wait(SCROLLING_MS);
-    scroller.scrollTop = 200;
     set({ a: 40, b: 90 });
     anchor.hold(scroller, 0);
     expect(scroller.scrollTop).toBe(230);
@@ -159,6 +159,40 @@ describe('ReadingAnchor', () => {
     set({ a: 40, b: 90 });
     anchor.hold(scroller, 0);
     expect(scroller.scrollTop).toBe(100);
+  });
+
+  it('does not undo a scroll whose event has not arrived yet', () => {
+    const { scroller, set } = list({ a: 10, b: 60, c: 700 });
+    const { anchor, wait } = anchored();
+    scroller.scrollTop = 200;
+    anchor.noteScroll(scroller, 0);
+    wait(SCROLLING_MS);
+    // The reader moved 300 px down, and a row changed size before the browser said so.
+    scroller.scrollTop = 500;
+    set({ a: -290, b: -240, c: 400 });
+    expect(anchor.hold(scroller, 0)).toBe(false);
+    expect(scroller.scrollTop).toBe(500);
+    // The new place is the one kept from then on.
+    wait(SCROLLING_MS);
+    set({ a: -270, b: -220, c: 420 });
+    anchor.hold(scroller, 0);
+    expect(scroller.scrollTop).toBe(520);
+  });
+
+  it('still corrects a view the browser moved because the list became shorter', () => {
+    const { scroller, set } = list({ a: 10, b: 60 });
+    const { anchor, wait } = anchored();
+    Object.defineProperty(scroller, 'clientHeight', { value: 500 });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1000, configurable: true });
+    scroller.scrollTop = 450;
+    anchor.noteScroll(scroller, 0);
+    wait(SCROLLING_MS);
+    // 100 px above went: the furthest the list can scroll is now 400, and the message is 50 px too high.
+    Object.defineProperty(scroller, 'scrollHeight', { value: 900, configurable: true });
+    scroller.scrollTop = 400;
+    set({ a: -40, b: 10 });
+    anchor.hold(scroller, 0);
+    expect(scroller.scrollTop).toBe(350);
   });
 
   it('takes no place after it is disposed', () => {
