@@ -1,0 +1,94 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index fe2731c..1305ba5 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -10,7 +10,7 @@ plugins {
+ 
+ allprojects {
+     group = "org.asamk"
+-    version = "0.14.8-snowdrop-history.30"
++    version = "0.14.8-snowdrop-history.31"
+ 
+     // Snowdrop: substitute a locally-built, patched signal-service-java
+     // (snowdrop/patches/signal-service-java) for the stock turasa jar, when
+diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
+index 53256eb..59677f8 100644
+--- a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
++++ b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
+@@ -280,16 +280,38 @@ public class ReceiveHelper {
+                 }
+             } catch (Exception e) {
+                 logger.error("Unknown error when handling messages", e);
++            } catch (Error e) {
++                if (endsReceiving(e)) {
++                    throw e;
++                }
++                logger.error("A message could not be handled, skipping it", e);
+             }
+         }
+     }
+ 
++    /**
++     * Whether an error thrown while handling one message must end receiving. The libraries throw errors, not
++     * exceptions, for some message contents (a group id of a wrong size, a story text without a style); those are
++     * about that message only. An interrupt arrives as an {@link AssertionError} too.
++     */
++    static boolean endsReceiving(final Error error) {
++        return error.getCause() instanceof InterruptedException
++                || (error instanceof VirtualMachineError && !(error instanceof StackOverflowError));
++    }
++
+     private void retryFailedReceivedMessages(Manager.ReceiveMessageHandler handler) {
+         Set<HandleAction> queuedActions = new HashSet<>();
+         for (var cachedMessage : account.getMessageCache().getCachedMessages()) {
+-            var actions = retryFailedReceivedMessage(handler, cachedMessage);
+-            if (actions != null) {
+-                queuedActions.addAll(actions);
++            try {
++                var actions = retryFailedReceivedMessage(handler, cachedMessage);
++                if (actions != null) {
++                    queuedActions.addAll(actions);
++                }
++            } catch (Error e) {
++                if (endsReceiving(e)) {
++                    throw e;
++                }
++                logger.error("A stored message could not be handled, skipping it", e);
+             }
+         }
+         handleQueuedActions(queuedActions);
+diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java
+new file mode 100644
+index 0000000..e1893c7
+--- /dev/null
++++ b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package org.asamk.signal.manager.helper;
++
++import org.asamk.signal.manager.api.GroupId;
++import org.junit.jupiter.api.Test;
++
++import kotlin.NotImplementedError;
++
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/** One message that cannot be handled must not end receiving; being told to stop, or running out of memory, must. */
++class ReceiveHelperBadMessageTest {
++
++    @Test
++    void aMessageThatCannotBeHandledIsSkipped() {
++        final var badGroupId = assertThrows(AssertionError.class, () -> GroupId.unknownVersion(new byte[3]));
++        assertFalse(ReceiveHelper.endsReceiving(badGroupId));
++        assertFalse(ReceiveHelper.endsReceiving(new NotImplementedError("An operation is not implemented.")));
++        assertFalse(ReceiveHelper.endsReceiving(new StackOverflowError()));
++    }
++
++    @Test
++    void anInterruptOrAnExhaustedVmStillEndsReceiving() {
++        assertTrue(ReceiveHelper.endsReceiving(new AssertionError(new InterruptedException())));
++        assertTrue(ReceiveHelper.endsReceiving(new OutOfMemoryError()));
++    }
++}

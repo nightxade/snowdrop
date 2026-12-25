@@ -42,7 +42,7 @@ needed; prefer it unless you are debugging the build.
 
 ## Version and feature gates
 
-The build version is `0.14.8-snowdrop-history.N` (now `.30`), set by one `build.gradle.kts` hunk and
+The build version is `0.14.8-snowdrop-history.N` (now `.31`), set by one `build.gradle.kts` hunk and
 recorded in PROVENANCE. Raise `N` whenever installs must pick up a change. Snowdrop gates features on it
 (`src/core/backend/signal-cli/capabilities.ts`):
 
@@ -228,6 +228,12 @@ Needs signal-service-java 0004 and 0005.
 A string over Jackson's 20,000,000 limit (any attachment from about 15 MB as a data URI) killed the
 process. Any unreadable line now gets `-32700` with `id: null` (nothing echoed) and reading continues; the
 string limit is 150,000,000, covering 100 MiB as base64. Large files can also be sent by path.
+
+## 0031: one bad message does not end receiving
+
+The libraries throw Java errors, not exceptions, for some contents (a typing notice with a group id of a wrong size, a
+story text without a style). They escaped the receive loop and ended its thread, so nothing more arrived until a restart.
+Such a message is now logged and skipped; an interrupt or an exhausted VM still ends receiving.
 
 ## The native build
 
