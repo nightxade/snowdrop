@@ -97,6 +97,13 @@ def settle(page, ms):
     page.eval(f'new Promise((r) => setTimeout(r, {int(ms)}))')
 
 
+def painted(js):
+    """`js` read just after a frame is painted: what the user sees. Between a row's change of height and that frame's
+    paint the list has not corrected its scroll position yet, which a plain poll can land on."""
+    return ('const frame = await new Promise((done) => requestAnimationFrame(() => { const c = new MessageChannel();'
+            f' c.port1.onmessage = done; c.port2.postMessage(0); }})); return ({js});')
+
+
 def quiet(page, frames=8, animations=True):
     """Waits for the page to stop moving: every animation and transition finished, then `frames` painted
     frames (layout observers, a virtualised list's re-measure and a debounce of a frame or two have run).

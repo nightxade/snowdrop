@@ -2,7 +2,7 @@
 from functools import partial
 from pathlib import Path
 
-from common import AT_BOTTOM, COMPOSER, DISTANCE, LAST_MESSAGE, MESSAGE, PNG, SCROLLER, fill, open_conversation, quiet, scroll_to_distance, send, stage_file
+from common import AT_BOTTOM, COMPOSER, DISTANCE, LAST_MESSAGE, MESSAGE, PNG, SCROLLER, fill, open_conversation, painted, quiet, scroll_to_distance, send, stage_file
 from harness import journey as _journey
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -29,10 +29,10 @@ def type_and_enter(page, text):
 def sent_and_shown(page, text, within=2500, animations=True):
     """The message `text` is the newest and fully in view within `within` ms, and stays so, also once its send has completed."""
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes({text!r}) && {LAST_IN_VIEW}', within)
-    page.expect_stays(LAST_IN_VIEW, 1000)
+    page.expect_stays(painted(LAST_IN_VIEW), 1000)
     page.wait_for(f'!{LAST_MESSAGE}.hasAttribute("data-pending")')
     quiet(page, animations=animations)
-    page.expect_stays(f'{LAST_IN_VIEW} && {DISTANCE} < 3', 1000)
+    page.expect_stays(painted(f'{LAST_IN_VIEW} && {DISTANCE} < 3'), 1000)
 
 
 @journey()

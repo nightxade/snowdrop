@@ -101,7 +101,8 @@ def alt_arrow_from_the_composer_into_a_new_chat(page):
     page.click(COMPOSER)
     page.key('ArrowDown', ['alt'])
     page.wait_for('__journey.state().selected !== __journey.conversationId("dm-priya")')
-    page.wait_for(NOT_ON_BODY, 1500)
+    # The list is rebuilt once its messages have loaded, and hands focus on to the new one a frame later.
+    page.wait_for(f'!!{LAST_MESSAGE} && {NOT_ON_BODY}', 1500)
     page.expect_stays(NOT_ON_BODY, 1000)  # it lands somewhere real and stays there
 
 
@@ -116,7 +117,7 @@ def switcher_enter_into_a_new_chat(page):
     page.key('Enter')
     page.wait_for('__journey.state().selected === __journey.conversationId("dm-rafferty")')
     page.wait_for('!document.querySelector("[role=dialog]")')
-    page.wait_for(NOT_ON_BODY, 1500)
+    page.wait_for(f'!!{LAST_MESSAGE} && {NOT_ON_BODY}', 1500)  # the list is rebuilt once its messages have loaded
     page.expect_stays(NOT_ON_BODY, 1000)
 
 

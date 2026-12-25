@@ -329,6 +329,8 @@ def hover_follows_a_pointer_the_list_scrolls_under(page):
     # The hovered row is carried out of the rendered range, then back, the pointer still where it was.
     page.eval(f'const s = {scroller}; window.__top = s.scrollTop; s.scrollTop = s.scrollTop - 2500; return 1;')
     page.wait_for(f'!document.querySelector(\'[data-message-id="{first}"]\')', 3000)
+    # Where the jump ends depends on the fonts: on a date line there is no row under the pointer, so go a little on.
+    page.eval(f'if (!{row}) {scroller}.scrollTop -= 60; return 1;')
     page.wait_for(one_bar, 3000)
     page.eval(f'const s = {scroller}; s.scrollTop = window.__top + 70; return 1;')
     page.wait_for(f'!!document.querySelector(\'[data-message-id="{first}"]\')', 3000)

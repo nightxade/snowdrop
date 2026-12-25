@@ -155,7 +155,7 @@ def tui_regions_are_boxed_and_titled(page):
             f"""(() => {{
               const e = document.querySelector({sel!r}), s = getComputedStyle(e), t = getComputedStyle(e, '::before');
               const title = e.getAttribute('data-pane-title');
-              return !!title && s.borderTopWidth === '1px' && s.borderTopStyle === 'solid' && parseFloat(s.borderTopLeftRadius) <= 4
+              return !!title && Math.round(parseFloat(s.borderTopWidth)) === 1 && s.borderTopStyle === 'solid' && parseFloat(s.borderTopLeftRadius) <= 4
                 && t.content.startsWith('"' + title) && t.position === 'absolute' && parseFloat(t.top) < 0 && parseFloat(t.left) > 0;
             }})()""",
             f'{pane} is not a titled box',
@@ -277,6 +277,26 @@ def zoomed_in_page_fills_the_window(page):
 def zoomed_out_page_fills_the_window(page):
     """Zoom 80% in a 1280 x 800 window: the page is exactly the window, with no empty band at the bottom or the right (T18)."""
     fills_window(page, 1280, 800)
+
+
+def window_units_measure_the_window(page):
+    open_conversation(page, 'dm-priya')
+    size = page.eval('''const e = document.createElement('div');
+      e.style.cssText = 'position:fixed;left:0;top:0;width:calc(100 * var(--snowdrop-vw));height:calc(100 * var(--snowdrop-vh))';
+      document.body.append(e); const r = e.getBoundingClientRect(); e.remove(); return [r.width / innerWidth, r.height / innerHeight];''')
+    assert all(abs(part - 1) < 0.01 for part in size), f'100 window units are {size} of the window'
+
+
+@journey(settings={'appearance': {'zoom': 1.5}})
+def window_units_measure_the_window_zoomed_in(page):
+    """Zoom 150%: the units dialogs and pickers are sized with are percents of the real window (WebKitGTK 2.52 divides viewport units by the zoom itself, so they came out a quarter short)."""
+    window_units_measure_the_window(page)
+
+
+@journey(settings={'appearance': {'zoom': 0.67}})
+def window_units_measure_the_window_zoomed_out(page):
+    """Zoom 67%: the same units, which came out taller than the window."""
+    window_units_measure_the_window(page)
 
 
 @journey(settings={'appearance': {'zoom': 1.5}})
@@ -425,7 +445,7 @@ def tui_side_sheets_are_inset_panes_with_whole_titles(page):
         settle(page, 500)
         page.expect(
             f"""(() => {{ const a = document.querySelector({sel!r}), s = getComputedStyle(a), t = getComputedStyle(a, '::before'), r = a.getBoundingClientRect();
-              return a.getAttribute('data-pane-title') === {pane!r} && s.borderTopWidth === '1px' && s.borderLeftWidth === '1px'
+              return a.getAttribute('data-pane-title') === {pane!r} && Math.round(parseFloat(s.borderTopWidth)) === 1 && Math.round(parseFloat(s.borderLeftWidth)) === 1
                 && r.top + parseFloat(t.top) >= 0 && r.top >= 4 && innerHeight - r.bottom >= 4 && innerWidth - r.right >= 4; }})()""",
             f'the {pane} sheet is not an inset titled pane',
         )
