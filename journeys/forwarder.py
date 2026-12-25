@@ -12,6 +12,7 @@ import http.client
 import mimetypes
 import socket
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,6 +38,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             headers = {k: v for k, v in self.headers.items() if k.lower() in ('content-type', 'accept', 'last-event-id', 'cache-control')}
             upstream.request(self.command, self.path[len(PREFIX):] or '/', body=body, headers=headers)
+            daemon_socket = upstream.sock
             response = upstream.getresponse()
             streaming = response.getheader('Content-Type', '').startswith('text/event-stream')
             self.send_response(response.status)
@@ -48,6 +50,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Transfer-Encoding', 'chunked')
                 self.end_headers()
                 self.wfile.flush()
+                threading.Thread(target=self._end_with_the_page, args=(daemon_socket,), daemon=True).start()
                 while True:
                     data = response.read1(65536)
                     if not data:
@@ -72,6 +75,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
         finally:
             upstream.close()
+
+    def _end_with_the_page(self, daemon_socket):
+        """Ends the daemon's stream as soon as the page has gone (a reload), as a direct connection would. Otherwise the
+        next message is handed to a page that no longer exists, and lost."""
+        try:
+            if self.connection.recv(1, socket.MSG_PEEK):
+                return
+        except OSError:
+            pass
+        try:
+            daemon_socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
     def do_GET(self):
         if self.path.startswith(PREFIX + '/'):

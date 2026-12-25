@@ -225,6 +225,30 @@ window.__inputSeen = 0;
     try { window.webkit.messageHandlers.inputseen.postMessage(window.__inputSeen); } catch (e) { /* counted anyway */ }
   }, true);
 });
+// The last things that happened to input, focus and the selection, which the runner prints when a journey fails: a key or a
+// click that did something else than usual on a slow machine cannot be seen in the screenshot.
+window.__inputLog = [];
+(function () {
+  function name(e) {
+    if (!e || !e.closest) return e === window ? 'window' : 'document';
+    var marked = e.closest('[data-snowdrop]');
+    return e.tagName.toLowerCase() + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '') + (marked ? ' in ' + marked.getAttribute('data-snowdrop') : '') + (e.isConnected ? '' : ' (gone)');
+  }
+  function note(what, target) {
+    var at = document.activeElement;
+    var caret = at && typeof at.selectionStart === 'number' ? ' ' + at.selectionStart + '-' + at.selectionEnd + ' of ' + at.value.length : '';
+    window.__inputLog.push(Math.round(performance.now()) + ' ' + what + ' ' + name(target) + ' | focus ' + name(at) + caret);
+    if (window.__inputLog.length > 60) window.__inputLog.shift();
+  }
+  ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click', 'focusin', 'focusout', 'input'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      var key = e.key ? ' ' + (e.ctrlKey ? 'ctrl+' : '') + e.key : '';
+      note(type + key + (e.clientX === undefined ? '' : ' ' + Math.round(e.clientX) + ',' + Math.round(e.clientY)), e.target);
+    }, true);
+  });
+  document.addEventListener('selectionchange', function () { note('selectionchange', document.activeElement); }, true);
+  ['focus', 'blur'].forEach(function (type) { window.addEventListener(type, function (e) { if (e.target === window) note('window ' + type, window); }); });
+})();
 // The app is up once the driver is installed (`window.__journey`) and the conversation list shows a row: the
 // page tells the runner (with what it started with) instead of the runner polling for it. The daemon tier has
 // no driver (it is the mock's), and a new account has no conversation yet: there the sidebar is what counts.

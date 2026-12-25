@@ -126,6 +126,12 @@ def run_one(entry, base_url, shots, phases=None):
         shots.mkdir(parents=True, exist_ok=True)
         shot = shots / f'{entry["name"]}.png'
         failure += (shot if page.shot(shot) else None,)
+        try:
+            happened = page.eval('window.__inputLog')
+        except harness.JourneyFailure:
+            happened = []
+        if happened:
+            failure = failure[:1] + (failure[1] + '\n      input: ' + '\n             '.join(happened),) + failure[2:]
         if world is not None:
             tail = world.log_tail()
             try:
