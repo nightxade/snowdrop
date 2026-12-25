@@ -1,0 +1,4 @@
+[toolchain]
+# One version everywhere: a newer clippy brings new rules.
+channel = "1.90.0"
+components = ["clippy"]

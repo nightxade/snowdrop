@@ -134,6 +134,8 @@ fn statfs_magic(path: &Path) -> io::Result<i64> {
     if rc != 0 {
         return Err(io::Error::last_os_error());
     }
+    // `f_type` is not an i64 on every platform.
+    #[allow(clippy::unnecessary_cast)]
     Ok(buf.f_type as i64)
 }
 
