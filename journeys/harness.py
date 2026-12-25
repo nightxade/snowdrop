@@ -42,6 +42,17 @@ def require_display():
         )
 
 
+def _handle_event(event):
+    """GTK's own handling, except that this process never hears that it lost the X selection. X has one for the whole
+    screen, which the journeys run at once share (with the user's own programs, on a desktop): WebKit collapses the
+    page's selection when another window takes it, so a journey that selects text would undo another's Ctrl+A."""
+    if event.type == Gdk.EventType.SELECTION_CLEAR and event.selection.selection.name() == 'PRIMARY':
+        return
+    Gtk.main_do_event(event)
+
+
+Gdk.event_handler_set(_handle_event)
+
 MAIN_CTX = GLib.MainContext.default()
 
 # Reported by browsers for harmless layout feedback loops.

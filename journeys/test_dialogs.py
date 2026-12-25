@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, fill, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
@@ -1175,6 +1177,32 @@ def a_click_waits_for_a_popup_to_take_its_place(page):
     )
     page.click('#late')
     page.expect('window.__late === true', 'the click missed the popup')
+
+
+# Another program that selects text: it owns the screen's one selection for half a second.
+SELECT_ELSEWHERE = (
+    'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); from gi.repository import Gdk, GLib, Gtk;'
+    ' Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY).set_text("selected elsewhere", -1);'
+    ' print("selected", flush=True); GLib.timeout_add(500, Gtk.main_quit); Gtk.main()'
+)
+
+
+@journey()
+def text_selected_in_another_program_leaves_the_pages_selection(page):
+    """The harness: the journeys run at once share a screen, and X has one selection for all of it. Text selected in another
+    of them must not collapse this page's selection (WebKit does that when it loses the screen's)."""
+    open_conversation(page, 'dm-priya')
+    page.click(COMPOSER)
+    page.type('all of this')
+    page.key('a', ['ctrl'])
+    selected = f'(() => {{ const e = document.querySelector({COMPOSER!r}); return e.selectionStart === 0 && e.selectionEnd === 11; }})()'
+    page.wait_for(selected)
+    settle(page, 200)  # until WebKit has told the screen about it
+    other = subprocess.Popen([sys.executable, '-c', SELECT_ELSEWHERE], stdout=subprocess.PIPE, text=True)
+    if other.stdout.readline().strip() != 'selected':
+        raise AssertionError('the other program did not select anything')
+    page.expect_stays(selected, 400)
+    other.wait(5)
 
 
 DETAILS_ITEM = '[...document.querySelectorAll("[role=menu] [role=menuitem]")].find((i) => i.textContent.includes("Message details"))'
