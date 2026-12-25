@@ -13,7 +13,9 @@ import {
 import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
+import { RowState } from '../list/rowState';
 import { MessageItem } from './MessageItem';
+import { RowStateProvider } from './RowStateProvider';
 
 const snowdrops: Snowdrop[] = [];
 afterEach(async () => {
@@ -69,9 +71,11 @@ async function withPoll(who: 'me' | 'other', extra: Partial<PollContent> = {}) {
   renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={chat}>
-      <div data-snowdrop="message-log">
-        <MessageItem conversationId={conv.id} id={poll.id} continuation={false} />
-      </div>
+      <RowStateProvider value={new RowState()}>
+        <div data-snowdrop="message-log">
+          <MessageItem conversationId={conv.id} id={poll.id} continuation={false} />
+        </div>
+      </RowStateProvider>
     </ChatControllerProvider>,
   );
   return { snowdrop, backend, conv: conv.id, poll, selfId, other, second };

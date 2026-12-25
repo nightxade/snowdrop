@@ -1,5 +1,6 @@
 import { createContext, use, useSyncExternalStore } from 'react';
-import type { MessageId } from '@/core/domain';
+import type { ConversationId, MessageId } from '@/core/domain';
+import type { DeleteKind } from '../message/actions';
 
 /**
  * List-wide row state that must be exclusive: only one row is hovered (a
@@ -13,6 +14,15 @@ export type MessageAction =
   'reply' | 'forward' | 'edit' | 'react' | 'copyText' | 'copyMarkdown' | 'delete' | 'pin' | 'open';
 
 export type RowActionHandler = (action: MessageAction) => boolean;
+
+/** A dialog about one message (`MessageDialogs` shows it). */
+export type RowDialog = { messageId: MessageId; conversationId: ConversationId } & (
+  | { kind: 'delete'; how: DeleteKind }
+  /** What confirming would do. */
+  | { kind: 'pin'; pin: boolean }
+  | { kind: 'emoji'; name: string }
+  | { kind: 'details' | 'end-poll' | 'poll-votes' | 'sticker-pack' }
+);
 
 export class RowState {
   private hovered: MessageId | null = null;
@@ -100,6 +110,18 @@ export class RowState {
     return this.entered === id;
   }
 
+  /**
+   * The open message dialog. Held here, not in the row it was opened from: the virtualiser drops a
+   * row that scrolls out of view, and the dialog must not go with it.
+   */
+  dialog: RowDialog | null = null;
+
+  setDialog(dialog: RowDialog | null): void {
+    if (this.dialog === dialog) return;
+    this.dialog = dialog;
+    this.emit();
+  }
+
   private readonly actions = new Map<MessageId, RowActionHandler>();
 
   /** A mounted row exposes its actions (reply, react, delete…), which own row-local UI. */
@@ -116,8 +138,8 @@ export class RowState {
   }
 }
 
-const RowStateContext = createContext<RowState | null>(null);
-export const RowStateProvider = RowStateContext.Provider;
+/** Provided by `RowStateProvider`, together with the dialogs the rows open. */
+export const RowStateContext = createContext<RowState | null>(null);
 
 /** Standalone rows (tests, previews) get a private state. */
 const fallback = new RowState();
@@ -144,4 +166,9 @@ export function useRowActive(id: MessageId): boolean {
 export function useRowEntered(id: MessageId): boolean {
   const rows = useRowState();
   return useSyncExternalStore(rows.subscribe, () => rows.isEntered(id));
+}
+
+export function useRowDialog(): RowDialog | null {
+  const rows = useRowState();
+  return useSyncExternalStore(rows.subscribe, () => rows.dialog);
 }

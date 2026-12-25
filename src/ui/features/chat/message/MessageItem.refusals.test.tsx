@@ -5,7 +5,8 @@ import { applyDelete, type Message } from '@/core/domain';
 import { bootForward } from '@/test/forwardKit';
 import { renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
-import { RowState, RowStateProvider } from '../list/rowState';
+import { RowState } from '../list/rowState';
+import { RowStateProvider } from './RowStateProvider';
 import * as act_ from './actions';
 import { MessageItem } from './MessageItem';
 

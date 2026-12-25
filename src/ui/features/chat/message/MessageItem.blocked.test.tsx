@@ -13,7 +13,9 @@ import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { SafetyNumberChangeDialog } from '@/ui/features/safety';
 import { ChatController, ChatControllerProvider } from '../ChatController';
+import { RowState } from '../list/rowState';
 import { MessageItem } from './MessageItem';
+import { RowStateProvider } from './RowStateProvider';
 
 const snowdrops: Snowdrop[] = [];
 afterEach(async () => {
@@ -49,9 +51,11 @@ async function ownMessageIn(person: 'annika' | 'ines') {
   renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
-      <div data-snowdrop="message-log">
-        <MessageItem conversationId={dm} id={own.id} continuation={false} />
-      </div>
+      <RowStateProvider value={new RowState()}>
+        <div data-snowdrop="message-log">
+          <MessageItem conversationId={dm} id={own.id} continuation={false} />
+        </div>
+      </RowStateProvider>
     </ChatControllerProvider>,
   );
   const answer = async (a: 'block' | 'unblockAndAccept', at: number) => {

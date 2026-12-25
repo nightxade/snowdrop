@@ -6,7 +6,9 @@ import type { Message } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
+import { RowState } from '../list/rowState';
 import { MessageItem } from './MessageItem';
+import { RowStateProvider } from './RowStateProvider';
 
 const snowdrops: Snowdrop[] = [];
 afterEach(async () => {
@@ -48,9 +50,11 @@ async function row(pick: (m: Message) => boolean) {
   renderWithSnowdrop(
     snowdrop,
     <ChatControllerProvider value={new ChatController()}>
-      <div data-snowdrop="message-log">
-        <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
-      </div>
+      <RowStateProvider value={new RowState()}>
+        <div data-snowdrop="message-log">
+          <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
+        </div>
+      </RowStateProvider>
     </ChatControllerProvider>,
   );
   await settle(snowdrop);
@@ -118,9 +122,11 @@ describe('a received sticker', () => {
     renderWithSnowdrop(
       snowdrop,
       <ChatControllerProvider value={new ChatController()}>
-        <div data-snowdrop="message-log">
-          <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
-        </div>
+        <RowStateProvider value={new RowState()}>
+          <div data-snowdrop="message-log">
+            <MessageItem conversationId={conv.id} id={message.id} continuation={false} />
+          </div>
+        </RowStateProvider>
       </ChatControllerProvider>,
     );
     await settle(snowdrop);

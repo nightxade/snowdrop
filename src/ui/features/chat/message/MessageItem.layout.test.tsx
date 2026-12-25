@@ -11,7 +11,8 @@ import type { ConversationId, Message } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
-import { RowState, RowStateProvider } from '../list/rowState';
+import { RowState } from '../list/rowState';
+import { RowStateProvider } from './RowStateProvider';
 import { MessageItem } from './MessageItem';
 
 const snowdrops: Snowdrop[] = [];

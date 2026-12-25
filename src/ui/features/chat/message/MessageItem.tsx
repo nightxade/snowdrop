@@ -139,7 +139,7 @@ export const MessageItem = memo(function MessageItem({
   const pickerFromKey = useRef(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const perms = m ? act.permissionsFor(app, m) : undefined;
-  const { callbacks: dialog, dialogs } = useMessageDialogs(m, row, perms);
+  const dialog = useMessageDialogs(m);
   /** What the table's actions run with; each surface overrides what it does differently. */
   const actionContext = (
     msg: Message,
@@ -539,7 +539,6 @@ export const MessageItem = memo(function MessageItem({
           />
         </Drawer>
       )}
-      {dialogs}
     </PortalOwnerProvider>
   );
 });

@@ -13,7 +13,8 @@ import { messagesSelectors } from '@/core/stores';
 import { bootSnowdrop, renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { ChatController, ChatControllerProvider } from '../ChatController';
 import { quoteOf } from '../composer/useComposer';
-import { RowState, RowStateProvider } from '../list/rowState';
+import { RowState } from '../list/rowState';
+import { RowStateProvider } from './RowStateProvider';
 import { MessageItem } from './MessageItem';
 
 const snowdrops: Snowdrop[] = [];

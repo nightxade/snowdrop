@@ -8,7 +8,8 @@ import { bootForward } from '@/test/forwardKit';
 import { renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { setConversationFocusPolicy } from '@/ui/hooks';
 import { ChatController, ChatControllerProvider } from '../ChatController';
-import { RowState, RowStateProvider } from '../list/rowState';
+import { RowState } from '../list/rowState';
+import { RowStateProvider } from './RowStateProvider';
 import { MessageItem } from './MessageItem';
 
 // Real timers (the link-preview debounce is 600 ms): short, generous margins around it.

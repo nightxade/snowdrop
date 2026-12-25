@@ -1,7 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MessageId } from '@/core/domain';
-import { RowState, RowStateProvider, useRowFlashing, useRowHovered } from './rowState';
+import { RowState, RowStateContext, useRowFlashing, useRowHovered } from './rowState';
 
 afterEach(cleanup);
 
@@ -85,12 +85,12 @@ describe('RowState', () => {
       return <li data-testid={id} data-hovered={hovered} data-flashing={flashing} />;
     }
     const { getByTestId } = render(
-      <RowStateProvider value={rows}>
+      <RowStateContext value={rows}>
         <ul>
           <Row id={a} />
           <Row id={b} />
         </ul>
-      </RowStateProvider>,
+      </RowStateContext>,
     );
     act(() => {
       rows.setHovered(a);

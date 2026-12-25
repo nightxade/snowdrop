@@ -23,6 +23,7 @@ import { portalOwnerOf } from '@/ui/hooks/portalOwner';
 import { setMessageRowHeirResolver } from '@/ui/primitives/openerFocus';
 import { useChatController } from '../ChatController';
 import { MessageItem } from '../message/MessageItem';
+import { RowStateProvider } from '../message/RowStateProvider';
 import { useRenderProbe } from '../lib/useRenderProbe';
 import { BottomPin, PIN_SLACK_PX } from './bottomPin';
 import { ConversationIntro } from './ConversationIntro';
@@ -34,7 +35,7 @@ import { NewDivider } from './NewDivider';
 import { NewMessagesBar } from './NewMessagesBar';
 import { prefetchEdges } from './prefetch';
 import { ReadingAnchor } from './readingAnchor';
-import { RowState, RowStateProvider } from './rowState';
+import { RowState } from './rowState';
 import { SystemRow } from './SystemRow';
 import { useListItems } from './useListItems';
 import { useJumpTarget } from './useJumpTarget';
@@ -519,6 +520,13 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       heirs.current.set(id, neighbourOf(previousOrder, orderedIds.current, id));
       const oldest = heirs.current.keys().next().value;
       if (heirs.current.size > 20 && oldest !== undefined) heirs.current.delete(oldest);
+    }
+    // An open dialog follows its message from sending to sent (same key), and closes when it is gone.
+    const { dialog } = rows;
+    if (dialog && !keysById.current.has(dialog.messageId)) {
+      const key = previousKeys.get(dialog.messageId);
+      const sent = key === undefined ? undefined : messages.find((it) => it.key === key);
+      rows.setDialog(sent ? { ...dialog, messageId: sent.id } : null);
     }
     const active = rows.activeId;
     if (active !== null && !keysById.current.has(active)) {

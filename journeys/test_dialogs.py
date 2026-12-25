@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, fill, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
 from harness import Gdk, journey, pump
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -1222,3 +1222,22 @@ def a_double_click_on_a_menu_item_keeps_its_dialog(page):
     page.wait_for('!!document.querySelector("[role=dialog]")')
     left_click_at(page, at)
     page.expect_stays('!!document.querySelector("[role=dialog]")', 700)
+
+
+@journey()
+def a_dialog_stays_when_its_message_scrolls_out_of_view(page):
+    """Message details is open and the list moves far enough to drop the message's row: the dialog stays, and closing it leaves focus in the chat, not on the page."""
+    open_conversation(page, 'dm-priya')
+    fill(page, count=90)
+    page.click(COMPOSER)
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    row = page.eval('document.activeElement.getAttribute("data-message-id")')
+    gone = f'[data-message-id="{row}"]'
+    open_details_of_current(page)
+    page.eval(f'return (document.querySelector({SCROLLER!r}).scrollTop = 0, 1)')
+    page.wait_for(f'!document.querySelector({gone!r})')
+    page.expect_stays('!!document.querySelector("[role=dialog]")', 500)
+    page.key('Escape')
+    page.wait_for('!document.querySelector("[role=dialog]")')
+    page.wait_for('document.activeElement !== document.body')
