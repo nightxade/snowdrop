@@ -15,3 +15,5 @@ src-tauri/about.hbs
 patches/signal-cli/.work
 patches/signal-cli/dist
 patches/signal-service-java/.work
+# pywal fills this in: not JSON until then
+docs/integrations/pywal/snowdrop.json

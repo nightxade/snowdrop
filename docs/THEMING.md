@@ -69,9 +69,10 @@ the Custom CSS; changes apply live.
 On the desktop, Snowdrop can take its colours from your wallpaper and change with it, without a restart.
 
 - **HyDE (wallbash):** copy one file and pick the Wallbash theme: [guide](integrations/hyde/README.md).
-- **pywal, matugen and similar:** there is no ready-made template. Have the tool write a
-  [theme file](#theme-files) into `~/.config/snowdrop/themes/`, or link one there, then pick it in **Settings →
-  Appearance**. Snowdrop follows every later change to the file.
+- **pywal:** copy one file, link another and pick the Pywal theme: [guide](integrations/pywal/README.md).
+- **matugen and similar:** there is no ready-made template. Have the tool write a [theme file](#theme-files) into
+  `~/.config/snowdrop/themes/`, or link one there, then pick it in **Settings → Appearance**. Snowdrop follows every
+  later change to the file.
 
 ## Custom CSS
 
