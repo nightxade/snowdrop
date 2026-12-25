@@ -15,8 +15,6 @@ export interface ListNavigationDeps {
   /** Loads older history (when there is any). */
   loadOlder: () => void;
   reducedMotion: () => boolean;
-  /** Called before the list is moved by navigation (not to its end: see `jumpToPresent`). */
-  onMove?: () => void;
 }
 
 /** After the virtualiser has rendered rows for a new scroll position. */
@@ -80,7 +78,6 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
     return {
       navigate(to, count) {
         if (to === 'first') {
-          d().onMove?.();
           d().loadOlder();
           d().virtuoso.current?.scrollToIndex({ index: 0, align: 'start', behavior: 'auto' });
           afterRender(() => {
@@ -100,7 +97,6 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
           if (stop) focusRow(stop);
           return stop !== null;
         }
-        d().onMove?.();
         const all = rowEls();
         const i = all.indexOf(current);
         const j = to === 'next' ? i + count : i - count;
@@ -118,7 +114,6 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
         const top = el.getBoundingClientRect().top;
         const offset = current ? current.getBoundingClientRect().top - top : el.clientHeight / 2;
         const delta = by === 'halfPage' ? (el.clientHeight / 2) * count : LINE_PX * count;
-        d().onMove?.();
         el.scrollBy({ top: direction * delta, behavior: 'auto' });
         afterRender(() => {
           const view = el.getBoundingClientRect();
@@ -145,7 +140,6 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
         const row = focusedRow() ?? tabStop();
         if (!row) return;
         if (row !== document.activeElement) focusRow(row, false);
-        d().onMove?.();
         row.scrollIntoView({ block: 'center', behavior: d().reducedMotion() ? 'auto' : 'smooth' });
       },
 

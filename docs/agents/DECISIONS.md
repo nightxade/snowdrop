@@ -484,18 +484,6 @@ Why the list code is as it is (keep it):
   sending_after_a_jump_far_back_shows_the_new_message; journeys/test_layout.py ::
   the_gap_under_the_newest_message_is_the_same_however_the_list_got_there.
 
-### C3a. A list left short of its end is recorded (temporary diagnostic)
-
-The list holds the end once it landed or was sent there (own send, followed arrival, jump to present,
-opened at the end), until reader input, a press that scrolls up, or a deliberate move. Holding it and more
-than 1 px short 400 ms after the last scroll or height change, it logs one `list-end-short` warning (`ui`
-scope) with the last 30 events, at most one per 10 s. It scrolls nothing. Numbers and fixed words only.
-
-- **Why**: a message sometimes ends up partly below the view, cause unknown; correcting the position
-  without knowing it was rejected. Remove `endWatch.ts`, `useEndWatch.ts` and their calls once found.
-- **Pinned by**: ui/features/chat/list/endWatch.test.ts; journeys/test_scrolling.py ::
-  a_list_left_short_of_its_end_is_recorded_once, reading_and_a_normal_exchange_record_nothing.
-
 ### C4. Jump pill
 
 "Jump to latest" shows as soon as someone else's message arrives below a scrolled-up reader, never for your

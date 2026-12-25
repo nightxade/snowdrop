@@ -117,7 +117,7 @@ export class ReadingAnchor {
     return Math.abs(by) >= 1 && !clamped;
   }
 
-  /** Scrolls the list by `drift`: the anchor is back where the reader had it. */
+  /** Scrolls the list by `drift`: the anchor is back where the reader had it. Whether it moved. */
   hold(scroller: HTMLElement, firstItemIndex: number): boolean {
     const drift = this.drift(scroller, firstItemIndex);
     if (drift === 0) return false;

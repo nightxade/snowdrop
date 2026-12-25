@@ -7,7 +7,7 @@ interface Options {
   /** Called when the viewport height changes (e.g. the composer grew). */
   onResize: () => void;
   /** Called on the reader's own input to the list (wheel, touch, a key, a press on the scroll bar). */
-  onReaderInput: (kind: (typeof READER_INPUT)[number]) => void;
+  onReaderInput: () => void;
 }
 
 /** Input with which the reader moves the list themselves (a key inside it included; see `inputListener`). */
@@ -33,7 +33,7 @@ export function useScrollerBinding({ rows, onScroll, onResize, onReaderInput }: 
   const inputListener = useCallback((e: Event) => {
     // A press on a message is not moving the list; one on the scroller itself is its scroll bar.
     if (e.type === 'pointerdown' && e.target !== e.currentTarget) return;
-    handlers.current.onReaderInput(e.type as (typeof READER_INPUT)[number]);
+    handlers.current.onReaderInput();
   }, []);
 
   const scrollerRef = useCallback(

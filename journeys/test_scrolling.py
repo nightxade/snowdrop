@@ -1,7 +1,6 @@
-from common import JUMP_PILL, MESSAGE, SCROLLER, LAST_MESSAGE, fill, open_conversation, quiet, send, settle
+from common import JUMP_PILL, MESSAGE, SCROLLER, LAST_MESSAGE, fill, open_conversation, quiet
 from functools import partial
 
-from harness import Gdk, pump
 from harness import journey as _journey
 
 # These journeys are about scrolling, jumps and rows that move: they run with motion on.
@@ -90,68 +89,3 @@ def arrivals_while_the_window_is_away_stay_unread(page):
 
     page.window_focus(True)
     page.wait_for(f'{UNREAD} === 0')
-
-
-# The temporary diagnostic (DECISIONS C3a): what the app logs when the list is left short of the end it holds.
-WARNS = 'window.__warns'
-RECORDS = f'{WARNS}.filter((w) => w.includes("list-end-short"))'
-
-
-def capture_warnings(page):
-    page.eval('const real = console.warn; window.__warns = []; console.warn = (...a) => { window.__warns.push(a.join(" ")); real.apply(console, a); }; return 1')
-
-
-def drag_select_up(page):
-    """Presses on a message, drags up to select, and with the button held the list scrolls up (WebKit does not
-    autoscroll a selection in the offscreen window, so the scroll it would make is made by script)."""
-    pane = page.rect(SCROLLER)
-    x, foot = pane['x'] + pane['w'] / 2, pane['y'] + pane['h'] - 40
-    held = page.mods | Gdk.ModifierType.BUTTON1_MASK
-    page._move_to(x, foot)
-    page._pointer_event(Gdk.EventType.BUTTON_PRESS, x, foot, button=1)
-    pump(30)
-    for i in range(1, 6):
-        page._pointer_event(Gdk.EventType.MOTION_NOTIFY, x, foot - 60 * i, state=held)
-        pump(30)
-        page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop -= 40; return 1')
-    page.expect('String(getSelection()).length > 0', 'the drag selected nothing')
-    settle(page, 900)
-    page._pointer_event(Gdk.EventType.BUTTON_RELEASE, x, foot - 300, button=1, state=held)
-    pump(30)
-
-
-def at_end_after_an_arrival(page):
-    open_conversation(page, 'dm-priya')
-    fill(page)
-    capture_warnings(page)
-    page.eval("__journey.deliver({ conversation: 'dm-priya', text: 'one more', exact: true })")
-    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("one more") && {at_bottom()}')
-    settle(page, 900)
-
-
-@journey()
-def a_list_left_short_of_its_end_is_recorded_once(page):
-    """Moved 100 px short with no input after an arrival: one record naming the scroll nobody asked for, and the list is not moved."""
-    at_end_after_an_arrival(page)
-    page.eval(f'const s = document.querySelector({SCROLLER!r}); s.scrollTop -= 100; return 1')
-    page.wait_for(f'{RECORDS}.length === 1', 3000)
-    page.expect(f'/ short=(99|100|101)(\\.\\d)? .* cause=unasked-scroll .* events .*,arrival,.*,unasked-scroll,/.test({RECORDS}[0])', 'the record does not say why')
-    page.expect_stays(f'{RECORDS}.length === 1 && Math.abs({DISTANCE} - 100) < 2', 1200)
-
-
-@journey()
-def reading_and_a_normal_exchange_record_nothing(page):
-    """An arrival, a send, a wheel up and a drag selection that scrolls up leave no record."""
-    at_end_after_an_arrival(page)
-    send(page, 'a reply')
-    page.wait_for(at_bottom())
-    settle(page, 900)
-    page.scroll(SCROLLER, -60)
-    settle(page, 900)
-    page.scroll(SCROLLER, 4000)
-    page.wait_for(at_bottom())
-    settle(page, 900)
-    drag_select_up(page)
-    page.wait_for(f'{DISTANCE} > 100')
-    settle(page, 900)
-    page.expect(f'{RECORDS}.length === 0', 'a record was written for a reader\'s own move')
