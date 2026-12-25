@@ -15,12 +15,14 @@ import {
   type SnowdropOptions,
 } from '@/app';
 import { markStartup } from '@/core/lib';
+import { markViewportUnits } from '@/ui/hooks/viewportUnits';
 import '@/ui/styles/global.css';
 
 markStartup('bundle evaluated');
 
 // A file or link dropped outside a drop zone does nothing (it would navigate the window).
 blockStrayDrops(document);
+markViewportUnits(document);
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');

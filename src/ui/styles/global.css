@@ -12,7 +12,7 @@ body,
 
 /*
  * Zoom scales the html box, and a percentage height resolves against the window as the zoomed page sees it,
- * so the three fill the window at any zoom. Viewport units do not follow the zoom: `100dvh` is the window in
+ * so the three fill the window at any zoom. In most engines viewport units do not follow the zoom: `100dvh` is the window in
  * unscaled px, which the zoom then scales (at 125% the page was 1.25 windows tall, the composer below the
  * fold), so the page is not sized with them and everything else uses the tokens below.
  */
@@ -24,6 +24,12 @@ html {
 :root {
   --snowdrop-vw: calc(1vw / var(--snowdrop-zoom));
   --snowdrop-vh: calc(1dvh / var(--snowdrop-zoom));
+}
+
+/* An engine whose viewport units follow the zoom by themselves (hooks/viewportUnits.ts measures it). */
+:root[data-viewport-units-zoomed] {
+  --snowdrop-vw: 1vw;
+  --snowdrop-vh: 1dvh;
 }
 
 /*

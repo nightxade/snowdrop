@@ -26,11 +26,14 @@ const MAX_VERSION = 15;
 let cached: Promise<readonly EmojiEntry[]> | null = null;
 
 export function loadEmojiIndex(): Promise<readonly EmojiEntry[]> {
-  cached ??= build().catch((error: unknown) => {
-    cached = null;
+  if (cached) return cached;
+  const load: Promise<readonly EmojiEntry[]> = build().catch((error: unknown) => {
+    // Try again next time, unless something newer took this one's place.
+    if (cached === load) cached = null;
     throw error;
   });
-  return cached;
+  cached = load;
+  return load;
 }
 
 /** Tests (and anything that already has data) can skip the network. */

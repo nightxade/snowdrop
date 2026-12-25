@@ -29,6 +29,7 @@ import {
   useBelowBreakpoint,
   useSnowdrop,
 } from '@/ui/hooks';
+import { isKeyboardFocus } from '@/ui/hooks/keyboardFocus';
 import { PortalOwnerProvider } from '@/ui/hooks/portalOwner';
 import { ContextMenu, Drawer, EmojiPicker, VisuallyHidden } from '@/ui/primitives';
 import { useMessageRequestState } from '@/ui/features/conversation';
@@ -440,7 +441,7 @@ export const MessageItem = memo(function MessageItem({
         setRowFocus(e.target === e.currentTarget);
         // Keyboard focus inside the row shows the hover bar; a mouse click inside the row doesn't pin it, but
         // focus inside the bar itself (a clicked button) keeps it, whatever the pointer does.
-        setFocused(e.target.matches(':focus-visible') || e.target.closest(HOVER_BAR) !== null);
+        setFocused(isKeyboardFocus(e.target) || e.target.closest(HOVER_BAR) !== null);
       }}
       onBlur={(e) => {
         if (e.currentTarget.contains(e.relatedTarget)) return;
