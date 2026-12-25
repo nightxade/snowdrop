@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { focusQuietly } from '@/ui/primitives/focusQuietly';
 import { resolveOpener } from '@/ui/primitives/menuReturn';
 import { fallbackFocus } from '@/ui/primitives/openerFocus';
@@ -74,7 +74,9 @@ export function useHandOffWhenGone(options: HandOffWhenGone): void {
   useLayoutEffect(() => {
     latest.current = options;
   });
-  useEffect(() => {
+  // Listening from the moment the surface is on the page: an effect that waits for the paint misses focus that comes before
+  // it, and what had it then goes without a successor.
+  useLayoutEffect(() => {
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
       const place = target instanceof HTMLElement ? resolveOpener(target) : null;

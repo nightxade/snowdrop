@@ -1,4 +1,5 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { forgetMenuOpener, rememberMenuOpener } from '@/ui/primitives/menuReturn';
 import { neighbourOf, useHandOffRow, useHandOffWhenGone } from './useHandOffWhenGone';
@@ -61,6 +62,21 @@ describe('useHandOffRow', () => {
     view.rerender(<List ids={['b']} />);
     expect(focused()).toBe('stop');
   });
+});
+
+/** Puts focus on a row as soon as the list is on the page, before the browser has painted it. */
+function FocusedAtOnce({ ids }: { ids: readonly string[] }) {
+  useLayoutEffect(() => {
+    document.querySelector<HTMLElement>('[data-row="b"]')?.focus();
+  }, []);
+  return <List ids={ids} />;
+}
+
+it('knows of focus that came as soon as the list was shown (a slow machine paints late)', () => {
+  const view = render(<FocusedAtOnce ids={['a', 'b', 'c']} />);
+  expect(focused()).toBe('b');
+  view.rerender(<FocusedAtOnce ids={['a', 'c']} />);
+  expect(focused()).toBe('c');
 });
 
 function Menuable({
