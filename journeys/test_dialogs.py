@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
-from harness import journey
+from harness import Gdk, journey, pump
 
 SHOTS = Path(__file__).parent / 'shots'
 NEW_MESSAGE = '[data-snowdrop=sidebar-header] button[aria-label="New message"]'
@@ -1175,3 +1175,50 @@ def a_click_waits_for_a_popup_to_take_its_place(page):
     )
     page.click('#late')
     page.expect('window.__late === true', 'the click missed the popup')
+
+
+DETAILS_ITEM = '[...document.querySelectorAll("[role=menu] [role=menuitem]")].find((i) => i.textContent.includes("Message details"))'
+LEFT, RIGHT = 1, 3
+PRESS, RELEASE = Gdk.EventType.BUTTON_PRESS, Gdk.EventType.BUTTON_RELEASE
+
+
+def right_press_a_message(page):
+    """Right button down on the newest message, its menu open; returns where "Message details" is."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'details of this one')
+    x, y = page._centre('[data-message-id]:is([data-current])')
+    page._move_to(x, y)
+    page._pointer_event(PRESS, x, y, button=RIGHT)
+    page.wait_for('!!document.querySelector("[role=menu]")')
+    at = page.eval(f'(() => {{ const r = ({DETAILS_ITEM}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()')
+    page._move_to(*at)
+    return at
+
+
+def left_click_at(page, at):
+    page._pointer_event(PRESS, *at, button=LEFT)
+    pump(40)
+    page._pointer_event(RELEASE, *at, button=LEFT, state=Gdk.ModifierType.BUTTON1_MASK)
+
+
+@journey(motion=True)
+def a_right_click_let_go_on_the_menu_then_a_left_click_keeps_the_dialog(page):
+    """A quick hand: right button down on a message, let go over "Message details" (which picks it), then the left click meant for the item. The dialog stays; a click outside it later closes it."""
+    at = right_press_a_message(page)
+    page._pointer_event(RELEASE, *at, button=RIGHT, state=Gdk.ModifierType.BUTTON3_MASK)
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    left_click_at(page, at)
+    page.expect_stays('!!document.querySelector("[role=dialog]")', 700)
+    left_click_at(page, at)
+    page.wait_for('!document.querySelector("[role=dialog]")')
+
+
+@journey(motion=True)
+def a_double_click_on_a_menu_item_keeps_its_dialog(page):
+    """A double-click on "Message details": the second click lands outside the dialog the first one opened, and does not close it."""
+    at = right_press_a_message(page)
+    page._pointer_event(RELEASE, 5, 5, button=RIGHT, state=Gdk.ModifierType.BUTTON3_MASK)
+    left_click_at(page, at)
+    page.wait_for('!!document.querySelector("[role=dialog]")')
+    left_click_at(page, at)
+    page.expect_stays('!!document.querySelector("[role=dialog]")', 700)

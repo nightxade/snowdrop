@@ -2,6 +2,7 @@ import * as RadixDialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { focusQuietly } from './focusQuietly';
 import { useOpenerFocus } from './openerFocus';
+import { useStrayClick } from './strayClick';
 import styles from './Drawer.module.css';
 
 export interface DrawerProps {
@@ -84,6 +85,7 @@ export function Drawer({
   });
 
   const focus = useOpenerFocus(open);
+  const isStray = useStrayClick(open);
 
   useEffect(() => {
     if (!open) return;
@@ -145,6 +147,9 @@ export function Drawer({
           }}
           onEscapeKeyDown={(e) => {
             if (focusedElement()?.closest(OWNS_ESCAPE)) e.preventDefault();
+          }}
+          onPointerDownOutside={(e) => {
+            if (isStray(e.detail.originalEvent)) e.preventDefault();
           }}
           onPointerDown={(e) => {
             if (e.pointerType !== 'mouse') start.current = { x: e.clientX, y: e.clientY };

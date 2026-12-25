@@ -5,6 +5,7 @@ import { useChatCover } from '@/ui/hooks/useChatCover';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { useOpenerFocus } from './openerFocus';
+import { useStrayClick } from './strayClick';
 import styles from './Lightbox.module.css';
 
 export interface LightboxItem {
@@ -62,6 +63,7 @@ export function Lightbox({
 }: LightboxProps) {
   const item = items[index];
   const focus = useOpenerFocus(open);
+  const isStray = useStrayClick(open);
   // It hides the whole window, so the chat behind it is not being looked at (N4).
   useChatCover(open);
   const many = items.length > 1;
@@ -133,7 +135,7 @@ export function Lightbox({
             className={styles.stage}
             onClick={(e) => {
               // Clicking the backdrop around the media closes, like a scrim.
-              if (e.target === e.currentTarget) onOpenChange(false);
+              if (e.target === e.currentTarget && !isStray(e.nativeEvent)) onOpenChange(false);
             }}
           >
             {mediaStatus !== 'ready' ? (

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from './IconButton';
 import { OpenerReset, useOpenerFocus } from './openerFocus';
+import { useStrayClick } from './strayClick';
 import styles from './Modal.module.css';
 
 export interface ModalProps {
@@ -69,6 +70,7 @@ export function Modal({
   role,
 }: ModalProps) {
   const focus = useOpenerFocus(open);
+  const isStray = useStrayClick(open);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -94,8 +96,9 @@ export function Modal({
             // Also covers focus moving out (a dialog swap, say): ignore it.
             if (!dismissible) e.preventDefault();
           }}
-          onPointerDownOutside={() => {
-            if (!dismissible) onDismissAttempt?.();
+          onPointerDownOutside={(e) => {
+            if (isStray(e.detail.originalEvent)) e.preventDefault();
+            else if (!dismissible) onDismissAttempt?.();
           }}
           onOpenAutoFocus={(e) => {
             // Radix would focus the first tabbable: the close button. Start
