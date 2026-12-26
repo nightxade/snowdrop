@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index b489c23..3575794 100644
+index a9c65438..fb0ede72 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -70,6 +70,9 @@ import java.util.Optional;
@@ -14,7 +14,7 @@ index b489c23..3575794 100644
          throw new IOException("This manager does not support imported history");
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java
 new file mode 100644
-index 0000000..b0cd11a
+index 00000000..b0cd11af
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java
 @@ -0,0 +1,56 @@
@@ -75,7 +75,7 @@ index 0000000..b0cd11a
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
-index ab1390c..fc79cb0 100644
+index ab1390c2..fc79cb01 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -20,6 +20,7 @@ public final class HistoryStore {
@@ -113,10 +113,10 @@ index ab1390c..fc79cb0 100644
      public Backups.FilePointer attachment(String id, long now) throws IOException {
          var parts = id.split(":", -1);
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index bde9bad..8bb8527 100644
+index ceb88fc2..6bd346a1 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -191,6 +191,11 @@ public class ManagerImpl implements Manager {
+@@ -189,6 +189,11 @@ public class ManagerImpl implements Manager {
          return getHistoryStore().chatPage(archiveId, chatId, before, limit, System.currentTimeMillis());
      }
  
@@ -130,7 +130,7 @@ index bde9bad..8bb8527 100644
      ) throws IOException {
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java
 new file mode 100644
-index 0000000..80e840b
+index 00000000..80e840bd
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java
 @@ -0,0 +1,55 @@
@@ -190,7 +190,7 @@ index 0000000..80e840b
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index c1bd5b6..1ce46cc 100644
+index c1bd5b67..1ce46cc8 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -30,6 +30,7 @@ public class Commands {
@@ -203,7 +203,7 @@ index c1bd5b6..1ce46cc 100644
          addCommand(new ListDevicesCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java b/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java
 new file mode 100644
-index 0000000..784cd6e
+index 00000000..784cd6e0
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java
 @@ -0,0 +1,50 @@
@@ -259,7 +259,7 @@ index 0000000..784cd6e
 +}
 diff --git a/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java b/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java
 new file mode 100644
-index 0000000..2dfbc49
+index 00000000..2dfbc49b
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java
 @@ -0,0 +1,28 @@

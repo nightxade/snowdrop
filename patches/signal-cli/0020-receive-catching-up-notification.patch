@@ -1,8 +1,8 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 8988bfe..2ce073c 100644
+index 79dfd31c..87f6220e 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-@@ -418,6 +418,15 @@ public interface Manager extends Closeable {
+@@ -426,6 +426,15 @@ public interface Manager extends Closeable {
  
      void removeCaughtUpWithOldMessagesListener(Runnable listener);
  
@@ -19,7 +19,7 @@ index 8988bfe..2ce073c 100644
       * Snowdrop: add a listener that's notified after any of the privacy settings in
       * {@link #getConfiguration()} changed, whether from a sync from the phone or a local
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
-index 8d44f4f..53256eb 100644
+index f97bd18b..7a05c224 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
 @@ -35,6 +35,8 @@ public class ReceiveHelper {
@@ -32,7 +32,7 @@ index 8d44f4f..53256eb 100644
      private final SignalAccount account;
      private final SignalDependencies dependencies;
 @@ -46,6 +48,9 @@ public class ReceiveHelper {
-     private boolean shouldStop = false;
+     private volatile boolean shouldStop = false;
      private Callable authenticationFailureListener;
      private Callable caughtUpWithOldMessagesListener;
 +    private Callable catchingUpWithOldMessagesListener;
@@ -59,7 +59,7 @@ index 8d44f4f..53256eb 100644
      public boolean requestStopReceiveMessages() {
          this.shouldStop = true;
          return isWaitingForMessage;
-@@ -89,6 +105,7 @@ public class ReceiveHelper {
+@@ -98,6 +114,7 @@ public class ReceiveHelper {
      ) throws IOException {
          account.setNeedsToRetryFailedMessages(true);
          hasCaughtUpWithOldMessages = false;
@@ -67,7 +67,7 @@ index 8d44f4f..53256eb 100644
  
          // Use a Map here because java Set doesn't have a get method ...
          Map<HandleAction, HandleAction> queuedActions = new HashMap<>();
-@@ -144,7 +161,7 @@ public class ReceiveHelper {
+@@ -152,7 +169,7 @@ public class ReceiveHelper {
                  if (timeoutMs <= 0L) {
                      return;
                  }
@@ -76,7 +76,7 @@ index 8d44f4f..53256eb 100644
                      logger.debug("Retrieved {} envelopes!", batch.size());
                      isWaitingForMessage = false;
                      for (final var it : batch) {
-@@ -187,7 +204,7 @@ public class ReceiveHelper {
+@@ -195,7 +212,7 @@ public class ReceiveHelper {
  
                      context.getJobExecutor().enqueueJob(new CleanOldPreKeysJob());
                      hasCaughtUpWithOldMessages = true;
@@ -85,7 +85,7 @@ index 8d44f4f..53256eb 100644
  
                      // Continue to wait another timeout for new messages
                      continue;
-@@ -338,6 +355,56 @@ public class ReceiveHelper {
+@@ -346,6 +363,56 @@ public class ReceiveHelper {
          }
      }
  
@@ -143,7 +143,7 @@ index 8d44f4f..53256eb 100644
  
          void call();
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 6d9f35c..13fd81c 100644
+index 3e8d06a4..5559c0dc 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 @@ -273,6 +273,7 @@ public class ManagerImpl implements Manager {
@@ -168,7 +168,7 @@ index 6d9f35c..13fd81c 100644
          disposable.add(account.getIdentityKeyStore()
                  .getIdentityChanges()
                  .observeOn(Schedulers.from(executor))
-@@ -2031,6 +2039,20 @@ public class ManagerImpl implements Manager {
+@@ -2068,6 +2076,20 @@ public class ManagerImpl implements Manager {
          }
      }
  
@@ -191,7 +191,7 @@ index 6d9f35c..13fd81c 100644
          synchronized (configurationChangedListeners) {
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperCatchingUpTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperCatchingUpTest.java
 new file mode 100644
-index 0000000..6563830
+index 00000000..65638305
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperCatchingUpTest.java
 @@ -0,0 +1,260 @@
@@ -456,10 +456,10 @@ index 0000000..6563830
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index 7487172..802605d 100644
+index c76a6e45..65c694ef 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-@@ -741,6 +741,16 @@ public class DbusManagerImpl implements Manager {
+@@ -746,6 +746,16 @@ public class DbusManagerImpl implements Manager {
          // Not supported over DBus
      }
  
@@ -477,19 +477,22 @@ index 7487172..802605d 100644
      public void addConfigurationChangedListener(final Runnable listener) {
          // Not supported over DBus
 diff --git a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
-index 79b7ad9..1ad183a 100644
+index cfc02a7e..819daa11 100644
 --- a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
 +++ b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
-@@ -30,6 +30,8 @@ import java.util.Collection;
+@@ -30,8 +30,11 @@ import java.util.Collection;
  import java.util.HashMap;
  import java.util.List;
  import java.util.Map;
 +import java.util.Set;
 +import java.util.concurrent.ConcurrentHashMap;
  import java.util.concurrent.atomic.AtomicInteger;
+ import java.util.function.Consumer;
++import java.util.function.IntFunction;
  import java.util.function.Supplier;
  import java.util.stream.Collectors;
-@@ -45,9 +47,12 @@ public class SignalJsonRpcDispatcherHandler {
+ 
+@@ -46,9 +49,12 @@ public class SignalJsonRpcDispatcherHandler {
  
      private final Map<Integer, ArrayList<Pair<Manager, Manager.ReceiveMessageHandler>>> receiveHandlers = new HashMap<>();
      private final Map<Integer, ArrayList<Pair<Manager, Runnable>>> caughtUpHandlers = new HashMap<>();
@@ -502,51 +505,70 @@ index 79b7ad9..1ad183a 100644
      private SignalJsonRpcCommandHandler commandHandler;
  
      public SignalJsonRpcDispatcherHandler(
-@@ -69,14 +74,35 @@ public class SignalJsonRpcDispatcherHandler {
-             c.addOnManagerAddedHandler(m -> subscribeReceive(m, true));
-             c.addOnManagerRemovedHandler(this::unsubscribeReceive);
-         }
--        c.addOnManagerAddedHandler(m -> receiveHandlers.forEach((subscriptionId, handlers) -> handlers.add(
--                createReceiveHandler(m, subscriptionId, false))));
--        c.addOnManagerAddedHandler(m -> caughtUpHandlers.forEach((subscriptionId, handlers) -> handlers.add(
--                createCaughtUpHandler(m, subscriptionId, false))));
--        c.addOnManagerAddedHandler(m -> configurationHandlers.forEach((subscriptionId, handlers) -> handlers.add(
--                createConfigurationHandler(m, subscriptionId, false))));
--        c.addOnManagerAddedHandler(m -> attachmentBackfillHandlers.forEach((subscriptionId, handlers) -> handlers.add(
--                createAttachmentBackfillHandler(m, subscriptionId, false))));
-+        // A manager added later joins every explicit subscription here. The internal subscriptions
-+        // (the default one) get it from `subscribeReceive(m, true)` above, which creates a
-+        // subscription of its own with the bare notification format; adding it here too gave the
-+        // internal subscription each notification twice.
-+        c.addOnManagerAddedHandler(m -> receiveHandlers.forEach((subscriptionId, handlers) -> {
-+            if (!internalSubscriptions.contains(subscriptionId)) {
-+                handlers.add(createReceiveHandler(m, subscriptionId, false));
-+            }
-+        }));
-+        c.addOnManagerAddedHandler(m -> caughtUpHandlers.forEach((subscriptionId, handlers) -> {
-+            if (!internalSubscriptions.contains(subscriptionId)) {
-+                handlers.add(createCaughtUpHandler(m, subscriptionId, false));
-+            }
-+        }));
-+        c.addOnManagerAddedHandler(m -> catchingUpHandlers.forEach((subscriptionId, handlers) -> {
-+            if (!internalSubscriptions.contains(subscriptionId)) {
-+                handlers.add(createCatchingUpHandler(m, subscriptionId, false));
-+            }
-+        }));
-+        c.addOnManagerAddedHandler(m -> configurationHandlers.forEach((subscriptionId, handlers) -> {
-+            if (!internalSubscriptions.contains(subscriptionId)) {
-+                handlers.add(createConfigurationHandler(m, subscriptionId, false));
-+            }
-+        }));
-+        c.addOnManagerAddedHandler(m -> attachmentBackfillHandlers.forEach((subscriptionId, handlers) -> {
-+            if (!internalSubscriptions.contains(subscriptionId)) {
-+                handlers.add(createAttachmentBackfillHandler(m, subscriptionId, false));
-+            }
-+        }));
-         c.addOnManagerAddedHandler(m -> callEventHandlers.forEach((subscriptionId, handlers) -> handlers.add(
-                 createCallEventHandler(m, subscriptionId))));
+@@ -67,14 +73,20 @@ public class SignalJsonRpcDispatcherHandler {
  
-@@ -157,6 +183,9 @@ public class SignalJsonRpcDispatcherHandler {
+         final Consumer<Manager> onManagerAddedReceiveHandler = m -> subscribeReceive(m, true);
+         final Consumer<Manager> onManagerRemovedReceiveHandler = this::unsubscribeReceive;
+-        final Consumer<Manager> onManagerAddedReceiveSubscriptionsHandler = m -> receiveHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+-                createReceiveHandler(m, subscriptionId, false)));
+-        final Consumer<Manager> onManagerAddedCaughtUpSubscriptionsHandler = m -> caughtUpHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+-                createCaughtUpHandler(m, subscriptionId, false)));
+-        final Consumer<Manager> onManagerAddedAttachmentBackfillSubscriptionsHandler = m -> attachmentBackfillHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+-                createAttachmentBackfillHandler(m, subscriptionId, false)));
+-        final Consumer<Manager> onManagerAddedConfigurationSubscriptionsHandler = m -> configurationHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+-                createConfigurationHandler(m, subscriptionId, false)));
++        // A manager added later joins every explicit subscription here. The internal subscriptions
++        // (the default one) get it from `subscribeReceive(m, true)`, which creates a subscription of
++        // its own with the bare notification format; adding it here too gave the internal
++        // subscription each notification twice.
++        final Consumer<Manager> onManagerAddedReceiveSubscriptionsHandler = m -> joinExplicitSubscriptions(receiveHandlers,
++                subscriptionId -> createReceiveHandler(m, subscriptionId, false));
++        final Consumer<Manager> onManagerAddedCaughtUpSubscriptionsHandler = m -> joinExplicitSubscriptions(caughtUpHandlers,
++                subscriptionId -> createCaughtUpHandler(m, subscriptionId, false));
++        final Consumer<Manager> onManagerAddedCatchingUpSubscriptionsHandler = m -> joinExplicitSubscriptions(catchingUpHandlers,
++                subscriptionId -> createCatchingUpHandler(m, subscriptionId, false));
++        final Consumer<Manager> onManagerAddedConfigurationSubscriptionsHandler = m -> joinExplicitSubscriptions(configurationHandlers,
++                subscriptionId -> createConfigurationHandler(m, subscriptionId, false));
++        final Consumer<Manager> onManagerAddedAttachmentBackfillSubscriptionsHandler = m -> joinExplicitSubscriptions(attachmentBackfillHandlers,
++                subscriptionId -> createAttachmentBackfillHandler(m, subscriptionId, false));
+         final Consumer<Manager> onManagerAddedCallEventSubscriptionsHandler = m -> callEventHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+                 createCallEventHandler(m, subscriptionId)));
+ 
+@@ -85,8 +97,9 @@ public class SignalJsonRpcDispatcherHandler {
+         }
+         c.addOnManagerAddedHandler(onManagerAddedReceiveSubscriptionsHandler);
+         c.addOnManagerAddedHandler(onManagerAddedCaughtUpSubscriptionsHandler);
+-        c.addOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
++        c.addOnManagerAddedHandler(onManagerAddedCatchingUpSubscriptionsHandler);
+         c.addOnManagerAddedHandler(onManagerAddedConfigurationSubscriptionsHandler);
++        c.addOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
+         c.addOnManagerAddedHandler(onManagerAddedCallEventSubscriptionsHandler);
+ 
+         try {
+@@ -98,12 +111,21 @@ public class SignalJsonRpcDispatcherHandler {
+             }
+             c.removeOnManagerAddedHandler(onManagerAddedReceiveSubscriptionsHandler);
+             c.removeOnManagerAddedHandler(onManagerAddedCaughtUpSubscriptionsHandler);
+-            c.removeOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
++            c.removeOnManagerAddedHandler(onManagerAddedCatchingUpSubscriptionsHandler);
+             c.removeOnManagerAddedHandler(onManagerAddedConfigurationSubscriptionsHandler);
++            c.removeOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
+             c.removeOnManagerAddedHandler(onManagerAddedCallEventSubscriptionsHandler);
+         }
+     }
+ 
++    private <T> void joinExplicitSubscriptions(final Map<Integer, ArrayList<T>> handlersBySubscription, final IntFunction<T> create) {
++        handlersBySubscription.forEach((subscriptionId, handlers) -> {
++            if (!internalSubscriptions.contains(subscriptionId)) {
++                handlers.add(create.apply(subscriptionId));
++            }
++        });
++    }
++
+     public void handleConnection(final Manager m) {
+         this.commandHandler = new SignalJsonRpcCommandHandler(m, this::getCommand);
+ 
+@@ -178,6 +200,9 @@ public class SignalJsonRpcDispatcherHandler {
  
      private int subscribeReceive(final List<Manager> managers, boolean internalSubscription) {
          final var subscriptionId = nextSubscriptionId.getAndIncrement();
@@ -556,7 +578,7 @@ index 79b7ad9..1ad183a 100644
          final var handlers = managers.stream()
                  .map(m -> createReceiveHandler(m, subscriptionId, internalSubscription))
                  .collect(Collectors.toCollection(ArrayList::new));
-@@ -165,6 +194,10 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -186,6 +211,10 @@ public class SignalJsonRpcDispatcherHandler {
                  .map(m -> createCaughtUpHandler(m, subscriptionId, internalSubscription))
                  .collect(Collectors.toCollection(ArrayList::new));
          caughtUpHandlers.put(subscriptionId, caughtUp);
@@ -567,7 +589,7 @@ index 79b7ad9..1ad183a 100644
          final var configuration = managers.stream()
                  .map(m -> createConfigurationHandler(m, subscriptionId, internalSubscription))
                  .collect(Collectors.toCollection(ArrayList::new));
-@@ -240,6 +273,41 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -261,6 +290,41 @@ public class SignalJsonRpcDispatcherHandler {
          return new Pair<>(m, listener);
      }
  
@@ -609,7 +631,7 @@ index 79b7ad9..1ad183a 100644
      /**
       * Notifies subscribers after the privacy settings returned by {@code getConfiguration}
       * changed (a sync from the phone, or a local {@code updateConfiguration}), mirroring
-@@ -315,8 +383,10 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -336,8 +400,10 @@ public class SignalJsonRpcDispatcherHandler {
      }
  
      private boolean unsubscribeReceive(final int subscriptionId) {
@@ -620,7 +642,7 @@ index 79b7ad9..1ad183a 100644
          final var configuration = configurationHandlers.remove(subscriptionId);
          final var attachmentBackfill = attachmentBackfillHandlers.remove(subscriptionId);
          if (handlers == null) {
-@@ -330,6 +400,11 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -351,6 +417,11 @@ public class SignalJsonRpcDispatcherHandler {
                  unsubscribeCaughtUpHandler(pair);
              }
          }
@@ -632,7 +654,7 @@ index 79b7ad9..1ad183a 100644
          if (configuration != null) {
              for (final var pair : configuration) {
                  pair.first().removeConfigurationChangedListener(pair.second());
-@@ -359,8 +434,12 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -380,8 +451,12 @@ public class SignalJsonRpcDispatcherHandler {
          } finally {
              receiveHandlers.forEach((_subscriptionId, handlers) -> handlers.forEach(this::unsubscribeReceiveHandler));
              receiveHandlers.clear();
@@ -647,7 +669,7 @@ index 79b7ad9..1ad183a 100644
              configurationHandlers.clear();
 diff --git a/src/test/java/org/asamk/signal/jsonrpc/ReceiveCatchingUpNotificationTest.java b/src/test/java/org/asamk/signal/jsonrpc/ReceiveCatchingUpNotificationTest.java
 new file mode 100644
-index 0000000..6beca2a
+index 00000000..6beca2a9
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/jsonrpc/ReceiveCatchingUpNotificationTest.java
 @@ -0,0 +1,119 @@
@@ -771,10 +793,42 @@ index 0000000..6beca2a
 +    }
 +}
 diff --git a/src/test/java/org/asamk/signal/jsonrpc/ReceiveCaughtUpNotificationTest.java b/src/test/java/org/asamk/signal/jsonrpc/ReceiveCaughtUpNotificationTest.java
-index 931a502..ff2b06e 100644
+index 931a5028..24580094 100644
 --- a/src/test/java/org/asamk/signal/jsonrpc/ReceiveCaughtUpNotificationTest.java
 +++ b/src/test/java/org/asamk/signal/jsonrpc/ReceiveCaughtUpNotificationTest.java
-@@ -256,4 +256,25 @@ class ReceiveCaughtUpNotificationTest {
+@@ -76,11 +76,6 @@ class ReceiveCaughtUpNotificationTest {
+             this.managers = new ArrayList<>(managers);
+         }
+ 
+-        @Override
+-        public List<String> getAccountNumbers() {
+-            return managers.stream().map(Manager::getSelfNumber).toList();
+-        }
+-
+         @Override
+         public List<Manager> getManagers() {
+             return managers;
+@@ -91,10 +86,19 @@ class ReceiveCaughtUpNotificationTest {
+             addedHandlers.add(handler);
+         }
+ 
++        /** Kept, so that a test can add a manager after the connection was handled. */
++        @Override
++        public void removeOnManagerAddedHandler(Consumer<Manager> handler) {
++        }
++
+         @Override
+         public void addOnManagerRemovedHandler(Consumer<Manager> handler) {
+         }
+ 
++        @Override
++        public void removeOnManagerRemovedHandler(Consumer<Manager> handler) {
++        }
++
+         @Override
+         public Manager getManager(String phoneNumber) {
+             return managers.stream().filter(m -> phoneNumber.equals(m.getSelfNumber())).findFirst().orElse(null);
+@@ -256,4 +260,25 @@ class ReceiveCaughtUpNotificationTest {
          assertEquals(1, notifications.size(), "only manager2 caught up");
          assertEquals("+15552222222", notifications.get(0).getParams().get("account").asText());
      }
@@ -801,28 +855,35 @@ index 931a502..ff2b06e 100644
 +    }
  }
 diff --git a/src/test/java/org/asamk/signal/jsonrpc/SubscribeCallEventsTest.java b/src/test/java/org/asamk/signal/jsonrpc/SubscribeCallEventsTest.java
-index bb29969..d2f32bc 100644
+index 49f914e3..f7e1b87e 100644
 --- a/src/test/java/org/asamk/signal/jsonrpc/SubscribeCallEventsTest.java
 +++ b/src/test/java/org/asamk/signal/jsonrpc/SubscribeCallEventsTest.java
-@@ -228,9 +228,10 @@ class SubscribeCallEventsTest {
+@@ -237,8 +237,9 @@ class SubscribeCallEventsTest {
  
          assertEquals(1, manager1.state().addCallEventListenerCount.get(), "manager1 should have one listener");
          assertEquals(1, manager2.state().addCallEventListenerCount.get(), "manager2 should have one listener");
--        // Also registers an onManagerAdded handler for receive, one for the
--        // receiveCaughtUp notification, and one for call events.
--        assertEquals(3, multi.addedHandlers.size(), "should register onManagerAdded handlers");
-+        // One onManagerAdded handler each for receive, the receiveCaughtUp,
-+        // receiveCatchingUp, configuration-changed and attachmentBackfill
-+        // notifications, and call events.
-+        assertEquals(6, multi.addedHandlers.size(), "should register onManagerAdded handlers");
+-        // Receive, the receiveCaughtUp notification, and call events.
+-        assertEquals(3, multi.addedHandlerRegistrationCount, "should register onManagerAdded handlers");
++        // One each for receive, the receiveCaughtUp, receiveCatchingUp, configuration-changed and
++        // attachmentBackfill notifications, and call events.
++        assertEquals(6, multi.addedHandlerRegistrationCount, "should register onManagerAdded handlers");
+         assertEquals(0, multi.addedHandlers.size(), "should remove onManagerAdded handlers after connection closes");
+         assertEquals(0, multi.removedHandlers.size(), "should not register onManagerRemoved handlers in manual mode");
      }
+@@ -288,7 +289,7 @@ class SubscribeCallEventsTest {
  
-     @Test
+         handler.handleConnection(multi);
+ 
+-        assertEquals(3, multi.addedHandlerRegistrationCount);
++        assertEquals(7, multi.addedHandlerRegistrationCount);
+         assertEquals(0, multi.addedHandlers.size(), "should remove all onManagerAdded handlers after close");
+         assertEquals(0, multi.removedHandlers.size(), "should remove onManagerRemoved handler after close");
+     }
 diff --git a/src/test/java/org/asamk/signal/testutil/ManagerMock.java b/src/test/java/org/asamk/signal/testutil/ManagerMock.java
-index ec9a767..48dd5b7 100644
+index 2d21af1a..81e1de42 100644
 --- a/src/test/java/org/asamk/signal/testutil/ManagerMock.java
 +++ b/src/test/java/org/asamk/signal/testutil/ManagerMock.java
-@@ -32,6 +32,10 @@ public final class ManagerMock {
+@@ -34,6 +34,10 @@ public final class ManagerMock {
          public final AtomicInteger addCaughtUpListenerCount = new AtomicInteger(0);
          public final AtomicInteger removeCaughtUpListenerCount = new AtomicInteger(0);
  
@@ -833,7 +894,7 @@ index ec9a767..48dd5b7 100644
          public final List<Runnable> configurationListeners = new ArrayList<>();
          public final AtomicInteger addConfigurationListenerCount = new AtomicInteger(0);
          public final AtomicInteger removeConfigurationListenerCount = new AtomicInteger(0);
-@@ -41,6 +45,11 @@ public final class ManagerMock {
+@@ -43,6 +47,11 @@ public final class ManagerMock {
              new ArrayList<>(configurationListeners).forEach(Runnable::run);
          }
  
@@ -845,7 +906,7 @@ index ec9a767..48dd5b7 100644
          /** Simulates the receive loop catching up with the server's queue. */
          public void fireCaughtUp() {
              new ArrayList<>(caughtUpListeners).forEach(Runnable::run);
-@@ -85,6 +94,14 @@ public final class ManagerMock {
+@@ -87,6 +96,14 @@ public final class ManagerMock {
                              state.removeCaughtUpListenerCount.incrementAndGet();
                              state.caughtUpListeners.remove((Runnable) args[0]);
                              return null;

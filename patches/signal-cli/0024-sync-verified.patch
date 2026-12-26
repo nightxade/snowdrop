@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
-index 130c1fd..c0b00fe 100644
+index 7b8dd67c..802eb6e6 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
 @@ -34,6 +34,7 @@ import org.whispersystems.signalservice.api.messages.multidevice.MessageRequestR
@@ -10,7 +10,7 @@ index 130c1fd..c0b00fe 100644
  import org.whispersystems.signalservice.api.messages.multidevice.ViewOnceOpenMessage;
  import org.whispersystems.signalservice.api.messages.multidevice.ViewedMessage;
  
-@@ -696,7 +697,8 @@ public record MessageEnvelope(
+@@ -700,7 +701,8 @@ public record MessageEnvelope(
              Optional<ViewOnceOpen> viewOnceOpen,
              Optional<Contacts> contacts,
              Optional<Groups> groups,
@@ -20,7 +20,7 @@ index 130c1fd..c0b00fe 100644
      ) {
  
          public static Sync from(
-@@ -721,7 +723,8 @@ public record MessageEnvelope(
+@@ -725,7 +727,8 @@ public record MessageEnvelope(
                      syncMessage.getContacts().map(Contacts::from),
                      syncMessage.getGroups().map(Groups::from),
                      syncMessage.getMessageRequestResponse()
@@ -30,7 +30,7 @@ index 130c1fd..c0b00fe 100644
          }
  
          public record Sent(
-@@ -837,6 +840,36 @@ public record MessageEnvelope(
+@@ -841,6 +844,36 @@ public record MessageEnvelope(
              }
          }
  
@@ -68,10 +68,10 @@ index 130c1fd..c0b00fe 100644
  
              static MessageRequestResponse from(
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index 802605d..c0e92fb 100644
+index 65c694ef..812b766a 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-@@ -1326,6 +1326,7 @@ public class DbusManagerImpl implements Manager {
+@@ -1346,6 +1346,7 @@ public class DbusManagerImpl implements Manager {
                                  Optional.empty(),
                                  Optional.empty(),
                                  Optional.empty(),
@@ -80,7 +80,7 @@ index 802605d..c0e92fb 100644
                          Optional.empty(),
                          Optional.empty());
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
-index cd83a08..69da898 100644
+index 1ff935cc..0ea48f7f 100644
 --- a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 @@ -25,7 +25,8 @@ record JsonSyncMessage(
@@ -111,7 +111,7 @@ index cd83a08..69da898 100644
  }
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncVerified.java b/src/main/java/org/asamk/signal/json/JsonSyncVerified.java
 new file mode 100644
-index 0000000..b7145b0
+index 00000000..b7145b09
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncVerified.java
 @@ -0,0 +1,25 @@
@@ -141,7 +141,7 @@ index 0000000..b7145b0
 +    }
 +}
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
-index 1010cbe..9cab20c 100644
+index 1010cbe4..9cab20cc 100644
 --- a/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 @@ -29,7 +29,8 @@ class JsonSyncMessageRequestResponseTest {
@@ -164,7 +164,7 @@ index 1010cbe..9cab20c 100644
          final var node = mapper.readTree(mapper.writeValueAsString(JsonSyncMessage.from(sync, null)));
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java b/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java
 new file mode 100644
-index 0000000..6e51f5a
+index 00000000..6e51f5ae
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java
 @@ -0,0 +1,74 @@

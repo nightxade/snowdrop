@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 5dcedd5..b489c23 100644
+index 17412442..a9c65438 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -71,6 +71,14 @@ import java.util.Set;
@@ -19,7 +19,7 @@ index 5dcedd5..b489c23 100644
      ) throws IOException {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryIndex.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryIndex.java
 new file mode 100644
-index 0000000..e95746d
+index 00000000..e95746d1
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryIndex.java
 @@ -0,0 +1,114 @@
@@ -138,7 +138,7 @@ index 0000000..e95746d
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java
-index 8bfbb0c..2b66808 100644
+index 8bfbb0ce..2b66808a 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java
 @@ -4,10 +4,15 @@ package org.asamk.signal.manager.history;
@@ -181,7 +181,7 @@ index 8bfbb0c..2b66808 100644
          Map<String, Object> result = new LinkedHashMap<>();
          for (var entry : message.getAllFields().entrySet()) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
-index 27abcc0..8ba09ed 100644
+index 27abcc00..8ba09ed6 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -37,6 +37,7 @@ public final class HistoryStore {
@@ -242,10 +242,10 @@ index 27abcc0..8ba09ed 100644
 +
  }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 2bdb7d1..a06ab57 100644
+index bb35a756..bd1a7c50 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -181,6 +181,16 @@ public class ManagerImpl implements Manager {
+@@ -179,6 +179,16 @@ public class ManagerImpl implements Manager {
      }
  
  
@@ -264,7 +264,7 @@ index 2bdb7d1..a06ab57 100644
      ) throws IOException {
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryIndexTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryIndexTest.java
 new file mode 100644
-index 0000000..d0bcac0
+index 00000000..d0bcac0d
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryIndexTest.java
 @@ -0,0 +1,91 @@
@@ -360,7 +360,7 @@ index 0000000..d0bcac0
 +
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java
-index e5610bb..ea94fea 100644
+index e5610bb7..ea94fea5 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java
 @@ -9,6 +9,21 @@ import java.util.Map;
@@ -386,7 +386,7 @@ index e5610bb..ea94fea 100644
          var revision = Backups.ChatItem.newBuilder().setDateSent(42).build();
          var message = Backups.ChatItem.newBuilder().setChatId(-1L).setExpiresInMs(5000)
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index 60926f3..c1bd5b6 100644
+index 60926f34..c1bd5b67 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -30,6 +30,8 @@ public class Commands {
@@ -399,7 +399,7 @@ index 60926f3..c1bd5b6 100644
          addCommand(new ListGroupsCommand());
          addCommand(new ListIdentitiesCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java b/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java
-index 29599f3..f52746d 100644
+index 29599f3b..f52746dc 100644
 --- a/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java
 @@ -13,12 +13,27 @@ import org.asamk.signal.output.PlainTextWriter;
@@ -453,7 +453,7 @@ index 29599f3..f52746d 100644
                  case JsonWriter writer -> writer.write(page);
                  case PlainTextWriter writer -> {
 diff --git a/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java b/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java
-index 1765c2e..90adbf5 100644
+index 1765c2e2..90adbf5f 100644
 --- a/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java
 +++ b/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java
 @@ -47,4 +47,25 @@ class GetHistoryCommandTest {

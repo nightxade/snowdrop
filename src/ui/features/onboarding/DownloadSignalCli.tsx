@@ -97,7 +97,7 @@ export function DownloadSignalCli({
     ? release.repo.replace(/^https?:\/\//u, '')
     : 'github.com/AsamK/signal-cli';
   const size =
-    release?.downloadSizeBytes != null ? megabytes(release.downloadSizeBytes) : '~114 MB';
+    release?.downloadSizeBytes != null ? megabytes(release.downloadSizeBytes) : '~123 MB';
 
   return (
     <section className={styles.card} aria-labelledby="download-title">

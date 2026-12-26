@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 3575794..421fd57 100644
+index fb0ede72..05a0a618 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -70,6 +70,9 @@ import java.util.Optional;
@@ -13,7 +13,7 @@ index 3575794..421fd57 100644
          throw new IOException("This manager does not support imported history");
      }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java
-index b0cd11a..47aed2e 100644
+index b0cd11af..47aed2ed 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryRead.java
 @@ -12,7 +12,7 @@ import org.thoughtcrime.securesms.backup.v2.proto.Backups;
@@ -38,7 +38,7 @@ index b0cd11a..47aed2e 100644
                      if (duration < 0) throw new IOException("Invalid history expiration duration");
                      if (duration > 0 && item.getExpireStartDate() == 0) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
-index fc79cb0..8c1df20 100644
+index fc79cb01..8c1df207 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -47,6 +47,14 @@ public final class HistoryStore {
@@ -66,10 +66,10 @@ index fc79cb0..8c1df20 100644
                  return states;
              } catch (IOException | SQLException | RuntimeException e) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 8bb8527..bc67bf1 100644
+index 6bd346a1..c24f94d0 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -196,6 +196,11 @@ public class ManagerImpl implements Manager {
+@@ -194,6 +194,11 @@ public class ManagerImpl implements Manager {
          return getHistoryStore().read(archiveId, cursors, System.currentTimeMillis());
      }
  
@@ -82,7 +82,7 @@ index 8bb8527..bc67bf1 100644
              byte[] ephemeralKey, java.nio.file.Path directory
      ) throws IOException {
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java
-index 80e840b..01eab17 100644
+index 80e840bd..01eab177 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryReadTest.java
 @@ -11,6 +11,18 @@ import java.util.List;
@@ -105,7 +105,7 @@ index 80e840b..01eab17 100644
      private HistoryStore store() throws Exception {
          return new HistoryStore(() -> DriverManager.getConnection("jdbc:sqlite:" + directory.resolve("account.db")));
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index 1ce46cc..911d8de 100644
+index 1ce46cc8..911d8de9 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -31,6 +31,7 @@ public class Commands {
@@ -117,7 +117,7 @@ index 1ce46cc..911d8de 100644
          addCommand(new GetHistoryCommand(GetHistoryCommand.Kind.CHAT));
          addCommand(new ListDevicesCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java b/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java
-index 784cd6e..830680b 100644
+index 784cd6e0..830680be 100644
 --- a/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/ReadHistoryCommand.java
 @@ -16,9 +16,13 @@ import java.util.List;
@@ -147,7 +147,7 @@ index 784cd6e..830680b 100644
                  case JsonWriter writer -> writer.write(states);
                  case PlainTextWriter writer -> {
 diff --git a/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java b/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java
-index 2dfbc49..792c070 100644
+index 2dfbc49b..792c0708 100644
 --- a/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java
 +++ b/src/test/java/org/asamk/signal/commands/ReadHistoryCommandTest.java
 @@ -12,6 +12,18 @@ import java.util.concurrent.atomic.AtomicReference;

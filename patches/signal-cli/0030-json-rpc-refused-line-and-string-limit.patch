@@ -1,30 +1,32 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
+index 5acdeb9a..efb0d21a 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
-@@ -10,7 +10,7 @@
-
+@@ -10,7 +10,7 @@ plugins {
+ 
  allprojects {
      group = "org.asamk"
--    version = "0.14.8-snowdrop-history.29"
-+    version = "0.14.8-snowdrop-history.30"
-
+-    version = "0.14.11-snowdrop-history.29"
++    version = "0.14.11-snowdrop-history.30"
+ 
      // Snowdrop: substitute a locally-built, patched signal-service-java
      // (snowdrop/patches/signal-service-java) for the stock turasa jar, when
 diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
+index a8d57b7c..a0419f53 100644
 --- a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
 +++ b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
 @@ -1,6 +1,7 @@
  package org.asamk.signal.jsonrpc;
-
+ 
  import com.fasterxml.jackson.core.JsonParseException;
 +import com.fasterxml.jackson.core.JsonProcessingException;
+ import com.fasterxml.jackson.core.StreamReadConstraints;
  import com.fasterxml.jackson.databind.JsonMappingException;
  import com.fasterxml.jackson.databind.JsonNode;
- import com.fasterxml.jackson.databind.ObjectMapper;
-@@ -38,6 +39,18 @@
-         this.objectMapper = Util.createJsonObjectMapper();
+@@ -41,6 +42,18 @@ public class JsonRpcReader {
+         this.objectMapper = createObjectMapper();
      }
-
+ 
 +    /** For tests: a mapper with its own stream limits. */
 +    JsonRpcReader(
 +            final JsonRpcSender jsonRpcSender,
@@ -40,7 +42,7 @@ diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/mai
      public JsonRpcReader(final JsonRpcSender jsonRpcSender, final InputStream input) {
          this.jsonRpcSender = jsonRpcSender;
          this.input = input;
-@@ -191,13 +204,11 @@
+@@ -203,13 +216,11 @@ public class JsonRpcReader {
          final JsonNode jsonNode;
          try {
              jsonNode = objectMapper.readTree(input);
@@ -56,9 +58,9 @@ diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/mai
 -        } catch (IOException e) {
 -            throw new AssertionError(e);
          }
-
+ 
          return parseJsonRpcMessage(jsonNode);
-@@ -207,10 +218,8 @@
+@@ -219,10 +230,8 @@ public class JsonRpcReader {
          final JsonNode jsonNode;
          try {
              jsonNode = objectMapper.readTree(input);
@@ -71,10 +73,10 @@ diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/mai
              return null;
          } catch (IOException e) {
              throw new AssertionError(e);
-@@ -219,6 +228,13 @@
+@@ -231,6 +240,13 @@ public class JsonRpcReader {
          return parseJsonRpcMessage(jsonNode);
      }
-
+ 
 +    /** The original message carries no location or source text, so nothing of the refused line is echoed. */
 +    private void sendParseError(final JsonProcessingException e) {
 +        jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.PARSE_ERROR,
@@ -86,22 +88,23 @@ diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/mai
          if (jsonNode == null) {
              jsonRpcSender.sendResponse(JsonRpcResponse.forError(new JsonRpcResponse.Error(JsonRpcResponse.Error.INVALID_REQUEST,
 diff --git a/src/main/java/org/asamk/signal/util/Util.java b/src/main/java/org/asamk/signal/util/Util.java
+index 24522132..40f74b66 100644
 --- a/src/main/java/org/asamk/signal/util/Util.java
 +++ b/src/main/java/org/asamk/signal/util/Util.java
-@@ -2,7 +2,9 @@
-
+@@ -2,7 +2,9 @@ package org.asamk.signal.util;
+ 
  import com.fasterxml.jackson.annotation.JsonAutoDetect;
  import com.fasterxml.jackson.annotation.PropertyAccessor;
 +import com.fasterxml.jackson.core.JsonFactory;
  import com.fasterxml.jackson.core.JsonGenerator;
 +import com.fasterxml.jackson.core.StreamReadConstraints;
  import com.fasterxml.jackson.databind.ObjectMapper;
-
+ 
  import org.slf4j.Logger;
-@@ -66,8 +68,19 @@
+@@ -66,8 +68,19 @@ public class Util {
          return f.toString();
      }
-
+ 
 +    /**
 +     * The longest string value the JSON reader accepts. Jackson's default is 20,000,000 characters, which a
 +     * base64 data URI of a 15 MB attachment already exceeds. The base64 of Snowdrop's largest attachment
@@ -121,6 +124,7 @@ diff --git a/src/main/java/org/asamk/signal/util/Util.java b/src/main/java/org/a
          return objectMapper;
 diff --git a/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java b/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java
 new file mode 100644
+index 00000000..4ccbbe5b
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/jsonrpc/JsonRpcReaderTest.java
 @@ -0,0 +1,132 @@

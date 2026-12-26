@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 2f60804..bdffcc3 100644
+index cbb6ecd8..ea5a31cb 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -3,6 +3,7 @@ package org.asamk.signal.manager;
@@ -10,7 +10,7 @@ index 2f60804..bdffcc3 100644
  import org.asamk.signal.manager.api.AttachmentInvalidException;
  import org.asamk.signal.manager.api.CallInfo;
  import org.asamk.signal.manager.api.CallOffer;
-@@ -406,6 +407,30 @@ public interface Manager extends Closeable {
+@@ -414,6 +415,30 @@ public interface Manager extends Closeable {
  
      void removeCaughtUpWithOldMessagesListener(Runnable listener);
  
@@ -41,7 +41,7 @@ index 2f60804..bdffcc3 100644
      boolean isReceiving();
  
      /**
-@@ -529,4 +554,9 @@ public interface Manager extends Closeable {
+@@ -537,4 +562,9 @@ public interface Manager extends Closeable {
  
          void handleCallEvent(CallInfo callInfo, String reason);
      }
@@ -53,7 +53,7 @@ index 2f60804..bdffcc3 100644
  }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/AttachmentBackfillResult.java b/lib/src/main/java/org/asamk/signal/manager/api/AttachmentBackfillResult.java
 new file mode 100644
-index 0000000..8971f66
+index 00000000..8971f66a
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/AttachmentBackfillResult.java
 @@ -0,0 +1,27 @@
@@ -86,7 +86,7 @@ index 0000000..8971f66
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
 new file mode 100644
-index 0000000..a9ebc42
+index 00000000..a9ebc426
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
 @@ -0,0 +1,237 @@
@@ -328,10 +328,10 @@ index 0000000..a9ebc42
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index e4830b8..39665b1 100644
+index 09cf24ad..8aeeb5ef 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -86,6 +86,42 @@ public class AttachmentHelper {
+@@ -105,6 +105,42 @@ public class AttachmentHelper {
          }
      }
  
@@ -375,7 +375,7 @@ index e4830b8..39665b1 100644
          return org.asamk.signal.manager.history.HistoryAttachment.download(file, (request, temporary) -> {
              try {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/Context.java b/lib/src/main/java/org/asamk/signal/manager/helper/Context.java
-index e75378e..af01b06 100644
+index e75378eb..af01b062 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/Context.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/Context.java
 @@ -22,6 +22,7 @@ public class Context implements AutoCloseable {
@@ -399,10 +399,10 @@ index e75378e..af01b06 100644
          return getOrCreate(() -> attachmentHelper, () -> attachmentHelper = new AttachmentHelper(this));
      }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java b/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
-index 18a5f20..cba66f0 100644
+index 78c54543..750b36f3 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
-@@ -781,6 +781,10 @@ public final class IncomingMessageHandler {
+@@ -797,6 +797,10 @@ public final class IncomingMessageHandler {
                  actions.add(RetrieveDeviceNameAction.create());
              }
          }
@@ -414,10 +414,10 @@ index 18a5f20..cba66f0 100644
      }
  
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 2302a02..2e5c66b 100644
+index 49e8db3a..d70c2f0f 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -1973,6 +1973,27 @@ public class ManagerImpl implements Manager {
+@@ -2010,6 +2010,27 @@ public class ManagerImpl implements Manager {
          }
      }
  
@@ -445,7 +445,7 @@ index 2302a02..2e5c66b 100644
      @Override
      public void addCallEventListener(final CallEventListener listener) {
          context.getCallManager().addCallEventListener(listener);
-@@ -1986,12 +2007,25 @@ public class ManagerImpl implements Manager {
+@@ -2023,12 +2044,25 @@ public class ManagerImpl implements Manager {
      @Override
      public InputStream retrieveAttachment(final String id) throws IOException {
          if (id.startsWith("history:")) {
@@ -479,7 +479,7 @@ index 2302a02..2e5c66b 100644
      }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 new file mode 100644
-index 0000000..ebc59f0
+index 00000000..ebc59f07
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 @@ -0,0 +1,166 @@
@@ -650,10 +650,10 @@ index 0000000..ebc59f0
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-index dc9e667..fb7bed3 100644
+index 44ea22d4..a943c1dc 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-@@ -50,6 +50,22 @@ public class AttachmentStore {
+@@ -51,6 +51,22 @@ public class AttachmentStore {
          return Utils.createStreamDetailsFromFile(attachmentFile);
      }
  
@@ -675,10 +675,10 @@ index dc9e667..fb7bed3 100644
 +
      private void storeAttachment(final File attachmentFile, final AttachmentStorer storer) throws IOException {
          createAttachmentsDir();
-         try (OutputStream output = new FileOutputStream(attachmentFile)) {
+         final var temporaryFile = Files.createTempFile(attachmentsPath.toPath(),
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentBackfillHelperTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentBackfillHelperTest.java
 new file mode 100644
-index 0000000..0a34cd8
+index 00000000..0a34cd8c
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentBackfillHelperTest.java
 @@ -0,0 +1,284 @@
@@ -968,7 +968,7 @@ index 0000000..0a34cd8
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
 new file mode 100644
-index 0000000..10cb8d8
+index 00000000..10cb8d81
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
 @@ -0,0 +1,145 @@
@@ -1118,7 +1118,7 @@ index 0000000..10cb8d8
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index 911d8de..bd6bc40 100644
+index 911d8de9..bd6bc407 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -46,6 +46,7 @@ public class Commands {
@@ -1131,7 +1131,7 @@ index 911d8de..bd6bc40 100644
          addCommand(new SendContactsCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/RequestAttachmentBackfillCommand.java b/src/main/java/org/asamk/signal/commands/RequestAttachmentBackfillCommand.java
 new file mode 100644
-index 0000000..360c70d
+index 00000000..360c70d0
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/RequestAttachmentBackfillCommand.java
 @@ -0,0 +1,94 @@
@@ -1230,10 +1230,10 @@ index 0000000..360c70d
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index 7837c1d..28109b6 100644
+index b7cfc6b4..e69fda66 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-@@ -730,6 +730,27 @@ public class DbusManagerImpl implements Manager {
+@@ -735,6 +735,27 @@ public class DbusManagerImpl implements Manager {
          // Not supported over DBus
      }
  
@@ -1262,10 +1262,10 @@ index 7837c1d..28109b6 100644
      public boolean isReceiving() {
          synchronized (messageHandlers) {
 diff --git a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
-index 70086a0..790e9f9 100644
+index 00b3a995..293a8fd1 100644
 --- a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
 +++ b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcDispatcherHandler.java
-@@ -45,6 +45,7 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -46,6 +46,7 @@ public class SignalJsonRpcDispatcherHandler {
  
      private final Map<Integer, ArrayList<Pair<Manager, Manager.ReceiveMessageHandler>>> receiveHandlers = new HashMap<>();
      private final Map<Integer, ArrayList<Pair<Manager, Runnable>>> caughtUpHandlers = new HashMap<>();
@@ -1273,16 +1273,32 @@ index 70086a0..790e9f9 100644
      private final Map<Integer, ArrayList<Pair<Manager, Manager.CallEventListener>>> callEventHandlers = new HashMap<>();
      private SignalJsonRpcCommandHandler commandHandler;
  
-@@ -71,6 +72,8 @@ public class SignalJsonRpcDispatcherHandler {
-                 createReceiveHandler(m, subscriptionId, false))));
-         c.addOnManagerAddedHandler(m -> caughtUpHandlers.forEach((subscriptionId, handlers) -> handlers.add(
-                 createCaughtUpHandler(m, subscriptionId, false))));
-+        c.addOnManagerAddedHandler(m -> attachmentBackfillHandlers.forEach((subscriptionId, handlers) -> handlers.add(
-+                createAttachmentBackfillHandler(m, subscriptionId, false))));
-         c.addOnManagerAddedHandler(m -> callEventHandlers.forEach((subscriptionId, handlers) -> handlers.add(
-                 createCallEventHandler(m, subscriptionId))));
+@@ -69,6 +70,8 @@ public class SignalJsonRpcDispatcherHandler {
+                 createReceiveHandler(m, subscriptionId, false)));
+         final Consumer<Manager> onManagerAddedCaughtUpSubscriptionsHandler = m -> caughtUpHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+                 createCaughtUpHandler(m, subscriptionId, false)));
++        final Consumer<Manager> onManagerAddedAttachmentBackfillSubscriptionsHandler = m -> attachmentBackfillHandlers.forEach((subscriptionId, handlers) -> handlers.add(
++                createAttachmentBackfillHandler(m, subscriptionId, false)));
+         final Consumer<Manager> onManagerAddedCallEventSubscriptionsHandler = m -> callEventHandlers.forEach((subscriptionId, handlers) -> handlers.add(
+                 createCallEventHandler(m, subscriptionId)));
  
-@@ -159,6 +162,10 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -79,6 +82,7 @@ public class SignalJsonRpcDispatcherHandler {
+         }
+         c.addOnManagerAddedHandler(onManagerAddedReceiveSubscriptionsHandler);
+         c.addOnManagerAddedHandler(onManagerAddedCaughtUpSubscriptionsHandler);
++        c.addOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
+         c.addOnManagerAddedHandler(onManagerAddedCallEventSubscriptionsHandler);
+ 
+         try {
+@@ -90,6 +94,7 @@ public class SignalJsonRpcDispatcherHandler {
+             }
+             c.removeOnManagerAddedHandler(onManagerAddedReceiveSubscriptionsHandler);
+             c.removeOnManagerAddedHandler(onManagerAddedCaughtUpSubscriptionsHandler);
++            c.removeOnManagerAddedHandler(onManagerAddedAttachmentBackfillSubscriptionsHandler);
+             c.removeOnManagerAddedHandler(onManagerAddedCallEventSubscriptionsHandler);
+         }
+     }
+@@ -176,6 +181,10 @@ public class SignalJsonRpcDispatcherHandler {
                  .map(m -> createCaughtUpHandler(m, subscriptionId, internalSubscription))
                  .collect(Collectors.toCollection(ArrayList::new));
          caughtUpHandlers.put(subscriptionId, caughtUp);
@@ -1293,7 +1309,7 @@ index 70086a0..790e9f9 100644
  
          return subscriptionId;
      }
-@@ -226,9 +233,48 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -243,9 +252,48 @@ public class SignalJsonRpcDispatcherHandler {
          return new Pair<>(m, listener);
      }
  
@@ -1342,7 +1358,7 @@ index 70086a0..790e9f9 100644
          if (handlers == null) {
              return false;
          }
-@@ -240,6 +286,11 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -257,6 +305,11 @@ public class SignalJsonRpcDispatcherHandler {
                  unsubscribeCaughtUpHandler(pair);
              }
          }
@@ -1354,7 +1370,7 @@ index 70086a0..790e9f9 100644
          return true;
      }
  
-@@ -261,6 +312,9 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -278,6 +331,9 @@ public class SignalJsonRpcDispatcherHandler {
              receiveHandlers.clear();
              caughtUpHandlers.forEach((_subscriptionId, handlers) -> handlers.forEach(this::unsubscribeCaughtUpHandler));
              caughtUpHandlers.clear();
@@ -1364,7 +1380,7 @@ index 70086a0..790e9f9 100644
              unsubscribeAllCallEvents();
          }
      }
-@@ -275,6 +329,10 @@ public class SignalJsonRpcDispatcherHandler {
+@@ -292,6 +348,10 @@ public class SignalJsonRpcDispatcherHandler {
          pair.first().removeCaughtUpWithOldMessagesListener(pair.second());
      }
  

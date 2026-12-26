@@ -1,24 +1,24 @@
 diff --git a/lib/libsignal-service/build.gradle.kts b/lib/libsignal-service/build.gradle.kts
-index 80107d7..150e996 100644
+index 01b676c2..5f1b913b 100644
 --- a/lib/libsignal-service/build.gradle.kts
 +++ b/lib/libsignal-service/build.gradle.kts
-@@ -18,6 +18,11 @@ plugins {
-   id("com.squareup.wire")
+@@ -19,6 +19,11 @@ plugins {
+   alias(libs.plugins.kotlinx.serialization)
  }
  
 +// Snowdrop: bump only this module's own published version. Its sibling modules
 +// (core:network, core:util-jvm, core:models-jvm) keep the stock upstream version, so this
 +// patch only needs to republish the one jar this hook actually touches.
-+version = "2.15.3_unofficial_153-snowdrop.4"
++version = "2.15.3_unofficial_158-snowdrop.4"
 +
  java {
    withJavadocJar()
    withSourcesJar()
 diff --git a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
-index 414817a..5f43c18 100644
+index d36d818b..744b3954 100644
 --- a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
 +++ b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
-@@ -1389,6 +1389,10 @@ public class SignalServiceMessageSender {
+@@ -1397,6 +1397,10 @@ public class SignalServiceMessageSender {
  
      builder.timestamp(message.getTimestamp());
  
@@ -30,18 +30,10 @@ index 414817a..5f43c18 100644
    }
  
 diff --git a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessage.kt b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessage.kt
-index 79c11a1..29de510 100644
+index 68782a64..76c5d7d8 100644
 --- a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessage.kt
 +++ b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessage.kt
-@@ -5,6 +5,7 @@
-  */
- package org.whispersystems.signalservice.api.messages
- 
-+import okio.ByteString
- import org.signal.core.models.ServiceId
- import org.signal.libsignal.zkgroup.groups.GroupSecretParams
- import org.signal.libsignal.zkgroup.receipts.ReceiptCredentialPresentation
-@@ -54,7 +55,15 @@ class SignalServiceDataMessage private constructor(
+@@ -55,7 +55,15 @@ class SignalServiceDataMessage private constructor(
    val pollTerminate: Optional<PollTerminate>,
    val pinnedMessage: Optional<PinnedMessage>,
    val unpinnedMessage: Optional<UnpinnedMessage>,
@@ -58,7 +50,7 @@ index 79c11a1..29de510 100644
  ) {
    val isActivatePaymentsRequest: Boolean = payment.map { it.isActivationRequest }.orElse(false)
    val isPaymentsActivated: Boolean = payment.map { it.isActivation }.orElse(false)
-@@ -118,6 +127,7 @@ class SignalServiceDataMessage private constructor(
+@@ -119,6 +127,7 @@ class SignalServiceDataMessage private constructor(
      private var pinnedMessage: PinnedMessage? = null
      private var unpinnedMessage: UnpinnedMessage? = null
      private var adminDelete: AdminDelete? = null
@@ -66,7 +58,7 @@ index 79c11a1..29de510 100644
  
      fun withTimestamp(timestamp: Long): Builder {
        this.timestamp = timestamp
-@@ -270,6 +280,15 @@ class SignalServiceDataMessage private constructor(
+@@ -271,6 +280,15 @@ class SignalServiceDataMessage private constructor(
        return this
      }
  
@@ -82,7 +74,7 @@ index 79c11a1..29de510 100644
      fun build(): SignalServiceDataMessage {
        if (timestamp == 0L) {
          timestamp = System.currentTimeMillis()
-@@ -303,7 +322,8 @@ class SignalServiceDataMessage private constructor(
+@@ -304,7 +322,8 @@ class SignalServiceDataMessage private constructor(
          pollTerminate = pollTerminate.asOptional(),
          pinnedMessage = pinnedMessage.asOptional(),
          unpinnedMessage = unpinnedMessage.asOptional(),
@@ -94,7 +86,7 @@ index 79c11a1..29de510 100644
    }
 diff --git a/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessageUnknownFieldsTest.kt b/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessageUnknownFieldsTest.kt
 new file mode 100644
-index 0000000..91ee6e2
+index 00000000..91ee6e22
 --- /dev/null
 +++ b/lib/libsignal-service/src/test/java/org/whispersystems/signalservice/api/messages/SignalServiceDataMessageUnknownFieldsTest.kt
 @@ -0,0 +1,69 @@

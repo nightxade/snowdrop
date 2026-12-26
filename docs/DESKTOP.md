@@ -20,7 +20,7 @@ The AppImage includes GStreamer plugins so audio and video play. The `.deb` depe
 ## signal-cli
 
 Snowdrop does not include signal-cli. On first launch it offers to download the pinned release (about
-114 MB) from [signal-cli's GitHub releases](https://github.com/AsamK/signal-cli/releases), checks its
+123 MB) from [signal-cli's GitHub releases](https://github.com/AsamK/signal-cli/releases), checks its
 checksum and installs it under the app's data folder. That request to github.com sends nothing else
 about you.
 

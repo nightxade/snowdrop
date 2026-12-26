@@ -1,21 +1,21 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
-index fe2731c..1305ba5 100644
+index efb0d21a..01688d49 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
 @@ -10,7 +10,7 @@ plugins {
  
  allprojects {
      group = "org.asamk"
--    version = "0.14.8-snowdrop-history.30"
-+    version = "0.14.8-snowdrop-history.31"
+-    version = "0.14.11-snowdrop-history.30"
++    version = "0.14.11-snowdrop-history.32"
  
      // Snowdrop: substitute a locally-built, patched signal-service-java
      // (snowdrop/patches/signal-service-java) for the stock turasa jar, when
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
-index 53256eb..59677f8 100644
+index 7a05c224..81d2d519 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/ReceiveHelper.java
-@@ -280,16 +280,38 @@ public class ReceiveHelper {
+@@ -288,16 +288,38 @@ public class ReceiveHelper {
                  }
              } catch (Exception e) {
                  logger.error("Unknown error when handling messages", e);
@@ -59,7 +59,7 @@ index 53256eb..59677f8 100644
          handleQueuedActions(queuedActions);
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java
 new file mode 100644
-index 0000000..e1893c7
+index 00000000..e1893c78
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/ReceiveHelperBadMessageTest.java
 @@ -0,0 +1,29 @@

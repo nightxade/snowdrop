@@ -50,12 +50,12 @@
 set -euo pipefail
 
 # ─── Fixed facts about the patch set (patches/signal-cli/README.md) ───────
-readonly UPSTREAM_COMMIT="22b028bbb9cee8f6aa22af71c6b3e9d09028a16a"
-readonly UPSTREAM_TAG="v0.14.8"
+readonly UPSTREAM_COMMIT="b948ee6656eeaffc2227e0d1c8a21a71d9e58e61"
+readonly UPSTREAM_TAG="v0.14.11"
 # ─── Fixed facts about patches/signal-service-java/README.md ─────────────
-readonly SSJ_UPSTREAM_COMMIT="d1b477f1339a1aaf2de4c8a6dff9ef52851fe3b0"
-readonly SSJ_UPSTREAM_TAG="v2.15.3_unofficial_153"
-readonly SSJ_PATCHED_VERSION="2.15.3_unofficial_153-snowdrop.4"
+readonly SSJ_UPSTREAM_COMMIT="4a99b732a1049463e522fa41ebc58dd7aed3ad96"
+readonly SSJ_UPSTREAM_TAG="v2.15.3_unofficial_158"
+readonly SSJ_PATCHED_VERSION="2.15.3_unofficial_158-snowdrop.4"
 # ────────────────────────────────────────────────────────────────────────
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -260,7 +260,8 @@ if [ "$NEED_BUILD" -eq 1 ]; then
   fi
 
   log "Checking out $SSJ_UPSTREAM_TAG ($SSJ_UPSTREAM_COMMIT), detached"
-  git -C "$SSJ_SRC_DIR" checkout --detach "$SSJ_UPSTREAM_COMMIT" \
+  # --force: the last run's patches are still in the tree, and would block a move to another base.
+  git -C "$SSJ_SRC_DIR" checkout --force --detach "$SSJ_UPSTREAM_COMMIT" \
     || die "couldn't check out $SSJ_UPSTREAM_COMMIT in $SSJ_SRC_DIR — does the clone's history include it?"
 
   ssj_actual_commit="$(git -C "$SSJ_SRC_DIR" rev-parse HEAD)"
@@ -312,7 +313,7 @@ if [ "$NEED_BUILD" -eq 1 ]; then
   fi
 
   log "Checking out $UPSTREAM_TAG ($UPSTREAM_COMMIT), detached"
-  git -C "$SRC_DIR" checkout --detach "$UPSTREAM_COMMIT" \
+  git -C "$SRC_DIR" checkout --force --detach "$UPSTREAM_COMMIT" \
     || die "couldn't check out $UPSTREAM_COMMIT in $SRC_DIR — does the clone's history include it?"
 
   actual_commit="$(git -C "$SRC_DIR" rev-parse HEAD)"

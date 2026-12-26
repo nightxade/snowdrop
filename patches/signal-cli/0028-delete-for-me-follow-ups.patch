@@ -1,8 +1,8 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 6868878..a190fbc 100644
+index e7a9bd51..3db91cd3 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-@@ -469,6 +469,16 @@ public interface Manager extends Closeable {
+@@ -477,6 +477,16 @@ public interface Manager extends Closeable {
       */
      boolean syncDeleteForMe(RecipientIdentifier conversation, List<DeleteForMeTarget> messages) throws IOException;
  
@@ -20,7 +20,7 @@ index 6868878..a190fbc 100644
      void addAttachmentBackfillListener(AttachmentBackfillListener listener);
  
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
-index 6cdd224..eda99ed 100644
+index 6cdd2246..eda99edd 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
 @@ -1,5 +1,7 @@
@@ -103,10 +103,10 @@ index 6cdd224..eda99ed 100644
  
      private static List<Message> messages(final List<AddressableMessage> messages) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
-index 5b065ac..96e28d2 100644
+index f2cd9239..b776868d 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
-@@ -329,9 +329,60 @@ public record MessageEnvelope(
+@@ -333,9 +333,60 @@ public record MessageEnvelope(
                  Optional<Integer> height,
                  boolean isVoiceNote,
                  boolean isGif,
@@ -168,7 +168,7 @@ index 5b065ac..96e28d2 100644
              static Attachment from(SignalServiceAttachment signalAttachment, AttachmentFileProvider fileProvider) {
                  if (signalAttachment.isPointer()) {
                      final var a = signalAttachment.asPointer();
-@@ -349,7 +400,9 @@ public record MessageEnvelope(
+@@ -353,7 +404,9 @@ public record MessageEnvelope(
                              a.getHeight() == 0 ? Optional.empty() : Optional.of(a.getHeight()),
                              a.getVoiceNote(),
                              a.isGif(),
@@ -180,40 +180,50 @@ index 5b065ac..96e28d2 100644
                      Attachment attachment = null;
                      try (final var a = signalAttachment.asStream()) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index 07a93c5..08f0a70 100644
+index 429234c5..e855516b 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -4,6 +4,7 @@ import org.asamk.signal.manager.api.AttachmentInvalidException;
- import org.asamk.signal.manager.api.AttachmentNotAvailableException;
+@@ -6,6 +6,7 @@ import org.asamk.signal.manager.api.Message.AttachmentDimensions;
+ import org.asamk.signal.manager.api.Pair;
  import org.asamk.signal.manager.config.ServiceConfig;
  import org.asamk.signal.manager.internal.SignalDependencies;
 +import org.asamk.signal.manager.storage.AttachmentBackfillStore;
  import org.asamk.signal.manager.storage.AttachmentPointerStore;
  import org.asamk.signal.manager.storage.AttachmentStore;
  import org.asamk.signal.manager.util.AttachmentUtils;
-@@ -30,6 +31,7 @@ import java.io.InputStream;
+@@ -34,6 +35,7 @@ import java.io.InputStream;
  import java.io.OutputStream;
  import java.nio.file.Files;
  import java.util.ArrayList;
 +import java.util.Collection;
  import java.util.List;
- 
- public class AttachmentHelper {
-@@ -39,6 +41,7 @@ public class AttachmentHelper {
+ import java.util.Optional;
+ import java.util.function.Supplier;
+@@ -45,6 +47,7 @@ public class AttachmentHelper {
      private final SignalDependencies dependencies;
      private final AttachmentStore attachmentStore;
      private final AttachmentPointerStore attachmentPointerStore;
 +    private final AttachmentBackfillStore attachmentBackfillStore;
      private final Context context;
- 
-     public AttachmentHelper(final Context context) {
-@@ -46,6 +49,64 @@ public class AttachmentHelper {
-         this.dependencies = context.getDependencies();
+     private final Uploader uploader;
+     private final Supplier<File> dataPath;
+@@ -54,6 +57,7 @@ public class AttachmentHelper {
          this.attachmentStore = context.getAttachmentStore();
+         this.context = context;
          this.attachmentPointerStore = new AttachmentPointerStore(context.getAccount().getAccountDatabase());
 +        this.attachmentBackfillStore = new AttachmentBackfillStore(context.getAccount().getAccountDatabase());
-+    }
-+
+         this.uploader = new DependenciesUploader(dependencies);
+         this.dataPath = () -> context.getAccount().getDataPath();
+     }
+@@ -63,10 +67,68 @@ public class AttachmentHelper {
+         this.dependencies = null;
+         this.attachmentStore = null;
+         this.attachmentPointerStore = null;
++        this.attachmentBackfillStore = null;
+         this.uploader = uploader;
+         this.dataPath = dataPath;
+     }
+ 
 +    /**
 +     * Removes everything signal-cli keeps for attachments that have left the app for good: any pending backfill
 +     * request for them (so a late answer cannot bring the pointer back), the persisted pointer (which holds the
@@ -269,11 +279,13 @@ index 07a93c5..08f0a70 100644
 +            logger.debug("Dropped pending attachment backfill requests for deleted attachments.");
 +        }
 +        return deleted;
-     }
- 
++    }
++
      public File getAttachmentFile(SignalServiceAttachmentPointer pointer) {
+         return attachmentStore.getAttachmentFile(pointer);
+     }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
-index 7c54c1d..7d1d965 100644
+index 7c54c1d4..7d1d9651 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
 @@ -4,11 +4,14 @@ import okio.ByteString;
@@ -320,10 +332,10 @@ index 7c54c1d..7d1d965 100644
          final var serviceId = serviceId(person);
          if (serviceId != null) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index b51d221..02ceeac 100644
+index 42e2b10f..976edde0 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -2111,13 +2111,29 @@ public class ManagerImpl implements Manager {
+@@ -2148,13 +2148,29 @@ public class ManagerImpl implements Manager {
          return true;
      }
  
@@ -360,7 +372,7 @@ index b51d221..02ceeac 100644
  
      @Override
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
-index ebc59f0..a7d298a 100644
+index ebc59f07..a7d298a7 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 @@ -152,6 +152,47 @@ public class AttachmentBackfillStore {
@@ -412,7 +424,7 @@ index ebc59f0..a7d298a 100644
          final var sql = ("""
                           DELETE FROM %s WHERE created_at < ?
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
-index b4f7058..c9ea998 100644
+index b4f70580..c9ea9982 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
 @@ -85,6 +85,24 @@ public class AttachmentPointerStore {
@@ -441,10 +453,10 @@ index b4f7058..c9ea998 100644
      public Optional<SignalServiceAttachmentPointer> get(final String attachmentId) {
          final var sql = ("""
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-index fb7bed3..0abfef4 100644
+index a943c1dc..bb6a4885 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-@@ -66,6 +66,35 @@ public class AttachmentStore {
+@@ -67,6 +67,35 @@ public class AttachmentStore {
          }
      }
  
@@ -479,9 +491,9 @@ index fb7bed3..0abfef4 100644
 +
      private void storeAttachment(final File attachmentFile, final AttachmentStorer storer) throws IOException {
          createAttachmentsDir();
-         try (OutputStream output = new FileOutputStream(attachmentFile)) {
+         final var temporaryFile = Files.createTempFile(attachmentsPath.toPath(),
 diff --git a/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
-index a8f70e8..ab2847f 100644
+index a8f70e80..ab2847f1 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
 @@ -13,6 +13,7 @@ import java.util.List;
@@ -554,7 +566,7 @@ index a8f70e8..ab2847f 100644
  }
 diff --git a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java
 new file mode 100644
-index 0000000..fd668a0
+index 00000000..fd668a0f
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeAttachmentIdentifiersTest.java
 @@ -0,0 +1,57 @@
@@ -616,7 +628,7 @@ index 0000000..fd668a0
 +    }
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
-index 0fb3a8f..d29ebcc 100644
+index 0fb3a8fe..d29ebcc8 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
 @@ -32,4 +32,25 @@ class MessageEnvelopeDeleteForMeTest {
@@ -647,7 +659,7 @@ index 0fb3a8f..d29ebcc 100644
  }
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
 new file mode 100644
-index 0000000..4a6b492
+index 00000000..4a6b4925
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
 @@ -0,0 +1,218 @@
@@ -870,7 +882,7 @@ index 0000000..4a6b492
 +    }
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
-index 2d2c8f8..e078aa3 100644
+index 2d2c8f84..e078aa3e 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
 @@ -3,10 +3,13 @@ package org.asamk.signal.manager.helper;
@@ -960,7 +972,7 @@ index 2d2c8f8..e078aa3 100644
      void theBuiltMessageSurvivesTheWireFormat() throws Exception {
          final var built = DeleteForMeBuilder.messageDeletes(DeleteForMeBuilder.conversation(GroupId.unknownVersion(new byte[32])),
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index 9051982..85184d1 100644
+index 90519829..85184d18 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -19,6 +19,7 @@ public class Commands {
@@ -973,7 +985,7 @@ index 9051982..85184d1 100644
          addCommand(new GetConfigurationCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java b/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java
 new file mode 100644
-index 0000000..bd3ec49
+index 00000000..bd3ec49c
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/DeleteAttachmentsCommand.java
 @@ -0,0 +1,87 @@
@@ -1065,7 +1077,7 @@ index 0000000..bd3ec49
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
-index 5876e20..7183245 100644
+index 5876e20b..71832456 100644
 --- a/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
 @@ -60,7 +60,13 @@ public class SendDeleteForMeSyncCommand implements JsonRpcLocalCommand {
@@ -1084,10 +1096,10 @@ index 5876e20..7183245 100644
  
          final boolean sent;
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index fe55892..3f6a3a8 100644
+index dad337b2..733e04d7 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-@@ -782,6 +782,12 @@ public class DbusManagerImpl implements Manager {
+@@ -787,6 +787,12 @@ public class DbusManagerImpl implements Manager {
          return false;
      }
  
@@ -1101,7 +1113,7 @@ index fe55892..3f6a3a8 100644
      public void addAttachmentBackfillListener(final AttachmentBackfillListener listener) {
          // Not supported over DBus
 diff --git a/src/main/java/org/asamk/signal/json/JsonAttachment.java b/src/main/java/org/asamk/signal/json/JsonAttachment.java
-index aaec36b..3262470 100644
+index aaec36b2..32624706 100644
 --- a/src/main/java/org/asamk/signal/json/JsonAttachment.java
 +++ b/src/main/java/org/asamk/signal/json/JsonAttachment.java
 @@ -1,7 +1,12 @@
@@ -1145,7 +1157,7 @@ index aaec36b..3262470 100644
      }
  }
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
-index a5b14e6..9b564d5 100644
+index a5b14e6c..9b564d52 100644
 --- a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
 @@ -7,13 +7,14 @@ import java.util.List;
@@ -1176,7 +1188,7 @@ index a5b14e6..9b564d5 100644
  }
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java
 new file mode 100644
-index 0000000..71a3900
+index 00000000..71a39003
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeAttachmentDelete.java
 @@ -0,0 +1,37 @@
@@ -1219,7 +1231,7 @@ index 0000000..71a3900
 +}
 diff --git a/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java b/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java
 new file mode 100644
-index 0000000..8189217
+index 00000000..81892174
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/commands/DeleteAttachmentsCommandTest.java
 @@ -0,0 +1,103 @@
@@ -1327,7 +1339,7 @@ index 0000000..8189217
 +    }
 +}
 diff --git a/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
-index 9ba34ee..becb282 100644
+index 9ba34eed..becb282a 100644
 --- a/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
 +++ b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
 @@ -147,6 +147,21 @@ class SendDeleteForMeSyncCommandTest {
@@ -1353,7 +1365,7 @@ index 9ba34ee..becb282 100644
      void aSendFailureIsAnError() {
          final var manager = (Manager) Proxy.newProxyInstance(Manager.class.getClassLoader(),
 diff --git a/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java b/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
-index f407016..502020c 100644
+index f4070162..502020cf 100644
 --- a/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
 +++ b/src/test/java/org/asamk/signal/json/JsonAttachmentTest.java
 @@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
@@ -1411,7 +1423,7 @@ index f407016..502020c 100644
 +    }
  }
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
-index 7451017..a1849bf 100644
+index 7451017f..a1849bfd 100644
 --- a/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
 @@ -45,12 +45,14 @@ class JsonSyncDeleteForMeTest {

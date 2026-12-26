@@ -52,7 +52,7 @@ like a reaction or an edit (`PendingOpsBuffer`). Votes arrive as `dataMessage.po
 from other devices through sync transcripts), ends as `pollTerminate`, and a history archive's
 `Poll` carries each option's voters and whether it ended. A poll Signal would refuse (no
 question, fewer than two or more than ten options) is shown as a note, not a poll. These three
-methods come with stock signal-cli (0.14.8 has them), not with a Snowdrop patch.
+methods come with stock signal-cli (0.14.11 has them), not with a Snowdrop patch.
 
 ## Sticker packs: install one from a received sticker
 

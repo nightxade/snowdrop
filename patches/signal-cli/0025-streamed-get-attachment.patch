@@ -1,29 +1,29 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/SignalAccountFiles.java b/lib/src/main/java/org/asamk/signal/manager/SignalAccountFiles.java
-index d5856d9..67e988b 100644
+index a4d3dfdb..2d98395c 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/SignalAccountFiles.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/SignalAccountFiles.java
-@@ -14,6 +14,7 @@ import org.asamk.signal.manager.internal.ProvisioningManagerImpl;
+@@ -15,6 +15,7 @@ import org.asamk.signal.manager.internal.ProvisioningManagerImpl;
  import org.asamk.signal.manager.internal.RegistrationManagerImpl;
  import org.asamk.signal.manager.storage.SignalAccount;
  import org.asamk.signal.manager.storage.accounts.AccountsStore;
 +import org.asamk.signal.manager.util.IOUtils;
  import org.asamk.signal.manager.util.KeyUtils;
  import org.signal.core.models.ServiceId.ACI;
- import org.slf4j.Logger;
-@@ -44,6 +45,8 @@ public class SignalAccountFiles {
+ import org.signal.network.config.SignalProxy;
+@@ -48,6 +49,8 @@ public class SignalAccountFiles {
              final Settings settings
-     ) throws IOException {
+     ) throws IOException, TlsProxy.InvalidTlsProxyException {
          this.pathConfig = PathConfig.createDefault(settingsPath);
 +        // Decrypted attachment data is staged here, in the config directory, not in the system temp dir.
 +        IOUtils.setPrivateTempDir(new File(settingsPath, "snowdrop-tmp"));
          this.serviceEnvironment = serviceEnvironment;
-         this.serviceEnvironmentConfig = ServiceConfig.getServiceEnvironmentConfig(this.serviceEnvironment, userAgent);
-         this.userAgent = userAgent;
+         final Optional<SignalProxy> signalProxy;
+         if (settings.tlsProxy() == null) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index 39665b1..07a93c5 100644
+index 8aeeb5ef..429234c5 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -107,23 +107,30 @@ public class AttachmentHelper {
+@@ -126,23 +126,30 @@ public class AttachmentHelper {
       *
       * @throws FileNotFoundException if no backfilled pointer was ever stored for this id.
       */
@@ -64,7 +64,7 @@ index 39665b1..07a93c5 100644
                  return dependencies.getMessageReceiver().retrieveAttachment(request.pointer(), temporary,
                          ServiceConfig.MAX_ATTACHMENT_SIZE, request.integrity());
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java
-index 31f984b..8215eab 100644
+index 31f984b0..8215eabc 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java
 @@ -45,22 +45,58 @@ public final class HistoryAttachment {
@@ -135,10 +135,10 @@ index 31f984b..8215eab 100644
      }
  }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 13fd81c..76a1cd2 100644
+index 5559c0dc..8faad1a5 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -2104,18 +2104,26 @@ public class ManagerImpl implements Manager {
+@@ -2141,18 +2141,26 @@ public class ManagerImpl implements Manager {
              try {
                  var store = getHistoryStore();
                  var pointer = store.attachment(id, System.currentTimeMillis());
@@ -171,7 +171,7 @@ index 13fd81c..76a1cd2 100644
                      throw historyError;
                  }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/util/IOUtils.java b/lib/src/main/java/org/asamk/signal/manager/util/IOUtils.java
-index 0061e0d..ea38377 100644
+index 0061e0d9..ea383778 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/util/IOUtils.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/util/IOUtils.java
 @@ -7,6 +7,7 @@ import java.io.IOException;
@@ -244,7 +244,7 @@ index 0061e0d..ea38377 100644
          IOUtils.copyStream(in, baos);
 diff --git a/lib/src/main/java/org/asamk/signal/manager/util/TempFileInputStream.java b/lib/src/main/java/org/asamk/signal/manager/util/TempFileInputStream.java
 new file mode 100644
-index 0000000..2b33c2e
+index 00000000..2b33c2e2
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/util/TempFileInputStream.java
 @@ -0,0 +1,40 @@
@@ -289,7 +289,7 @@ index 0000000..2b33c2e
 +    }
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
-index 41f4441..10703ce 100644
+index 41f44414..10703cea 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 @@ -75,6 +75,44 @@ class HistoryAttachmentTest {
@@ -339,7 +339,7 @@ index 41f4441..10703ce 100644
          return new HistoryStore(() -> DriverManager.getConnection("jdbc:sqlite:" + directory.resolve("account.db")));
 diff --git a/lib/src/test/java/org/asamk/signal/manager/util/PrivateTempFileTest.java b/lib/src/test/java/org/asamk/signal/manager/util/PrivateTempFileTest.java
 new file mode 100644
-index 0000000..75f6077
+index 00000000..75f60775
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/util/PrivateTempFileTest.java
 @@ -0,0 +1,57 @@
@@ -402,7 +402,7 @@ index 0000000..75f6077
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/util/TempFileInputStreamTest.java b/lib/src/test/java/org/asamk/signal/manager/util/TempFileInputStreamTest.java
 new file mode 100644
-index 0000000..8c57eec
+index 00000000..8c57eec2
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/util/TempFileInputStreamTest.java
 @@ -0,0 +1,43 @@
@@ -450,7 +450,7 @@ index 0000000..8c57eec
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java b/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
-index 1b9bfeb..8cfa9d9 100644
+index 1b9bfeb8..8cfa9d94 100644
 --- a/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
 @@ -6,7 +6,7 @@ import net.sourceforge.argparse4j.inf.Subparser;
@@ -493,10 +493,10 @@ index 1b9bfeb..8cfa9d9 100644
          } catch (FileNotFoundException ex) {
              throw new UserErrorException("Could not find attachment with ID: " + id, ex);
 diff --git a/src/main/java/org/asamk/signal/http/HttpServerHandler.java b/src/main/java/org/asamk/signal/http/HttpServerHandler.java
-index 11dd447..64be721 100644
+index 9df9389b..f8225769 100644
 --- a/src/main/java/org/asamk/signal/http/HttpServerHandler.java
 +++ b/src/main/java/org/asamk/signal/http/HttpServerHandler.java
-@@ -140,6 +140,7 @@ public class HttpServerHandler implements AutoCloseable {
+@@ -166,6 +166,7 @@ public class HttpServerHandler implements AutoCloseable {
              final Object[] result = {null};
              final var jsonRpcSender = new JsonRpcSender(s -> {
                  if (result[0] != null) {
@@ -504,7 +504,7 @@ index 11dd447..64be721 100644
                      throw new AssertionError("There should only be a single JSON-RPC response");
                  }
  
-@@ -151,7 +152,11 @@ public class HttpServerHandler implements AutoCloseable {
+@@ -177,7 +178,11 @@ public class HttpServerHandler implements AutoCloseable {
                      response -> logger.debug("Received unexpected response for id {}", response.getId()));
  
              if (result[0] != null) {
@@ -519,7 +519,7 @@ index 11dd447..64be721 100644
              }
 diff --git a/src/main/java/org/asamk/signal/json/JsonStreamedAttachmentData.java b/src/main/java/org/asamk/signal/json/JsonStreamedAttachmentData.java
 new file mode 100644
-index 0000000..134b471
+index 00000000..134b471c
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonStreamedAttachmentData.java
 @@ -0,0 +1,75 @@
@@ -599,18 +599,18 @@ index 0000000..134b471
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
-index 2d1509c..f61dbff 100644
+index 468637ca..a8d57b7c 100644
 --- a/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
 +++ b/src/main/java/org/asamk/signal/jsonrpc/JsonRpcReader.java
-@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
+@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  import com.fasterxml.jackson.databind.ObjectMapper;
  import com.fasterxml.jackson.databind.node.ContainerNode;
  import com.fasterxml.jackson.databind.node.ObjectNode;
 +import com.fasterxml.jackson.databind.node.POJONode;
  import com.fasterxml.jackson.databind.node.ValueNode;
  
- import org.asamk.signal.util.Util;
-@@ -84,7 +85,11 @@ public class JsonRpcReader {
+ import org.asamk.signal.manager.config.ServiceConfig;
+@@ -96,7 +97,11 @@ public class JsonRpcReader {
                  logger.debug("Received json rpc request, method: " + jsonRpcRequest.getMethod());
                  final var response = handleRequest(requestHandler, jsonRpcRequest);
                  if (response != null) {
@@ -623,7 +623,7 @@ index 2d1509c..f61dbff 100644
                  }
              }
              case JsonRpcResponse jsonRpcResponse -> responseHandler.accept(jsonRpcResponse);
-@@ -123,18 +128,43 @@ public class JsonRpcReader {
+@@ -135,18 +140,43 @@ public class JsonRpcReader {
                  }
  
                  if (!responseList.isEmpty()) {
@@ -669,7 +669,7 @@ index 2d1509c..f61dbff 100644
                          request.getMethod());
              }
 diff --git a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcCommandHandler.java b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcCommandHandler.java
-index 5ce6c6c..887a29a 100644
+index fcd0f228..10dcf7c0 100644
 --- a/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcCommandHandler.java
 +++ b/src/main/java/org/asamk/signal/jsonrpc/SignalJsonRpcCommandHandler.java
 @@ -4,9 +4,11 @@ import com.fasterxml.jackson.core.TreeNode;
@@ -682,9 +682,9 @@ index 5ce6c6c..887a29a 100644
  import com.fasterxml.jackson.databind.node.ObjectNode;
 +import com.fasterxml.jackson.databind.node.POJONode;
  
+ import org.asamk.signal.AccountIdentifier;
  import org.asamk.signal.commands.Command;
- import org.asamk.signal.commands.JsonRpcMultiCommand;
-@@ -279,6 +281,10 @@ public class SignalJsonRpcCommandHandler {
+@@ -280,6 +282,10 @@ public class SignalJsonRpcCommandHandler {
          }
  
          Object output = result[0] == null ? Map.of() : result[0];
@@ -695,7 +695,7 @@ index 5ce6c6c..887a29a 100644
          return objectMapper.valueToTree(output);
      }
  
-@@ -286,6 +292,11 @@ public class SignalJsonRpcCommandHandler {
+@@ -287,6 +293,11 @@ public class SignalJsonRpcCommandHandler {
          if (result[0] == null) {
              return null;
          }
@@ -708,7 +708,7 @@ index 5ce6c6c..887a29a 100644
      }
  
 diff --git a/src/main/java/org/asamk/signal/output/JsonWriterImpl.java b/src/main/java/org/asamk/signal/output/JsonWriterImpl.java
-index 46e3078..8b351c2 100644
+index 46e3078d..8b351c29 100644
 --- a/src/main/java/org/asamk/signal/output/JsonWriterImpl.java
 +++ b/src/main/java/org/asamk/signal/output/JsonWriterImpl.java
 @@ -1,8 +1,8 @@
@@ -761,7 +761,7 @@ index 46e3078..8b351c2 100644
              writer.write(System.lineSeparator());
 diff --git a/src/test/java/org/asamk/signal/json/JsonStreamedAttachmentDataTest.java b/src/test/java/org/asamk/signal/json/JsonStreamedAttachmentDataTest.java
 new file mode 100644
-index 0000000..aa25075
+index 00000000..aa250757
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/json/JsonStreamedAttachmentDataTest.java
 @@ -0,0 +1,252 @@

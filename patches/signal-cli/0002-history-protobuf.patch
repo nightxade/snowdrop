@@ -1,5 +1,5 @@
 diff --git a/lib/build.gradle.kts b/lib/build.gradle.kts
-index b5e7f31..e10f0da 100644
+index b5e7f315..e10f0daf 100644
 --- a/lib/build.gradle.kts
 +++ b/lib/build.gradle.kts
 @@ -1,4 +1,5 @@
@@ -26,7 +26,7 @@ index b5e7f31..e10f0da 100644
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryFrames.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryFrames.java
 new file mode 100644
-index 0000000..e50058e
+index 00000000..e50058ed
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryFrames.java
 @@ -0,0 +1,57 @@
@@ -89,7 +89,7 @@ index 0000000..e50058e
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java
 new file mode 100644
-index 0000000..8bfbb0c
+index 00000000..8bfbb0ce
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryJson.java
 @@ -0,0 +1,47 @@
@@ -142,7 +142,7 @@ index 0000000..8bfbb0c
 +}
 diff --git a/lib/src/main/proto/Backups.proto b/lib/src/main/proto/Backups.proto
 new file mode 100644
-index 0000000..ff50240
+index 00000000..ff502405
 --- /dev/null
 +++ b/lib/src/main/proto/Backups.proto
 @@ -0,0 +1,1488 @@
@@ -1636,7 +1636,7 @@ index 0000000..ff50240
 +}
 diff --git a/lib/src/main/proto/LICENSE-AGPL-3.0 b/lib/src/main/proto/LICENSE-AGPL-3.0
 new file mode 100644
-index 0000000..be3f7b2
+index 00000000..be3f7b28
 --- /dev/null
 +++ b/lib/src/main/proto/LICENSE-AGPL-3.0
 @@ -0,0 +1,661 @@
@@ -2303,7 +2303,7 @@ index 0000000..be3f7b2
 +<https://www.gnu.org/licenses/>.
 diff --git a/lib/src/main/proto/UPSTREAM.md b/lib/src/main/proto/UPSTREAM.md
 new file mode 100644
-index 0000000..68615d2
+index 00000000..68615d2d
 --- /dev/null
 +++ b/lib/src/main/proto/UPSTREAM.md
 @@ -0,0 +1,11 @@
@@ -2320,7 +2320,7 @@ index 0000000..68615d2
 +It is synthetic test data distributed under that project's AGPL-3.0 license.
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryFramesTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryFramesTest.java
 new file mode 100644
-index 0000000..7854648
+index 00000000..7854648d
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryFramesTest.java
 @@ -0,0 +1,77 @@
@@ -2403,7 +2403,7 @@ index 0000000..7854648
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java
 new file mode 100644
-index 0000000..e5610bb
+index 00000000..e5610bb7
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryJsonTest.java
 @@ -0,0 +1,34 @@

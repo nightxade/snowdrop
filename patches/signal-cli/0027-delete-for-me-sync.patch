@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 2ce073c..6868878 100644
+index 87f6220e..e7a9bd51 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -10,6 +10,7 @@ import org.asamk.signal.manager.api.CallOffer;
@@ -10,7 +10,7 @@ index 2ce073c..6868878 100644
  import org.asamk.signal.manager.api.Device;
  import org.asamk.signal.manager.api.DeviceLimitExceededException;
  import org.asamk.signal.manager.api.DeviceLinkUrl;
-@@ -455,6 +456,19 @@ public interface Manager extends Closeable {
+@@ -463,6 +464,19 @@ public interface Manager extends Closeable {
              List<String> attachmentIds
      ) throws IOException;
  
@@ -32,7 +32,7 @@ index 2ce073c..6868878 100644
  
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
 new file mode 100644
-index 0000000..6cdd224
+index 00000000..6cdd2246
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeMessage.java
 @@ -0,0 +1,110 @@
@@ -148,7 +148,7 @@ index 0000000..6cdd224
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeTarget.java b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeTarget.java
 new file mode 100644
-index 0000000..7cd6144
+index 00000000..7cd61445
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/DeleteForMeTarget.java
 @@ -0,0 +1,7 @@
@@ -160,10 +160,10 @@ index 0000000..7cd6144
 + */
 +public record DeleteForMeTarget(RecipientIdentifier.Single author, long sentTimestamp) {}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
-index c0b00fe..5b065ac 100644
+index 802eb6e6..f2cd9239 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/MessageEnvelope.java
-@@ -698,7 +698,8 @@ public record MessageEnvelope(
+@@ -702,7 +702,8 @@ public record MessageEnvelope(
              Optional<Contacts> contacts,
              Optional<Groups> groups,
              Optional<MessageRequestResponse> messageRequestResponse,
@@ -173,7 +173,7 @@ index c0b00fe..5b065ac 100644
      ) {
  
          public static Sync from(
-@@ -706,7 +707,8 @@ public record MessageEnvelope(
+@@ -710,7 +711,8 @@ public record MessageEnvelope(
                  Map<String, String> longTexts,
                  RecipientResolver recipientResolver,
                  RecipientAddressResolver addressResolver,
@@ -183,7 +183,7 @@ index c0b00fe..5b065ac 100644
          ) {
              return new Sync(syncMessage.getSent()
                      .map(s -> Sent.from(s, longTexts, recipientResolver, addressResolver, fileProvider)),
-@@ -724,7 +726,8 @@ public record MessageEnvelope(
+@@ -728,7 +730,8 @@ public record MessageEnvelope(
                      syncMessage.getGroups().map(Groups::from),
                      syncMessage.getMessageRequestResponse()
                              .map(m -> MessageRequestResponse.from(m, recipientResolver, addressResolver)),
@@ -193,7 +193,7 @@ index c0b00fe..5b065ac 100644
          }
  
          public record Sent(
-@@ -1104,7 +1107,8 @@ public record MessageEnvelope(
+@@ -1108,7 +1111,8 @@ public record MessageEnvelope(
              final AttachmentFileProvider fileProvider,
              Exception exception,
              List<SnowdropCustomEmojiCodec.Entry> dataMessageEmoji,
@@ -203,7 +203,7 @@ index c0b00fe..5b065ac 100644
      ) {
          final var serviceId = envelope.getSourceServiceId();
          final var source = !envelope.isUnidentifiedSender() && serviceId != null
-@@ -1140,7 +1144,12 @@ public record MessageEnvelope(
+@@ -1144,7 +1148,12 @@ public record MessageEnvelope(
              edit = content.getEditMessage()
                      .map(s -> Edit.from(s, longTexts, recipientResolver, addressResolver, fileProvider, editMessageEmoji));
              sync = content.getSyncMessage()
@@ -219,7 +219,7 @@ index c0b00fe..5b065ac 100644
          } else {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
 new file mode 100644
-index 0000000..7c54c1d
+index 00000000..7c54c1d4
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/DeleteForMeBuilder.java
 @@ -0,0 +1,67 @@
@@ -291,7 +291,7 @@ index 0000000..7c54c1d
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java b/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
-index 819276e..0d3a14e 100644
+index 43b03e1b..aa1046be 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/IncomingMessageHandler.java
 @@ -341,7 +341,12 @@ public final class IncomingMessageHandler {
@@ -308,7 +308,7 @@ index 819276e..0d3a14e 100644
              return actions;
          }
      }
-@@ -1204,6 +1209,20 @@ public final class IncomingMessageHandler {
+@@ -1220,6 +1225,20 @@ public final class IncomingMessageHandler {
  
      private record DeviceAddress(RecipientId recipientId, ServiceId serviceId, int deviceId) {}
  
@@ -330,10 +330,10 @@ index 819276e..0d3a14e 100644
          final var type = response.getType();
          final var block = type == MessageRequestResponseMessage.Type.BLOCK
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/SyncHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/SyncHelper.java
-index 2a042b7..07f4be6 100644
+index bcb387fe..2b2cd429 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/SyncHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/SyncHelper.java
-@@ -424,6 +424,11 @@ public class SyncHelper {
+@@ -409,6 +409,11 @@ public class SyncHelper {
          return context.getSendHelper().sendSyncMessage(SignalServiceSyncMessage.forMessageRequestResponse(response));
      }
  
@@ -346,7 +346,7 @@ index 2a042b7..07f4be6 100644
          final var deviceNameChange = new SyncMessage.DeviceNameChange(deviceId, ByteString.EMPTY);
          return context.getSendHelper().sendSyncMessage(SignalServiceSyncMessage.forDeviceNameChange(deviceNameChange));
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 76a1cd2..b51d221 100644
+index 8faad1a5..42e2b10f 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 @@ -24,6 +24,7 @@ import org.asamk.signal.manager.api.CallOffer;
@@ -365,15 +365,15 @@ index 76a1cd2..b51d221 100644
  import org.asamk.signal.manager.helper.RecipientHelper.RegisteredUser;
  import org.asamk.signal.manager.helper.SnowdropCustomEmojiCodec;
  import org.asamk.signal.manager.jobs.RefreshRecipientsJob;
-@@ -129,6 +131,7 @@ import org.whispersystems.signalservice.api.push.ServiceIdType;
+@@ -127,6 +129,7 @@ import org.whispersystems.signalservice.api.messages.calls.SignalServiceCallMess
+ import org.whispersystems.signalservice.api.push.ServiceIdType;
  import org.whispersystems.signalservice.api.push.exceptions.CdsiResourceExhaustedException;
  import org.whispersystems.signalservice.api.util.AttachmentPointerUtil;
- import org.whispersystems.signalservice.api.util.StreamDetails;
 +import org.whispersystems.signalservice.internal.push.AddressableMessage;
  import org.whispersystems.signalservice.internal.util.Util;
  
- import java.io.ByteArrayInputStream;
-@@ -2078,6 +2081,45 @@ public class ManagerImpl implements Manager {
+ import java.io.ByteArrayOutputStream;
+@@ -2115,6 +2118,45 @@ public class ManagerImpl implements Manager {
                  .request(targetConversation, targetAuthor, targetTimestamp, attachmentIds);
      }
  
@@ -421,7 +421,7 @@ index 76a1cd2..b51d221 100644
          context.getAttachmentBackfillHelper().addListener(listener);
 diff --git a/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
 new file mode 100644
-index 0000000..a8f70e8
+index 00000000..a8f70e80
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/api/DeleteForMeMessageTest.java
 @@ -0,0 +1,132 @@
@@ -559,7 +559,7 @@ index 0000000..a8f70e8
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
 new file mode 100644
-index 0000000..0fb3a8f
+index 00000000..0fb3a8fe
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/api/MessageEnvelopeDeleteForMeTest.java
 @@ -0,0 +1,35 @@
@@ -600,7 +600,7 @@ index 0000000..0fb3a8f
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
 new file mode 100644
-index 0000000..2d2c8f8
+index 00000000..2d2c8f84
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/DeleteForMeBuilderTest.java
 @@ -0,0 +1,106 @@
@@ -712,7 +712,7 @@ index 0000000..2d2c8f8
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/IncomingMessageHandlerOwnDeviceTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/IncomingMessageHandlerOwnDeviceTest.java
 new file mode 100644
-index 0000000..66e203a
+index 00000000..66e203ad
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/IncomingMessageHandlerOwnDeviceTest.java
 @@ -0,0 +1,40 @@
@@ -757,7 +757,7 @@ index 0000000..66e203a
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index 959fd78..9051982 100644
+index 959fd78f..90519829 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -53,6 +53,7 @@ public class Commands {
@@ -770,7 +770,7 @@ index 959fd78..9051982 100644
          addCommand(new SendPinMessageCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
 new file mode 100644
-index 0000000..5876e20
+index 00000000..5876e20b
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/SendDeleteForMeSyncCommand.java
 @@ -0,0 +1,132 @@
@@ -907,7 +907,7 @@ index 0000000..5876e20
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index c0e92fb..fe55892 100644
+index 812b766a..dad337b2 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 @@ -9,6 +9,7 @@ import org.asamk.signal.manager.api.CallOffer;
@@ -918,7 +918,7 @@ index c0e92fb..fe55892 100644
  import org.asamk.signal.manager.api.Device;
  import org.asamk.signal.manager.api.DeviceLinkUrl;
  import org.asamk.signal.manager.api.Group;
-@@ -772,6 +773,15 @@ public class DbusManagerImpl implements Manager {
+@@ -777,6 +778,15 @@ public class DbusManagerImpl implements Manager {
          return false;
      }
  
@@ -934,7 +934,7 @@ index c0e92fb..fe55892 100644
      @Override
      public void addAttachmentBackfillListener(final AttachmentBackfillListener listener) {
          // Not supported over DBus
-@@ -1327,6 +1337,7 @@ public class DbusManagerImpl implements Manager {
+@@ -1347,6 +1357,7 @@ public class DbusManagerImpl implements Manager {
                                  Optional.empty(),
                                  Optional.empty(),
                                  Optional.empty(),
@@ -944,7 +944,7 @@ index c0e92fb..fe55892 100644
                          Optional.empty());
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
 new file mode 100644
-index 0000000..a5b14e6
+index 00000000..a5b14e6c
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMe.java
 @@ -0,0 +1,30 @@
@@ -980,7 +980,7 @@ index 0000000..a5b14e6
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversation.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversation.java
 new file mode 100644
-index 0000000..e46c2a4
+index 00000000..e46c2a45
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversation.java
 @@ -0,0 +1,22 @@
@@ -1008,7 +1008,7 @@ index 0000000..e46c2a4
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversationDelete.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversationDelete.java
 new file mode 100644
-index 0000000..73f663c
+index 00000000..73f663c8
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeConversationDelete.java
 @@ -0,0 +1,23 @@
@@ -1037,7 +1037,7 @@ index 0000000..73f663c
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeLocalOnlyConversationDelete.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeLocalOnlyConversationDelete.java
 new file mode 100644
-index 0000000..0b8133b
+index 00000000..0b8133be
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeLocalOnlyConversationDelete.java
 @@ -0,0 +1,13 @@
@@ -1056,7 +1056,7 @@ index 0000000..0b8133b
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessage.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessage.java
 new file mode 100644
-index 0000000..ad5ee4a
+index 00000000..ad5ee4a8
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessage.java
 @@ -0,0 +1,21 @@
@@ -1083,7 +1083,7 @@ index 0000000..ad5ee4a
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessageDeletes.java b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessageDeletes.java
 new file mode 100644
-index 0000000..22ba49e
+index 00000000..22ba49ea
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncDeleteForMeMessageDeletes.java
 @@ -0,0 +1,18 @@
@@ -1106,7 +1106,7 @@ index 0000000..22ba49e
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
-index 69da898..117e06a 100644
+index 0ea48f7f..c48baeff 100644
 --- a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 @@ -26,7 +26,8 @@ record JsonSyncMessage(
@@ -1138,7 +1138,7 @@ index 69da898..117e06a 100644
  }
 diff --git a/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
 new file mode 100644
-index 0000000..9ba34ee
+index 00000000..9ba34eed
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/commands/SendDeleteForMeSyncCommandTest.java
 @@ -0,0 +1,171 @@
@@ -1315,7 +1315,7 @@ index 0000000..9ba34ee
 +}
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
 new file mode 100644
-index 0000000..7451017
+index 00000000..7451017f
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncDeleteForMeTest.java
 @@ -0,0 +1,81 @@
@@ -1401,7 +1401,7 @@ index 0000000..7451017
 +    }
 +}
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
-index 9cab20c..d43a70a 100644
+index 9cab20cc..d43a70a2 100644
 --- a/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 @@ -30,6 +30,7 @@ class JsonSyncMessageRequestResponseTest {
@@ -1421,7 +1421,7 @@ index 9cab20c..d43a70a 100644
          final var mapper = Util.createJsonObjectMapper();
          final var node = mapper.readTree(mapper.writeValueAsString(JsonSyncMessage.from(sync, null)));
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java b/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java
-index 6e51f5a..f223592 100644
+index 6e51f5ae..f223592f 100644
 --- a/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncVerifiedTest.java
 @@ -29,7 +29,8 @@ class JsonSyncVerifiedTest {

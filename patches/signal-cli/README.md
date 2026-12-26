@@ -1,6 +1,6 @@
 # signal-cli patches
 
-Base: upstream tag `v0.14.8`, commit `22b028bbb9cee8f6aa22af71c6b3e9d09028a16a`. The patched program is
+Base: upstream tag `v0.14.11`, commit `b948ee6656eeaffc2227e0d1c8a21a71d9e58e61`. The patched program is
 a separate GPL-3.0-or-later process, not compiled into Snowdrop's frontend or shell.
 
 ## Licences
@@ -36,13 +36,13 @@ needed; prefer it unless you are debugging the build.
 - `dist/signal-cli/PROVENANCE.txt` records the upstream commit, version, every patch's and script's
   SHA-256, JDK and date; `--install` reuses `dist/` only if all still match.
 - Upstream bundles only a Linux x86-64 libsignal JNI library. For ARM64, build `libsignal-jni` from the
-  matching libsignal tag (**v0.102.1**) with `cargo build --release --locked -p libsignal-jni` (needs
+  matching libsignal tag (**v0.108.8**) with `cargo build --release --locked -p libsignal-jni` (needs
   `protoc` and its includes), then pass `-Djava.library.path=.../target/release` in `JAVA_OPTS` or add it
-  to `libsignal-client-0.102.1.jar` as `libsignal_jni_aarch64.so`. Never mix JNI and Java versions.
+  to `libsignal-client-0.108.8.jar` as `libsignal_jni_aarch64.so`. Never mix JNI and Java versions.
 
 ## Version and feature gates
 
-The build version is `0.14.8-snowdrop-history.N` (now `.31`), set by one `build.gradle.kts` hunk and
+The build version is `0.14.11-snowdrop-history.N` (now `.32`), set by one `build.gradle.kts` hunk and
 recorded in PROVENANCE. Raise `N` whenever installs must pick up a change. Snowdrop gates features on it
 (`src/core/backend/signal-cli/capabilities.ts`):
 
@@ -62,6 +62,10 @@ recorded in PROVENANCE. Raise `N` whenever installs must pick up a change. Snowd
 
 No patch bumps `AccountDatabase.DATABASE_VERSION` (it would break rollback to upstream and collide with
 upstream's next schema); new tables are `CREATE TABLE IF NOT EXISTS` on first use.
+
+Upstream 0.14.11 itself moves the account database from version 31 (0.14.8) to 33 on first start. That is one-way: an
+older signal-cli, `signal-cli-history.previous/` included, then refuses the database. snowdrop-daemon's importer reads
+both.
 
 ## History (0001 to 0009)
 

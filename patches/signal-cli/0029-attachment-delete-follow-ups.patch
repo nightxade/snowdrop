@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
-index a9ebc42..1100ec4 100644
+index a9ebc426..1100ec4d 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentBackfillHelper.java
 @@ -22,6 +22,7 @@ import java.util.HashSet;
@@ -108,10 +108,10 @@ index a9ebc42..1100ec4 100644
                  logger.warn("Failed to store backfilled pointer for attachment {}, ignoring: {}", id, e.getMessage());
              }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index 08f0a70..f9ac611 100644
+index e855516b..cc90dcb0 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -38,6 +38,14 @@ public class AttachmentHelper {
+@@ -44,6 +44,14 @@ public class AttachmentHelper {
  
      private static final Logger logger = LoggerFactory.getLogger(AttachmentHelper.class);
  
@@ -126,7 +126,7 @@ index 08f0a70..f9ac611 100644
      private final SignalDependencies dependencies;
      private final AttachmentStore attachmentStore;
      private final AttachmentPointerStore attachmentPointerStore;
-@@ -59,14 +67,14 @@ public class AttachmentHelper {
+@@ -79,14 +87,14 @@ public class AttachmentHelper {
       * AttachmentPointerStore, AttachmentBackfillStore)}.
       */
      public int deleteAttachments(final Collection<String> ids) throws IOException {
@@ -146,7 +146,7 @@ index 08f0a70..f9ac611 100644
       * even if one fails; the first failure is then thrown.
       */
      static int deleteAttachments(
-@@ -74,6 +82,16 @@ public class AttachmentHelper {
+@@ -94,6 +102,16 @@ public class AttachmentHelper {
              final AttachmentStore attachmentStore,
              final AttachmentPointerStore pointerStore,
              final AttachmentBackfillStore backfillStore
@@ -163,7 +163,7 @@ index 08f0a70..f9ac611 100644
      ) throws IOException {
          final var unique = new java.util.LinkedHashSet<>(ids);
          IOException failure = null;
-@@ -86,10 +104,13 @@ public class AttachmentHelper {
+@@ -106,10 +124,13 @@ public class AttachmentHelper {
          }
          var deleted = 0;
          for (final var id : unique) {
@@ -181,7 +181,7 @@ index 08f0a70..f9ac611 100644
                      deleted++;
                  }
              } catch (IOException e) {
-@@ -135,15 +156,19 @@ public class AttachmentHelper {
+@@ -155,15 +176,19 @@ public class AttachmentHelper {
       * 404/410), typically because it expired.
       */
      private void redownloadAttachment(final String id) throws IOException {
@@ -209,7 +209,7 @@ index 08f0a70..f9ac611 100644
          }
      }
  
-@@ -154,10 +179,33 @@ public class AttachmentHelper {
+@@ -174,10 +199,33 @@ public class AttachmentHelper {
       * left under that id first, so the existing {@code getAttachment} → {@link #retrieveAttachment}
       * re-download path (patch 0012) starts clean rather than possibly finding leftovers from the
       * earlier failed download.
@@ -246,7 +246,7 @@ index 08f0a70..f9ac611 100644
      }
  
      /**
-@@ -296,25 +344,30 @@ public class AttachmentHelper {
+@@ -414,25 +462,30 @@ public class AttachmentHelper {
          }
  
          var pointer = attachment.asPointer();
@@ -280,21 +280,21 @@ index 08f0a70..f9ac611 100644
 +                attachmentStore.storeAttachment(pointer, outputStream -> this.retrieveAttachment(pointer, outputStream));
              } catch (IOException e) {
 -                logger.warn("Failed to download attachment preview, ignoring: {}", e.getMessage());
-+                logger.warn("Failed to download attachment ({}), ignoring: {}", pointer.getRemoteId(), e.getMessage());
++                logger.warn("Failed to download attachment ({}), ignoring", pointer.getRemoteId(), e);
              }
          }
 -
 -        try {
 -            attachmentStore.storeAttachment(pointer, outputStream -> this.retrieveAttachment(pointer, outputStream));
 -        } catch (IOException e) {
--            logger.warn("Failed to download attachment ({}), ignoring: {}", pointer.getRemoteId(), e.getMessage());
+-            logger.warn("Failed to download attachment ({}), ignoring", pointer.getRemoteId(), e);
 -        }
      }
  
      void retrieveAttachment(SignalServiceAttachment attachment, OutputStream outputStream) throws IOException {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java b/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java
 new file mode 100644
-index 0000000..b885cfd
+index 00000000..b885cfd9
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/IdLocks.java
 @@ -0,0 +1,53 @@
@@ -352,7 +352,7 @@ index 0000000..b885cfd
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
-index a7d298a..5d4b245 100644
+index a7d298a7..5d4b2457 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentBackfillStore.java
 @@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
@@ -587,10 +587,10 @@ index a7d298a..5d4b245 100644
              logger.warn("Failed to prune stale attachment backfill requests, ignoring: {}", e.getMessage());
          }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-index 0abfef4..0afb4de 100644
+index bb6a4885..0a538738 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-@@ -44,9 +44,24 @@ public class AttachmentStore {
+@@ -45,9 +45,24 @@ public class AttachmentStore {
                  Optional.ofNullable(pointer.getContentType()));
      }
  
@@ -617,7 +617,7 @@ index 0abfef4..0afb4de 100644
          return Utils.createStreamDetailsFromFile(attachmentFile);
      }
  
-@@ -69,20 +84,23 @@ public class AttachmentStore {
+@@ -70,20 +85,23 @@ public class AttachmentStore {
      /**
       * Deletes the stored file for {@code id} and the inline preview stored next to it ({@code <id>.preview}), for
       * an attachment that has left the app for good. Unlike {@link #deleteAttachment} this reports failures, and it
@@ -647,7 +647,7 @@ index 0abfef4..0afb4de 100644
              if (Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                  deleted |= Files.deleteIfExists(path);
              }
-@@ -90,9 +108,38 @@ public class AttachmentStore {
+@@ -91,9 +109,38 @@ public class AttachmentStore {
          return deleted;
      }
  
@@ -689,7 +689,7 @@ index 0abfef4..0afb4de 100644
      }
  
      private void storeAttachment(final File attachmentFile, final AttachmentStorer storer) throws IOException {
-@@ -136,13 +183,20 @@ public class AttachmentStore {
+@@ -146,13 +193,20 @@ public class AttachmentStore {
      }
  
      private static String getAttachmentExtension(final Optional<String> filename, final Optional<String> contentType) {
@@ -713,7 +713,7 @@ index 0abfef4..0afb4de 100644
          IOUtils.createPrivateDirectories(attachmentsPath);
      }
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
-index 4a6b492..8c534f6 100644
+index 4a6b4925..8c534f68 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/AttachmentDeletionTest.java
 @@ -143,7 +143,7 @@ class AttachmentDeletionTest {
@@ -920,7 +920,7 @@ index 4a6b492..8c534f6 100644
          assertTrue(Files.exists(outside));
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java
 new file mode 100644
-index 0000000..3be3996
+index 00000000..3be3996c
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/IdLocksTest.java
 @@ -0,0 +1,50 @@
@@ -975,7 +975,7 @@ index 0000000..3be3996
 +    }
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
-index 10cb8d8..476422a 100644
+index 10cb8d81..476422a1 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentBackfillStoreTest.java
 @@ -142,4 +142,24 @@ class AttachmentBackfillStoreTest {
@@ -1005,7 +1005,7 @@ index 10cb8d8..476422a 100644
  }
 diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java
 new file mode 100644
-index 0000000..d7c9392
+index 00000000..d7c93922
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentStoreTest.java
 @@ -0,0 +1,127 @@

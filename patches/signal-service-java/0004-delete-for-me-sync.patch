@@ -1,8 +1,8 @@
 diff --git a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
-index 5f43c18b..212945db 100644
+index 744b3954..b14f8caf 100644
 --- a/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
 +++ b/lib/libsignal-service/src/main/java/org/whispersystems/signalservice/api/SignalServiceMessageSender.java
-@@ -787,6 +787,8 @@ public class SignalServiceMessageSender {
+@@ -794,6 +794,8 @@ public class SignalServiceMessageSender {
      } else if (message.getAttachmentBackfillRequest().isPresent()) {
        content = createAttachmentBackfillRequestContent(message.getAttachmentBackfillRequest().get());
        urgent = true;
@@ -11,7 +11,7 @@ index 5f43c18b..212945db 100644
      } else {
        throw new IOException("Unsupported sync message!");
      }
-@@ -1918,6 +1920,13 @@ public class SignalServiceMessageSender {
+@@ -1926,6 +1928,13 @@ public class SignalServiceMessageSender {
      return container.syncMessage(builder.build()).build();
    }
  

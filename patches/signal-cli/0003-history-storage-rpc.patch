@@ -1,18 +1,18 @@
 diff --git a/build.gradle.kts b/build.gradle.kts
-index 338a58d..0085c59 100644
+index 93b87c98..af9f1cf3 100644
 --- a/build.gradle.kts
 +++ b/build.gradle.kts
 @@ -10,7 +10,7 @@ plugins {
  
  allprojects {
      group = "org.asamk"
--    version = "0.14.8"
-+    version = "0.14.8-snowdrop-history.29"
+-    version = "0.14.11"
++    version = "0.14.11-snowdrop-history.29"
  }
  
  java {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index 7d0c73a..5dcedd5 100644
+index 82d42eda..17412442 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
 @@ -71,6 +71,13 @@ import java.util.Set;
@@ -31,7 +31,7 @@ index 7d0c73a..5dcedd5 100644
      }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 new file mode 100644
-index 0000000..27abcc0
+index 00000000..27abcc00
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -0,0 +1,149 @@
@@ -185,10 +185,10 @@ index 0000000..27abcc0
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 173faf3..744c7de 100644
+index ed7b6a1e..d1163b84 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -165,6 +165,22 @@ import static org.signal.core.util.StringExtensionsKt.splitByByteLength;
+@@ -163,6 +163,22 @@ import static org.signal.core.util.StringExtensionsKt.splitByByteLength;
  
  public class ManagerImpl implements Manager {
  
@@ -213,7 +213,7 @@ index 173faf3..744c7de 100644
      private SignalAccount account;
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryStoreTest.java
 new file mode 100644
-index 0000000..7f9df73
+index 00000000..7f9df734
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryStoreTest.java
 @@ -0,0 +1,70 @@
@@ -288,7 +288,7 @@ index 0000000..7f9df73
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index a57c8c9..60926f3 100644
+index a57c8c97..60926f34 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -29,6 +29,7 @@ public class Commands {
@@ -301,7 +301,7 @@ index a57c8c9..60926f3 100644
          addCommand(new ListIdentitiesCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java b/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java
 new file mode 100644
-index 0000000..29599f3
+index 00000000..29599f3b
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/GetHistoryCommand.java
 @@ -0,0 +1,47 @@
@@ -354,7 +354,7 @@ index 0000000..29599f3
 +}
 diff --git a/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java b/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java
 new file mode 100644
-index 0000000..1765c2e
+index 00000000..1765c2e2
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/commands/GetHistoryCommandTest.java
 @@ -0,0 +1,50 @@

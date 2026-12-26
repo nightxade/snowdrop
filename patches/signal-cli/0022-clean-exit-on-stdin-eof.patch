@@ -1,9 +1,9 @@
 diff --git a/src/main/java/org/asamk/signal/Shutdown.java b/src/main/java/org/asamk/signal/Shutdown.java
-index c51c12e..9d0204c 100644
+index 3e28c2ee..babae128 100644
 --- a/src/main/java/org/asamk/signal/Shutdown.java
 +++ b/src/main/java/org/asamk/signal/Shutdown.java
-@@ -23,20 +23,25 @@ public class Shutdown {
-         initialized = true;
+@@ -29,20 +29,25 @@ public class Shutdown {
+         });
          Signal.handle(new Signal("INT"), Shutdown::handleSignal);
          Signal.handle(new Signal("TERM"), Shutdown::handleSignal);
 -        Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(() -> {
@@ -41,7 +41,7 @@ index c51c12e..9d0204c 100644
      }
  
      public static void triggerShutdown() {
-@@ -64,8 +69,17 @@ public class Shutdown {
+@@ -70,8 +75,17 @@ public class Shutdown {
          shutdown.thenRun(action);
      }
  
@@ -61,7 +61,7 @@ index c51c12e..9d0204c 100644
      private static void handleSignal(Signal signal) {
 diff --git a/src/test/java/org/asamk/signal/ShutdownTest.java b/src/test/java/org/asamk/signal/ShutdownTest.java
 new file mode 100644
-index 0000000..4ea7495
+index 00000000..4ea74959
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/ShutdownTest.java
 @@ -0,0 +1,39 @@

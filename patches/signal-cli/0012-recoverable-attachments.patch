@@ -1,6 +1,6 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/api/AttachmentNotAvailableException.java b/lib/src/main/java/org/asamk/signal/manager/api/AttachmentNotAvailableException.java
 new file mode 100644
-index 0000000..5ae60bb
+index 00000000..5ae60bb2
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/api/AttachmentNotAvailableException.java
 @@ -0,0 +1,18 @@
@@ -23,50 +23,64 @@ index 0000000..5ae60bb
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index 34e51e1..e4830b8 100644
+index 02cf3d04..09cf24ad 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -1,13 +1,16 @@
+@@ -1,16 +1,19 @@
  package org.asamk.signal.manager.helper;
  
  import org.asamk.signal.manager.api.AttachmentInvalidException;
 +import org.asamk.signal.manager.api.AttachmentNotAvailableException;
+ import org.asamk.signal.manager.api.Message.AttachmentDimensions;
+ import org.asamk.signal.manager.api.Pair;
  import org.asamk.signal.manager.config.ServiceConfig;
  import org.asamk.signal.manager.internal.SignalDependencies;
 +import org.asamk.signal.manager.storage.AttachmentPointerStore;
  import org.asamk.signal.manager.storage.AttachmentStore;
  import org.asamk.signal.manager.util.AttachmentUtils;
  import org.asamk.signal.manager.util.IOUtils;
+ import org.asamk.signal.manager.util.MimeUtils;
  import org.asamk.signal.manager.util.Utils;
  import org.signal.libsignal.protocol.InvalidMessageException;
 +import org.signal.network.exceptions.NonSuccessfulResponseCodeException;
  import org.slf4j.Logger;
  import org.slf4j.LoggerFactory;
  import org.whispersystems.signalservice.api.crypto.AttachmentCipherInputStream;
-@@ -21,6 +24,7 @@ import org.whispersystems.signalservice.internal.crypto.PaddingInputStream;
- import org.whispersystems.signalservice.internal.push.http.ResumableUploadSpec;
+@@ -25,6 +28,7 @@ import org.whispersystems.signalservice.internal.push.http.ResumableUploadSpec;
  
+ import java.io.ByteArrayInputStream;
  import java.io.File;
 +import java.io.FileNotFoundException;
  import java.io.IOException;
  import java.io.InputStream;
  import java.io.OutputStream;
-@@ -34,12 +38,14 @@ public class AttachmentHelper {
+@@ -40,19 +44,25 @@ public class AttachmentHelper {
  
      private final SignalDependencies dependencies;
      private final AttachmentStore attachmentStore;
 +    private final AttachmentPointerStore attachmentPointerStore;
-     private final Context context;
++    private final Context context;
+     private final Uploader uploader;
+     private final Supplier<File> dataPath;
  
      public AttachmentHelper(final Context context) {
-         this.context = context;
          this.dependencies = context.getDependencies();
          this.attachmentStore = context.getAttachmentStore();
++        this.context = context;
 +        this.attachmentPointerStore = new AttachmentPointerStore(context.getAccount().getAccountDatabase());
+         this.uploader = new DependenciesUploader(dependencies);
+         this.dataPath = () -> context.getAccount().getDataPath();
      }
  
-     public File getAttachmentFile(SignalServiceAttachmentPointer pointer) {
-@@ -47,7 +53,37 @@ public class AttachmentHelper {
+     AttachmentHelper(final Uploader uploader, final Supplier<File> dataPath) {
++        this.context = null;
+         this.dependencies = null;
+         this.attachmentStore = null;
++        this.attachmentPointerStore = null;
+         this.uploader = uploader;
+         this.dataPath = dataPath;
+     }
+@@ -62,7 +72,37 @@ public class AttachmentHelper {
      }
  
      public StreamDetails retrieveAttachment(final String id) throws IOException {
@@ -105,7 +119,7 @@ index 34e51e1..e4830b8 100644
      }
  
      public byte[] retrieveHistoryAttachment(org.thoughtcrime.securesms.backup.v2.proto.Backups.FilePointer file) throws IOException {
-@@ -156,6 +192,10 @@ public class AttachmentHelper {
+@@ -269,6 +309,10 @@ public class AttachmentHelper {
          }
  
          var pointer = attachment.asPointer();
@@ -118,7 +132,7 @@ index 34e51e1..e4830b8 100644
              try {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
 new file mode 100644
-index 0000000..b4f7058
+index 00000000..b4f70580
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentPointerStore.java
 @@ -0,0 +1,107 @@
@@ -229,34 +243,9 @@ index 0000000..b4f7058
 +        }
 +    }
 +}
-diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-index 00a284d..dc9e667 100644
---- a/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-+++ b/lib/src/main/java/org/asamk/signal/manager/storage/AttachmentStore.java
-@@ -11,6 +11,7 @@ import java.io.File;
- import java.io.FileOutputStream;
- import java.io.IOException;
- import java.io.OutputStream;
-+import java.nio.file.Files;
- import java.util.Optional;
- 
- public class AttachmentStore {
-@@ -53,6 +54,12 @@ public class AttachmentStore {
-         createAttachmentsDir();
-         try (OutputStream output = new FileOutputStream(attachmentFile)) {
-             storer.store(output);
-+        } catch (IOException e) {
-+            // Whatever storer wrote before failing is partial (or, on retry, stale) data; leaving
-+            // it behind would let a later read find a file that looks fine but silently serves
-+            // truncated or corrupt bytes, rather than failing in a way that can be retried.
-+            Files.deleteIfExists(attachmentFile.toPath());
-+            throw e;
-         }
-     }
- 
 diff --git a/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentPointerStoreTest.java b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentPointerStoreTest.java
 new file mode 100644
-index 0000000..61c9ae7
+index 00000000..61c9ae72
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/storage/AttachmentPointerStoreTest.java
 @@ -0,0 +1,100 @@
@@ -361,7 +350,7 @@ index 0000000..61c9ae7
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java b/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
-index c640ee8..1b9bfeb 100644
+index c640ee83..1b9bfeb8 100644
 --- a/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/GetAttachmentCommand.java
 @@ -4,10 +4,11 @@ import net.sourceforge.argparse4j.inf.Namespace;

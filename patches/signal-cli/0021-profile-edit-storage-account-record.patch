@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/ProfileHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/ProfileHelper.java
-index 6abe667..5396cc4 100644
+index 3d4e9c72..4e65ee1c 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/ProfileHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/ProfileHelper.java
 @@ -166,7 +166,35 @@ public final class ProfileHelper {
@@ -39,7 +39,7 @@ index 6abe667..5396cc4 100644
  
      public void setProfile(
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
-index 5b883ab..08d282f 100644
+index 804269e2..110be5a4 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
 @@ -354,6 +354,7 @@ public class StorageHelper {
@@ -90,10 +90,10 @@ index 5b883ab..08d282f 100644
  
      private Map<RecipientId, StorageId> generateContactStorageIds(List<RecipientId> recipientIds) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/storage/SignalAccount.java b/lib/src/main/java/org/asamk/signal/manager/storage/SignalAccount.java
-index 77511d6..86b07e3 100644
+index 69168a25..028ce571 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/storage/SignalAccount.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/storage/SignalAccount.java
-@@ -167,6 +167,11 @@ public class SignalAccount implements Closeable {
+@@ -169,6 +169,11 @@ public class SignalAccount implements Closeable {
      private final KeyValueEntry<Long> storageManifestVersion = new KeyValueEntry<>("storage-manifest-version",
              long.class,
              -1L);
@@ -105,7 +105,7 @@ index 77511d6..86b07e3 100644
      private final KeyValueEntry<Boolean> unrestrictedUnidentifiedAccess = new KeyValueEntry<>(
              "unrestricted-unidentified-access",
              Boolean.class,
-@@ -1793,6 +1798,14 @@ public class SignalAccount implements Closeable {
+@@ -1938,6 +1943,14 @@ public class SignalAccount implements Closeable {
          return getKeyValueStore().getEntry(needsToRetryFailedMessages);
      }
  
@@ -121,7 +121,7 @@ index 77511d6..86b07e3 100644
          return Boolean.TRUE.equals(getKeyValueStore().getEntry(unrestrictedUnidentifiedAccess));
      }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java b/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
-index 3a36ffd..21e9ebb 100644
+index 57af33ff..5b94f341 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
 @@ -39,6 +39,7 @@ public class AccountRecordProcessor extends DefaultStorageRecordProcessor<Signal
@@ -210,7 +210,7 @@ index 3a36ffd..21e9ebb 100644
                  .noteToSelfMarkedUnread(remote.noteToSelfMarkedUnread)
 diff --git a/lib/src/test/java/org/asamk/signal/manager/helper/ProfileStoragePendingTest.java b/lib/src/test/java/org/asamk/signal/manager/helper/ProfileStoragePendingTest.java
 new file mode 100644
-index 0000000..3d60695
+index 00000000..3d606952
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/helper/ProfileStoragePendingTest.java
 @@ -0,0 +1,50 @@
@@ -266,7 +266,7 @@ index 0000000..3d60695
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/syncStorage/AccountRecordProfileWinsTest.java b/lib/src/test/java/org/asamk/signal/manager/syncStorage/AccountRecordProfileWinsTest.java
 new file mode 100644
-index 0000000..e895320
+index 00000000..e8953202
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/syncStorage/AccountRecordProfileWinsTest.java
 @@ -0,0 +1,158 @@
@@ -430,7 +430,7 @@ index 0000000..e895320
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/syncStorage/ProfileStorageUploadTest.java b/lib/src/test/java/org/asamk/signal/manager/syncStorage/ProfileStorageUploadTest.java
 new file mode 100644
-index 0000000..05a4cba
+index 00000000..05a4cba7
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/syncStorage/ProfileStorageUploadTest.java
 @@ -0,0 +1,179 @@

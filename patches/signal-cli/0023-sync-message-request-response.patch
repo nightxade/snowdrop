@@ -1,5 +1,5 @@
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
-index e4b1242..cd83a08 100644
+index ac87e6ca..1ff935cc 100644
 --- a/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncMessage.java
 @@ -24,7 +24,8 @@ record JsonSyncMessage(
@@ -31,7 +31,7 @@ index e4b1242..cd83a08 100644
  }
 diff --git a/src/main/java/org/asamk/signal/json/JsonSyncMessageRequestResponse.java b/src/main/java/org/asamk/signal/json/JsonSyncMessageRequestResponse.java
 new file mode 100644
-index 0000000..fe3f4f4
+index 00000000..fe3f4f48
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/json/JsonSyncMessageRequestResponse.java
 @@ -0,0 +1,25 @@
@@ -62,7 +62,7 @@ index 0000000..fe3f4f4
 +}
 diff --git a/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 new file mode 100644
-index 0000000..1010cbe
+index 00000000..1010cbe4
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/json/JsonSyncMessageRequestResponseTest.java
 @@ -0,0 +1,86 @@

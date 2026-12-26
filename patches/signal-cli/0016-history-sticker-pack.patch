@@ -1,8 +1,8 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/Manager.java b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-index bdffcc3..f306bda 100644
+index ea5a31cb..3032ad56 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/Manager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/Manager.java
-@@ -496,6 +496,19 @@ public interface Manager extends Closeable {
+@@ -504,6 +504,19 @@ public interface Manager extends Closeable {
  
      InputStream retrieveSticker(final StickerPackId stickerPackId, final int stickerId) throws IOException;
  
@@ -23,7 +23,7 @@ index bdffcc3..f306bda 100644
  
      CallInfo startCall(RecipientIdentifier.Single recipient) throws IOException, UnregisteredRecipientException;
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
-index aa27721..4131aac 100644
+index aa27721c..4131aaca 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -129,6 +129,50 @@ public final class HistoryStore {
@@ -78,10 +78,10 @@ index aa27721..4131aac 100644
          String id = UUID.randomUUID().toString();
          try (var connection = connections.open()) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 2e5c66b..f3b60ce 100644
+index d70c2f0f..b0ab6ec8 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -2071,6 +2071,9 @@ public class ManagerImpl implements Manager {
+@@ -2108,6 +2108,9 @@ public class ManagerImpl implements Manager {
              if (pack != null) {
                  try {
                      context.getStickerHelper().retrieveStickerPack(stickerPackId, pack.packKey());
@@ -91,7 +91,7 @@ index 2e5c66b..f3b60ce 100644
                  } catch (InvalidMessageException e) {
                      logger.warn("Failed to download sticker pack");
                  }
-@@ -2082,6 +2085,16 @@ public class ManagerImpl implements Manager {
+@@ -2119,6 +2122,16 @@ public class ManagerImpl implements Manager {
          return streamDetails.getStream();
      }
  
@@ -109,7 +109,7 @@ index 2e5c66b..f3b60ce 100644
  
      @Override
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
-index 5d9b208..41f4441 100644
+index 5d9b2081..41f44414 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 @@ -31,6 +31,20 @@ class HistoryAttachmentTest {
@@ -134,7 +134,7 @@ index 5d9b208..41f4441 100644
          var plain = new byte[] {1, 2, 3, 4};
          var encrypted = new java.io.ByteArrayOutputStream();
 diff --git a/src/main/java/org/asamk/signal/commands/Commands.java b/src/main/java/org/asamk/signal/commands/Commands.java
-index bd6bc40..b171d76 100644
+index bd6bc407..b171d767 100644
 --- a/src/main/java/org/asamk/signal/commands/Commands.java
 +++ b/src/main/java/org/asamk/signal/commands/Commands.java
 @@ -42,6 +42,7 @@ public class Commands {
@@ -147,7 +147,7 @@ index bd6bc40..b171d76 100644
          addCommand(new RemovePinCommand());
 diff --git a/src/main/java/org/asamk/signal/commands/RegisterHistoryStickerPackCommand.java b/src/main/java/org/asamk/signal/commands/RegisterHistoryStickerPackCommand.java
 new file mode 100644
-index 0000000..2d832a9
+index 00000000..2d832a95
 --- /dev/null
 +++ b/src/main/java/org/asamk/signal/commands/RegisterHistoryStickerPackCommand.java
 @@ -0,0 +1,60 @@
@@ -212,10 +212,10 @@ index 0000000..2d832a9
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-index 28109b6..1b532a7 100644
+index e69fda66..871ee72e 100644
 --- a/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
 +++ b/src/main/java/org/asamk/signal/dbus/DbusManagerImpl.java
-@@ -1391,6 +1391,11 @@ public class DbusManagerImpl implements Manager {
+@@ -1411,6 +1411,11 @@ public class DbusManagerImpl implements Manager {
          throw new UnsupportedOperationException();
      }
  

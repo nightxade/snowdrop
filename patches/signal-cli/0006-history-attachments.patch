@@ -1,8 +1,8 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-index 1fefcb2..34e51e1 100644
+index f0aba31b..02cf3d04 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/AttachmentHelper.java
-@@ -50,6 +50,17 @@ public class AttachmentHelper {
+@@ -65,6 +65,17 @@ public class AttachmentHelper {
          return attachmentStore.retrieveAttachment(id);
      }
  
@@ -17,12 +17,12 @@ index 1fefcb2..34e51e1 100644
 +        });
 +    }
 +
-     public List<SignalServiceAttachment> uploadAttachments(
-             final List<String> attachments,
-             boolean voiceNote
+     /**
+      * Prepares and uploads all attachments. I/O failures are reported as {@link AttachmentInvalidException}, so
+      * callers know that nothing has been sent yet. Attachments after the failing one are not uploaded.
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java
 new file mode 100644
-index 0000000..31f984b
+index 00000000..31f984b0
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryAttachment.java
 @@ -0,0 +1,66 @@
@@ -93,7 +93,7 @@ index 0000000..31f984b
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
-index 8ba09ed..ab1390c 100644
+index 8ba09ed6..ab1390c2 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/HistoryStore.java
 @@ -45,6 +45,44 @@ public final class HistoryStore {
@@ -142,10 +142,10 @@ index 8ba09ed..ab1390c 100644
          String id = UUID.randomUUID().toString();
          try (var connection = connections.open()) {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index a06ab57..bde9bad 100644
+index bd1a7c50..ceb88fc2 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -1907,6 +1907,14 @@ public class ManagerImpl implements Manager {
+@@ -1945,6 +1945,14 @@ public class ManagerImpl implements Manager {
  
      @Override
      public InputStream retrieveAttachment(final String id) throws IOException {
@@ -162,7 +162,7 @@ index a06ab57..bde9bad 100644
  
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 new file mode 100644
-index 0000000..0b20a55
+index 00000000..0b20a553
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/HistoryAttachmentTest.java
 @@ -0,0 +1,105 @@

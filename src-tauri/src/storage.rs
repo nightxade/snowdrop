@@ -95,7 +95,7 @@ fn legacy_signal_cli_dir(app_data_dir: &Path) -> PathBuf {
 /// [`StorageService::finish_erase`], but never by sign-out: erasing wipes
 /// everything Snowdrop manages here, while signing out only ends an account
 /// session and must leave the installed binary alone so the next sign-in
-/// doesn't have to re-download ~114 MB.
+/// doesn't have to re-download ~123 MB.
 fn bin_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("bin")
 }

@@ -1,15 +1,12 @@
 # signal-service-java unknown-fields hook
 
 Base: [Turasa/libsignal-service-java](https://github.com/Turasa/libsignal-service-java), tag
-`v2.15.3_unofficial_153`, commit `d1b477f1339a1aaf2de4c8a6dff9ef52851fe3b0` (GPG-signed by AsamK,
-verified). This is the exact source for the jar signal-cli v0.14.8 depends on: its coordinate is
-`com.github.turasa:signal-service-java:2.15.3_unofficial_153`, published from this repository's
+`v2.15.3_unofficial_158`, commit `4a99b732a1049463e522fa41ebc58dd7aed3ad96` (GPG-signed with
+the key that signed the earlier tags; the signature itself was not checked). This is the source for the jar
+signal-cli v0.14.11 depends on: its coordinate is
+`com.github.turasa:signal-service-java:2.15.3_unofficial_158`, published from this repository's
 `:lib:libsignal-service` Gradle module (its `build.gradle.kts` sets `publications.mavenJava.pom.
-artifactId = "signal-service-java"`). Confirmed against the cached jar's own POM
-(`~/.gradle/caches/modules-2/files-2.1/com.github.turasa/signal-service-java/2.15.3_unofficial_153/
-.../signal-service-java-2.15.3_unofficial_153.pom`): groupId, artifactId, version, licence
-(`GPLv3`), and the three listed developers (Moxie Marlinspike, Sebastian Scheibner, Tilman
-Hoffbauer) match this tag's own POM declaration verbatim. (signal-cli's own `libs.versions.toml`
+artifactId = "signal-service-java"`). (signal-cli's own `libs.versions.toml`
 actually depends on the sibling `com.github.turasa:signal-network` artifact from the same
 repository, which in turn depends on `signal-service-java` at the same version — see "Why
 `signal-network` and not `signal-service-java` directly" below.)
@@ -48,7 +45,7 @@ unknown-field slot before this patch.
 Files touched:
 
 - `lib/libsignal-service/build.gradle.kts` — bumps only this module's own published version to
-  `2.15.3_unofficial_153-snowdrop.4`. Its sibling modules (`core:network`, `core:util-jvm`,
+  `2.15.3_unofficial_158-snowdrop.4`. Its sibling modules (`core:network`, `core:util-jvm`,
   `core:models-jvm`), which this module depends on, keep the stock upstream version and are
   resolved from the normal `com.github.turasa` Maven coordinates — this patch republishes only
   the one jar it actually touches.
@@ -78,7 +75,7 @@ by hand:
 ```sh
 git clone https://github.com/Turasa/libsignal-service-java.git
 cd libsignal-service-java
-git checkout --detach d1b477f1339a1aaf2de4c8a6dff9ef52851fe3b0
+git checkout --detach 4a99b732a1049463e522fa41ebc58dd7aed3ad96
 git apply /path/to/snowdrop/patches/signal-service-java/0001-snowdrop-unknown-fields-hook.patch
 
 export JAVA_HOME=/path/to/jdk-25
@@ -91,7 +88,7 @@ export SNOWDROP_SIGNAL_SERVICE_REPO=/path/to/a/local/maven/repo/dir
 ```
 
 This publishes the jar, sources, javadoc and Gradle module metadata to
-`$SNOWDROP_SIGNAL_SERVICE_REPO/com/github/turasa/signal-service-java/2.15.3_unofficial_153-snowdrop.4/`
+`$SNOWDROP_SIGNAL_SERVICE_REPO/com/github/turasa/signal-service-java/2.15.3_unofficial_158-snowdrop.4/`
 — a plain directory repo under this patch set's own work tree
 (`patches/signal-service-java/.work/m2repo` when driven by `scripts/build-signal-cli.sh`), never
 the shared `~/.m2` (`mavenLocal()`), so this never leaks into unrelated Gradle/Maven builds on the
@@ -100,7 +97,7 @@ target — it's Snowdrop build plumbing, kept out of the semantic patch, since i
 `PublishingExtension` from the outside rather than editing this module's own `build.gradle.kts`.
 
 `patches/signal-cli`'s own `lib/build.gradle.kts` patch then points at this jar: set
-`SNOWDROP_SIGNAL_SERVICE_VERSION=2.15.3_unofficial_153-snowdrop.4` and
+`SNOWDROP_SIGNAL_SERVICE_VERSION=2.15.3_unofficial_158-snowdrop.4` and
 `SNOWDROP_SIGNAL_SERVICE_REPO` (the same directory) when building signal-cli, and its Gradle
 dependency substitution does the rest. See `patches/signal-cli/README.md`.
 
@@ -178,12 +175,12 @@ but attachment deletes). The published version moves to `snowdrop.4` with it (th
 ## Verification performed
 
 - `./gradlew :lib:libsignal-service:test` (strict dependency verification): full
-  module suite, 648 tests, 0 failures, 0 errors, 7 skipped (includes the 3 new tests in
+  module suite, 734 tests, 0 failures, 0 errors, 7 skipped (includes the 3 new tests in
   `SignalServiceDataMessageUnknownFieldsTest`; `0003` adds 4 more in
   `SignalServiceContentMessageRequestResponseTest`, run on their own).
 - Published the jar to a scratch local repo and inspected the generated POM: confirms the jar
   gets the bumped version while `core-network`/`util-jvm`/`models-jvm` stay at the stock
-  `2.15.3_unofficial_153`.
+  `2.15.3_unofficial_158`.
 - Not verified: an actual send/receive round trip against Signal's servers (no test account
   available in this environment) — covered instead by `patches/signal-cli`'s own tests and the
   `scripts/build-signal-cli.sh --test` run, and ultimately by the user's own real-phone check

@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/ProvisioningManager.java b/lib/src/main/java/org/asamk/signal/manager/ProvisioningManager.java
-index 09a329f..ffe49e9 100644
+index bcff5ac0..ef61f7eb 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/ProvisioningManager.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/ProvisioningManager.java
 @@ -8,6 +8,9 @@ import java.util.concurrent.TimeoutException;
@@ -11,10 +11,10 @@ index 09a329f..ffe49e9 100644
 +
      URI getDeviceLinkUri() throws TimeoutException, IOException;
  
-     String finishDeviceLink(String deviceName) throws IOException, TimeoutException, UserAlreadyExistsException;
+     /**
 diff --git a/lib/src/main/java/org/asamk/signal/manager/history/LinkHistoryTransfer.java b/lib/src/main/java/org/asamk/signal/manager/history/LinkHistoryTransfer.java
 new file mode 100644
-index 0000000..d8223e4
+index 00000000..d8223e4c
 --- /dev/null
 +++ b/lib/src/main/java/org/asamk/signal/manager/history/LinkHistoryTransfer.java
 @@ -0,0 +1,74 @@
@@ -93,10 +93,10 @@ index 0000000..d8223e4
 +    }
 +}
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-index 744c7de..2bdb7d1 100644
+index d1163b84..bb35a756 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ManagerImpl.java
-@@ -181,6 +181,43 @@ public class ManagerImpl implements Manager {
+@@ -179,6 +179,43 @@ public class ManagerImpl implements Manager {
      }
  
  
@@ -141,10 +141,10 @@ index 744c7de..2bdb7d1 100644
  
      private SignalAccount account;
 diff --git a/lib/src/main/java/org/asamk/signal/manager/internal/ProvisioningManagerImpl.java b/lib/src/main/java/org/asamk/signal/manager/internal/ProvisioningManagerImpl.java
-index 65da23e..20d4970 100644
+index 4bd038d6..3cc468b2 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/internal/ProvisioningManagerImpl.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/internal/ProvisioningManagerImpl.java
-@@ -79,6 +79,11 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
+@@ -81,6 +81,11 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
      private final Consumer<Manager> newManagerListener;
      private final AccountsStore accountsStore;
  
@@ -156,16 +156,16 @@ index 65da23e..20d4970 100644
      private final String password;
      private final CompletableFuture<String> urlFuture = new CompletableFuture<>();
      private final CompletableFuture<SecondaryProvisioningCipher.ProvisioningDecryptResult<ProvisionMessage>> messageFuture = new CompletableFuture<>();
-@@ -100,7 +105,7 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
-         final IdentityKeyPair tempIdentityKey = KeyUtils.generateIdentityKeyPair();
+@@ -101,7 +106,7 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
+ 
          password = KeyUtils.createPassword();
  
 -        socketHandle = ProvisioningSocket.Companion.start(new ProvisioningSocket.Mode.Link(false),
 +        socketHandle = ProvisioningSocket.Companion.start(new ProvisioningSocket.Mode.Link(true),
-                 tempIdentityKey,
                  serviceEnvironmentConfig.signalServiceConfiguration(),
                  (id, t) -> {
-@@ -264,6 +269,14 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
+                     urlFuture.completeExceptionally(t);
+@@ -259,6 +264,14 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
                      logger.error("Failed to refresh pre keys.", e);
                  }
  
@@ -180,8 +180,8 @@ index 65da23e..20d4970 100644
                  logger.debug("Requesting sync data");
                  try {
                      m.requestAllSyncData();
-@@ -296,6 +309,32 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
-         }
+@@ -356,6 +369,32 @@ public class ProvisioningManagerImpl implements ProvisioningManager, Closeable {
+                         preKeys.getLastResortKyberPreKey());
      }
  
 +    /** The history import, as {@link #runHistoryImport} runs it. */
@@ -215,7 +215,7 @@ index 65da23e..20d4970 100644
          socketHandle.close();
 diff --git a/lib/src/test/java/org/asamk/signal/manager/history/LinkHistoryTransferTest.java b/lib/src/test/java/org/asamk/signal/manager/history/LinkHistoryTransferTest.java
 new file mode 100644
-index 0000000..6be852c
+index 00000000..6be852c2
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/history/LinkHistoryTransferTest.java
 @@ -0,0 +1,139 @@
@@ -360,7 +360,7 @@ index 0000000..6be852c
 +}
 diff --git a/lib/src/test/java/org/asamk/signal/manager/internal/ProvisioningManagerImplHistoryImportTest.java b/lib/src/test/java/org/asamk/signal/manager/internal/ProvisioningManagerImplHistoryImportTest.java
 new file mode 100644
-index 0000000..d983f96
+index 00000000..d983f960
 --- /dev/null
 +++ b/lib/src/test/java/org/asamk/signal/manager/internal/ProvisioningManagerImplHistoryImportTest.java
 @@ -0,0 +1,35 @@
@@ -400,33 +400,36 @@ index 0000000..d983f96
 +    }
 +}
 diff --git a/src/main/java/org/asamk/signal/commands/FinishLinkCommand.java b/src/main/java/org/asamk/signal/commands/FinishLinkCommand.java
-index c928261..58c85dc 100644
+index 8a8f8454..2b2ae54a 100644
 --- a/src/main/java/org/asamk/signal/commands/FinishLinkCommand.java
 +++ b/src/main/java/org/asamk/signal/commands/FinishLinkCommand.java
-@@ -73,10 +73,10 @@ public class FinishLinkCommand implements JsonRpcMultiCommand<FinishLinkCommand.
-                     + "\" before trying again.");
+@@ -74,10 +74,12 @@ public class FinishLinkCommand implements JsonRpcMultiCommand<FinishLinkCommand.
          }
  
--        jsonWriter.write(new JsonFinishLink(number));
-+        jsonWriter.write(new JsonFinishLink(number, provisioningManager.getHistoryTransferStatus()));
+         final var manager = m.getManager(identifier);
+-        jsonWriter.write(new JsonFinishLink(manager.getSelfNumber(), manager.getSelfACI()));
++        jsonWriter.write(new JsonFinishLink(manager.getSelfNumber(),
++                manager.getSelfACI(),
++                provisioningManager.getHistoryTransferStatus()));
      }
  
      public record FinishLinkParams(String deviceLinkUri, String deviceName) {}
  
--    private record JsonFinishLink(String number) {}
-+    private record JsonFinishLink(String number, String historyTransfer) {}
+-    private record JsonFinishLink(String number, String aci) {}
++    private record JsonFinishLink(String number, String aci, String historyTransfer) {}
  }
 diff --git a/src/test/java/org/asamk/signal/commands/FinishLinkHistoryCommandTest.java b/src/test/java/org/asamk/signal/commands/FinishLinkHistoryCommandTest.java
 new file mode 100644
-index 0000000..bac34a6
+index 00000000..e2673757
 --- /dev/null
 +++ b/src/test/java/org/asamk/signal/commands/FinishLinkHistoryCommandTest.java
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,45 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package org.asamk.signal.commands;
 +
 +import org.asamk.signal.manager.MultiAccountManager;
 +import org.asamk.signal.manager.ProvisioningManager;
++import org.asamk.signal.testutil.ManagerMock;
 +import org.junit.jupiter.api.Test;
 +import java.lang.reflect.Proxy;
 +import java.util.concurrent.atomic.AtomicReference;
@@ -445,6 +448,10 @@ index 0000000..bac34a6
 +            var manager = (MultiAccountManager) Proxy.newProxyInstance(
 +                    MultiAccountManager.class.getClassLoader(), new Class<?>[]{MultiAccountManager.class},
 +                    (proxy, method, args) -> {
++                        if (method.getName().equals("getManager")) {
++                            assertEquals("+15550000001", args[0]);
++                            return ManagerMock.create("+15550000001");
++                        }
 +                        assertEquals("getProvisioningManagerFor", method.getName());
 +                        return provisioner;
 +                    });

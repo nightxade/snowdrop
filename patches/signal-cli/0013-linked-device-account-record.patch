@@ -1,5 +1,5 @@
 diff --git a/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java b/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
-index 8438cdb..168f71f 100644
+index fe545636..e27eb978 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/helper/StorageHelper.java
 @@ -449,7 +449,8 @@ public class StorageHelper {
@@ -23,7 +23,7 @@ index 8438cdb..168f71f 100644
              }
              case ManifestRecord.Identifier.Type.STICKER_PACK -> {
 diff --git a/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java b/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
-index 357fd6a..3a36ffd 100644
+index a9d9cbf8..57af33ff 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/syncStorage/AccountRecordProcessor.java
 @@ -55,7 +55,8 @@ public class AccountRecordProcessor extends DefaultStorageRecordProcessor<Signal
@@ -113,7 +113,7 @@ index 357fd6a..3a36ffd 100644
      }
  }
 diff --git a/lib/src/main/java/org/asamk/signal/manager/syncStorage/StorageSyncModels.java b/lib/src/main/java/org/asamk/signal/manager/syncStorage/StorageSyncModels.java
-index d1a7736..b068c35 100644
+index 073acb72..e65fdd26 100644
 --- a/lib/src/main/java/org/asamk/signal/manager/syncStorage/StorageSyncModels.java
 +++ b/lib/src/main/java/org/asamk/signal/manager/syncStorage/StorageSyncModels.java
 @@ -61,7 +61,8 @@ public final class StorageSyncModels {
@@ -173,7 +173,7 @@ index d1a7736..b068c35 100644
          final var address = recipient.getAddress();
          final var aciPresent = address.aci().isPresent();
 diff --git a/lib/src/test/java/org/asamk/signal/manager/syncStorage/StorageRecordProcessorTest.java b/lib/src/test/java/org/asamk/signal/manager/syncStorage/StorageRecordProcessorTest.java
-index 1ce68a0..ff20b17 100644
+index 1ce68a07..ff20b17f 100644
 --- a/lib/src/test/java/org/asamk/signal/manager/syncStorage/StorageRecordProcessorTest.java
 +++ b/lib/src/test/java/org/asamk/signal/manager/syncStorage/StorageRecordProcessorTest.java
 @@ -1,11 +1,21 @@
