@@ -11,12 +11,12 @@ use snowdrop_domain::time::HOUR;
 use snowdrop_domain::{Message, MessageId};
 
 /// The oldest go first beyond this.
-const MAX: usize = 2_000;
+pub(super) const MAX: usize = 2_000;
 /// A burst about one person's old messages, common right after linking, pushes out that person's
 /// own and not everyone else's.
-const MAX_PER_AUTHOR: usize = 500;
+pub(super) const MAX_PER_AUTHOR: usize = 500;
 /// As long as Signal Desktop waits.
-const TTL: Millis = 24 * HOUR;
+pub(super) const TTL: Millis = 24 * HOUR;
 
 pub type Op = Rc<dyn Fn(&mut Message)>;
 

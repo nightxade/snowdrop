@@ -308,6 +308,11 @@ impl Ui {
         self.open.get(place)
     }
 
+    /// It is the chat left open in some place, on screen or not.
+    pub fn is_open_anywhere(&self, chat: &ConversationId) -> bool {
+        self.open.values().any(|open| open == chat)
+    }
+
     /// The chat on screen.
     pub fn selected(&self) -> Option<&ConversationId> {
         self.open_in(&self.place)

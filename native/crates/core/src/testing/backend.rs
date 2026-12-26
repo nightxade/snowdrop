@@ -7,15 +7,16 @@ use std::rc::Rc;
 
 use async_trait::async_trait;
 use futures_channel::oneshot;
-use snowdrop_domain::ConversationId;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
 use snowdrop_domain::ids::Millis;
+use snowdrop_domain::{ContactId, ConversationId};
 
 use super::give_way;
 use crate::backend::{
-    ChatBackend, EditInput, EditResult, Event, Features, HistoryPage, HistoryQuery, MessageRef,
-    PhonePrivacy, PhonePrivacyChange, ReactInput, ReadSummary, SendInput, SendResult,
+    ArchiveRef, ArchiveState, ChatBackend, EditInput, EditResult, Event, Features, GroupChange,
+    HistoryPage, HistoryQuery, MessageRef, NewGroup, PhonePrivacy, PhonePrivacyChange,
+    ProfileUpdate, ReactInput, ReadSummary, RequestAnswer, SafetyNumber, SendInput, SendResult,
 };
 use crate::emitter::{Emitter, Subscription};
 use crate::error::{Error, ErrorKind, Result};
@@ -89,8 +90,20 @@ pub struct FakeBackend {
     pub react: Answers<()>,
     pub delete: Answers<()>,
     pub mark_read: Answers<Option<ReadSummary>>,
+    pub archive_state: Answers<Vec<ArchiveState>>,
+    pub archive_has_outgoing: Answers<bool>,
     pub phone_privacy: Answers<PhonePrivacy>,
     pub update_phone_privacy: Answers<()>,
+    pub answer_request: Answers<()>,
+    pub set_blocked: Answers<()>,
+    pub leave_group: Answers<()>,
+    pub update_group: Answers<()>,
+    pub create_group: Answers<Option<Conversation>>,
+    pub safety_number: Answers<Option<SafetyNumber>>,
+    pub verify_identity: Answers<()>,
+    pub approve_identity: Answers<()>,
+    pub update_profile: Answers<Contact>,
+    pub delete_attachments: Answers<()>,
 }
 
 impl FakeBackend {
@@ -120,8 +133,20 @@ impl FakeBackend {
             react: Answers::default(),
             delete: Answers::default(),
             mark_read: Answers::default(),
+            archive_state: Answers::default(),
+            archive_has_outgoing: Answers::default(),
             phone_privacy: Answers::default(),
             update_phone_privacy: Answers::default(),
+            answer_request: Answers::default(),
+            set_blocked: Answers::default(),
+            leave_group: Answers::default(),
+            update_group: Answers::default(),
+            create_group: Answers::default(),
+            safety_number: Answers::default(),
+            verify_identity: Answers::default(),
+            approve_identity: Answers::default(),
+            update_profile: Answers::default(),
+            delete_attachments: Answers::default(),
         })
     }
 
@@ -142,6 +167,12 @@ impl FakeBackend {
 
 fn names(messages: &[MessageRef]) -> String {
     let names: Vec<_> = messages.iter().map(|m| m.id().to_string()).collect();
+    names.join(",")
+}
+
+fn archive_names(messages: &[ArchiveRef]) -> String {
+    let mut names: Vec<_> = messages.iter().map(|m| m.id.to_string()).collect();
+    names.sort();
     names.join(",")
 }
 
@@ -185,6 +216,7 @@ impl ChatBackend for FakeBackend {
     }
 
     async fn conversations(&self) -> Result<Vec<Conversation>> {
+        self.note("conversations".into());
         self.conversations.get().await
     }
 
@@ -237,6 +269,21 @@ impl ChatBackend for FakeBackend {
         self.history.get().await
     }
 
+    async fn archive_has_outgoing(&self, chat: &ConversationId) -> Result<bool> {
+        self.note(format!("wrote in {chat}?"));
+        self.archive_has_outgoing.get().await
+    }
+
+    async fn mark_archive_read(&self, messages: &[ArchiveRef]) -> Result<Vec<ArchiveState>> {
+        self.note(format!("start countdowns {}", archive_names(messages)));
+        self.archive_state.get().await
+    }
+
+    async fn archive_state(&self, messages: &[ArchiveRef]) -> Result<Vec<ArchiveState>> {
+        self.note(format!("ask countdowns {}", archive_names(messages)));
+        self.archive_state.get().await
+    }
+
     async fn phone_privacy(&self) -> Result<PhonePrivacy> {
         self.note("phone privacy".into());
         self.phone_privacy.get().await
@@ -245,5 +292,59 @@ impl ChatBackend for FakeBackend {
     async fn update_phone_privacy(&self, change: PhonePrivacyChange) -> Result<()> {
         self.note(format!("set {change:?}"));
         self.update_phone_privacy.get().await
+    }
+
+    async fn answer_request(&self, chat: &ConversationId, answer: RequestAnswer) -> Result<()> {
+        self.note(format!("answer {chat} {answer:?}"));
+        self.answer_request.get().await
+    }
+
+    async fn set_blocked(&self, chat: &ConversationId, blocked: bool) -> Result<()> {
+        self.note(format!("blocked {chat} {blocked}"));
+        self.set_blocked.get().await
+    }
+
+    async fn leave_group(&self, chat: &ConversationId, new_admins: &[ContactId]) -> Result<()> {
+        let admins: Vec<_> = new_admins.iter().map(ContactId::as_str).collect();
+        self.note(format!("leave {chat} {}", admins.join(",")));
+        self.leave_group.get().await
+    }
+
+    async fn update_group(&self, chat: &ConversationId, change: GroupChange) -> Result<()> {
+        self.note(format!("group {chat} {change:?}"));
+        self.update_group.get().await
+    }
+
+    /// The group is the scripted one; with none scripted it fails.
+    async fn create_group(&self, group: NewGroup) -> Result<Conversation> {
+        self.note(format!("create {group:?}"));
+        let made = self.create_group.get().await?;
+        made.ok_or_else(|| Error::new(ErrorKind::Internal, "no answer set"))
+    }
+
+    async fn safety_number(&self, contact: &ContactId) -> Result<Option<SafetyNumber>> {
+        self.note(format!("safety number {contact}"));
+        self.safety_number.get().await
+    }
+
+    async fn verify_identity(&self, contact: &ContactId, digits: &str) -> Result<()> {
+        self.note(format!("verify {contact} {digits}"));
+        self.verify_identity.get().await
+    }
+
+    async fn approve_identity(&self, contact: &ContactId) -> Result<()> {
+        self.note(format!("approve {contact}"));
+        self.approve_identity.get().await
+    }
+
+    async fn update_profile(&self, profile: ProfileUpdate) -> Result<Contact> {
+        self.note(format!("profile {profile:?}"));
+        self.update_profile.get().await
+    }
+
+    /// Noted whether or not it works.
+    async fn delete_attachments(&self, ids: &[String]) -> Result<usize> {
+        self.note(format!("delete attachments {}", ids.join(",")));
+        self.delete_attachments.get().await.map(|()| ids.len())
     }
 }

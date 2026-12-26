@@ -95,6 +95,35 @@ pub struct Conversation {
     pub member_labels: Option<BTreeMap<ContactId, GroupMemberLabel>>,
 }
 
+impl Conversation {
+    /// A chat with one person, in which nothing has happened.
+    pub fn direct(me: &ContactId, peer: &ContactId, title: impl Into<String>) -> Self {
+        Self {
+            id: ConversationId::direct(peer),
+            kind: ConversationKind::Direct,
+            title: title.into(),
+            description: None,
+            avatar_url: None,
+            avatar_version: None,
+            member_ids: vec![me.clone(), peer.clone()],
+            admin_ids: Vec::new(),
+            expire_timer_sec: 0,
+            last_activity_at: 0,
+            history_archived: false,
+            history_has_messages: false,
+            history_unreadable: false,
+            blocked: false,
+            left: false,
+            pending_member_ids: None,
+            requesting_member_ids: None,
+            banned_ids: None,
+            permissions: None,
+            invite_link: None,
+            member_labels: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MuteState {
     #[default]
