@@ -32,6 +32,22 @@ Still open, to be decided by a trial:
 - Dates in some languages (German, Dutch, Japanese, Portuguese and others): the same words, but a different order or
   padding. English is identical. The list is `KNOWN_DIFFERENCES` in `crates/domain/tests/time.rs`.
 
+## How the services work
+
+- **One session, one owner.** What runs while connected (the event queue, timers, receipts on their way, background
+  checks) belongs to a `Session` value. Stopping waits for the queue and briefly for receipts, then drops it, and
+  dropping cancels. The TypeScript's generation counters are not ported: late work of an older session cannot exist.
+- **One queue for events.** An event is finished, history included, before the next starts. Status, typing, contacts
+  and the phone's privacy settings skip the queue. During the first sync the queue holds everything back.
+- **Network calls never run in the queue.** Receipts have an ordered line of their own.
+- **History runs on one worker thread.** A service hands it a closure and awaits the answer; reading and writing that
+  belong together go in one closure. No store is borrowed across an `await`.
+- **Order inside an event is behaviour.** What the user can see (window, preview, badge, notification) changes in the
+  same order as in the TypeScript.
+- **Proof.** Scenarios are recorded from the TypeScript: backend events, the user's actions and the clock moving, in
+  random but repeatable order. After each step the visible state and every call to the backend are written down, and
+  the Rust services must give the same. The TypeScript's own service tests are ported where a scenario misses a case.
+
 ## Milestones
 
 Each ends with its tests passing. Nothing counts as done because it compiles.
