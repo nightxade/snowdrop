@@ -10,6 +10,7 @@ pub mod deleted_messages;
 pub mod directory;
 pub mod early;
 pub mod expiry;
+mod first_sync;
 pub mod groups;
 pub mod held_ops;
 pub mod held_receipts;
@@ -23,6 +24,7 @@ pub mod profile;
 pub mod queue;
 pub mod read_state;
 pub mod sent_markers;
+pub mod sync;
 pub mod system_line;
 
 pub use app::{App, Stores};
