@@ -394,6 +394,28 @@ impl Local {
             .or_insert(at);
     }
 
+    /// Accepted as of `at` at the earliest: [`Self::mark_accepted`] alone keeps the first time,
+    /// and a later answer must win over an older replayed one.
+    pub fn stamp_accepted(&mut self, chat: &ConversationId, at: Millis) {
+        self.mark_accepted(chat, at);
+        if self.accepted_at(chat).is_some_and(|held| held < at) {
+            Rc::make_mut(&mut self.accepted_chats).insert(chat.clone(), at);
+        }
+    }
+
+    pub fn accepted_at(&self, chat: &ConversationId) -> Option<Millis> {
+        self.accepted_chats.get(chat).copied()
+    }
+
+    pub fn deleted_at(&self, chat: &ConversationId) -> Option<Millis> {
+        self.deleted_chats.get(chat).copied()
+    }
+
+    /// The deleted message requests still hidden.
+    pub fn deleted_chats(&self) -> impl Iterator<Item = &ConversationId> {
+        self.deleted_chats.keys()
+    }
+
     /// Hides a deleted message request. A chat that is gone keeps nothing: not its draft, mute,
     /// archive, pin or unread reactions.
     pub fn mark_deleted(&mut self, chat: &ConversationId, at: Millis) {

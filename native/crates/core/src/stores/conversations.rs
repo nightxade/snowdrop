@@ -101,7 +101,7 @@ impl Conversations {
     }
 
     /// Every chat, in the order first seen.
-    pub fn all(&self) -> impl Iterator<Item = &Rc<Conversation>> {
+    pub fn all(&self) -> impl Iterator<Item = &Rc<Conversation>> + Clone {
         self.by_id.values()
     }
 

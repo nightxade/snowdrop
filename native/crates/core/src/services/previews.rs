@@ -30,18 +30,24 @@ pub async fn take_out(app: &App, gone: &[Message]) -> Result<()> {
         gone.iter().for_each(take_off);
     }
     for chat in chats {
-        let shown = stores
-            .conversations
-            .get()
-            .last_message(chat)
-            .map(|m| m.id.clone());
-        if let Some(shown) = shown.filter(|id| ids.contains(id)) {
-            let next = newest(app, chat).await?;
-            stores
-                .conversations
-                .update(|c| c.replace_latest(chat, &shown, next));
+        let shown = shown(app, chat).filter(|id| ids.contains(id));
+        if let Some(shown) = shown {
+            replace(app, chat, &shown).await?;
         }
     }
+    Ok(())
+}
+
+fn shown(app: &App, chat: &ConversationId) -> Option<MessageId> {
+    let conversations = app.stores.conversations.get();
+    conversations.last_message(chat).map(|m| m.id.clone())
+}
+
+/// `gone` is no longer in the history: where it was the preview, the newest that remains is.
+pub async fn replace(app: &App, chat: &ConversationId, gone: &MessageId) -> Result<()> {
+    let next = newest(app, chat).await?;
+    let conversations = &app.stores.conversations;
+    conversations.update(|c| c.replace_latest(chat, gone, next));
     Ok(())
 }
 
@@ -49,12 +55,7 @@ pub async fn take_out(app: &App, gone: &[Message]) -> Result<()> {
 /// a copy of it synced from the server was shown as the newest.
 pub async fn settle_after_send(app: &App, sent: &Message) -> Result<()> {
     let chat = &sent.conversation_id;
-    let shows_it = {
-        let conversations = app.stores.conversations.get();
-        conversations
-            .last_message(chat)
-            .is_some_and(|m| m.id == sent.id)
-    };
+    let shows_it = shown(app, chat).as_ref() == Some(&sent.id);
     if shows_it
         && let Some(newest) = newest(app, chat).await?
         && newest.id != sent.id
@@ -76,7 +77,7 @@ pub fn follow(app: &App, chat: &ConversationId, id: &MessageId, change: impl FnO
     }
 }
 
-async fn newest(app: &App, chat: &ConversationId) -> Result<Option<Rc<Message>>> {
+pub(super) async fn newest(app: &App, chat: &ConversationId) -> Result<Option<Rc<Message>>> {
     let chat = chat.clone();
     let newest = app.archive.run(move |h| h.latest_preview(&chat)).await?;
     Ok(newest.map(Rc::new))

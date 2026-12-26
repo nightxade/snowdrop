@@ -1,7 +1,7 @@
 //! What happens: events become state, and what the user does goes out.
 
-mod app;
 pub mod account_snapshot;
+mod app;
 pub mod attachment_cleanup;
 pub mod catch_up;
 pub mod contact_lines;
