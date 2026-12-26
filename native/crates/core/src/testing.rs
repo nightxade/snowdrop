@@ -11,6 +11,7 @@ use futures_executor::{LocalPool, LocalSpawner};
 use futures_util::future::LocalBoxFuture;
 use futures_util::task::LocalSpawnExt;
 use snowdrop_domain::ids::Millis;
+use snowdrop_domain::{ContactId, ConversationId, Message, Seq};
 
 use crate::runtime::{Platform, Runtime};
 
@@ -125,5 +126,15 @@ impl TestRuntime {
                 - self.timers.now.get();
             self.advance(Duration::from_millis(wait.unsigned_abs()));
         }
+    }
+}
+
+/// A message in the chat `group:default`. Its place is its send time, so tests can think in that
+/// alone.
+pub fn message(author: &str, sent_at: Millis) -> Message {
+    let chat = ConversationId::group("default");
+    Message {
+        seq: i32::try_from(sent_at).ok().map(Seq::from),
+        ..Message::new(chat, ContactId::from(author), sent_at)
     }
 }

@@ -7,6 +7,7 @@ pub mod backend;
 pub mod emitter;
 pub mod error;
 pub mod runtime;
+pub mod services;
 pub mod store;
 pub mod stores;
 #[cfg(feature = "testing")]

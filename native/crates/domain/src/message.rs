@@ -352,6 +352,54 @@ pub struct Message {
     pub nonce: Option<String>,
 }
 
+impl Message {
+    /// An empty message from someone else, received as it was sent.
+    pub fn new(conversation_id: ConversationId, author_id: ContactId, sent_at: Millis) -> Self {
+        Self {
+            id: MessageId::new(&author_id, sent_at),
+            conversation_id,
+            author_id,
+            sent_at,
+            received_at: sent_at,
+            seq: None,
+            body: String::new(),
+            ranges: Vec::new(),
+            quote: None,
+            attachments: Vec::new(),
+            previews: None,
+            custom_emoji: None,
+            unshown_attachment_ids: None,
+            sent_emoji: None,
+            sticker: None,
+            poll: None,
+            reactions: Vec::new(),
+            reaction_removals: None,
+            phone_unread: false,
+            edits: None,
+            edited_at: None,
+            deleted: false,
+            deleted_by: None,
+            expires_at: None,
+            expires_after_read_ms: None,
+            history_cursor: None,
+            status: MessageStatus::Read,
+            kind: MessageKind::Normal,
+            system_text: None,
+            system_action: None,
+            pinned: None,
+            previewless: false,
+            view_once: false,
+            failed_recipients: None,
+            failure_reason: None,
+            send_unconfirmed: false,
+            send_started: false,
+            blocked_by_identity: None,
+            receipts: None,
+            nonce: None,
+        }
+    }
+}
+
 #[allow(
     clippy::trivially_copy_pass_by_ref,
     reason = "serde calls it with a reference"
