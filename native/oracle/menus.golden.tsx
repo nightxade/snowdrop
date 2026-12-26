@@ -6,6 +6,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { isValidElement, type ReactNode } from 'react';
 import { afterEach, test, vi } from 'vitest';
+import { openChatFollowsSpace } from '@/app/openChatFollowsSpace';
 import type { Conversation, ConversationId } from '@/core/domain';
 import { createStores, HOME, type SpacesData, type Stores } from '@/core/stores';
 import { useConversationMenu } from '@/ui/features/conversation';
@@ -147,6 +148,8 @@ test('menus', async () => {
 
 async function play(run: Run) {
   const stores = createStores({ spaces: run.spaces });
+  // As the app wires them.
+  openChatFollowsSpace(stores);
   let made = 0;
   vi.spyOn(crypto, 'randomUUID').mockImplementation(
     () => `made-${(made += 1)}` as `${string}-${string}-${string}-${string}-${string}`,

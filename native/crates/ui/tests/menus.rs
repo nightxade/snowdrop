@@ -7,22 +7,10 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{OPEN_ROW, ROW, demo, picture, row, texts};
+use common::{ITEM, OPEN_ROW, ROW, demo, item, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const ITEM: &str = ".menu-item";
 const TITLE: &str = ".sd-conversation-row .title";
-
-/// The entry with this label.
-fn item(app: &mut App<'_>, label: &str) -> Node {
-    let labels = app.wait_until(".menu-item .text", |texts| {
-        texts.iter().any(|text| text.text.as_deref() == Some(label))
-    });
-    let at = labels
-        .iter()
-        .position(|text| text.text.as_deref() == Some(label));
-    app.find(ITEM).unwrap().swap_remove(at.unwrap())
-}
 
 fn wait_for_focus(app: &mut App<'_>, label: &str) {
     app.wait_until(".menu-item", |items| items.iter().any(|item| item.focused));

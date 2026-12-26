@@ -62,3 +62,18 @@ scrolledwindow overshoot {
   border-radius: 99px;
   background: var(--snowdrop-accent);
 }
+
+text > selection {
+  background: var(--snowdrop-accent-soft);
+}
+
+text > placeholder {
+  color: var(--snowdrop-text-faint);
+}
+
+/* The look has its own marks for these. */
+.check-row > check,
+.hue-choice > radio {
+  -gtk-icon-size: 0;
+  outline: none;
+}

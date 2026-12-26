@@ -50,4 +50,6 @@ These are in both. Changing one is a decision of its own.
 - A click outside an open menu only closes it. On the web, one outside a right-click menu also does what it would do.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
 - The title bar and the tooltips are GTK's.
+- In the list of chats a space can have, the headings scroll along with the rows.
+- A name can have 40 characters; on the web an emoji counts as two or more of them.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.

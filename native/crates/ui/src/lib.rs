@@ -2,20 +2,25 @@
 //! user does is passed on.
 
 mod context;
+mod controls;
+mod dialogs;
 mod fonts;
 mod icon;
 mod keyed;
 mod keys;
 mod menu;
+mod modal;
 mod navigation;
 mod parts;
 mod platform;
 mod rail;
 mod roving;
 mod sidebar;
+mod stage;
 mod style;
 mod toasts;
 mod window;
+mod wrap;
 
 pub use platform::runtime;
 pub use window::{Options, Window};

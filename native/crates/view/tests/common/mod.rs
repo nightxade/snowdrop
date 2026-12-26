@@ -1,5 +1,7 @@
 //! The changes the oracle's made-up runs are made of (`native/oracle/sidebar-play.ts`).
 
+pub mod app;
+
 use std::rc::Rc;
 
 use serde::Deserialize;

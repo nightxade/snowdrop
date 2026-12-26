@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+indexmap = "2"
 snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true

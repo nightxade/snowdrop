@@ -11,6 +11,7 @@ use std::process::Command;
 use snowdrop_journey::{App, Display, Node};
 
 pub const ROW: &str = ".sd-conversation-row";
+pub const ITEM: &str = ".menu-item";
 pub const OPEN_ROW: &str = ".sd-conversation-row.data-selected .title";
 
 pub fn demo(display: &Display) -> App<'_> {
@@ -44,9 +45,22 @@ pub fn row(app: &mut App<'_>, title: &str) -> Node {
     app.find(ROW).unwrap().swap_remove(at.unwrap())
 }
 
+/// The entry of the open menu with this label.
+pub fn item(app: &mut App<'_>, label: &str) -> Node {
+    let labels = app.wait_until(".menu-item .text", |texts| {
+        texts.iter().any(|text| text.text.as_deref() == Some(label))
+    });
+    let at = labels
+        .iter()
+        .position(|text| text.text.as_deref() == Some(label));
+    app.find(ITEM).unwrap().swap_remove(at.unwrap())
+}
+
 /// Keeps a picture, for whoever asked for them.
 pub fn picture(app: &mut App<'_>, name: &str) {
     if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
+        // What comes in has come in.
+        std::thread::sleep(std::time::Duration::from_millis(400));
         app.screenshot(&Path::new(&folder).join(name)).unwrap();
     }
 }

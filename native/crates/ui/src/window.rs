@@ -11,6 +11,7 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_view::Overview;
 
 use crate::context::Context;
+use crate::modal::Modals;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
 use crate::style::{Mark, Style};
@@ -32,6 +33,7 @@ pub struct Window {
     _commands: Vec<Entry>,
     _rail: Rail,
     _sidebar: Sidebar,
+    _modals: Modals,
     _toasts: Toasts,
 }
 
@@ -89,6 +91,8 @@ impl Window {
         shell.hook("app");
         let toasts = Toasts::new(&context);
         let above = gtk::Overlay::builder().child(&panes).build();
+        let modals = Modals::new(&context, &panes);
+        above.add_overlay(&modals.root);
         above.add_overlay(&toasts.root);
         shell.append(&above);
         root.set_child(Some(&shell));
@@ -98,6 +102,7 @@ impl Window {
             _commands: commands,
             _rail: rail,
             _sidebar: sidebar,
+            _modals: modals,
             _toasts: toasts,
         })
     }

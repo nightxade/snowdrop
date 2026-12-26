@@ -2,6 +2,7 @@
 //! widgets only have to draw, and menus with what their entries do.
 
 mod account;
+pub mod dialog;
 mod face;
 mod hold;
 mod look;

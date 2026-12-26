@@ -65,6 +65,7 @@ icons! {
     Rows = ROWS_3,
     Search = SEARCH,
     Settings = SETTINGS,
+    Sparkles = SPARKLES,
     SquarePen = SQUARE_PEN,
     Timer = TIMER,
     Trash = TRASH_2,

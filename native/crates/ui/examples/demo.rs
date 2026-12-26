@@ -1,5 +1,7 @@
 //! The window on the demo account. Nothing is stored. With `folder` the first two spaces are in a
-//! folder. It is always the same afternoon: the demo makes up its messages from the time.
+//! folder, with `slow` every call takes a while, and with `offline` the connection is lost once
+//! the chats are there. It is always the same afternoon: the demo makes up its messages from the
+//! time.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -64,6 +66,10 @@ impl Desktop for Silent {
     fn close(&self, _: &str) {}
 }
 
+fn is_asked_for(what: &str) -> bool {
+    std::env::args().any(|argument| argument == what)
+}
+
 fn main() -> glib::ExitCode {
     let application = gtk::Application::new(
         Some("local.snowdrop.demo"),
@@ -75,6 +81,7 @@ fn main() -> glib::ExitCode {
         let runtime = Runtime::new(Afternoon::new());
         let demo = Demo(snowdrop_demo::Options {
             zone: jiff::tz::TimeZone::UTC,
+            latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
             ..snowdrop_demo::Options::default()
         });
         let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(demo)]);
@@ -101,7 +108,14 @@ fn main() -> glib::ExitCode {
         runtime
             .spawn(async move {
                 app.start().await.expect("the demo starts");
-                if std::env::args().any(|argument| argument == "folder") {
+                if is_asked_for("offline") {
+                    app.app()
+                        .backend
+                        .disconnect()
+                        .await
+                        .expect("it goes offline");
+                }
+                if is_asked_for("folder") {
                     app.spaces.update(|spaces| {
                         let ids: Vec<_> = spaces.data().ordered_ids().take(2).cloned().collect();
                         let folder = spaces.create_folder(&ids[0], &ids[1], Some("Club"));

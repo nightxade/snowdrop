@@ -92,6 +92,18 @@ impl Overview {
         }
     }
 
+    /// Calls `see` with all of the stores.
+    pub(crate) fn look<T>(&self, see: impl FnOnce(&Look<'_>, &TitleOrder) -> T) -> T {
+        let Inner {
+            runtime,
+            stores,
+            spaces,
+            order,
+            ..
+        } = &*self.inner;
+        see(&Look::at(runtime, stores, spaces), order)
+    }
+
     /// The row of any chat, listed or not.
     pub fn row(&self, chat: &ConversationId) -> Option<ChatRow> {
         let Inner {

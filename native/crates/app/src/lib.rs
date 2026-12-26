@@ -2,6 +2,7 @@
 //! is given what it works with. There is no window here: that sits on top.
 
 pub mod actions;
+pub mod arrange;
 pub mod commands;
 pub mod connections;
 pub mod scope;

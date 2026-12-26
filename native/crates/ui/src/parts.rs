@@ -17,6 +17,16 @@ pub fn set_expanded(button: &gtk::Button, open: bool) {
     button.update_state(&[State::Expanded(Some(open))]);
 }
 
+/// Says whether what the button stands for is chosen.
+pub fn set_checked(button: &gtk::Button, on: bool) {
+    let on = if on {
+        gtk::AccessibleTristate::True
+    } else {
+        gtk::AccessibleTristate::False
+    };
+    button.update_state(&[State::Checked(on)]);
+}
+
 /// Text on one line that takes the room there is, and is cut short where there is too little.
 pub fn line(class: &str) -> gtk::Label {
     gtk::Label::builder()

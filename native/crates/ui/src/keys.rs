@@ -31,7 +31,7 @@ fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKe
             let focus = Focus {
                 is_typing: gtk::prelude::GtkWindowExt::focus(&window)
                     .is_some_and(|widget| is_text_field(&widget)),
-                is_dialog_open: false,
+                is_dialog_open: context.app.stores.ui.get().modal().is_some(),
             };
             let command = {
                 let settings = context.app.stores.settings.get();

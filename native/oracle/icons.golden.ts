@@ -41,6 +41,7 @@ const NAMES = [
   'rows-3',
   'search',
   'settings',
+  'sparkles',
   'square-pen',
   'timer',
   'trash-2',

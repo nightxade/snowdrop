@@ -12,7 +12,7 @@ use snowdrop_view::menu::{Choice, Entry, Glyph};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keys;
-use crate::parts::{name, row};
+use crate::parts::{name, row, set_checked};
 use crate::style::Mark;
 
 /// The class of every popover here.
@@ -561,12 +561,7 @@ fn button(label: &str, icon: Option<Glyph>, checked: Option<bool>) -> gtk::Butto
     };
     let button = item(role, &parts);
     if let Some(checked) = checked {
-        let checked = if checked {
-            gtk::AccessibleTristate::True
-        } else {
-            gtk::AccessibleTristate::False
-        };
-        button.update_state(&[gtk::accessible::State::Checked(checked)]);
+        set_checked(&button, checked);
     }
     button
 }

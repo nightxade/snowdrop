@@ -63,10 +63,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
-      key (`crates/ui`, drawn from `crates/view`), menus, row buttons and toasts. Left in the sidebar: the dialogs
-      that menus open, plugin entries in menus, dragging, pictures,
-      loading placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its
-      own tooltips. Then the chat and the composer.
+      key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
+      folders, categories and blocking. Left in the sidebar: plugin entries in menus, dragging, pictures, loading
+      placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its own
+      tooltips. Then the chat and the composer.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then.
