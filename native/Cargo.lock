@@ -2766,11 +2766,13 @@ name = "snowdrop-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "futures-channel",
  "futures-executor",
  "futures-util",
  "icu_collator",
  "icu_locale_core",
+ "icu_normalizer",
  "indexmap",
  "log",
  "serde",

@@ -13,11 +13,13 @@ testing = ["dep:futures-executor"]
 
 [dependencies]
 async-trait = "0.1.92"
+base64 = "0.22"
 futures-channel = "0.3.34"
 futures-executor = { version = "0.3.34", optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 icu_collator = "~2.2"
 icu_locale_core = "~2.2"
+icu_normalizer = "~2.2"
 indexmap = "2"
 log = "0.4"
 serde.workspace = true
