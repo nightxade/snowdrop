@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('../../src', import.meta.url)) } },
   test: {
     environment: 'node',
-    include: ['native/oracle/**/*.golden.ts'],
+    include: ['native/oracle/**/*.golden.{ts,tsx}'],
     env: { TZ: 'UTC', LANG: 'en_GB.UTF-8' },
   },
 });

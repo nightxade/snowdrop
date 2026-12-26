@@ -6,6 +6,7 @@ Everything not listed here is meant to behave the same. Add to it when porting s
 
 These are in both. Changing one is a decision of its own.
 
+- **Rail**: a direct chat filed in a muted space still lights Home, though its own row shows no dot.
 - **Safety**: a message that could not be decrypted names its sender as signal-cli does, without looking up who that is.
 - **History**: one malformed number fails a whole archive page or directory. Group descriptions from the archive keep
   their bidirectional control characters.
@@ -28,6 +29,9 @@ These are in both. Changing one is a decision of its own.
 - Clearing the history stops an import at once, and a load that is no longer wanted drops its request.
 - An edit of `config.json` made outside, in the instant before a change in the app is written, no longer undoes that
   change. A bad config file that the app has written over since is not reported.
+- While old messages arrive, everything in the sidebar holds still from the same moment. In the TypeScript a row first
+  shown meanwhile, after a change of space, holds what it finds then, and disagrees with its tile. Stepping through the
+  chats also follows the held list when the sidebar is hidden.
 - `sanitizeUserCss`: see the bugs in [PLAN.md](PLAN.md).
 
 ## Different by design

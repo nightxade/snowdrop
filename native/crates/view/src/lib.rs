@@ -1,0 +1,19 @@
+//! What the window shows, worked out without a window: values made from the stores that the
+//! widgets only have to draw.
+
+mod account;
+mod face;
+mod hold;
+mod look;
+mod overview;
+mod rail;
+mod row;
+mod sections;
+mod walk;
+
+pub use account::Account;
+pub use face::{Face, Shape};
+pub use overview::Overview;
+pub use rail::{FolderTile, Marks, Rail, SpaceTile, Tile};
+pub use row::ChatRow;
+pub use sections::{ChatList, Section, SectionId, ShownSection};

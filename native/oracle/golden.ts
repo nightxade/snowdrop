@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
 /** A repeatable random source (mulberry32): the golden files must not change from run to run. */
 export class Random {
@@ -39,9 +38,8 @@ export function golden<I>(
   inputs: readonly I[],
   answer: (input: I) => unknown,
 ): void {
-  const file = fileURLToPath(
-    new URL(`../crates/${crate}/tests/golden/${name}.json`, import.meta.url),
-  );
+  // Not from `import.meta.url`: a test with a made-up browser has a made-up URL.
+  const file = resolve(`native/crates/${crate}/tests/golden/${name}.json`);
   mkdirSync(dirname(file), { recursive: true });
   const rows = inputs.map((input) => {
     // Before asking: the answer must not depend on a function changing its input.
