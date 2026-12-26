@@ -250,11 +250,19 @@ process run, until the UI acknowledges it:
 - A webview reload resubscribes with its last-acknowledged cursor; events
   held after it are replayed, so nothing is lost.
 - A cursor from a previous app run matches nothing and is ignored — the
-  fresh subscription instead gets everything still held for that account.
+  fresh subscription instead gets everything still held for that account,
+  including what earlier runs left (next point).
 - Held events are capped at 5000; past that the oldest are dropped.
-- An app crash between forwarding an event and storing it loses that event —
-  a known limit, not a bug to chase (there's no daemon-side buffer to fall
-  back on in spawn mode).
+- What is held also lies in a file, `data/.snowdrop-unstored` in signal-cli's
+  folder (`event_journal.rs`), so a crash of the app or a quit in the middle of
+  a backlog loses nothing: the next run takes it over. The folder is in RAM and
+  sealed into the vault, so nothing readable reaches a disk; with
+  `SNOWDROP_SIGNAL_CLI_DATA` the folder is on a disk, so there is no file. Only
+  `receive` and `attachmentBackfill` events are kept, and none of
+  snowdrop-daemon's, which tells them again itself.
+- Still lost: a message signal-cli had received and Snowdrop had not yet read
+  from it when the app died, and after a power cut or reboot whatever came
+  after the vault's last sync.
 
 The persisted resume key is `snowdrop.signal-cli.cursor.<resumeScope>.<self>`
 — `desktop` for a spawned signal-cli, `desktop-external` for an external

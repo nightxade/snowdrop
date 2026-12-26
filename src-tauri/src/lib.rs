@@ -16,6 +16,7 @@ pub mod core_dumps;
 pub mod daemon_switch;
 pub mod error;
 pub mod export_crypto;
+pub mod event_journal;
 pub mod events;
 pub mod external;
 #[cfg(target_os = "linux")]

@@ -489,6 +489,10 @@ impl Service {
                     .map_err(|e| Error::new(ErrorKind::Internal, format!("Couldn't create {}: {e}", config_dir.display())))?;
                 // Keys and message history live here; no other local account should read them.
                 config::secure_dir(&config_dir)?;
+                // Only in the vault's folder, which is in RAM: `paths.data_dir` is on a disk.
+                if self.vault.is_enabled() {
+                    self.log.lock().expect("log lock").attach(&config_dir);
+                }
                 let pending = self.switch.lock().expect("switch lock").take();
                 let switched = match pending {
                     Some(switch) => self.apply_switch(switch, &config_dir, account.as_deref()).await?,

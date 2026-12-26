@@ -755,6 +755,82 @@ async fn a_refused_attachment_deletion_keeps_the_vaults_copy() {
     svc.shutdown().await;
 }
 
+/// One run of the app on the vault in `dir`, the same one each time, with a signal-cli that delivers `messages`.
+async fn run_on(dir: &Path, messages: usize) -> (Arc<Service>, Arc<VaultBridge>, Arc<Recorder>) {
+    use snowdrop_lib::aead::Key32;
+    use snowdrop_lib::vault::{InstanceLock, Vault, VAULT_ID_LEN};
+    let vault = Vault::open(&dir.join("vault"), Key32::from_slice(&[7; 32]).unwrap(), [1u8; VAULT_ID_LEN]).unwrap();
+    let parts = Mutex::new(Some((vault, dir.join("runtime"), InstanceLock::acquire(&dir.join("app-data")).unwrap())));
+    let (vault, _rx) = VaultBridge::new(false, Box::new(|| true), Box::new(move || parts.lock().unwrap().take().ok_or_else(|| Error::new(ErrorKind::StorageLocked, "taken"))));
+    let runtime = vault.spawn_config_dir(dir).unwrap();
+    std::fs::write(runtime.join("fake.json"), format!(r#"{{"messages":{messages}}}"#)).unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let svc = Service::with_timeouts(
+        Paths { app_data_dir: dir.to_path_buf(), data_dir: dir.join("unused"), bundled: None },
+        recorder.clone(),
+        Timeouts { backoff: fast_backoff(), grace: Duration::from_secs(2), ..Timeouts::default() },
+        vault.clone(),
+    );
+    svc.connect(spawn_config()).await.unwrap();
+    svc.subscribe(Some("+15550001".into()), "another-run:5".into()).await.unwrap();
+    (svc, vault, recorder)
+}
+
+fn texts(recorder: &Recorder) -> Vec<String> {
+    let events = recorder.events.lock().unwrap();
+    events.iter().filter(|e| e.kind == "receive").map(|e| e.data["envelope"]["dataMessage"]["message"].as_str().unwrap().to_owned()).collect()
+}
+
+/// signal-cli has told the server it has these messages, so nobody sends them again.
+#[tokio::test(flavor = "multi_thread")]
+async fn messages_the_ui_had_not_stored_come_back_after_the_app_is_killed() {
+    const NAME: &str = "messages_the_ui_had_not_stored_come_back_after_the_app_is_killed";
+    require_node!();
+    if let Some(dir) = std::env::var_os("SNOWDROP_TEST_KILLED_APP") {
+        // The app that gets killed: this same test, as a process of its own.
+        let dir = PathBuf::from(dir);
+        let (svc, _vault, recorder) = run_on(&dir, 3).await;
+        eventually("the messages", || recorder.events.lock().unwrap().len() == 3).await;
+        let first = recorder.events.lock().unwrap()[0].cursor.clone();
+        svc.acknowledge(&first);
+        std::fs::write(dir.join("ready"), "").unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        return;
+    }
+    let dir = temp_dir("killed-unstored");
+    let mut app = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([NAME, "--exact"])
+        .env("SNOWDROP_TEST_KILLED_APP", &dir)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let ready = dir.join("ready");
+    eventually("the app to have the messages", || ready.exists()).await;
+    app.kill().unwrap(); // SIGKILL
+    app.wait().unwrap();
+
+    let (svc, _vault, recorder) = run_on(&dir, 0).await;
+    assert_eq!(texts(&recorder), ["fake message 2", "fake message 3"]);
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn messages_the_ui_had_not_stored_come_back_after_quitting() {
+    require_node!();
+    let dir = temp_dir("quit-unstored");
+    let (svc, vault, recorder) = run_on(&dir, 3).await;
+    eventually("the messages", || recorder.events.lock().unwrap().len() == 3).await;
+    let first = recorder.events.lock().unwrap()[0].cursor.clone();
+    svc.acknowledge(&first);
+    svc.shutdown().await;
+    assert!(!dir.join("runtime").exists(), "nothing readable is left behind");
+    drop((svc, vault));
+
+    let (svc, _vault, recorder) = run_on(&dir, 0).await;
+    assert_eq!(texts(&recorder), ["fake message 2", "fake message 3"]);
+    svc.shutdown().await;
+}
+
 /// Regression test for a real deadlock between `Service::connect` and
 /// `storage_erase_all`/`storage_sign_out`: `connect` holds `Service`'s
 /// `active` lock while calling into the vault bridge, which locks

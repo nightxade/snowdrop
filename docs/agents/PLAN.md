@@ -5,6 +5,5 @@ Product principles and conventions are in [ARCHITECTURE.md](ARCHITECTURE.md); be
 
 - **Native signal-cli** is opt-in because some account-bound paths still hang on it
   ([DESKTOP.md](DESKTOP.md)).
-- **Spawn mode:** a crash between forwarding an event and storing it loses it.
 - **Other platforms:** no RAM-backed directory on macOS or Windows, so no built-in signal-cli there.
 - **Opaque message ids** for non-Signal transports: designed only ([ARCHITECTURE.md](ARCHITECTURE.md)).
