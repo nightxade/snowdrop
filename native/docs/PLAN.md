@@ -55,8 +55,8 @@ The small differences are in [DIFFERENCES.md](DIFFERENCES.md). The ones a user c
 Each ends with its tests passing. Nothing counts as done because it compiles.
 
 - [x] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
-- [ ] **N2 Core**: stores, services, persistence, demo backend, commands. Left: the
-      recorded scenarios.
+- [x] **N2 Core**: stores, services, persistence, demo backend, commands, and the app put together. Whole stories
+      (`oracle/scenarios.golden.ts`) go the same in both, step by step.
 - [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
       Left: connecting the tray and notifications, the release profile.
 - [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations. Left: the transport over the shell's

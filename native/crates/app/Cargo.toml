@@ -21,6 +21,9 @@ snowdrop-signal-cli = { path = "../signal-cli" }
 [dev-dependencies]
 indexmap = "2"
 jiff = "1.1.1"
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"
 snowdrop-core = { path = "../core", features = ["testing"] }
 
 [lints]

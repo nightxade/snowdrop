@@ -474,8 +474,9 @@ impl SendService {
                 && unread.count == 0
                 && unread.mentions == 0
         };
-        if let Err(error) = self.0.sync.reads().mark_read(chat).await {
-            log::error!("marking the chat read after sending failed: {error}");
+        match self.0.sync.reads().mark_read(chat).await {
+            Ok(receipts) => receipts.settled().await,
+            Err(error) => log::error!("marking the chat read after sending failed: {error}"),
         }
         let cursor = stores.conversations.get().read_cursor(chat);
         if together && cursor.is_some() && stores.ui.get().unread_marker(chat) == marker {

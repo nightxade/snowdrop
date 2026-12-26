@@ -404,7 +404,7 @@ impl Core {
                 // Read before they go: once gone, nothing says which attachments they had.
                 let mut doomed = Vec::new();
                 let read = each_newest_first(history, &chat, |_, page| {
-                    doomed.extend(page);
+                    doomed.extend(page.into_iter().rev());
                     Ok(true)
                 });
                 if read.is_err() {

@@ -37,6 +37,7 @@ These are in both. Changing one is a decision of its own.
   off as offline.
 - Sticker packs are sorted by their title in lower case, not by the rules of the user's language.
 - The settings that are plain files are always in the config folder; there is no build without one.
+- Retry after signing out connects again; in the TypeScript it does nothing. No button leads there.
 - What is on screen at once, such as the badge, close-to-tray and the focus after a change of space, is the window's
   business. The look needs no copy for the time before unlocking: `config.json` can be read then.
 - Data from before records had an account is moved by the import (N7), not at each start.

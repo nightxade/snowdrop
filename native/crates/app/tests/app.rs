@@ -407,6 +407,9 @@ fn persisting_waits_until_it_is_really_stored() {
     let before = runtime.now();
     f.wait(|app| async move { app.persist().await }).unwrap();
     assert_eq!(runtime.now() - before, 5000);
+    f.wait(|app| async move { app.set_pending_history_clear(true).await })
+        .unwrap();
+    assert_eq!(runtime.now() - before, 10_000);
 }
 
 #[test]

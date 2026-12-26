@@ -397,6 +397,18 @@ fn a_config_that_comes_before_its_theme_never_shows_dusk() {
 }
 
 #[test]
+fn a_missing_theme_is_told_once() {
+    let mut f = Fixture::new(&[("config.json", &look(r#""themeId":"wallbash""#))]);
+    f.wait(SETTLE);
+    assert_eq!(f.notices().len(), 1);
+    let again = look(r#""themeId":"wallbash","fontSize":18"#);
+    f.files.outside("config.json", Some(&again));
+    f.wait(SETTLE);
+    assert_eq!(f.look().font_size, 18);
+    assert_eq!(f.notices().len(), 1);
+}
+
+#[test]
 fn notes_on_ignored_settings_are_told_once() {
     let f = Fixture::new(&[("config.json", &look(r#""fontScale":1.2"#))]);
     let again = look(r#""fontScale":1.3"#);
@@ -507,6 +519,9 @@ fn css_goes_into_its_file_over_what_is_there() {
     f.written();
     assert_eq!(f.files.text("custom.css").unwrap(), "a { color: blue; }");
     assert_eq!(f.settings.get().custom_css, "a { color: blue; }");
+    // It is written now: another change leaves it alone.
+    f.set_accent("#00ff00");
+    assert_eq!(f.written(), ["write config.json"]);
 }
 
 #[test]
@@ -516,6 +531,8 @@ fn an_imported_theme_gets_a_file_and_loses_it_again() {
     assert_eq!(f.written(), ["write themes/mine.json"]);
     f.set(|s| s.remove_custom_theme("mine"));
     assert_eq!(f.written(), ["remove themes/mine.json"]);
+    f.set_accent("#00ff00");
+    assert_eq!(f.written(), ["write config.json"]);
     assert_eq!(f.files.text("themes/mine.json"), None);
 }
 
