@@ -16,8 +16,22 @@ pub mod media;
 pub mod normalise;
 pub mod params;
 pub mod peers;
-pub mod sse;
 pub mod storage_keys;
+pub mod transport;
+
+mod archive;
+mod backend;
+mod chat;
+mod files;
+mod groups;
+mod listings;
+mod messaging;
+mod people;
+mod pump;
+mod rpc;
+mod session;
+mod stickers;
 pub mod wire;
 
+pub use backend::{AccountListener, Options, SignalCliBackend, Thumbnail, Thumbnailer, Values};
 pub use lenient::parse_json;

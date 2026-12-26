@@ -41,7 +41,6 @@ import {
   toDataUri,
 } from '@/core/backend/signal-cli/params';
 import { DirectPeers } from '@/core/backend/signal-cli/peers';
-import { SseParser } from '@/core/backend/signal-cli/sse';
 import { decode } from '@/core/backend/signal-cli/validate';
 import {
   wireContact,
@@ -1663,7 +1662,6 @@ type MiscInput =
   | { peers: unknown[][]; stored: string | null }
   | { identity: string[]; pairs: (string | null)[][] }
   | { turns: unknown[][] }
-  | { chunks: string[]; lastId: string }
   | { archive: unknown }
   | { packs: unknown }
   | { identities: unknown };
@@ -1748,19 +1746,6 @@ function misc(input: MiscInput): unknown {
       const turn = tracker.take(id as ConversationId);
       return { last: turn.last, actor: turn.actorId };
     });
-  }
-  if ('chunks' in input) {
-    const out: unknown[] = [];
-    const parser = new SseParser(
-      {
-        onEvent: (e) => out.push({ event: e }),
-        onRetry: (ms) => out.push({ retry: ms }),
-        onComment: (c) => out.push({ comment: c }),
-      },
-      input.lastId,
-    );
-    for (const chunk of input.chunks) parser.feed(chunk);
-    return { out, lastId: parser.currentLastEventId };
   }
   if ('archive' in input) {
     const v = input.archive;
@@ -1930,49 +1915,6 @@ function miscInputs(): MiscInput[] {
         : ['take', r.pick(['group:a', 'group:b'])],
     ),
   }));
-
-  const LINES = [
-    'data: {"a":1}',
-    'data:x',
-    'data: two  spaces',
-    'data',
-    'event: receive',
-    'event:',
-    'id: 7',
-    'id:',
-    'id: a\0b',
-    'retry: 250',
-    'retry: 2s',
-    'retry: ٣',
-    ':',
-    ': keep-alive',
-    'unknown: 1',
-    ' data: x',
-    '',
-    '',
-    '',
-    '',
-    '\ufeffdata: bom',
-    'data: é👍',
-  ];
-  many(200, () => {
-    let stream = r
-      .list(1, 14, () => `${r.pick(LINES)}${r.pick(['\n', '\n', '\r\n', '\r'])}`)
-      .join('');
-    if (r.chance(0.15)) stream = `\ufeff${stream}`;
-    if (r.chance(0.2)) stream = stream.slice(0, r.int(0, stream.length));
-    // Chunks fall between characters: the transport hands over decoded text.
-    const chars = Array.from(stream);
-    const chunks: string[] = [];
-    for (let at = 0; at < chars.length;) {
-      const n = r.int(0, 9);
-      // No empty chunks: after one, the TypeScript reads the `\n` of a split `\r\n` as a line of
-      // its own, which a stream read from a socket never shows it.
-      if (n > 0) chunks.push(chars.slice(at, at + n).join(''));
-      at += n;
-    }
-    return { chunks, lastId: r.pick(['', '3']) };
-  });
 
   for (const archive of [
     undefined,

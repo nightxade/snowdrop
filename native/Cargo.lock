@@ -2899,8 +2899,12 @@ dependencies = [
 name = "snowdrop-signal-cli"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
+ "futures-channel",
+ "futures-util",
  "indexmap",
+ "log",
  "serde",
  "serde_json",
  "snowdrop-core",

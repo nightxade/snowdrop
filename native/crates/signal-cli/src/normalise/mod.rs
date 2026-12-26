@@ -16,6 +16,7 @@ use snowdrop_domain::{ContactId, ConversationId};
 
 use crate::identity::SelfIdentity;
 
+pub(crate) use content::system_line;
 pub use envelope::{TYPING_STALE_MS, normalise_receive};
 pub use ranges::{mention_params, style_from_wire, text_style_params};
 

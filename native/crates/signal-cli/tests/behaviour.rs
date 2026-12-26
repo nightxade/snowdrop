@@ -20,7 +20,6 @@ use snowdrop_signal_cli::history::{
 use snowdrop_signal_cli::identity::SelfIdentity;
 use snowdrop_signal_cli::normalise::{AdapterEvent, Context, normalise_receive};
 use snowdrop_signal_cli::peers::DirectPeers;
-use snowdrop_signal_cli::sse::{SseItem, SseParser, backoff_delay, is_fatal_status};
 use snowdrop_signal_cli::{capabilities, media, storage_keys, wire};
 
 const SELF: &str = "f0000000-0000-4000-8000-000000000000";
@@ -135,11 +134,9 @@ fn nothing_private_prints() {
         "entries": [{ "cursor": "1", "frame": { "chatItem": data } }],
     }))
     .unwrap();
-    let mut parser = SseParser::new("");
-    let items = parser.feed(b"data: the secret plan\n\n:the secret plan\n");
     let contacts = wire::contacts(&json!([{ "uuid": ALICE, "name": "secret" }]));
     let printed = format!(
-        "{found:?} {:?} {peers:?} {page:?} {items:?} {parser:?} {contacts:?} {:?}",
+        "{found:?} {:?} {peers:?} {page:?} {contacts:?} {:?}",
         me(),
         snowdrop_signal_cli::errors::RpcError::from_reply(-32603, "failed", Some(json!("secret"))),
     );
@@ -495,31 +492,6 @@ fn a_long_archived_message_is_cut() {
         now: NOW,
     });
     assert!(found.unwrap().unwrap().body.len() <= MAX_BODY_BYTES);
-}
-
-#[test]
-fn a_stream_cut_off_loses_only_the_unfinished_event() {
-    let mut parser = SseParser::new("");
-    assert!(parser.feed(b"id: 7\ndata: partial").is_empty());
-    parser.reset();
-    assert_eq!(parser.last_event_id(), "7");
-    let items = parser.feed("\u{feff}data: é\n\n".as_bytes());
-    assert!(matches!(&items[..], [SseItem::Event(e)] if e.data == "é" && e.kind == "message"));
-    // A character split between two reads is still one character.
-    let mut parser = SseParser::new("");
-    let bytes = "data: é\n\n".as_bytes();
-    assert!(parser.feed(&bytes[..7]).is_empty());
-    assert!(matches!(&parser.feed(&bytes[7..])[..], [SseItem::Event(e)] if e.data == "é"));
-
-    assert_eq!(backoff_delay(0, 1000, 30_000, 0.0), 500);
-    assert_eq!(backoff_delay(3, 1000, 30_000, 0.5), 6000);
-    assert_eq!(backoff_delay(99, 1000, 30_000, 0.0), 15_000);
-    assert!(
-        [400, 401, 403, 404, 405, 421]
-            .into_iter()
-            .all(is_fatal_status)
-    );
-    assert!(![200, 429, 500, 503].into_iter().any(is_fatal_status));
 }
 
 #[test]

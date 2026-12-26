@@ -14,7 +14,6 @@ use snowdrop_signal_cli::errors::{self, Circumstances, kind_for_rpc_code, kind_n
 use snowdrop_signal_cli::group_changes::GroupChangeTracker;
 use snowdrop_signal_cli::identity::SelfIdentity;
 use snowdrop_signal_cli::peers::DirectPeers;
-use snowdrop_signal_cli::sse::{SseItem, SseParser};
 use snowdrop_signal_cli::{history, media, wire};
 
 fn feature(name: &str) -> Feature {
@@ -79,24 +78,6 @@ fn peers(input: &Value) -> Value {
     let entries: Vec<Value> = store.entries().map(|(id, at)| json!([id, at])).collect();
     let saved = stored.map(|s| serde_json::from_str::<Value>(&s).unwrap_or(Value::String(s)));
     json!({ "answers": answers, "entries": entries, "saved": saved })
-}
-
-fn sse(input: &Value) -> Value {
-    let mut parser = SseParser::new(str_of(input, "lastId"));
-    let out: Vec<Value> = input["chunks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|chunk| parser.feed(chunk.as_str().unwrap().as_bytes()))
-        .map(|item| match item {
-            SseItem::Event(e) => json!({
-                "event": { "type": e.kind, "data": e.data, "lastEventId": e.last_event_id }
-            }),
-            SseItem::Retry(ms) => json!({ "retry": ms }),
-            SseItem::Comment(text) => json!({ "comment": text }),
-        })
-        .collect();
-    json!({ "out": out, "lastId": parser.last_event_id() })
 }
 
 fn archive(value: Option<&Value>) -> Value {
@@ -187,9 +168,6 @@ fn answer(input: &Value) -> Value {
                 json!({ "last": taken.last, "actor": taken.actor })
             })
             .collect();
-    }
-    if input.get("chunks").is_some() {
-        return sse(input);
     }
     if let Some(packs) = input.get("packs") {
         return json!(wire::sticker_packs(packs));

@@ -368,3 +368,15 @@ pub(crate) fn system_message(
     message.system_action = action;
     message
 }
+
+/// A system message of our own making, with no action behind it.
+pub(crate) fn system_line(
+    chat: ConversationId,
+    author: &str,
+    received_at: Millis,
+    sent_at: Millis,
+    text: String,
+    kind: &str,
+) -> Message {
+    system_message(chat, author, received_at, sent_at, text, kind, None)
+}
