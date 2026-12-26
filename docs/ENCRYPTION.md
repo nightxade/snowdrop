@@ -14,6 +14,7 @@ No independent security review of this is on record.
 | Another user account on this computer                              | **Yes.** Encrypted, in folders only you can open.                                          |
 | Malware running as you while you are logged in                     | **No.** It can ask the keyring for the secret or read memory. Signal Desktop is the same.  |
 | Memory swapped to an unencrypted swap partition                    | **No.** Use encrypted swap or zram.                                                        |
+| Memory saved to disk when the app crashes (a core dump)            | **Yes, on Linux.** Snowdrop turns these off for itself and signal-cli.                     |
 | Code injected into the app window (a bug, a malicious plugin)      | **No** for your messages: it can read and send anything the app can, and erase local data. |
 
 Injected code still cannot make signal-cli read arbitrary files from your disk, and can read the
@@ -72,9 +73,10 @@ exit, the last few seconds can be lost, and a few messages from then may fail to
   data, the recovery key, passphrase, keyring entry, app log, settings files and the downloaded
   signal-cli. A symlinked config folder is only unlinked.
 - Neither one unlinks the device from your account. Do that on your phone.
-- **Deleting an attachment** removes it here, with two limits: a file signal-cli had already moved out
-  of memory keeps its encrypted copy until you sign out or erase; group avatars, sticker packs and
-  view-once media that signal-cli holds are not removed.
+- If something cannot be deleted, both name it before Snowdrop restarts.
+- **Deleting an attachment** removes it here. Its encrypted copy goes shortly after, with the next
+  changes Snowdrop saves; after a crash in those few seconds it can stay until you sign out or erase.
+  Group avatars, sticker packs and view-once media that signal-cli holds are not removed.
 
 ## Encrypted export
 

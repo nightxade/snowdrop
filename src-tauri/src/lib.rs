@@ -12,6 +12,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod config;
 pub mod configdir;
+pub mod core_dumps;
 pub mod daemon_switch;
 pub mod error;
 pub mod export_crypto;

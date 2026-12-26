@@ -12,13 +12,20 @@
 // The same settings can come from `<--config dir>/fake.json` ({ accounts,
 // messages, crashAfter, hang, delayMs, failFirstSubscribeFromStart, ignoreStdinClose }), which is
 // how the Rust tests configure it: `hang` lists methods that are never
-// answered, `delayMs` maps a method to how long its answer is held back, and
+// answered, `refuseDelete` makes `deleteAttachments` fail, `delayMs` maps a method to how long its answer is held back, and
 // `failFirstSubscribeFromStart: n` makes the first `subscribeReceive` of the
 // n-th and later starts fail. The
 // fake also writes its pid to `<--config dir>/fake.pid` and appends it to
 // `<--config dir>/fake.starts` (one line per start), and each
 // `unsubscribeReceive` subscription id to `<--config dir>/fake.unsubscribed`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 
@@ -111,6 +118,14 @@ const methods = {
   sendReceipt: () => ({}),
   sendReaction: () => ({ timestamp: Date.now(), results: [] }),
   getAttachment: () => ({ data: Buffer.from('hello attachment').toString('base64') }),
+  // Removes the file and its preview, like the real one; an id with neither still counts.
+  deleteAttachments: ({ ids }) => {
+    if (file.refuseDelete) throw { code: -1, message: 'could not delete (fake)' };
+    for (const id of ids)
+      for (const name of [id, `${id}.preview`])
+        rmSync(path.join(configDir, 'attachments', name), { force: true });
+    return { deleted: ids.length };
+  },
   startLink: () => ({ deviceLinkUri: 'sgnl://linkdevice?uuid=ZmFrZQ&pub_key=BfakeKey' }),
   finishLink: () => {
     // `links: { number, uuid, path }`: write the files signal-cli would have after linking that account.

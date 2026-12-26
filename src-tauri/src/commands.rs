@@ -687,7 +687,7 @@ pub async fn storage_erase_all(app: AppHandle, confirm: String) -> Result<EraseR
 /// Split into locking phases the same way, and for the same reason, as
 /// `storage_erase_all` above: see `storage::StorageService::begin_sign_out`.
 #[tauri::command]
-pub async fn storage_sign_out(app: AppHandle) -> Result<StorageStatus, Error> {
+pub async fn storage_sign_out(app: AppHandle) -> Result<EraseResult, Error> {
     let _t = CommandTimer::start("storage_sign_out");
     tauri::async_runtime::spawn_blocking(move || {
         let storage = app.state::<Mutex<StorageService>>();
@@ -696,8 +696,8 @@ pub async fn storage_sign_out(app: AppHandle) -> Result<StorageStatus, Error> {
         for hook in &hooks {
             hook();
         }
-        let status = storage.lock().expect("storage lock").finish_sign_out()?;
-        Ok(with_live_vault_disabled(status, &service))
+        let (status, failures) = storage.lock().expect("storage lock").finish_sign_out()?;
+        Ok(EraseResult { status: with_live_vault_disabled(status, &service), failures })
     })
     .await
     .expect("storage_sign_out: blocking task panicked")

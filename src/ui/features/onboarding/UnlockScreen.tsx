@@ -13,7 +13,8 @@ export interface UnlockScreenProps {
   status: StorageStatus;
   admin: StorageAdmin;
   /** Every status change — a successful unlock, a re-check, or an erase — is reported the same way. */
-  onStatusChange: (status: StorageStatus) => void;
+  /** `notDeleted`: what "Start fresh" could not delete, for the restart screen to show. */
+  onStatusChange: (status: StorageStatus, notDeleted?: readonly string[]) => void;
 }
 
 const ERASE_WORD = 'ERASE';
@@ -210,9 +211,9 @@ export function UnlockScreen({ status, admin, onStatusChange }: UnlockScreenProp
             onClose={() => {
               setEraseOpen(false);
             }}
-            onErased={(s) => {
+            onErased={(s, notDeleted) => {
               setEraseOpen(false);
-              onStatusChange(s);
+              onStatusChange(s, notDeleted);
             }}
           />
         )}
@@ -228,7 +229,7 @@ function StartFreshDialog({
 }: {
   admin: StorageAdmin;
   onClose: () => void;
-  onErased: (status: StorageStatus) => void;
+  onErased: (status: StorageStatus, notDeleted: readonly string[]) => void;
 }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -243,7 +244,9 @@ function StartFreshDialog({
       // restart doesn't tear the webview down immediately), StorageGate can
       // still show "Restart Snowdrop to finish" from `restartRequired`
       // rather than leaving this dialog spinning.
-      onErased(result.status);
+      onErased(result.status, result.failures);
+      // The restart screen names what is left; its button restarts.
+      if (result.failures.length > 0) return;
       // One-shot per process (docs/agents/ENCRYPTION.md, "Erase") — matches
       // EncryptionSection's DangerZone erase flow.
       await admin.restart();

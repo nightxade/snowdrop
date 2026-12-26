@@ -195,7 +195,7 @@ export interface CreateRecoveryResult {
   status: StorageStatus;
 }
 
-/** `storage_erase_all`'s reply: best-effort, so failures are reported, not thrown. */
+/** What `storage_erase_all` and `storage_sign_out` answer: best-effort, so failures are reported, not thrown. */
 export interface EraseResult {
   status: StorageStatus;
   failures: string[];
@@ -244,7 +244,7 @@ export interface StorageAdmin {
    * must flush its own settings first (they're kept) and restart
    * afterwards (the vault bridge is one-shot per process, same as `eraseAll`).
    */
-  signOut(): Promise<StorageStatus>;
+  signOut(): Promise<EraseResult>;
   /**
    * Restarts the whole app process. Only needed after `eraseAll`: the vault
    * bridge and the single-instance lock are one-shot per process

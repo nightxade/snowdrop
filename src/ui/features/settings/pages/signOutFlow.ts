@@ -140,15 +140,18 @@ type DesktopSignOutApp = Pick<AppServices, 'storageAdmin'> & {
  *    be sitting there under whatever account signs in next;
  * 5. `storageAdmin.restart()` — the vault bridge and the single-instance
  *    lock are one-shot per process, so nothing it did takes effect for this
- *    process until a fresh one starts. Always runs, even if step 4 failed:
- *    the pending-clear flag means boot will finish the job.
+ *    process until a fresh one starts. Runs even if step 4 failed: the
+ *    pending-clear flag means boot will finish the job. Left to the caller
+ *    only when step 3 could not delete everything: the returned list names
+ *    what is left, and the user has to see it before the app goes away.
  */
-export async function signOutDesktop(app: DesktopSignOutApp): Promise<void> {
+export async function signOutDesktop(app: DesktopSignOutApp): Promise<readonly string[]> {
   const { storageAdmin } = app;
   if (!storageAdmin) throw new Error('signOutDesktop requires the desktop storage admin.');
+  let notDeleted: readonly string[] = [];
   await withClearedConnection(app, { backend: null, account: null }, async () => {
     await app.admin.persist();
-    await storageAdmin.signOut();
+    notDeleted = (await storageAdmin.signOut()).failures;
   });
   try {
     // Stop syncing first so nothing from the old account lands after the clear.
@@ -170,9 +173,11 @@ export async function signOutDesktop(app: DesktopSignOutApp): Promise<void> {
       log.error('could not record the pending history clear', flagError);
     }
   }
+  if (notDeleted.length > 0) return notDeleted;
   try {
     await storageAdmin.restart();
   } catch (error) {
     throw new SignOutRestartFailed(error);
   }
+  return [];
 }

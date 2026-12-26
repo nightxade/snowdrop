@@ -63,8 +63,11 @@ function makeSpies(overrides: Partial<StorageAdmin> = {}) {
     eraseAll: vi.fn<() => Promise<EraseResult>>(() =>
       Promise.resolve({ status: { ...baseStatus, state: 'needsSetup' }, failures: [] }),
     ),
-    signOut: vi.fn<() => Promise<StorageStatus>>(() =>
-      Promise.resolve({ ...baseStatus, state: 'needsSetup', restartRequired: true }),
+    signOut: vi.fn<() => Promise<EraseResult>>(() =>
+      Promise.resolve({
+        status: { ...baseStatus, state: 'needsSetup', restartRequired: true },
+        failures: [],
+      }),
     ),
     restart: vi.fn<() => Promise<void>>(() => Promise.resolve()),
   };
@@ -560,6 +563,39 @@ describe('EncryptionSection: erase all local data', () => {
     // eraseAll runs first: persistence is only stopped once the erase has
     // actually succeeded (docs/agents/ENCRYPTION.md, "Erase").
     expect(order).toEqual(['eraseAll', 'stopPersistence', 'restart']);
+  });
+
+  it('says what could not be deleted, and restarts only once the user has seen it', async () => {
+    const { admin, spies } = makeAdmin({
+      eraseAll: vi.fn(() =>
+        Promise.resolve({
+          status: { ...baseStatus, state: 'needsSetup' as const, restartRequired: true },
+          failures: ['~/snowdrop/vault: Permission denied'],
+        }),
+      ),
+    });
+    await mount(admin);
+    const stopPersistence = vi
+      .spyOn(snowdrop!.admin, 'stopPersistence')
+      .mockImplementation(() => undefined);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Erase…' }));
+    });
+    const confirmField = await screen.findByLabelText('Type ERASE to confirm');
+    act(() => {
+      fireEvent.change(confirmField, { target: { value: 'ERASE' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Erase and restart' }));
+    });
+    expect(await screen.findByText('~/snowdrop/vault: Permission denied')).toBeTruthy();
+    expect(stopPersistence).toHaveBeenCalled();
+    expect(spies.restart.mock.calls.length).toBe(0);
+    expect(screen.queryByRole('button', { name: 'Erase and restart' })).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restart Snowdrop' }));
+    });
+    await waitFor(() => {
+      expect(spies.restart.mock.calls.length).toBe(1);
+    });
   });
 
   it('shows an error, leaves persistence running, and never restarts if eraseAll fails', async () => {

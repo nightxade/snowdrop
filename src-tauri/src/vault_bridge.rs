@@ -274,6 +274,17 @@ impl VaultBridge {
         Ok(())
     }
 
+    /// signal-cli has deleted these attachments: the next sync drops the vault's copies too, including those not in
+    /// the runtime dir. Exactly the names signal-cli deletes (the id and its `.preview`, patch 0029), never a
+    /// sanitized form, which could be another attachment's file.
+    pub fn forget_attachments<'a>(&self, ids: impl IntoIterator<Item = &'a str>) {
+        let Some(session) = self.current_session() else { return };
+        for id in ids.into_iter().filter(|id| !id.is_empty() && !id.contains('/')) {
+            session.forget_media(&format!("attachments/{id}"));
+            session.forget_media(&format!("attachments/{id}.preview"));
+        }
+    }
+
     /// One sync-then-evict pass. `true`: clean (including "nothing to do").
     /// `false`: the sync itself failed and should be retried on the next
     /// trigger — logged with no secret material, same as every other

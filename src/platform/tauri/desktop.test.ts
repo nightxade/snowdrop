@@ -188,8 +188,11 @@ describe('storageEraseAll', () => {
 });
 
 describe('storageSignOut', () => {
-  it('invokes storage_sign_out with no arguments and decodes the status', async () => {
-    const reply = { ...okStatus, state: 'needsSetup', restartRequired: true };
+  it('invokes storage_sign_out with no arguments and decodes the status and the failures', async () => {
+    const reply = {
+      status: { ...okStatus, state: 'needsSetup', restartRequired: true },
+      failures: ['~/snowdrop/vault: Permission denied'],
+    };
     const invoke = vi.fn().mockResolvedValue(reply);
     const result = await storageSignOut(fakeIpcWithInvoke(invoke));
     expect(invoke).toHaveBeenCalledWith('storage_sign_out');

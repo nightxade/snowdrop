@@ -41,7 +41,7 @@ function fakeStorageAdmin(): StorageAdmin {
     webcacheKey: () => Promise.resolve('AAAA'),
     encryptExport: () => Promise.resolve(''),
     eraseAll: () => Promise.resolve({ status, failures: [] }),
-    signOut: () => Promise.resolve(status),
+    signOut: () => Promise.resolve({ status, failures: [] }),
     restart: () => Promise.resolve(),
   };
 }

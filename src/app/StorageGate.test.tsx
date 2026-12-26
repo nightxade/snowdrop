@@ -74,7 +74,7 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
     webcacheKey: () => Promise.resolve(randomKeyBase64()),
     encryptExport: () => Promise.resolve(''),
     eraseAll: () => Promise.resolve({ status: needsSetup, failures: [] }),
-    signOut: () => Promise.resolve(unlocked),
+    signOut: () => Promise.resolve({ status: unlocked, failures: [] }),
     restart: () => Promise.resolve(),
     ...overrides,
   };
@@ -175,6 +175,33 @@ describe('StorageGate: routes every state', () => {
     await waitFor(() => {
       expect(restart).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('Start fresh that leaves something behind names it on the restart screen', async () => {
+    const restart = vi.fn().mockResolvedValue(undefined);
+    const locked = {
+      ...needsSetup,
+      state: 'locked' as const,
+      reason: 'keyringSecretMissing' as const,
+    };
+    const eraseAll = () =>
+      Promise.resolve({
+        status: restartRequired,
+        failures: ['~/snowdrop/vault: Permission denied'],
+      });
+    render(
+      <StorageGate admin={fakeAdmin({ status: () => Promise.resolve(locked), eraseAll, restart })}>
+        {() => <div>never</div>}
+      </StorageGate>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Start fresh…' }));
+    fireEvent.change(await screen.findByLabelText('Type ERASE to confirm'), {
+      target: { value: 'ERASE' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Erase and start fresh' }));
+    expect(await screen.findByText('~/snowdrop/vault: Permission denied')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Restart Snowdrop to finish/u })).toBeTruthy();
+    expect(restart).not.toHaveBeenCalled();
   });
 
   it('failed shows the error detail behind a disclosure, and retries boot on click', async () => {

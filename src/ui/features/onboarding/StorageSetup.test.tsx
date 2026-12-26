@@ -44,7 +44,7 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
     webcacheKey: () => Promise.resolve('AAAA'),
     encryptExport: () => Promise.resolve(''),
     eraseAll: () => Promise.resolve({ status: needsSetup, failures: [] }),
-    signOut: () => Promise.resolve(unlocked),
+    signOut: () => Promise.resolve({ status: unlocked, failures: [] }),
     restart: () => Promise.resolve(),
     ...overrides,
   };

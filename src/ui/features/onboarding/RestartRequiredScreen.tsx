@@ -9,6 +9,7 @@
  * dropped back into "Protect your data" on data that's already gone.
  */
 import { describeFailure } from '@/ui/lib/connectionErrors';
+import { NotDeleted } from '@/ui/lib/NotDeleted';
 import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/ui/primitives';
@@ -17,9 +18,10 @@ import setupStyles from './Setup.module.css';
 
 export interface RestartRequiredScreenProps {
   onRestart: () => Promise<void>;
+  notDeleted?: readonly string[];
 }
 
-export function RestartRequiredScreen({ onRestart }: RestartRequiredScreenProps) {
+export function RestartRequiredScreen({ onRestart, notDeleted = [] }: RestartRequiredScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +38,7 @@ export function RestartRequiredScreen({ onRestart }: RestartRequiredScreenProps)
         <p className={setupStyles.lede}>
           Your local data was erased. Snowdrop needs to restart once before it can be set up again.
         </p>
+        <NotDeleted failures={notDeleted} />
         {error && (
           <p className={setupStyles.error} role="alert">
             Snowdrop couldn&rsquo;t restart itself ({error}). Close it and open it again yourself.

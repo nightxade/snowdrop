@@ -63,7 +63,7 @@ export interface StorageGateProps {
 
 type Phase =
   | { kind: 'checking' }
-  | { kind: 'blocked'; status: StorageStatus }
+  | { kind: 'blocked'; status: StorageStatus; notDeleted: readonly string[] }
   | { kind: 'booting' }
   | { kind: 'ready'; persistence: Persistence; configTier: ConfigTierBoot | undefined }
   | { kind: 'failed'; message: string };
@@ -131,19 +131,19 @@ export function StorageGate({ admin, document, children, configTier }: StorageGa
       });
   };
 
-  const route = (status: StorageStatus) => {
+  const route = (status: StorageStatus, notDeleted: readonly string[] = []) => {
     // A restart is owed (an erase ran in this process): nothing else about
     // `state` matters until that happens — not even the needsSetup cache
     // discard below, since storage refuses every other command anyway.
     if (status.restartRequired) {
-      setPhase({ kind: 'blocked', status });
+      setPhase({ kind: 'blocked', status, notDeleted });
     } else if (status.state === 'unlocked') boot();
     else if (status.state === 'needsSetup') {
       // No key exists, so any encrypted web cache left behind is unreadable.
       void discardUnreadableWebCache().finally(() => {
-        setPhase({ kind: 'blocked', status });
+        setPhase({ kind: 'blocked', status, notDeleted });
       });
-    } else setPhase({ kind: 'blocked', status });
+    } else setPhase({ kind: 'blocked', status, notDeleted });
   };
 
   // A status query that itself fails (the IPC rejected) lands on the same
@@ -233,7 +233,9 @@ export function StorageGate({ admin, document, children, configTier }: StorageGa
 
   const { status } = phase;
   if (status.restartRequired) {
-    return <RestartRequiredScreen onRestart={() => admin.restart()} />;
+    return (
+      <RestartRequiredScreen onRestart={() => admin.restart()} notDeleted={phase.notDeleted} />
+    );
   }
   if (status.state === 'needsSetup') {
     return <StorageSetup status={status} admin={admin} onDone={route} />;

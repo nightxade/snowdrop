@@ -1,0 +1,15 @@
+.box {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.5;
+}
+
+.list {
+  margin-top: var(--snowdrop-space-2);
+  padding-left: var(--snowdrop-space-6);
+  list-style: disc;
+  overflow-wrap: anywhere;
+}

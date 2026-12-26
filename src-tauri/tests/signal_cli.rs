@@ -694,6 +694,67 @@ async fn vault_backed_service_spawns_into_the_runtime_dir_and_stops_signal_cli_b
     assert!(!dir.join("runtime").exists(), "the runtime dir must be wiped only after signal-cli stopped");
 }
 
+/// A service whose vault already holds two attachments and a preview, none of them in the runtime dir: what a
+/// launch finds after they were synced earlier. `settings` is the fake's `fake.json`.
+async fn service_with_old_attachments(dir: &Path, settings: &str) -> (Arc<Service>, Arc<VaultBridge>) {
+    let (sealed, runtime, lock) = vault_fixture(dir);
+    let seed = dir.join("seed");
+    std::fs::create_dir_all(seed.join("attachments")).unwrap();
+    for name in ["gone.jpg", "gone.jpg.preview", "kept.jpg"] {
+        std::fs::write(seed.join("attachments").join(name), name).unwrap();
+    }
+    sealed.sync(&seed).unwrap();
+    let parts = Mutex::new(Some((sealed, runtime, lock)));
+    let (vault, _rx) = VaultBridge::new(false, Box::new(|| true), Box::new(move || parts.lock().unwrap().take().ok_or_else(|| Error::new(ErrorKind::StorageLocked, "taken"))));
+    let runtime = vault.spawn_config_dir(dir).unwrap();
+    std::fs::write(runtime.join("fake.json"), settings).unwrap();
+    let svc = Service::with_timeouts(
+        Paths { app_data_dir: dir.to_path_buf(), data_dir: dir.join("unused"), bundled: None },
+        Arc::new(Recorder::default()),
+        Timeouts { backoff: fast_backoff(), grace: Duration::from_secs(2), ..Timeouts::default() },
+        vault.clone(),
+    );
+    svc.connect(spawn_config()).await.unwrap();
+    (svc, vault)
+}
+
+/// Which of the vault's attachments can still be brought back.
+fn restorable(vault: &VaultBridge, dir: &Path) -> Vec<&'static str> {
+    ["gone.jpg", "gone.jpg.preview", "kept.jpg"]
+        .into_iter()
+        .filter(|name| {
+            vault.ensure_attachment(name).unwrap();
+            dir.join("runtime/attachments").join(name).exists()
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_an_attachment_also_removes_the_vaults_copy_of_one_not_in_ram() {
+    require_node!();
+    let dir = temp_dir("delete-old-attachment");
+    let (svc, vault) = service_with_old_attachments(&dir, "{}").await;
+    let params = serde_json::json!({ "ids": ["gone.jpg"] }).as_object().cloned();
+    let reply = svc.request("deleteAttachments", params, Duration::from_secs(10)).await.unwrap();
+    assert_eq!(reply["result"]["deleted"], 1);
+    vault.commit_now().unwrap();
+    assert_eq!(restorable(&vault, &dir), ["kept.jpg"]);
+    svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_attachment_deletion_keeps_the_vaults_copy() {
+    require_node!();
+    let dir = temp_dir("delete-refused");
+    let (svc, vault) = service_with_old_attachments(&dir, r#"{"refuseDelete":true}"#).await;
+    let params = serde_json::json!({ "ids": ["gone.jpg"] }).as_object().cloned();
+    let reply = svc.request("deleteAttachments", params, Duration::from_secs(10)).await.unwrap();
+    assert!(reply.get("error").is_some());
+    vault.commit_now().unwrap();
+    assert_eq!(restorable(&vault, &dir), ["gone.jpg", "gone.jpg.preview", "kept.jpg"]);
+    svc.shutdown().await;
+}
+
 /// Regression test for a real deadlock between `Service::connect` and
 /// `storage_erase_all`/`storage_sign_out`: `connect` holds `Service`'s
 /// `active` lock while calling into the vault bridge, which locks

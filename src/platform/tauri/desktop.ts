@@ -157,9 +157,9 @@ export async function storageEraseAll(ipc: TauriIpc = tauriIpc): Promise<EraseRe
  * `keys.json` and the keyring entry. Like `storageEraseAll`, this latches a
  * restart-required state — call `appRestart` afterwards.
  */
-export async function storageSignOut(ipc: TauriIpc = tauriIpc): Promise<StorageStatus> {
+export async function storageSignOut(ipc: TauriIpc = tauriIpc): Promise<EraseResult> {
   const raw = await ipc.invoke<unknown>('storage_sign_out');
-  return validateStorageStatus('storage_sign_out', raw);
+  return validateEraseResult('storage_sign_out', raw);
 }
 
 /**

@@ -43,7 +43,11 @@ function fakeAdmin(overrides: Partial<StorageAdmin> = {}): StorageAdmin {
         },
         failures: [],
       }),
-    signOut: () => Promise.resolve({ ...baseStatus, state: 'unlocked', reason: null }),
+    signOut: () =>
+      Promise.resolve({
+        status: { ...baseStatus, state: 'unlocked', reason: null },
+        failures: [],
+      }),
     restart: () => Promise.resolve(),
     ...overrides,
   };
@@ -251,7 +255,10 @@ describe('UnlockScreen: no recovery and no passphrase', () => {
       await Promise.resolve();
     });
     expect(eraseAll).toHaveBeenCalledTimes(1);
-    expect(onStatusChange).toHaveBeenCalledWith(expect.objectContaining({ state: 'needsSetup' }));
+    expect(onStatusChange).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'needsSetup' }),
+      [],
+    );
     // Matches EncryptionSection's erase flow: the app restarts afterwards
     // (docs/agents/ENCRYPTION.md, "Erase").
     expect(restart).toHaveBeenCalledTimes(1);
@@ -389,5 +396,32 @@ describe('UnlockScreen: switching the unlock method', () => {
     expect((recovery as HTMLInputElement).value).toBe('');
     expect(document.body.textContent).not.toContain('correct horse battery');
     expect(screen.getByRole('button', { name: 'Unlock' }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('UnlockScreen: start fresh with something left behind', () => {
+  it('hands on what could not be deleted and leaves the restart to the next screen', async () => {
+    const status = { ...baseStatus, state: 'needsSetup' as const, restartRequired: true };
+    const failures = ['~/snowdrop/vault: Permission denied'];
+    const onStatusChange = vi.fn();
+    const restart = vi.fn().mockResolvedValue(undefined);
+    render(
+      <UnlockScreen
+        status={{ ...baseStatus, reason: 'noRamDir', hasRecovery: false, hasPassphrase: false }}
+        admin={fakeAdmin({ eraseAll: () => Promise.resolve({ status, failures }), restart })}
+        onStatusChange={onStatusChange}
+      />,
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start fresh…' }));
+    });
+    const confirmField = await screen.findByLabelText('Type ERASE to confirm');
+    await act(async () => {
+      fireEvent.change(confirmField, { target: { value: 'ERASE' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Erase and start fresh' }));
+      await Promise.resolve();
+    });
+    expect(onStatusChange).toHaveBeenCalledWith(status, failures);
+    expect(restart).not.toHaveBeenCalled();
   });
 });

@@ -315,6 +315,15 @@ impl SessionHandle {
         sync::sync_walked_whole(&self.0.vault, &walked, keep_if_absent).map(drop)
     }
 
+    /// signal-cli removed the media file `relpath` for good, whether or not it was in the runtime dir: the next
+    /// [`sync`](Self::sync) may treat its absence as a deletion. If the file is there after all, that sync sees it
+    /// and keeps it. Anything that isn't media is ignored.
+    pub fn forget_media(&self, relpath: &str) {
+        if is_media(relpath) && validate_relpath(relpath).is_ok() {
+            relock(&self.0.state).materialized_media.insert(relpath.to_string());
+        }
+    }
+
     /// The body of a sync; the caller holds `maintenance`. `forget_prints`
     /// ignores what was last copied of each database, so every one with a
     /// non-empty WAL is copied again (the final sync: a write that landed in
@@ -916,6 +925,60 @@ mod tests {
         let restored = session.ensure_media("attachments/photo.jpg").unwrap();
         assert!(restored, "the manifest entry must have survived the sync above");
         assert_eq!(fs::read(runtime.join("attachments/photo.jpg")).unwrap(), b"fake jpeg bytes");
+    }
+
+    #[test]
+    fn forgotten_media_leaves_the_vault_though_it_was_never_in_the_runtime_dir() {
+        let base = temp_dir("media-forget");
+        let base = base.path();
+        let vault = new_vault(base, [23u8; VAULT_ID_LEN]);
+        let runtime = base.join("runtime");
+        write_file(&runtime, "data/account", b"one");
+        write_file(&runtime, "attachments/gone.jpg", b"deleted by the user");
+        write_file(&runtime, "attachments/kept.jpg", b"still in a chat");
+        vault.sync(&runtime).unwrap();
+        fs::remove_dir_all(&runtime).unwrap();
+        let blobs = || fs::read_dir(base.join("vault/blobs")).unwrap().count();
+        assert_eq!(blobs(), 3);
+
+        let mut session = VaultSession::start(vault, runtime.clone(), lock(base)).unwrap();
+        session.handle().forget_media("attachments/gone.jpg");
+        assert_eq!(session.sync().unwrap().deleted, 1);
+        assert!(!session.ensure_media("attachments/gone.jpg").unwrap(), "the vault no longer has it");
+        assert!(session.ensure_media("attachments/kept.jpg").unwrap(), "every other file stays");
+
+        // The previous generation keeps its blobs until the next change is saved.
+        write_file(&runtime, "data/account", b"two, longer");
+        session.sync().unwrap();
+        write_file(&runtime, "data/account", b"three, longer still");
+        session.sync().unwrap();
+        assert_eq!(blobs(), 3, "kept.jpg, and data/account in both generations");
+    }
+
+    #[test]
+    fn forgetting_media_that_is_still_in_the_runtime_dir_keeps_it() {
+        let base = temp_dir("media-forget-present");
+        let base = base.path();
+        let vault = new_vault(base, [24u8; VAULT_ID_LEN]);
+        let runtime = base.join("runtime");
+        let mut session = VaultSession::start(vault, runtime.clone(), lock(base)).unwrap();
+        write_file(&runtime, "attachments/photo.jpg", b"fake jpeg bytes");
+        session.sync().unwrap();
+        session.handle().forget_media("attachments/photo.jpg");
+        assert_eq!(session.sync().unwrap().deleted, 0, "the file is there, so nothing was deleted");
+        assert!(runtime.join("attachments/photo.jpg").exists());
+    }
+
+    #[test]
+    fn only_media_can_be_forgotten() {
+        let base = temp_dir("forget-non-media");
+        let base = base.path();
+        let vault = new_vault(base, [25u8; VAULT_ID_LEN]);
+        let session = VaultSession::start(vault, base.join("runtime"), lock(base)).unwrap();
+        for relpath in ["data/account", "../outside", "attachments/../data/account", ""] {
+            session.handle().forget_media(relpath);
+        }
+        assert!(relock(&session.handle.0.state).materialized_media.is_empty());
     }
 
     #[test]

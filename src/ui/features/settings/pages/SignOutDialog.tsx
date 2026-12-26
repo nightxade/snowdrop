@@ -7,6 +7,7 @@
  * place that gets the copy and the ordering right.
  */
 import { describeFailure } from '@/ui/lib/connectionErrors';
+import { NotDeleted } from '@/ui/lib/NotDeleted';
 import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useStore } from 'zustand';
@@ -32,10 +33,12 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
   const self = useStore(app.stores.session, sessionSelectors.self);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set only by `SignOutRestartFailed`: sign-out itself already went
-  // through, so from here the only thing left to retry is the restart —
-  // never re-offer "Sign out" on an account that's already gone.
-  const [restartFailed, setRestartFailed] = useState(false);
+  // Sign-out itself went through, but the restart failed
+  // (`SignOutRestartFailed`) or waits until the user has seen what could not
+  // be deleted: from here the only thing left is the restart — never re-offer
+  // "Sign out" on an account that's already gone.
+  const [needsRestart, setNeedsRestart] = useState(false);
+  const [notDeleted, setNotDeleted] = useState<readonly string[]>([]);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -47,7 +50,7 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
       // do — it's about to be torn down either way.
     } catch (e) {
       if (e instanceof SignOutRestartFailed) {
-        setRestartFailed(true);
+        setNeedsRestart(true);
         setError(e.message);
         setBusy(false);
         return;
@@ -55,6 +58,14 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
       setError(describeFailure(e));
       setBusy(false);
     }
+  };
+
+  const signOut = async () => {
+    const left = await signOutDesktop(app);
+    if (left.length === 0) return;
+    setNotDeleted(left);
+    setNeedsRestart(true);
+    setBusy(false);
   };
 
   const retryRestart = async () => {
@@ -70,10 +81,10 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
 
   const close = () => {
     // Nothing to cancel back to: the desktop vault is already signed out.
-    if (!busy && !restartFailed) onClose();
+    if (!busy && !needsRestart) onClose();
   };
 
-  if (restartFailed) {
+  if (needsRestart) {
     return (
       <Modal
         open
@@ -100,9 +111,12 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
             {error}
           </p>
         )}
-        <p className={styles.muted}>
-          If this keeps happening, close Snowdrop and reopen it yourself.
-        </p>
+        <NotDeleted failures={notDeleted} />
+        {error && (
+          <p className={styles.muted}>
+            If this keeps happening, close Snowdrop and reopen it yourself.
+          </p>
+        )}
       </Modal>
     );
   }
@@ -185,7 +199,7 @@ export function SignOutDialog({ onClose }: SignOutDialogProps) {
           <Button variant="ghost" data-autofocus busy={busy} onClick={close}>
             Cancel
           </Button>
-          <Button variant="danger" busy={busy} onClick={() => void run(() => signOutDesktop(app))}>
+          <Button variant="danger" busy={busy} onClick={() => void run(signOut)}>
             {busy ? 'Signing out…' : 'Sign out'}
           </Button>
         </>

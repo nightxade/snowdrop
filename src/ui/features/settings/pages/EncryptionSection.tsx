@@ -26,6 +26,7 @@ import {
 } from '@/ui/features/onboarding';
 import { useSnowdrop } from '@/ui/hooks';
 import { friendlyErrorMessage } from '@/ui/lib/connectionErrors';
+import { NotDeleted } from '@/ui/lib/NotDeleted';
 import { Button, IconButton, Modal, TextInput } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
 import { SettingsSection } from '../rows/SettingsSection';
@@ -646,6 +647,7 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
   // offered again — even if that restart itself fails (the generic error
   // path below would otherwise just re-enable it).
   const [erased, setErased] = useState(false);
+  const [notDeleted, setNotDeleted] = useState<readonly string[]>([]);
 
   const close = () => {
     // Nothing to cancel back to once the data is already gone.
@@ -676,9 +678,15 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
       // lingering debounced write (or the pagehide flush on restart)
       // re-creates afterward is dropped on the next boot anyway, by
       // discardUnreadableWebCache.
-      await admin.eraseAll();
+      const { failures } = await admin.eraseAll();
       app.admin.stopPersistence();
       setErased(true);
+      if (failures.length > 0) {
+        // The user has to see these first: nothing mentions them after the restart.
+        setNotDeleted(failures);
+        setBusy(false);
+        return;
+      }
     } catch (e) {
       setError(describeError(e));
       setBusy(false);
@@ -754,9 +762,12 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
                   {error}
                 </p>
               )}
-              <p className={styles.muted}>
-                If this keeps happening, close Snowdrop and reopen it yourself.
-              </p>
+              <NotDeleted failures={notDeleted} />
+              {(error !== null || notDeleted.length === 0) && (
+                <p className={styles.muted}>
+                  If this keeps happening, close Snowdrop and reopen it yourself.
+                </p>
+              )}
             </>
           ) : (
             <>

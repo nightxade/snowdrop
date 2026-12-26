@@ -667,7 +667,13 @@ impl<S: SecretStore> StorageService<S> {
         // nothing references it (docs/agents/ENCRYPTION.md, "Key hierarchy").
         if let Some(entry) = prep.keyring_entry {
             if let Err(e) = self.keyring_slot.delete(&entry) {
-                failures.push(format!("keyring entry: {e}"));
+                // Without `keys.json` the secret opens nothing, and "Start fresh" is offered exactly when the
+                // keyring is gone: nothing the user would have to clean up.
+                if self.paths.keys_path.exists() {
+                    failures.push(format!("keyring entry: {e}"));
+                } else {
+                    log::warn!("storage: erase left the keyring entry behind: {e}");
+                }
             }
         }
         remove_dir_best_effort(&legacy_signal_cli_dir(&self.paths.app_data_dir), &mut failures);
@@ -716,6 +722,8 @@ impl<S: SecretStore> StorageService<S> {
         if !matches!(self.state, StorageState::Unlocked { .. }) {
             return Err(Error::new(ErrorKind::Config, "Storage must be unlocked to sign out."));
         }
+        // As in `begin_erase`: a later line would recreate the log `finish_sign_out` deletes.
+        crate::applog::stop_file_logging();
         Ok(self.on_erase.clone())
     }
 
@@ -728,7 +736,7 @@ impl<S: SecretStore> StorageService<S> {
     /// `finish_erase`, latches a terminal, restart-required state — the
     /// vault bridge and the single-instance lock are one-shot per process,
     /// so only a fresh process can open a vault again.
-    pub fn finish_sign_out(&mut self) -> Result<StorageStatus, Error> {
+    pub fn finish_sign_out(&mut self) -> Result<(StorageStatus, Vec<String>), Error> {
         let mut failures = Vec::new();
         remove_dir_best_effort(&self.paths.vault_dir, &mut failures);
         if let Ok(runtime_dir) = (self.resolve_runtime_dir)() {
@@ -751,7 +759,7 @@ impl<S: SecretStore> StorageService<S> {
             self.state = StorageState::SignedOut;
         }
         self.staged_recovery = None;
-        Ok(self.build_status())
+        Ok((self.build_status(), failures))
     }
 
     /// `begin_sign_out` + running the hooks + `finish_sign_out`, with
@@ -761,7 +769,7 @@ impl<S: SecretStore> StorageService<S> {
     /// instead, with the lock released across the hooks — see
     /// [`begin_erase`](Self::begin_erase) for why.
     #[cfg(test)]
-    pub fn sign_out(&mut self) -> Result<StorageStatus, Error> {
+    pub fn sign_out(&mut self) -> Result<(StorageStatus, Vec<String>), Error> {
         let hooks = self.begin_sign_out()?;
         for hook in &hooks {
             hook();
@@ -820,26 +828,27 @@ impl<S: SecretStore> StorageService<S> {
         // an unreadable manifest is.)
         let vault = Vault::open(&self.paths.vault_dir, vault_key, vault_id)?;
         if vault.has_data() {
-            log::warn!(
-                "storage: a legacy plaintext signal-cli directory exists at {} but the vault already has a manifest; leaving it untouched.",
-                legacy_dir.display()
-            );
-            return Ok(());
+            // Unless that data is this very directory: a migration that stopped before it could delete the
+            // plaintext. Then the vault holds every file of it, and the job is finished now.
+            if let Err(e) = self.check_migrated(&vault, &legacy_dir) {
+                log::warn!(
+                    "storage: a legacy plaintext signal-cli directory exists at {} but the vault already has other data; leaving it untouched ({e}).",
+                    legacy_dir.display()
+                );
+                return Ok(());
+            }
+        } else {
+            // Checked first: without it nothing can be verified, so nothing should be imported yet.
+            (self.resolve_runtime_dir)()?;
+            vault.sync(&legacy_dir)?;
+            self.check_migrated(&vault, &legacy_dir)?;
         }
-
-        vault.sync(&legacy_dir)?;
-
-        let runtime_dir = (self.resolve_runtime_dir)()?;
-        let verify_dir = runtime_dir.join(".migration-verify");
-        let _ = fs::remove_dir_all(&verify_dir);
-        vault.restore(&verify_dir, |_| true)?;
-        verify_migration(&legacy_dir, &verify_dir)?;
-        fs::remove_dir_all(&verify_dir).map_err(|e| io_err(&verify_dir, e))?;
 
         // Only the subtrees `Vault::sync` actually imported are removed —
         // never the whole `legacy_dir` — since it may hold something else
         // Snowdrop doesn't manage, and migration must never delete that.
-        for name in crate::vault::ALLOWED_TOP_DIRS {
+        // `data` goes last: it is what marks the directory as legacy data, so an interrupted delete is resumed.
+        for name in crate::vault::ALLOWED_TOP_DIRS.iter().rev() {
             let subtree = legacy_dir.join(name);
             if subtree.exists() {
                 fs::remove_dir_all(&subtree).map_err(|e| io_err(&subtree, e))?;
@@ -847,6 +856,17 @@ impl<S: SecretStore> StorageService<S> {
         }
         log::info!("storage: migrated a legacy plaintext signal-cli directory into the vault.");
         Ok(())
+    }
+
+    /// Restores the vault into a scratch spot in RAM and checks that it holds every file of `legacy_dir`.
+    fn check_migrated(&self, vault: &Vault, legacy_dir: &Path) -> Result<(), Error> {
+        let verify_dir = (self.resolve_runtime_dir)()?.join(".migration-verify");
+        let _ = fs::remove_dir_all(&verify_dir);
+        let checked = vault.restore(&verify_dir, |_| true).and_then(|_| verify_migration(legacy_dir, &verify_dir));
+        // Whatever the outcome: it is a decrypted copy.
+        let removed = fs::remove_dir_all(&verify_dir);
+        checked?;
+        removed.map_err(|e| io_err(&verify_dir, e))
     }
 }
 
@@ -918,15 +938,11 @@ fn verify_migration(legacy_dir: &Path, restored_dir: &Path) -> Result<(), Error>
     let mismatch = || {
         Error::new(ErrorKind::Internal, "signal-cli migration verification failed: the restored data doesn't match the legacy directory.")
     };
-    if legacy.keys().collect::<Vec<_>>() != restored.keys().collect::<Vec<_>>() {
-        return Err(mismatch());
-    }
+    // Every legacy file must be there; the vault may hold more, when a delete was interrupted half way.
     for (relpath, legacy_hash) in &legacy {
-        if relpath.ends_with(".db") {
-            continue;
-        }
-        if restored.get(relpath) != Some(legacy_hash) {
-            return Err(mismatch());
+        match restored.get(relpath) {
+            Some(hash) if hash == legacy_hash || relpath.ends_with(".db") => {}
+            _ => return Err(mismatch()),
         }
     }
     Ok(())
@@ -1516,6 +1532,75 @@ mod tests {
     }
 
     #[test]
+    fn a_migration_that_failed_is_done_again_at_the_next_start() {
+        let fx = Fixture::new("migration-retry");
+        let store = Arc::new(FakeStore::new());
+        let paths = fx.paths();
+        let legacy_dir = legacy_signal_cli_dir(&paths.app_data_dir);
+        fs::create_dir_all(legacy_dir.join("data")).unwrap();
+        fs::write(legacy_dir.join("data/account"), b"the account file").unwrap();
+
+        // No RAM-backed folder, then one that cannot hold the check copy (a file is in its place).
+        let mut first = StorageService::new(fx.paths(), store.clone(), always_no_ram_dir());
+        first.setup().unwrap();
+        assert_eq!(first.setup_new(SetupMode::Keyring, None).unwrap().state, "unavailable");
+        drop(first);
+        let blocked = fx.base.path().join("not-a-folder");
+        fs::write(&blocked, b"x").unwrap();
+        let resolver: RuntimeDirResolver = Box::new(move || Ok(blocked.clone()));
+        let mut second = StorageService::new(fx.paths(), store.clone(), resolver);
+        second.setup().unwrap();
+        second.status();
+        assert!(legacy_dir.join("data/account").exists(), "nothing is deleted before it was checked");
+        drop(second);
+
+        let mut third = fx.service_with(store);
+        third.setup().unwrap();
+        assert_eq!(third.status().state, "unlocked");
+        assert!(!legacy_dir.join("data").exists(), "the unencrypted copy must not stay on disk for good");
+        let (vault, _runtime_dir, _lock) = third.vault_session_parts().unwrap();
+        let restored = fx.base.path().join("migration-retry-check");
+        vault.restore(&restored, |_| true).unwrap();
+        assert_eq!(fs::read(restored.join("data/account")).unwrap(), b"the account file");
+    }
+
+    /// Something at the vault's path that cannot be deleted as a folder: a plain file.
+    fn block_vault_removal(svc: &mut StorageService<Arc<FakeStore>>, paths: &StoragePaths) {
+        let vault_dir = paths.vault_dir.clone();
+        svc.add_on_erase(move || {
+            let _ = fs::remove_dir_all(&vault_dir);
+            fs::write(&vault_dir, b"in the way").unwrap();
+        });
+    }
+
+    #[test]
+    fn sign_out_reports_what_it_could_not_delete() {
+        let fx = Fixture::new("sign-out-failures");
+        let mut svc = fx.service();
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        block_vault_removal(&mut svc, &fx.paths());
+        let (status, failures) = svc.sign_out().unwrap();
+        assert!(status.restart_required);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(failures[0].contains("vault"), "{failures:?}");
+    }
+
+    #[test]
+    fn erase_with_the_keyring_gone_reports_no_failure_once_keys_json_is_deleted() {
+        // "Start fresh" is offered exactly when the keyring is gone. What is left in it opens nothing any more.
+        let fx = Fixture::new("erase-no-keyring");
+        let store = Arc::new(FakeStore::new());
+        let mut svc = fx.service_with(store.clone());
+        svc.setup().unwrap();
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        store.fail_with(ErrorKind::KeyringUnavailable);
+        let (_, failures) = svc.erase_all("ERASE").unwrap();
+        assert!(!fx.paths().keys_path.exists());
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
     fn webcache_key_only_while_unlocked() {
         let fx = Fixture::new("webcache-key");
         let mut svc = fx.service();
@@ -1624,7 +1709,8 @@ mod tests {
             called2.fetch_add(1, Ordering::SeqCst);
         });
 
-        let status = svc.sign_out().unwrap();
+        let (status, failures) = svc.sign_out().unwrap();
+        assert!(failures.is_empty(), "{failures:?}");
         assert_eq!(status.state, "needsSetup");
         assert!(status.restart_required);
         assert_eq!(called.load(Ordering::SeqCst), 1, "the stop-signal-cli/discard hook must run, like erase_all's");

@@ -110,7 +110,7 @@ describe('signOutDesktop', () => {
     const setPendingHistoryClear = vi.fn(() => Promise.resolve());
     const signOut = vi.fn(() => {
       order.push('signOut');
-      return Promise.resolve();
+      return Promise.resolve({ failures: [] });
     });
     const restart = vi.fn(() => {
       order.push('restart');
@@ -160,7 +160,7 @@ describe('signOutDesktop', () => {
     });
     const signOut = vi.fn(() => {
       order.push('signOut');
-      return Promise.resolve();
+      return Promise.resolve({ failures: [] });
     });
     const restart = vi.fn(() => {
       order.push('restart');
@@ -219,7 +219,7 @@ describe('signOutDesktop', () => {
         persist: vi.fn(() => Promise.resolve()),
         setPendingHistoryClear,
       },
-      storageAdmin: { signOut: vi.fn(() => Promise.resolve()), restart } as never,
+      storageAdmin: { signOut: vi.fn(() => Promise.resolve({ failures: [] })), restart } as never,
     });
 
     expect(clearHistory).toHaveBeenCalledTimes(1);
@@ -247,7 +247,7 @@ describe('signOutDesktop', () => {
           setPendingHistoryClear: vi.fn(() => Promise.resolve()),
         },
         storageAdmin: {
-          signOut: vi.fn(() => Promise.resolve()),
+          signOut: vi.fn(() => Promise.resolve({ failures: [] })),
           restart: vi.fn(() => Promise.reject(new Error('no restart'))),
         } as never,
       }),
@@ -404,7 +404,7 @@ describe('sign-out failures', () => {
           persist: vi.fn(() => Promise.resolve()),
           setPendingHistoryClear: vi.fn(() => Promise.reject(new Error('storage refused'))),
         },
-        storageAdmin: { signOut: vi.fn(() => Promise.resolve()), restart } as never,
+        storageAdmin: { signOut: vi.fn(() => Promise.resolve({ failures: [] })), restart } as never,
       }),
     ).rejects.toBeInstanceOf(SignOutRestartFailed);
     expect(restart).toHaveBeenCalledTimes(1);

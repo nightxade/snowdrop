@@ -24,7 +24,7 @@ function fakeApp(overrides: {
   const clearHistory = overrides.clearHistory ?? vi.fn(() => Promise.resolve());
   const persist = overrides.persist ?? vi.fn(() => Promise.resolve());
   const setPendingHistoryClear = overrides.setPendingHistoryClear ?? vi.fn(() => Promise.resolve());
-  const signOut = overrides.signOut ?? vi.fn(() => Promise.resolve());
+  const signOut = overrides.signOut ?? vi.fn(() => Promise.resolve({ failures: [] }));
   const restart = overrides.restart ?? vi.fn(() => Promise.resolve());
   return {
     backend: { kind: 'signal-cli' },
@@ -90,6 +90,32 @@ describe('SignOutDialog: desktop sign-out', () => {
     });
     await waitFor(() => {
       expect(restart).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('says what could not be deleted before it restarts', async () => {
+    const restart = vi.fn(() => Promise.resolve());
+    const signOut = vi.fn(() =>
+      Promise.resolve({ failures: ['~/snowdrop/vault: Permission denied'] }),
+    );
+    render(
+      <SnowdropContextProvider value={fakeApp({ signOut, restart })}>
+        <SignOutDialog onClose={vi.fn()} />
+      </SnowdropContextProvider>,
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    });
+    expect(await screen.findByText('~/snowdrop/vault: Permission denied')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('could not be deleted');
+    expect(restart).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restart Snowdrop' }));
+    });
+    await waitFor(() => {
+      expect(restart).toHaveBeenCalledTimes(1);
     });
   });
 

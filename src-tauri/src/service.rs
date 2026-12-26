@@ -799,6 +799,10 @@ impl Service {
                         self.note_accounts(&config, reply);
                     }
                 }
+                if method == "deleteAttachments" && result.as_ref().is_ok_and(|reply| reply.get("error").is_none()) {
+                    let ids = params.as_ref().and_then(|p| p.get("ids")).and_then(Value::as_array);
+                    self.vault.forget_attachments(ids.into_iter().flatten().filter_map(Value::as_str));
+                }
                 result
             }
             Some(Active::External { daemon, .. }) => {
