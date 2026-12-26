@@ -1,0 +1,17 @@
+[
+{"input":"","output":null},
+{"input":":","output":null},
+{"input":"a","output":null},
+{"input":":5","output":null},
+{"input":"a:5","output":{"authorId":"a","sentAt":5}},
+{"input":"a:b:5","output":{"authorId":"a:b","sentAt":5}},
+{"input":"a:5:sys:group","output":{"authorId":"a","sentAt":5}},
+{"input":"a:5:sys:","output":{"authorId":"a","sentAt":5}},
+{"input":"a:x","output":null},
+{"input":"a:-5","output":{"authorId":"a","sentAt":-5}},
+{"input":"a:1.5","output":null},
+{"input":"pending:abc","output":null},
+{"input":"+15550100:1700000000000","output":{"authorId":"+15550100","sentAt":1700000000000}},
+{"input":"a:9007199254740993","output":null},
+{"input":"a:5:sys:x:sys:y","output":null}
+]

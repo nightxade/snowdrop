@@ -1,0 +1,10 @@
+[
+{"input":"","output":null},
+{"input":"dm:","output":null},
+{"input":"dm:a","output":{"kind":"direct","target":"a"}},
+{"input":"group:","output":null},
+{"input":"group:abc=","output":{"kind":"group","target":"abc="}},
+{"input":"group","output":null},
+{"input":"DM:a","output":null},
+{"input":"dm:group:x","output":{"kind":"direct","target":"group:x"}}
+]

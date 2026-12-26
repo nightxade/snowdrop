@@ -194,6 +194,7 @@ const SILENT_CATCHES = [
 export default tseslint.config(
   {
     ignores: [
+      'native/target/**',
       'dist',
       'dist-journey',
       'coverage',
@@ -290,7 +291,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['vite.config.ts', 'eslint.config.js'],
+    files: ['vite.config.ts', 'eslint.config.js', 'native/oracle/vitest.config.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'no-restricted-syntax': 'off' },
   },

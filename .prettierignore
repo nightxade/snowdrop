@@ -17,3 +17,6 @@ patches/signal-cli/dist
 patches/signal-service-java/.work
 # pywal fills this in: not JSON until then
 docs/integrations/pywal/snowdrop.json
+# The native app: Rust output and recorded answers
+native/target
+native/crates/*/tests/golden

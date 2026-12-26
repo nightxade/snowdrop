@@ -1,0 +1,54 @@
+# Native Snowdrop: plan
+
+A rewrite of Snowdrop in Rust with a GTK 4 interface, on the `native` branch. `main` keeps the Tauri app. The aim is
+the same behaviour: [DECISIONS.md](../../docs/agents/DECISIONS.md) is the specification, and its rule numbers are cited
+here as there. The TypeScript stays on this branch until the native app passes everything, because it is the oracle.
+
+## Decisions
+
+| #   | Decision                                                                                                                                      | Why                                                                                                      | Rejected                                                                                                                                           |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **GTK 4 through gtk4-rs**, no libadwaita                                                                                                      | CSS themes with variables, screen readers, input methods, text editing and list recycling exist already  | GPUI and Iced (no CSS, accessibility immature); Slint (own style language, licence terms); Qt (C++/QML beside Rust); libadwaita (imposes its look) |
+| 2   | **Plain gtk4-rs, not Relm4**                                                                                                                  | The stores and services already say where state lives; a second architecture on top would fight it       | Relm4                                                                                                                                              |
+| 3   | **Core without GTK**: `domain`, then `core`, then adapters, then `ui`                                                                         | As today: everything but the view is tested without a window                                             | One crate                                                                                                                                          |
+| 4   | **Core runs on the UI thread** as local futures; database, crypto and network run on worker threads                                           | Keeps the ordering of today's event queues, which many rules rely on (R6)                                | Shared state behind locks                                                                                                                          |
+| 5   | **The TypeScript is the oracle**: it writes golden files that the Rust tests replay, and its tests are ported                                 | "Identical" is checked, not judged                                                                       | Porting by eye                                                                                                                                     |
+| 6   | **Text offsets stay UTF-16** in the model and on the wire, converted only where Rust or Pango needs bytes                                     | Signal's unit; converting at the edges would lose ranges                                                 | UTF-8 offsets in the model                                                                                                                         |
+| 7   | **History in SQLite, each record encrypted by us**, chat ids blinded, times readable                                                          | The same promise as [ENCRYPTION.md](../../docs/agents/ENCRYPTION.md); the vault already uses this cipher | SQLCipher (a second key scheme, C crypto)                                                                                                          |
+| 8   | **Plugins are Rust modules** behind the same extension points                                                                                 | They are compiled in today too, so nothing is lost                                                       | An embedded JavaScript engine                                                                                                                      |
+| 9   | **Custom CSS is translated**: `[data-snowdrop='x']` and `[data-y]` become GTK classes. What GTK cannot do is reported, never dropped silently | Theme files keep working where GTK allows                                                                | A new theme format                                                                                                                                 |
+| 10  | **Its own data folder and app id** (`snowdrop-native`) until the switch-over                                                                  | Two apps on one signal-cli folder would corrupt it                                                       | Sharing the folder                                                                                                                                 |
+| 11  | **Tests press real keys on a private Broadway display**                                                                                       | As the journeys do now, and nobody sees a window                                                         | Calling widget methods                                                                                                                             |
+
+Still open, to be decided by a trial:
+
+- **Video**: GStreamer or libmpv. Files must play from memory (nothing decrypted on disk) and seek at 43 MB.
+- **Chat list**: starts as `GtkListView`. It must hold the reader's place while rows above change (C1 to C5, C14, C25);
+  if the journeys show it cannot, it becomes our own widget.
+
+## Will not be identical
+
+- Custom CSS that uses web-only layout (grid, flex, `position`, `::before`).
+- The browser build: the native app has none.
+
+## Milestones
+
+Each ends with its tests passing. Nothing counts as done because it compiles.
+
+- [ ] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
+- [ ] **N2 Core**: stores, services, persistence, demo backend, commands.
+- [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
+- [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations.
+- [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
+- [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
+- [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
+- [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then.
+
+## Rules for this code
+
+- Edition 2024, `cargo fmt`, Clippy without warnings, no `unsafe` outside a crate that says why.
+- No `unwrap` on anything that came from outside; errors are typed.
+- States that cannot happen should not be expressible: enums over flags, newtypes for ids.
+- Tests first, made-up data only, as in [CLAUDE.md](../../CLAUDE.md).
+
+Run `native/check.sh` before every commit.

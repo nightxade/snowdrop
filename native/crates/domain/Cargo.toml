@@ -1,0 +1,18 @@
+[package]
+name = "snowdrop-domain"
+description = "Snowdrop's domain model and pure rules: no I/O, no clock, no interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+unicode-properties = "0.1.5"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
