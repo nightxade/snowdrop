@@ -2982,6 +2982,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowdrop-ui"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gtk4",
+ "log",
+ "pango",
+ "snowdrop-app",
+ "snowdrop-core",
+ "snowdrop-domain",
+ "snowdrop-inspector",
+ "snowdrop-journey",
+ "snowdrop-theme",
+ "snowdrop-view",
+ "tempfile",
+]
+
+[[package]]
 name = "snowdrop-view"
 version = "0.1.0"
 dependencies = [

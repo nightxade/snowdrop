@@ -1,0 +1,153 @@
+[data-snowdrop='rail'] {
+  min-width: var(--snowdrop-rail-width);
+  background: var(--snowdrop-bg-rail);
+}
+
+.rail-list {
+  padding: var(--snowdrop-space-4) 0;
+}
+
+.rail-separator {
+  min-width: 32px;
+  min-height: 2px;
+  margin: var(--snowdrop-space-2) 0;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-border-strong);
+}
+
+.rail-item {
+  padding: var(--snowdrop-space-2) 0;
+}
+
+.tile {
+  min-width: var(--snowdrop-tile-size);
+  min-height: var(--snowdrop-tile-size);
+  border-radius: var(--snowdrop-radius-tile);
+  background: color-mix(
+    in oklab,
+    var(--hue, var(--snowdrop-bg-elevated)) 18%,
+    var(--snowdrop-bg-elevated)
+  );
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  line-height: 1;
+  transition:
+    background-color var(--snowdrop-duration-base) var(--snowdrop-ease),
+    box-shadow var(--snowdrop-duration-base) var(--snowdrop-ease),
+    color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.tile .emoji {
+  font-size: var(--snowdrop-font-size-emoji);
+}
+
+/* Keyboard focus sits outside the selection ring so the two never read alike. */
+.tile:focus-visible {
+  outline: 2px dashed var(--snowdrop-text-strong);
+  outline-offset: 7px;
+}
+
+.rail-item:hover .tile,
+.rail-item[data-selected] .tile {
+  background: var(--hue, var(--snowdrop-bg-active));
+  color: var(--snowdrop-text-on-avatar);
+}
+
+.rail-item[data-selected] .tile {
+  box-shadow:
+    0 0 0 3px var(--snowdrop-bg-rail),
+    0 0 0 5px var(--snowdrop-accent);
+}
+
+.rail-item.accent .tile {
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-accent-text);
+}
+
+.rail-item.accent:hover .tile,
+.rail-item.accent[data-selected] .tile {
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-accent-text);
+}
+
+/* The add tile is an outline: it's an action, not a place. */
+.rail-item.quiet .tile {
+  min-width: calc(var(--snowdrop-tile-size) - 3px);
+  min-height: calc(var(--snowdrop-tile-size) - 3px);
+  border: 1.5px dashed var(--snowdrop-border-strong);
+  background: transparent;
+  color: var(--snowdrop-text-muted);
+}
+
+.rail-item.quiet:hover .tile {
+  border-color: var(--snowdrop-text-muted);
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+/* Unread: a small light pip at the rail's edge, clear of the selection ring. */
+.rail-item .pip {
+  min-width: 6px;
+  min-height: 6px;
+  margin-left: 1px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-text-strong);
+}
+
+.rail-item .badge {
+  margin-right: 8px;
+  box-shadow: 0 0 0 3px var(--snowdrop-bg-rail);
+}
+
+.folder-preview {
+  gap: 3px;
+}
+
+.folder-preview .mini {
+  min-width: calc((var(--snowdrop-tile-size) - 17px) / 2);
+  min-height: calc((var(--snowdrop-tile-size) - 17px) / 2);
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--hue);
+  color: var(--snowdrop-text-on-avatar);
+  font-size: calc(var(--snowdrop-font-size-emoji) * 0.4);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.folder-open {
+  padding-bottom: var(--snowdrop-space-2);
+}
+
+/* A bracket down the rail's right gutter holds the folder's tiles together. */
+.folder-bracket {
+  min-width: 4px;
+  margin: calc(var(--snowdrop-space-2) + 6px) 4px 6px 0;
+  border: 2px solid var(--hue, var(--snowdrop-border-strong));
+  border-left-width: 0;
+  border-radius: 0 var(--snowdrop-radius-xs) var(--snowdrop-radius-xs) 0;
+}
+
+.folder-open.tinted .folder-head .tile {
+  color: var(--hue);
+}
+
+.health-dot {
+  min-width: 12px;
+  min-height: 12px;
+  margin: 14px 0;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-danger);
+  box-shadow: 0 0 0 4px var(--snowdrop-danger-soft);
+}
+
+.health-dot[data-status='connecting'] {
+  background: var(--snowdrop-warning);
+  box-shadow: 0 0 0 4px var(--snowdrop-highlight-bg);
+  animation: breathe 1.6s var(--snowdrop-ease) infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}

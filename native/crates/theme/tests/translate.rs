@@ -49,6 +49,45 @@ fn attributes_become_classes_however_they_are_quoted() {
 }
 
 #[test]
+fn the_bundled_fonts_go_by_the_names_in_their_files() {
+    assert_eq!(
+        clean(".x { font-family: 'Inter Variable', \"JetBrains Mono Variable\", 'Inter V' }"),
+        ".x { font-family: \"Inter\", \"JetBrains Mono\", \"Inter V\"; }"
+    );
+}
+
+#[test]
+fn a_line_is_as_high_as_the_web_makes_it() {
+    let height = |value: &str| {
+        let out = clean(&format!(".x {{ line-height: {value} }}"));
+        out.strip_prefix(".x { --line-height: ")
+            .and_then(|rest| rest.strip_suffix("; }"))
+            .unwrap_or_else(|| panic!("{out}"))
+            .to_owned()
+    };
+    assert_eq!(height("1.45"), "calc(1.45 * 1em)");
+    assert_eq!(height("0"), "calc(0 * 1em)");
+    assert_eq!(
+        height("var(--snowdrop-line-height-ui)"),
+        "calc(var(--snowdrop-line-height-ui) * 1em)"
+    );
+    for same in ["20px", "130%", "1.2em", "normal", "inherit"] {
+        assert_eq!(height(same), same);
+    }
+    let sheet = gtk_css::stylesheet(&Appearance::default(), "", false).css;
+    assert!(sheet.contains(":root * {\n  line-height: var(--line-height, normal);"));
+}
+
+#[test]
+fn only_the_widget_with_the_focus_is_focus_visible() {
+    assert_eq!(selector(":focus-visible"), ":focus:focus-visible");
+    assert_eq!(
+        selector(".tile:not(:focus-visible)"),
+        ".tile:not(:focus), .tile:not(:focus-visible)"
+    );
+}
+
+#[test]
 fn the_document_is_the_window() {
     assert_eq!(selector(":root"), ":root");
     assert_eq!(selector("html body"), ":root");
@@ -302,7 +341,7 @@ fn a_token_value_cannot_leave_its_declaration() {
         accent: Some("red; } * { opacity: 0".to_owned()),
         ..Appearance::default()
     };
-    let out = gtk_css::stylesheet(&appearance, false);
+    let out = gtk_css::stylesheet(&appearance, "", false);
     assert!(!out.css.contains("opacity: 0"), "{}", out.css);
     assert!(out.problems.iter().any(|p| p.origin == Origin::Theme));
 }
@@ -317,7 +356,7 @@ fn the_stylesheet_carries_tokens_theme_and_custom_css_in_the_web_order() {
         reduced_motion: ReducedMotion::System,
         ..Appearance::default()
     };
-    let out = gtk_css::stylesheet(&appearance, true);
+    let out = gtk_css::stylesheet(&appearance, "", true);
     assert_eq!(out.problems, []);
     let css = &out.css;
     let at = |needle: &str| {
@@ -357,7 +396,7 @@ fn a_problem_in_custom_css_names_it() {
         custom_css: "a {\n  position: fixed;\n}".to_owned(),
         ..Appearance::default()
     };
-    let problems = gtk_css::stylesheet(&appearance, false).problems;
+    let problems = gtk_css::stylesheet(&appearance, "", false).problems;
     let expected = Problem {
         origin: Origin::Custom,
         line: 2,

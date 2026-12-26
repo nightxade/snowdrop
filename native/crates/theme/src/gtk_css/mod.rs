@@ -41,6 +41,15 @@ const APPEARANCE_RULES: &str = "
 :root[data-targets='large'] [data-icon-button] { min-width: 36px; min-height: 36px; }
 ";
 
+/// A plain number is a multiple of the font's size on the web and of the font's own line in GTK, a
+/// third more. So it is written as a length, in a property of our own that every widget inherits
+/// and works out for its own size.
+const LINE_HEIGHTS: [&str; 3] = [
+    ":root, :root * {",
+    "  line-height: var(--line-height, normal);",
+    "}",
+];
+
 /// Where a piece of CSS came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -143,7 +152,8 @@ fn token_value(token: Token, value: &str, context: Context) -> Result<String, St
     Ok(written)
 }
 
-/// Translates a web stylesheet; `zoom` is the page's scale ([`effective_zoom`] of the setting).
+/// Translates a person's web stylesheet; `zoom` is the page's scale ([`effective_zoom`] of the
+/// setting).
 pub fn translate(css: &str, origin: Origin, zoom: f64) -> Translation {
     let mut out = Translation::default();
     let author = Author::Person;
@@ -151,8 +161,9 @@ pub fn translate(css: &str, origin: Origin, zoom: f64) -> Translation {
     out
 }
 
-/// The whole stylesheet of an appearance. `os_reduced_motion` is what the desktop asks for.
-pub fn stylesheet(appearance: &Appearance, os_reduced_motion: bool) -> Translation {
+/// The whole stylesheet of an appearance. `look` is what the widgets look like under any theme;
+/// `os_reduced_motion` is what the desktop asks for.
+pub fn stylesheet(appearance: &Appearance, look: &str, os_reduced_motion: bool) -> Translation {
     let zoom = effective_zoom(appearance.zoom);
     let ours = Context {
         zoom,
@@ -188,6 +199,10 @@ pub fn stylesheet(appearance: &Appearance, os_reduced_motion: bool) -> Translati
         zoom,
         stopped.iter(),
     );
+    for line in LINE_HEIGHTS {
+        out.line(base, 0, line);
+    }
+    out.append(look, base, ours);
     out.append(APPEARANCE_RULES, base, ours);
 
     let theme = appearance.theme_tokens();

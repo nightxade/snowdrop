@@ -242,6 +242,15 @@ impl Walker<'_> {
                 let (row, column) = pair(value, context)?;
                 add("border-spacing".to_owned(), format!("{column} {row}"));
             }
+            Rewrite::LineHeight => {
+                let whole = whole()?;
+                let height = if value::is_plain_number(value) {
+                    format!("calc({whole} * 1em)")
+                } else {
+                    whole
+                };
+                add("--line-height".to_owned(), height);
+            }
             Rewrite::Spacing { row } => {
                 let gap = whole()?;
                 let value = if row {

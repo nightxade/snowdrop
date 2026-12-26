@@ -1,0 +1,147 @@
+//! From GTK's key presses to the app's shortcuts.
+
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use snowdrop_core::commands::{Focus, KeyPress};
+
+use crate::context::Context;
+
+/// Runs the command a key press is for, when nothing that has the focus took the key.
+pub fn listen(window: &gtk::Window, context: &Context) {
+    let keys = gtk::EventControllerKey::new();
+    let context = context.clone();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        window,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, code, held| {
+            let display = gtk::prelude::WidgetExt::display(&window);
+            let press = key_press(key, code, held, numbers_keys_as_evdev(&display));
+            let focus = Focus {
+                is_typing: gtk::prelude::GtkWindowExt::focus(&window)
+                    .is_some_and(|widget| is_text_field(&widget)),
+                is_dialog_open: false,
+            };
+            let command = {
+                let settings = context.app.stores.settings.get();
+                let commands = &context.app.commands;
+                commands.for_press(&press, focus, &settings.keybinds)
+            };
+            match command {
+                Some(command) => {
+                    context.execute(&command.id);
+                    glib::Propagation::Stop
+                }
+                None => glib::Propagation::Proceed,
+            }
+        }
+    ));
+    window.add_controller(keys);
+}
+
+fn is_text_field(widget: &gtk::Widget) -> bool {
+    widget.is::<gtk::Text>() || widget.is::<gtk::TextView>()
+}
+
+/// Only there does a key's number say where it is on the keyboard.
+fn numbers_keys_as_evdev(display: &gdk::Display) -> bool {
+    matches!(
+        display.type_().name(),
+        "GdkWaylandDisplay" | "GdkX11Display"
+    )
+}
+
+fn key_press(key: gdk::Key, code: u32, held: gdk::ModifierType, evdev: bool) -> KeyPress {
+    KeyPress {
+        key: name_of(key),
+        physical: evdev.then(|| on_us_keyboard(code)).flatten(),
+        ctrl: held.contains(gdk::ModifierType::CONTROL_MASK),
+        meta: held.intersects(gdk::ModifierType::SUPER_MASK | gdk::ModifierType::META_MASK),
+        alt: held.contains(gdk::ModifierType::ALT_MASK),
+        shift: held.contains(gdk::ModifierType::SHIFT_MASK),
+    }
+}
+
+/// The key as the web names it.
+fn name_of(key: gdk::Key) -> String {
+    use gdk::Key;
+    let name = match key {
+        Key::Return | Key::KP_Enter | Key::ISO_Enter => "Enter",
+        Key::Escape => "Escape",
+        Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab => "Tab",
+        Key::BackSpace => "Backspace",
+        Key::Delete | Key::KP_Delete => "Delete",
+        Key::Insert | Key::KP_Insert => "Insert",
+        Key::Up | Key::KP_Up => "ArrowUp",
+        Key::Down | Key::KP_Down => "ArrowDown",
+        Key::Left | Key::KP_Left => "ArrowLeft",
+        Key::Right | Key::KP_Right => "ArrowRight",
+        Key::Home | Key::KP_Home => "Home",
+        Key::End | Key::KP_End => "End",
+        Key::Page_Up | Key::KP_Page_Up => "PageUp",
+        Key::Page_Down | Key::KP_Page_Down => "PageDown",
+        Key::Shift_L | Key::Shift_R => "Shift",
+        Key::Control_L | Key::Control_R => "Control",
+        Key::Alt_L | Key::Alt_R => "Alt",
+        Key::ISO_Level3_Shift => "AltGraph",
+        Key::Meta_L | Key::Meta_R | Key::Super_L | Key::Super_R => "Meta",
+        Key::Menu => "ContextMenu",
+        _ => {
+            return match key.to_unicode() {
+                Some(c) if !c.is_control() => c.to_string(),
+                // F5 and the like have the same name in both.
+                _ => key.name().map(Into::into).unwrap_or_default(),
+            };
+        }
+    };
+    name.to_owned()
+}
+
+/// What the key with this number types on a US keyboard without Shift. X11 and Wayland count from
+/// 8 where the kernel counts from 0.
+fn on_us_keyboard(code: u32) -> Option<char> {
+    let rows = [
+        (10, "1234567890-="),
+        (24, "qwertyuiop[]"),
+        (38, "asdfghjkl;'`"),
+        (51, "\\zxcvbnm,./"),
+        (65, " "),
+    ];
+    rows.iter().find_map(|(first, keys)| {
+        let at = usize::try_from(code.checked_sub(*first)?).ok()?;
+        keys.chars().nth(at)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_named_as_on_the_web() {
+        let none = gdk::ModifierType::empty();
+        let name = |key| key_press(key, 0, none, true).key;
+        assert_eq!(name(gdk::Key::Up), "ArrowUp");
+        assert_eq!(name(gdk::Key::K), "K");
+        assert_eq!(name(gdk::Key::comma), ",");
+        assert_eq!(name(gdk::Key::eacute), "é");
+        assert_eq!(name(gdk::Key::F5), "F5");
+        assert_eq!(name(gdk::Key::space), " ");
+    }
+
+    #[test]
+    fn a_key_is_also_known_by_its_place() {
+        let shift = gdk::ModifierType::SHIFT_MASK;
+        // Shift+1 on a French keyboard.
+        let press = key_press(gdk::Key::_1, 10, shift, true);
+        assert_eq!((press.physical, press.shift), (Some('1'), true));
+        let at = |code| key_press(gdk::Key::a, code, shift, true).physical;
+        assert_eq!(
+            [24, 45, 59, 61, 48, 49, 51].map(at),
+            ['q', 'k', ',', '/', '\'', '`', '\\'].map(Some)
+        );
+        assert_eq!([9, 22, 36, 37, 50, 62, 66].map(at), [None; 7]);
+        assert_eq!(key_press(gdk::Key::a, 24, shift, false).physical, None);
+    }
+}

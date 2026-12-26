@@ -1,0 +1,128 @@
+/* Not on the window: the title bar is the desktop's. */
+[data-snowdrop='app'] {
+  background: var(--snowdrop-bg-chat);
+  color: var(--snowdrop-text);
+  font-family: var(--snowdrop-font-sans);
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: var(--snowdrop-line-height-ui);
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
+/* A colour of the palette, for whatever is in it. */
+.hue-1 { --hue: var(--snowdrop-avatar-1); }
+.hue-2 { --hue: var(--snowdrop-avatar-2); }
+.hue-3 { --hue: var(--snowdrop-avatar-3); }
+.hue-4 { --hue: var(--snowdrop-avatar-4); }
+.hue-5 { --hue: var(--snowdrop-avatar-5); }
+.hue-6 { --hue: var(--snowdrop-avatar-6); }
+.hue-7 { --hue: var(--snowdrop-avatar-7); }
+.hue-8 { --hue: var(--snowdrop-avatar-8); }
+.hue-9 { --hue: var(--snowdrop-avatar-9); }
+.hue-10 { --hue: var(--snowdrop-avatar-10); }
+.hue-11 { --hue: var(--snowdrop-avatar-11); }
+.hue-12 { --hue: var(--snowdrop-avatar-12); }
+
+.icon-12 { min-width: 12px; min-height: 12px; }
+.icon-14 { min-width: 14px; min-height: 14px; }
+.icon-16 { min-width: 16px; min-height: 16px; }
+.icon-18 { min-width: 18px; min-height: 18px; }
+.icon-20 { min-width: 20px; min-height: 20px; }
+.icon-22 { min-width: 22px; min-height: 22px; }
+.icon-26 { min-width: 26px; min-height: 26px; }
+.icon-28 { min-width: 28px; min-height: 28px; }
+
+.icon-button {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.icon-button.small {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+.icon-button[data-active] {
+  color: var(--snowdrop-text-strong);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.avatar {
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--hue);
+  color: var(--snowdrop-text-on-avatar);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.avatar-16 { min-width: 16px; min-height: 16px; font-size: 6.4px; }
+.avatar-20 { min-width: 20px; min-height: 20px; font-size: 8px; }
+.avatar-24 { min-width: 24px; min-height: 24px; font-size: 9.6px; }
+.avatar-32 { min-width: 32px; min-height: 32px; font-size: 12.8px; }
+.avatar-40 { min-width: 40px; min-height: 40px; font-size: 16px; }
+.avatar-48 { min-width: 48px; min-height: 48px; font-size: 19.2px; }
+.avatar-80 { min-width: 80px; min-height: 80px; font-size: 32px; }
+.avatar-20.rounded { border-radius: 6px; }
+.avatar-24.rounded { border-radius: 7px; }
+.avatar-32.rounded { border-radius: 9.6px; }
+.avatar-40.rounded { border-radius: 12px; }
+.avatar-48.rounded { border-radius: 14.4px; }
+.avatar-80.rounded { border-radius: 24px; }
+
+.badge {
+  min-width: calc(6px * var(--snowdrop-font-scale));
+  min-height: calc(16px * var(--snowdrop-font-scale));
+  padding: 0 5px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-danger-strong);
+  color: var(--snowdrop-text-on-danger);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.empty-state {
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-3);
+}
+
+.empty-state .picture {
+  min-width: 40px;
+  min-height: 40px;
+  margin-bottom: var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-muted);
+}
+
+.empty-state .title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.empty-state .body {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.45;
+}

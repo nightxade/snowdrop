@@ -60,7 +60,7 @@ fn every_built_in_theme_loads_in_every_shape() {
                 saturation: 0.5,
                 ..Appearance::default()
             };
-            let out = gtk_css::stylesheet(&appearance, true);
+            let out = gtk_css::stylesheet(&appearance, "", true);
             assert_eq!(out.problems, [], "{}", theme.id);
             sheets.push((format!("{}-{zoom}.css", theme.id), out.css));
         }

@@ -23,6 +23,7 @@ pub struct Key(u32);
 impl Key {
     pub const BACKSPACE: Self = Self(0xff08);
     pub const TAB: Self = Self(0xff09);
+    const BACK_TAB: Self = Self(0xfe20);
     pub const ENTER: Self = Self(0xff0d);
     pub const ESCAPE: Self = Self(0xff1b);
     pub const HOME: Self = Self(0xff50);
@@ -171,6 +172,16 @@ impl Display {
         for name in ["DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"] {
             command.env_remove(name);
         }
+        // Nothing of how the real desktop is set up, and nothing written to it.
+        for name in [
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_CACHE_HOME",
+        ] {
+            command.env(name, self.folder.path());
+        }
         command
             .env("GDK_BACKEND", "broadway")
             .env("BROADWAY_DISPLAY", DISPLAY_NAME)
@@ -178,7 +189,8 @@ impl Display {
             .env("GTK_A11Y", "none");
     }
 
-    pub(crate) fn folder(&self) -> &Path {
+    /// The home folder of what runs here, with its settings right in it.
+    pub fn folder(&self) -> &Path {
         self.folder.path()
     }
 
@@ -189,8 +201,12 @@ impl Display {
 
     /// Presses and lets go of a key.
     pub fn key(&self, key: impl Into<Key>, modifiers: Modifiers) -> io::Result<()> {
-        let (code, mut state) = (keysym(key.into()), self.state()?);
-        let held = (state.held | modifiers).0;
+        let (key, mut state) = (key.into(), self.state()?);
+        let held = state.held | modifiers;
+        // As a keyboard has it: Shift and Tab together are a key of their own.
+        let backwards = key == Key::TAB && (held | Modifiers::SHIFT) == held;
+        let code = keysym(if backwards { Key::BACK_TAB } else { key });
+        let held = held.0;
         state.send(Event::KeyPress, &[code, held])?;
         state.send(Event::KeyRelease, &[code, held])
     }

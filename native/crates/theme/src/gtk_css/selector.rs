@@ -424,14 +424,13 @@ fn pseudo_element(name: &str, out: &mut Parsed) -> Result<(), Why> {
     Ok(())
 }
 
-const STATES: [&str; 14] = [
+const STATES: [&str; 13] = [
     "active",
     "backdrop",
     "checked",
     "disabled",
     "first-child",
     "focus",
-    "focus-visible",
     "focus-within",
     "hover",
     "indeterminate",
@@ -449,6 +448,11 @@ fn pseudo_class(name: &str, out: &mut Parsed) -> Result<(), Why> {
             }
         }
         "enabled" => add(&mut out.alternatives, ":not(:disabled)"),
+        // GTK also says it of everything around the widget with the focus.
+        "focus-visible" => {
+            add(&mut out.alternatives, ":focus");
+            add(&mut out.alternatives, ":focus-visible");
+        }
         "link" => add(&mut out.alternatives, ":link"),
         // The single-colon spelling of the old pseudo-elements.
         name @ ("before" | "after") => return pseudo_element(name, out),

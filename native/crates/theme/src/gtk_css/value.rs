@@ -158,6 +158,7 @@ fn token(token: &Token, context: Context) -> Result<String, Why> {
     };
     match token {
         Token::Url(address) => inline_url(address),
+        Token::String(text) => Ok(plain(&Token::String(own_font(text).to_owned()))),
         Token::Dimension {
             value,
             written,
@@ -168,6 +169,15 @@ fn token(token: &Token, context: Context) -> Result<String, Why> {
             Err("GTK cannot read this value".to_owned())
         }
         other => Ok(plain(other)),
+    }
+}
+
+/// The web build gives its own fonts names that are not in the files, which is where GTK looks.
+fn own_font(name: &str) -> &str {
+    match name {
+        "Inter Variable" => "Inter",
+        "JetBrains Mono Variable" => "JetBrains Mono",
+        other => other,
     }
 }
 
@@ -213,6 +223,18 @@ fn join(nodes: &[Node], context: Context, math: bool) -> Result<String, Why> {
         out.push_str(&piece);
     }
     Ok(out.trim_end().to_owned())
+}
+
+/// Whether it is one number, or a variable, which is taken to hold one.
+pub(super) fn is_plain_number(value: &[Node]) -> bool {
+    match value {
+        [only] => match &only.kind {
+            NodeKind::Token(Token::Number { .. }) => true,
+            NodeKind::Function { name, .. } => name.eq_ignore_ascii_case("var"),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Splits a value at its top-level spaces.

@@ -63,7 +63,7 @@ impl fmt::Debug for ShownSection {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SectionId {
     Home(HomeSection),
     Category(CategoryId),

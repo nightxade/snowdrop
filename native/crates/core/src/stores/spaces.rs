@@ -142,7 +142,7 @@ pub enum Position {
     After,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum HomeSection {
     /// The one list of direct chats and groups.

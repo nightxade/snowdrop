@@ -1,0 +1,36 @@
+tooltip {
+  padding: 0.4em 0.75em;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-menu);
+  color: var(--snowdrop-text-strong);
+  font-family: var(--snowdrop-font-sans);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+scrollbar slider {
+  min-width: 6px;
+  min-height: 24px;
+  margin: 2px;
+  border-radius: 99px;
+  background: var(--snowdrop-scrollbar-thumb);
+}
+
+scrolledwindow undershoot,
+scrolledwindow overshoot {
+  background: none;
+}
+
+.import-progress trough {
+  min-height: 3px;
+  margin-top: 4px;
+  border-radius: 99px;
+  background: var(--snowdrop-bg-selected);
+}
+
+.import-progress progress {
+  min-height: 3px;
+  border-radius: 99px;
+  background: var(--snowdrop-accent);
+}

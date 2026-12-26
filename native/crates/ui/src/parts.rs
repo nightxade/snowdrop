@@ -1,0 +1,170 @@
+//! The small parts everything else is made of.
+
+use gtk::accessible::{Property, State};
+use gtk::prelude::*;
+use snowdrop_view::{Face, Shape as FaceShape};
+
+use crate::icon::{Icon, Shape};
+use crate::style::Mark;
+
+/// Calls the widget `label` for a screen reader.
+pub fn name(widget: &impl IsA<gtk::Accessible>, label: &str) {
+    widget.update_property(&[Property::Label(label)]);
+}
+
+/// Says whether what the button opens is open.
+pub fn set_expanded(button: &gtk::Button, open: bool) {
+    button.update_state(&[State::Expanded(Some(open))]);
+}
+
+/// Text on one line that takes the room there is, and is cut short where there is too little.
+pub fn line(class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes([class])
+        .xalign(0.0)
+        .hexpand(true)
+        // It asks for no room of its own, so nothing gets wider for a long name.
+        .max_width_chars(1)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build()
+}
+
+/// Things beside each other, with the gap `.line` has in the look around it.
+pub fn row(children: &[&gtk::Widget]) -> gtk::Box {
+    let row = gtk::Box::builder().css_classes(["line"]).build();
+    for child in children {
+        row.append(*child);
+    }
+    row
+}
+
+/// A button that is only an icon. `label` is its name and its tooltip.
+pub fn icon_button(shape: Shape, label: &str, class: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(&Icon::new(shape, 20))
+        .css_classes(["icon-button", class, "data-icon-button"])
+        .valign(gtk::Align::Center)
+        .build();
+    set_label(&button, label);
+    button
+}
+
+pub fn set_label(button: &gtk::Button, label: &str) {
+    button.set_tooltip_text(Some(label));
+    name(button, label);
+}
+
+/// What stands for a person or a group.
+#[derive(Clone, Debug)]
+pub struct Avatar {
+    pub root: gtk::Label,
+    size: u8,
+}
+
+impl Avatar {
+    /// `size` in px, one of the `avatar-` classes of the look.
+    pub fn new(size: u8) -> Self {
+        let root = gtk::Label::builder()
+            // The name is beside it.
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
+        Self { root, size }
+    }
+
+    pub fn draw(&self, face: &Face) {
+        self.root.set_text(&face.initials);
+        let mut classes = vec!["avatar".to_owned(), format!("avatar-{}", self.size)];
+        if face.shape == FaceShape::Rounded {
+            classes.push("rounded".to_owned());
+        }
+        classes.extend(hue_of(&face.color).map(hue_class));
+        let classes: Vec<&str> = classes.iter().map(String::as_str).collect();
+        self.root.set_css_classes(&classes);
+    }
+}
+
+/// The class that gives a widget the palette's colour as `--hue`.
+pub fn hue_class(hue: u8) -> String {
+    format!("hue-{hue}")
+}
+
+/// The number of a palette colour: 3 of `var(--snowdrop-avatar-3)`.
+fn hue_of(color: &str) -> Option<u8> {
+    let number = color.strip_prefix("var(--snowdrop-avatar-")?;
+    number.strip_suffix(')')?.parse().ok()
+}
+
+/// How many mentions there are. Not shown for none.
+#[derive(Clone, Debug)]
+pub struct Badge(pub gtk::Label);
+
+impl Badge {
+    /// The most it counts; more is "99+".
+    const MOST: u32 = 99;
+
+    pub fn new() -> Self {
+        let label = gtk::Label::builder()
+            // The name of what it is on says it.
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .css_classes(["badge"])
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        label.mark_as("variant", "mention");
+        Self(label)
+    }
+
+    pub fn set_count(&self, count: u32) {
+        let text = if count > Self::MOST {
+            format!("{}+", Self::MOST)
+        } else {
+            count.to_string()
+        };
+        self.0.set_text(&text);
+        self.0.set_visible(count > 0);
+    }
+}
+
+/// Said in place of a list that has nothing in it.
+pub fn empty_state(shape: Shape, title: &str, body: &str) -> gtk::Box {
+    let picture = gtk::Box::builder()
+        .css_classes(["picture"])
+        .halign(gtk::Align::Center)
+        .build();
+    let icon = Icon::new(shape, 20);
+    icon.set_hexpand(true);
+    picture.append(&icon);
+    let text = |class: &str, text: &str| {
+        gtk::Label::builder()
+            .css_classes([class])
+            .label(text)
+            .wrap(true)
+            .max_width_chars(1)
+            .hexpand(true)
+            .justify(gtk::Justification::Center)
+            .build()
+    };
+    let state = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["empty-state"])
+        .build();
+    state.append(&picture);
+    state.append(&text("title", title));
+    state.append(&text("body", body));
+    state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_palette_colour_is_known_by_its_number() {
+        assert_eq!(hue_of("var(--snowdrop-avatar-12)"), Some(12));
+        assert_eq!(hue_of("#123456"), None);
+        assert_eq!(hue_of("var(--snowdrop-avatar-)"), None);
+    }
+}

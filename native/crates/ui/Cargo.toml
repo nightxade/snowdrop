@@ -1,0 +1,29 @@
+[package]
+name = "snowdrop-ui"
+description = "The window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures-util = "0.3.34"
+gtk.workspace = true
+log = "0.4"
+# As gtk has it, for fonts that come from a file.
+pango = { version = "0.21", features = ["v1_56"] }
+snowdrop-app = { path = "../app" }
+snowdrop-core = { path = "../core" }
+snowdrop-domain.workspace = true
+snowdrop-theme = { path = "../theme" }
+snowdrop-view = { path = "../view" }
+tempfile = "3.27.0"
+
+[dev-dependencies]
+snowdrop-core = { path = "../core", features = ["testing"] }
+snowdrop-inspector = { path = "../inspector" }
+snowdrop-journey = { path = "../journey" }
+
+[lints]
+workspace = true

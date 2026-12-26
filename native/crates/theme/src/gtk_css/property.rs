@@ -17,7 +17,7 @@ const SUPPORTED: &str = "animation animation-delay animation-direction animation
     box-shadow caret-color color filter font font-family font-feature-settings font-kerning \
     font-size font-stretch font-style font-variant font-variant-alternates font-variant-caps \
     font-variant-east-asian font-variant-ligatures font-variant-numeric font-variant-position \
-    font-variation-settings font-weight letter-spacing line-height margin margin-bottom \
+    font-variation-settings font-weight letter-spacing margin margin-bottom \
     margin-left margin-right margin-top min-height min-width opacity outline outline-color \
     outline-offset outline-style outline-width padding padding-bottom padding-left padding-right \
     padding-top text-decoration text-decoration-color text-decoration-line text-decoration-style \
@@ -38,6 +38,8 @@ pub(super) enum Rewrite {
     Pair(String, String),
     /// `gap: row column` is `border-spacing: column row`.
     Gap,
+    /// `line-height`, which goes through a property of our own: see [`super::LINE_HEIGHTS`].
+    LineHeight,
     /// `row-gap` or `column-gap`: one axis of `border-spacing`.
     Spacing {
         row: bool,
@@ -142,6 +144,7 @@ pub(super) fn rewrite(name: &str) -> Result<Rewrite, Why> {
     }
     Ok(match name {
         "gap" | "grid-gap" => Rewrite::Gap,
+        "line-height" => Rewrite::LineHeight,
         "row-gap" => Rewrite::Spacing { row: true },
         "column-gap" => Rewrite::Spacing { row: false },
         "min-inline-size" => Rewrite::Named("min-width".to_owned()),
