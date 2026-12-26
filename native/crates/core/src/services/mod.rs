@@ -20,6 +20,7 @@ pub mod history_import;
 pub mod identities;
 pub mod inbox;
 pub mod message_requests;
+pub mod notifications;
 pub mod phone_privacy;
 pub mod post_connect;
 pub mod previews;
