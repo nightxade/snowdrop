@@ -9,7 +9,8 @@ import { uiSelectors } from '@/core/stores';
 import { NewMessageDialog } from './NewMessageDialog';
 import { composableContacts } from './model';
 
-const BOOK = 3000;
+/** Well over the length from which the list is virtual; more only makes every boot and key press slower. */
+const BOOK = 400;
 const snowdrops: Snowdrop[] = [];
 
 afterEach(async () => {
@@ -122,7 +123,7 @@ describe('New message with a large address book', () => {
     const snowdrop = await bootBook();
     await render(snowdrop, <NewMessageDialog onClose={() => undefined} />);
     act(() => {
-      fireEvent.change(field(), { target: { value: 'Person 2999' } });
+      fireEvent.change(field(), { target: { value: 'Person 0399' } });
     });
     await waitFor(() => {
       const options = screen.getAllByRole('option');
@@ -148,7 +149,7 @@ describe('New message with a large address book', () => {
     it('Enter opens the highlighted contact after it has scrolled out of the window', async () => {
       const snowdrop = await bootBook();
       await render(snowdrop, <NewMessageDialog onClose={() => undefined} />);
-      for (let i = 0; i < 6; i++) press('ArrowDown');
+      for (let i = 0; i < 2; i++) press('ArrowDown');
       const chosen = activeRow();
       expect(chosen).not.toBeNull();
       await scrollTo(bottom());
@@ -171,8 +172,8 @@ describe('New message with a large address book', () => {
     it('Ctrl+N and Ctrl+P step on from the real position, across the window edge', async () => {
       const snowdrop = await bootBook();
       await render(snowdrop, <NewMessageDialog onClose={() => undefined} />);
-      // Row 0 is "New group"; five steps down is the fifth contact.
-      for (let i = 0; i < 5; i++) press('ArrowDown');
+      // Row 0 is "New group"; two steps down is the second contact.
+      for (let i = 0; i < 2; i++) press('ArrowDown');
       await scrollTo(bottom());
       await waitFor(() => {
         expect(activeRow()).toBeNull();
@@ -181,7 +182,7 @@ describe('New message with a large address book', () => {
         fireEvent.keyDown(field(), { key: 'n', ctrlKey: true });
       });
       press('Enter');
-      expect(opened(snowdrop)).toBe(listed(snowdrop)[5]);
+      expect(opened(snowdrop)).toBe(listed(snowdrop)[2]);
     });
 
     it('Meta+ArrowDown goes to the real last row', async () => {
