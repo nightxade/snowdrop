@@ -1,0 +1,24 @@
+[package]
+name = "snowdrop-history"
+description = "Snowdrop's message history: SQLite with every record encrypted"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+# A seq placed between two others is a fraction that must read back bit for bit.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde.workspace = true
+snowdrop-crypto.workspace = true
+snowdrop-domain.workspace = true
+thiserror = "2"
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

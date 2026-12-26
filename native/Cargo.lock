@@ -2769,6 +2769,8 @@ dependencies = [
  "futures-channel",
  "futures-executor",
  "futures-util",
+ "icu_collator",
+ "icu_locale_core",
  "indexmap",
  "serde",
  "serde_json",
