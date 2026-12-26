@@ -27,6 +27,8 @@ Still open, to be decided by a trial:
 
 ## Will not be identical
 
+The small differences are in [DIFFERENCES.md](DIFFERENCES.md). The ones a user could miss:
+
 - Custom CSS that uses web-only layout (grid, flex, `position`, `::before`).
 - The browser build: the native app has none.
 - Dates in some languages (German, Dutch, Japanese, Portuguese and others): the same words, but a different order or
@@ -53,9 +55,12 @@ Still open, to be decided by a trial:
 Each ends with its tests passing. Nothing counts as done because it compiles.
 
 - [x] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
-- [ ] **N2 Core**: stores, services, persistence, demo backend, commands.
+- [ ] **N2 Core**: stores, services, persistence, demo backend, commands. Left: the demo backend, starting and wiring the
+      app, the recorded scenarios.
 - [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
-- [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations.
+      Left: connecting the tray and notifications, the release profile.
+- [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations. Left: the transport over the shell's
+      signal-cli process, and the adapter under the real event queue.
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
