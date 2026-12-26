@@ -821,8 +821,10 @@ export class SignalCliBackend implements ChatBackend {
   }
 
   private selectAccount(account: WireAccount & { multi: boolean }): void {
-    // Prefer the ACI: numberless accounts exist, and numbers can change.
-    const id = account.aci ?? account.number ?? '';
+    // Prefer the ACI (numberless accounts exist, and numbers can change), but an account known by its
+    // number keeps it: folders, pins and drafts are stored under that name (app/dataScope.ts).
+    const known = account.number && account.number === this.preferredAccount;
+    const id = (known ? account.number : account.aci) ?? account.number ?? '';
     this.multiAccount = account.multi;
     this.rpc.account = account.multi ? id : undefined;
     this.identity = new SelfIdentity(id, [account.aci, account.number]);

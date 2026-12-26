@@ -257,8 +257,11 @@ describe('SignalCliBackend: connection', () => {
       { number: '+15559999999', aci: 'other-aci' },
       { number: SELF_NUMBER, aci: SELF_ACI },
     ]);
-    const { backend } = await connected({ daemon, account: SELF_NUMBER });
-    expect(backend.account).toBe(SELF_ACI);
+    const { backend, onAccountSelected } = await connected({ daemon, account: SELF_NUMBER });
+    // signal-cli 0.14.11 began to list the ACI. What Snowdrop keeps for the account is stored under
+    // the name it had, so it keeps that name.
+    expect(backend.account).toBe(SELF_NUMBER);
+    expect(onAccountSelected).not.toHaveBeenCalled();
     await backend.disconnect();
   });
 
@@ -304,7 +307,7 @@ describe('SignalCliBackend: connection', () => {
     await connectPromise;
     expect(transport.restartCalls).toBe(1);
     expect(backend.getStatus()).toBe('online');
-    expect(backend.account).toBe(SELF_ACI);
+    expect(backend.account).toBe(SELF_NUMBER);
     await backend.disconnect();
   });
 
