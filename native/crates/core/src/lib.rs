@@ -5,7 +5,9 @@
 
 pub mod archive;
 pub mod backend;
+pub mod closing;
 pub mod commands;
+pub mod config;
 pub mod data_url;
 pub mod emitter;
 pub mod error;
@@ -19,6 +21,7 @@ pub mod stores;
 pub mod testing;
 
 pub use archive::Archive;
+pub use closing::Closing;
 pub use emitter::{Emitter, Subscription};
 pub use error::{Error, ErrorKind, Outcome, Result};
 pub use list::List;

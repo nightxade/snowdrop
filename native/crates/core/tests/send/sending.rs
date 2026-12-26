@@ -621,6 +621,21 @@ fn has_failed(f: &mut Fixture, nonce: &str) -> bool {
 }
 
 #[test]
+fn closing_the_app_stops_waiting_for_a_send_and_says_that_it_may_have_gone_out() {
+    let mut f = Fixture::new();
+    let _never = f.backend.send.held();
+    f.begin(f.send.send(OutgoingDraft::text(chat(), "slow")));
+    f.app.closing.close();
+    f.wait({
+        let send = f.send.clone();
+        async move { send.settled().await }
+    });
+    let row = f.last();
+    assert!(row.status == MessageStatus::Failed && row.send_unconfirmed);
+    assert!(f.stored(&row.id).unwrap().send_unconfirmed);
+}
+
+#[test]
 fn a_send_that_may_have_gone_out_says_so_until_it_is_sent_again() {
     let mut f = Fixture::new();
     let garbled = Error::new(ErrorKind::InvalidResponse, "").outcome(Outcome::MaybeSent);

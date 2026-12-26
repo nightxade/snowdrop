@@ -56,6 +56,11 @@ impl Json {
         Self::Array(items.into_iter().map(Into::into).collect())
     }
 
+    /// The text, spread over lines with two spaces a level.
+    pub fn pretty(&self) -> String {
+        serde_json::to_string_pretty(self).expect("text, numbers and lists serialise")
+    }
+
     /// The field of an object.
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.as_object()?.get(key)

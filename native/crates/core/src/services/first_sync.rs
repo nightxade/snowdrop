@@ -170,7 +170,7 @@ impl FirstSync<'_> {
             before: None,
             limit: SEED_PAGE,
         };
-        let page = match app.backend.history(chat, newest).await {
+        let page = match app.remote_history(chat, newest).await {
             Ok(page) => page,
             Err(error) => {
                 // It only enriches the chat, which starts without it.

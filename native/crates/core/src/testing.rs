@@ -1,6 +1,7 @@
 //! Time that moves only when told to, a backend that does as told, and made-up data.
 
 mod backend;
+mod config;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use crate::runtime::{Platform, Runtime};
 use crate::services::{App, Stores};
 
 pub use backend::{Answers, FakeBackend};
+pub use config::MemoryConfig;
 
 type Due = BTreeMap<(Millis, u64), Box<dyn FnOnce()>>;
 
@@ -145,6 +147,7 @@ pub fn app(time: &TestRuntime, backend: &Rc<FakeBackend>) -> Rc<App> {
         backend: Rc::clone(backend) as Rc<dyn crate::backend::ChatBackend>,
         archive: Archive::here(history),
         stores: Stores::default(),
+        closing: crate::Closing::default(),
     })
 }
 

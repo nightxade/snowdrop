@@ -5,9 +5,10 @@
 //! loses messages from the side the reader is moving away from.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use snowdrop_domain::message::Attachment;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
 /// Most messages kept per window.
@@ -247,6 +248,18 @@ impl Messages {
         change(&mut next);
         if next != **current {
             window.merge([next]);
+        }
+    }
+
+    /// The kept originals of these attachments were removed.
+    pub fn forget_originals(&mut self, attachments: &HashSet<&str>) {
+        let windows = self.windows.values_mut();
+        for message in windows.flat_map(|w| &mut w.messages) {
+            let gone = |a: &Attachment| a.original && attachments.contains(a.id.as_str());
+            if message.attachments.iter().any(gone) {
+                let own = Rc::make_mut(message).attachments.iter_mut();
+                own.filter(|a| gone(a)).for_each(|a| a.original = false);
+            }
         }
     }
 

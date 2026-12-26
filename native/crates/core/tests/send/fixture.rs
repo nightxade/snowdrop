@@ -140,6 +140,7 @@ impl Fixture {
             backend: Rc::clone(&self.backend) as _,
             archive: self.app.archive.clone(),
             stores: snowdrop_core::services::Stores::default(),
+            closing: snowdrop_core::Closing::default(),
         });
         Self::start(time, self.backend, app, self.records, Rc::new(Unchanged))
     }

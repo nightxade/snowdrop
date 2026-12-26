@@ -18,7 +18,7 @@ use snowdrop_core::backend::{
 use snowdrop_core::testing::TestRuntime;
 use snowdrop_core::{Error, ErrorKind, Outcome, Result, Subscription};
 use snowdrop_demo::{DemoBackend, Options};
-use snowdrop_domain::conversation::Conversation;
+use snowdrop_domain::conversation::{Conversation, GroupPermission};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, StickerContent};
 use snowdrop_domain::recipient::RecipientQuery;
@@ -186,6 +186,7 @@ fn it_connects_and_says_so() {
         told,
         ["Status(Connecting)", "Status(Online)", "CaughtUp(None)"]
     );
+    f.ask(|d| async move { d.disconnect().await }).unwrap();
     f.ask(|d| async move { d.disconnect().await }).unwrap();
     assert_eq!(format!("{:?}", f.events.take()), "[Status(Offline)]");
     let error = f.send(&f.chat("dm-ines"), "hi").unwrap_err();
@@ -506,6 +507,56 @@ fn a_group_is_changed_only_as_its_rules_allow() {
         f.update(&direct, named("x")).unwrap_err().detail,
         "Not a group"
     );
+}
+
+#[test]
+fn a_group_can_leave_its_details_and_members_to_admins() {
+    use GroupPermission::{EveryMember, OnlyAdmins};
+    let mut f = Fixture::new();
+    let (nan, ines) = (f.person("nan"), f.person("ines"));
+    for (who_adds, who_edits) in [(EveryMember, OnlyAdmins), (OnlyAdmins, EveryMember)] {
+        let group = NewGroup {
+            title: "Ours".to_owned(),
+            members: vec![nan.clone()],
+            avatar: None,
+        };
+        let made = f.ask(|d| async move { d.create_group(group).await });
+        let chat = made.unwrap().id;
+        // Nan is in charge from here on.
+        let handed_over = GroupChange {
+            add_admins: vec![nan.clone()],
+            remove_admins: vec![f.me()],
+            who_adds_members: Some(who_adds),
+            who_edits_details: Some(who_edits),
+            ..GroupChange::default()
+        };
+        f.update(&chat, handed_over).unwrap();
+        let named = GroupChange {
+            title: Some("Nook".to_owned()),
+            ..GroupChange::default()
+        };
+        let joined = GroupChange {
+            add_members: vec![ines.clone()],
+            ..GroupChange::default()
+        };
+        assert_eq!(f.update(&chat, named).is_ok(), who_edits == EveryMember);
+        assert_eq!(f.update(&chat, joined).is_ok(), who_adds == EveryMember);
+    }
+}
+
+#[test]
+fn a_timer_set_to_what_it_was_leaves_no_line() {
+    let mut f = Fixture::new();
+    let chat = f.chat("books");
+    let mut lines = |seconds| {
+        let there = chat.clone();
+        f.ask(|d| async move { d.set_expire_timer(&there, seconds).await })
+            .unwrap();
+        f.history(&chat).len()
+    };
+    let before = lines(3600);
+    assert_eq!(lines(3600), before);
+    assert_eq!(lines(0), before + 1);
 }
 
 #[test]

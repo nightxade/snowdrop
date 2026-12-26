@@ -555,7 +555,7 @@ impl Core {
             }),
             limit: self.pace.page,
         };
-        let page = self.app.backend.history(chat, query).await?;
+        let page = self.app.remote_history(chat, query).await?;
         if is_deleted() {
             state.chats.insert(chat.clone(), DONE);
             self.save(state);

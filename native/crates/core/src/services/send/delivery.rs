@@ -12,6 +12,7 @@ use snowdrop_domain::message_ops::{advance_status, merge_outgoing_commit, merge_
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId};
 use snowdrop_history::{History, OutboxEntry, SentMedia};
 
+use super::super::app::closed;
 use super::super::held_receipts::HeldReceipt;
 use super::super::previews;
 use super::super::sent_markers::SentMarker;
@@ -130,7 +131,9 @@ impl SendService {
             Err(Error::refused(why))
         } else {
             let input = out.input.borrow().clone();
-            app.backend.send(input).await
+            let sent = app.closing.unless_closed(app.backend.send(input)).await;
+            // It may have left already.
+            sent.unwrap_or_else(|| Err(closed().outcome(Outcome::MaybeSent)))
         };
         match answer {
             Err(error) => self.failed(out, error, refused, started_at).await,

@@ -610,7 +610,7 @@ impl Core {
                 }),
                 limit: wanted,
             };
-            let remote = self.app.backend.history(chat, query).await?;
+            let remote = self.app.remote_history(chat, query).await?;
             // The fetch is slow: the chat may have been deleted meanwhile.
             if is_deleted() {
                 return Ok((local, false));

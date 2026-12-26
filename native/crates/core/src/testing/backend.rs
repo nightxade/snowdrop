@@ -79,6 +79,7 @@ pub struct FakeBackend {
     pub events: Emitter<Event>,
     pub features: Cell<Features>,
     pub busy: Cell<bool>,
+    pub relinkable: Cell<bool>,
     status: Cell<ConnectionStatus>,
     asked: RefCell<Vec<String>>,
 
@@ -132,6 +133,7 @@ impl FakeBackend {
             events: Emitter::default(),
             features: Cell::new(features.into_iter().collect()),
             busy: Cell::new(false),
+            relinkable: Cell::new(false),
             status: Cell::new(ConnectionStatus::Offline),
             asked: RefCell::default(),
             connect: Answers::default(),
@@ -213,6 +215,10 @@ impl ChatBackend for FakeBackend {
 
     fn features(&self) -> Features {
         self.features.get()
+    }
+
+    fn can_relink(&self) -> bool {
+        self.relinkable.get()
     }
 
     fn subscribe(&self, listener: Rc<dyn Fn(&Event)>) -> Subscription {

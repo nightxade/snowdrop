@@ -26,6 +26,8 @@ These are in both. Changing one is a decision of its own.
 - A chat deleted while a message to it goes out keeps nothing of that message; in the TypeScript its row can stay.
 - A message that was sent but could not be recorded counts as sent for everything that listens.
 - Clearing the history stops an import at once, and a load that is no longer wanted drops its request.
+- An edit of `config.json` made outside, in the instant before a change in the app is written, no longer undoes that
+  change. A bad config file that the app has written over since is not reported.
 - `sanitizeUserCss`: see the bugs in [PLAN.md](PLAN.md).
 
 ## Different by design
@@ -34,5 +36,9 @@ These are in both. Changing one is a decision of its own.
 - The transport retries the event stream, not the adapter. A connect that fails shows as an error, one that was called
   off as offline.
 - Sticker packs are sorted by their title in lower case, not by the rules of the user's language.
+- The settings that are plain files are always in the config folder; there is no build without one.
+- What is on screen at once, such as the badge, close-to-tray and the focus after a change of space, is the window's
+  business. The look needs no copy for the time before unlocking: `config.json` can be read then.
+- Data from before records had an account is moved by the import (N7), not at each start.
 - Linux only: no Mac shortcuts, and no warning about shortcuts a browser keeps for itself.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.

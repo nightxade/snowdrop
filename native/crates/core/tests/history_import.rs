@@ -81,6 +81,10 @@ impl Fixture {
     }
 
     fn with(features: &[Feature]) -> Self {
+        Self::paced(features, pace())
+    }
+
+    fn paced(features: &[Feature], pace: Pace) -> Self {
         let time = TestRuntime::starting_at(NOW);
         let backend = FakeBackend::new(contact("me"), features.iter().copied());
         backend.archive_id.always(Ok(Some("archive-1".to_owned())));
@@ -111,7 +115,7 @@ impl Fixture {
             reads: ReadState::new(Rc::clone(&app), |_| {}),
             history: history.clone(),
         };
-        let import = HistoryImportService::new(Rc::clone(&app), parts, pace());
+        let import = HistoryImportService::new(Rc::clone(&app), parts, pace);
         Self {
             time,
             backend,
@@ -295,6 +299,69 @@ fn says_how_far_it_is_in_whole_chats() {
     f.time.advance(Duration::ZERO);
     assert_eq!(f.progress(), importing(50, 4));
     f.release(third);
+}
+
+/// 100 ms between pages and a second before a retry.
+fn slow() -> Fixture {
+    let pace = Pace {
+        page: 2,
+        between_pages: Duration::from_millis(100),
+        before_retry: Duration::from_secs(1),
+    };
+    let mut f = Fixture::paced(&[Feature::History, Feature::HistoryArchive], pace);
+    f.ready();
+    f
+}
+
+#[test]
+fn takes_its_time_and_records_every_step() {
+    let mut f = slow();
+    let conversations = &f.app.stores.conversations;
+    conversations.update(|c| c.upsert(group("c")));
+    f.begin();
+    let importing = |percent| HistoryImport::Importing {
+        percent,
+        imported: 0,
+    };
+    // The last chat is done, and the import is not yet.
+    for (percent, chats) in [(33, 1), (67, 2), (99, 3)] {
+        assert_eq!(f.progress(), importing(percent));
+        let record = f.record().unwrap();
+        assert_eq!(record["conversations"].as_object().unwrap().len(), chats);
+        f.time.advance(Duration::from_millis(99));
+        assert_eq!(f.progress(), importing(percent));
+        f.time.advance(Duration::from_millis(1));
+    }
+    assert_eq!(f.progress(), done(0));
+}
+
+#[test]
+fn a_page_that_worked_starts_the_tries_over() {
+    let mut f = slow();
+    f.app.stores.conversations.update(|c| c.remove_many(&[b()]));
+    let page = |at, more| {
+        Ok(HistoryPage {
+            messages: vec![in_chat(&a(), at)],
+            has_more_before: more,
+            read_up_to: None,
+        })
+    };
+    for answer in [
+        Err(refused()),
+        page(2, true),
+        Err(refused()),
+        Err(refused()),
+        page(1, false),
+    ] {
+        f.backend.history.once(answer);
+    }
+    f.begin();
+    f.time.advance(Duration::from_millis(999));
+    assert_eq!(f.asked().len(), 1);
+    f.time.advance(Duration::from_millis(1));
+    assert_eq!(f.asked().len(), 2);
+    f.time.advance(Duration::from_secs(5));
+    assert_eq!(f.progress(), done(2));
 }
 
 #[test]
@@ -499,6 +566,9 @@ fn a_finished_import_asks_for_nothing() {
     f.serve_both();
     f.run();
     f.forget();
+    // Neither for a chat that appeared since: what it has came with it.
+    let conversations = &f.app.stores.conversations;
+    conversations.update(|c| c.upsert(group("later")));
     f.run();
     assert!(f.asked().is_empty());
     assert_eq!(f.progress(), done(8));

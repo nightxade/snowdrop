@@ -371,7 +371,7 @@ impl Appearance {
         }
     }
 
-    fn to_json(&self) -> Json {
+    pub(crate) fn to_json(&self) -> Json {
         let shell = match self.shell {
             Shell::Standard => "standard",
             Shell::Tui => "tui",
@@ -414,7 +414,7 @@ impl Notifications {
         }
     }
 
-    fn to_json(self) -> Json {
+    pub(crate) fn to_json(self) -> Json {
         let mode = match self.mode {
             NotificationMode::All => "all",
             NotificationMode::Mentions => "mentions",
@@ -445,7 +445,7 @@ impl Behaviour {
         }
     }
 
-    fn to_json(self) -> Json {
+    pub(crate) fn to_json(self) -> Json {
         Json::object(
             [
                 ("enterToSend", self.enter_to_send),
@@ -541,6 +541,11 @@ pub fn parse_keybinds(value: &Json) -> IndexMap<String, String> {
         .flatten()
         .filter_map(|(id, keys)| Some((id.clone(), keys.as_str()?.to_owned())))
         .collect()
+}
+
+pub(crate) fn strings_to_json(strings: &IndexMap<String, String>) -> Json {
+    let fields = strings.iter();
+    Json::object(fields.map(|(k, v)| (k.as_str(), Json::from(v.as_str()))))
 }
 
 fn parse_plugins(value: &Json) -> IndexMap<String, PluginEntry> {
@@ -787,14 +792,7 @@ impl Schema for SettingsSchema {
             ("notifications", s.notifications.to_json()),
             ("behaviour", s.behaviour.to_json()),
             ("connection", s.connection.to_json()),
-            (
-                "keybinds",
-                Json::object(
-                    s.keybinds
-                        .iter()
-                        .map(|(k, v)| (k.as_str(), Json::from(v.as_str()))),
-                ),
-            ),
+            ("keybinds", strings_to_json(&s.keybinds)),
             ("plugins", plugins_to_json(s.plugins.iter())),
             ("customCss", Json::from(s.custom_css.as_str())),
             (

@@ -9,9 +9,10 @@ use std::fmt;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use futures_util::future::{LocalBoxFuture, ready};
 use indexmap::IndexMap;
 
-use crate::emitter::Subscription;
+use crate::emitter::{Emitter, Subscription};
 use crate::error::{Error, Result};
 use crate::runtime::{Runtime, Timer};
 use crate::store::Store;
@@ -28,6 +29,14 @@ pub trait Records {
     fn remove(&self, key: &str) -> Result<()>;
     /// In the order first written.
     fn keys(&self) -> Vec<String>;
+    /// Waits until everything set so far is really stored, where that takes time.
+    fn stored(&self) -> LocalBoxFuture<'static, Result<()>> {
+        Box::pin(ready(Ok(())))
+    }
+    /// Tells of writes that failed after [`Records::set`] had taken them, if there can be any.
+    fn failures(&self) -> Option<&Emitter<Error>> {
+        None
+    }
 }
 
 /// Records that only last as long as the process.

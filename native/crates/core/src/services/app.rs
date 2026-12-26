@@ -7,7 +7,9 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::{ContactId, ConversationId};
 
 use crate::Archive;
-use crate::backend::{ChatBackend, Feature};
+use crate::backend::{ChatBackend, Feature, HistoryPage, HistoryQuery};
+use crate::closing::Closing;
+use crate::error::{Error, ErrorKind, Result};
 use crate::runtime::Runtime;
 use crate::store::Store;
 use crate::stores::contacts::Contacts;
@@ -41,6 +43,8 @@ pub struct App {
     pub backend: Rc<dyn ChatBackend>,
     pub archive: Archive,
     pub stores: Stores,
+    /// Ends the wait for a slow send, history page or download.
+    pub closing: Closing,
 }
 
 impl fmt::Debug for App {
@@ -49,9 +53,26 @@ impl fmt::Debug for App {
     }
 }
 
+/// What a wait that the closing app ended answers with.
+pub(super) fn closed() -> Error {
+    Error::new(ErrorKind::Aborted, "the app is closing")
+}
+
 impl App {
     pub fn can(&self, feature: Feature) -> bool {
         self.backend.features().has(feature)
+    }
+
+    /// A page of the backend's history, unless the app closes first.
+    pub async fn remote_history(
+        &self,
+        chat: &ConversationId,
+        page: HistoryQuery,
+    ) -> Result<HistoryPage> {
+        self.closing
+            .unless_closed(self.backend.history(chat, page))
+            .await
+            .unwrap_or_else(|| Err(closed()))
     }
 
     pub fn self_id(&self) -> Option<ContactId> {

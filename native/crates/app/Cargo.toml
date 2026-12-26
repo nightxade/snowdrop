@@ -1,0 +1,27 @@
+[package]
+name = "snowdrop-app"
+description = "Puts Snowdrop together: a connection, the services, what is stored and the commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastrand = "2.5.0"
+futures-util = "0.3.34"
+log = "0.4"
+snowdrop-core = { path = "../core" }
+snowdrop-demo = { path = "../demo" }
+snowdrop-domain.workspace = true
+snowdrop-history = { path = "../history" }
+snowdrop-theme = { path = "../theme" }
+snowdrop-signal-cli = { path = "../signal-cli" }
+
+[dev-dependencies]
+indexmap = "2"
+jiff = "1.1.1"
+snowdrop-core = { path = "../core", features = ["testing"] }
+
+[lints]
+workspace = true
