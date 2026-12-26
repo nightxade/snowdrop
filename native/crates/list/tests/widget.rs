@@ -1,0 +1,182 @@
+//! The list with real wheel and key input.
+
+#![allow(clippy::float_cmp, reason = "places that must not move at all")]
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
+use std::process::Command;
+
+use snowdrop_journey::{App, Display, Modifiers, Node};
+
+struct Reader<'a> {
+    app: App<'a>,
+    presses: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn start(display: &'a Display) -> Self {
+        let mut program = std::env::current_exe().expect("this test is a file");
+        program.pop();
+        program.pop();
+        let app = App::start(display, Command::new(program.join("examples/list"))).unwrap();
+        let mut reader = Self { app, presses: 0 };
+        reader.app.wait_until(".row", |rows| !rows.is_empty());
+        reader.app.hover(".scroller").unwrap();
+        reader
+    }
+
+    /// Presses a key the example knows, and waits until it has been acted on and drawn.
+    fn press(&mut self, key: char) -> usize {
+        self.app.display.key(key, Modifiers::NONE).unwrap();
+        self.presses += 1;
+        let start = format!("{} done, ", self.presses);
+        let info = self.app.wait_until(".info", |info| {
+            info[0]
+                .text
+                .as_deref()
+                .is_some_and(|text| text.starts_with(&start))
+        });
+        let text = info[0].text.clone().unwrap();
+        text[start.len()..]
+            .trim_end_matches(" made")
+            .parse()
+            .unwrap()
+    }
+
+    fn view(&mut self) -> (f64, f64) {
+        let view = self.app.wait_for(".scroller");
+        (view.y, view.y + view.height)
+    }
+
+    /// The rows on screen, by number, and where they start.
+    fn seen(&mut self) -> Vec<(i32, f64)> {
+        let (top, bottom) = self.view();
+        let rows = self.app.find(".scroller .row").unwrap();
+        rows.iter()
+            .filter(|row| row.y + row.height > top && row.y < bottom)
+            .map(|row| (number(row), row.y))
+            .collect()
+    }
+
+    fn row(&mut self, n: i32) -> Node {
+        let rows = self.app.wait_until(".scroller .row", |rows| {
+            rows.iter().any(|row| number(row) == n)
+        });
+        rows.into_iter().find(|row| number(row) == n).unwrap()
+    }
+
+    fn scroll(&mut self, notches: i32) {
+        let before = self.seen();
+        self.app.display.scroll(notches).unwrap();
+        let (mut last, mut still) = (before.clone(), 0);
+        // It has moved, and has been at rest for longer than a frame takes.
+        for _ in 0..500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            let now = self.seen();
+            still = if now == last { still + 1 } else { 0 };
+            if now != before && still == 5 {
+                return;
+            }
+            last = now;
+        }
+        panic!("the wheel moved nothing");
+    }
+
+    fn assert_at_end(&mut self, last: i32) {
+        let bottom = self.view().1;
+        let row = self.row(last);
+        assert!(
+            (bottom - row.y - row.height - 20.0).abs() <= 1.0,
+            "{row:?} in a view to {bottom}"
+        );
+    }
+}
+
+fn number(row: &Node) -> i32 {
+    let text = row.text.as_deref().unwrap_or_default();
+    text.split(' ')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .expect("rows start with their number")
+}
+
+#[test]
+fn opens_at_the_end_and_follows_what_arrives() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.assert_at_end(399);
+    let made = reader.press('a');
+    reader.assert_at_end(1000);
+    assert!(
+        made < 60,
+        "{made} rows were made to show {}",
+        reader.seen().len()
+    );
+}
+
+#[test]
+fn a_reader_a_little_way_up_follows_and_one_further_up_is_left_alone() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.scroll(-1);
+    reader.press('a');
+    reader.assert_at_end(1000);
+
+    reader.scroll(-12);
+    let before = reader.seen();
+    reader.press('a');
+    assert_eq!(reader.seen(), before);
+}
+
+#[test]
+fn a_row_gone_to_stays_put_whatever_happens_above() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    let (top, bottom) = reader.view();
+    let row = reader.row(200);
+    let middle = row.y + row.height / 2.0;
+    assert!(
+        (middle - f64::midpoint(top, bottom)).abs() <= 1.0,
+        "{row:?}"
+    );
+    for key in ['g', 'p', 's', 'a'] {
+        reader.press(key);
+        assert_eq!(reader.row(200).y, row.y, "after {key}");
+    }
+}
+
+#[test]
+fn the_wheel_moves_steadily_through_rows_of_every_height() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    let mut steps = Vec::new();
+    for _ in 0..25 {
+        let before = reader.seen();
+        reader.scroll(-1);
+        let after = reader.seen();
+        let step = after
+            .iter()
+            .find_map(|(n, y)| before.iter().find(|(m, _)| m == n).map(|(_, was)| y - was))
+            .expect("a notch is less than a page");
+        steps.push(step);
+    }
+    assert!(
+        steps.iter().all(|step| (step - steps[0]).abs() <= 1.0),
+        "{steps:?}"
+    );
+    // And back: the end is where it was.
+    reader.scroll(40);
+    reader.assert_at_end(399);
+}
+
+#[test]
+fn the_row_with_the_focus_is_never_thrown_away() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    reader.press('f');
+    reader.scroll(-60);
+    assert!(!reader.seen().iter().any(|(n, _)| *n == 200));
+    let row = reader.row(200);
+    assert!(row.focused && row.y > reader.view().1, "{row:?}");
+}

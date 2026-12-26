@@ -1,0 +1,160 @@
+//! The program under test, and what it has on screen.
+
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::process::{Child, Command as Process};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::display::{Button, Display, wait_for};
+
+const START_LIMIT: Duration = Duration::from_secs(15);
+/// How long something may take to appear before a journey fails.
+const WAIT_LIMIT: Duration = Duration::from_secs(5);
+
+/// The environment variable that tells a test build where to listen.
+const SOCKET_VARIABLE: &str = "SNOWDROP_INSPECT";
+
+/// A widget as it is now.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Node {
+    pub kind: String,
+    pub classes: Vec<String>,
+    /// What it says, for a label or a text field.
+    pub text: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub focused: bool,
+    pub enabled: bool,
+}
+
+/// A running app. Dropping it ends it.
+#[derive(Debug)]
+pub struct App<'a> {
+    pub display: &'a Display,
+    process: Child,
+    out: UnixStream,
+    input: BufReader<UnixStream>,
+}
+
+impl<'a> App<'a> {
+    /// Starts `command` on `display` and waits until it shows a window.
+    pub fn start(display: &'a Display, mut command: Process) -> io::Result<Self> {
+        let socket = display.folder().join("inspect");
+        display.attach(&mut command);
+        let mut process = command.env(SOCKET_VARIABLE, &socket).spawn()?;
+        match connect(&mut process, &socket) {
+            Ok((out, input)) => {
+                let app = Self {
+                    display,
+                    process,
+                    out,
+                    input,
+                };
+                wait_for(START_LIMIT, || display.main_window().ok().flatten())
+                    .ok_or_else(|| io::Error::other("the app opened no window"))?;
+                Ok(app)
+            }
+            Err(error) => {
+                let _ = process.kill();
+                let _ = process.wait();
+                Err(error)
+            }
+        }
+    }
+
+    /// The widgets on screen that match: class names from the outside in, as in `.chat .message`.
+    /// A widget must have every class of the last part (`.message.mention`).
+    pub fn find(&mut self, selector: &str) -> io::Result<Vec<Node>> {
+        self.ask(&json!({ "find": selector }))
+            .and_then(|answer| serde_json::from_value(answer).map_err(io::Error::other))
+    }
+
+    /// Saves what the window shows as a PNG.
+    pub fn screenshot(&mut self, file: &Path) -> io::Result<()> {
+        self.ask(&json!({ "screenshot": file })).map(drop)
+    }
+
+    /// Waits until `accept` takes the widgets that match `selector`.
+    ///
+    /// # Panics
+    /// When that does not happen, with what was there instead.
+    pub fn wait_until(&mut self, selector: &str, accept: impl Fn(&[Node]) -> bool) -> Vec<Node> {
+        let mut last = Ok(Vec::new());
+        let found = wait_for(WAIT_LIMIT, || {
+            last = self.find(selector);
+            last.as_ref().is_ok_and(|nodes| accept(nodes)).then_some(())
+        });
+        match (found, last) {
+            (Some(()), Ok(nodes)) => nodes,
+            (_, last) => panic!("waited for {selector}, but it is {last:#?}"),
+        }
+    }
+
+    /// Waits for exactly one widget.
+    pub fn wait_for(&mut self, selector: &str) -> Node {
+        self.wait_until(selector, |nodes| nodes.len() == 1)
+            .remove(0)
+    }
+
+    /// Clicks the middle of the one widget that matches.
+    pub fn click(&mut self, selector: &str) -> io::Result<()> {
+        let (x, y) = self.middle_of(selector)?;
+        self.display.click(x, y, Button::Left)
+    }
+
+    /// Moves the pointer over the one widget that matches.
+    pub fn hover(&mut self, selector: &str) -> io::Result<()> {
+        let (x, y) = self.middle_of(selector)?;
+        self.display.move_pointer(x, y)
+    }
+
+    fn middle_of(&mut self, selector: &str) -> io::Result<(i32, i32)> {
+        let node = self.wait_for(selector);
+        let window = self.display.main_window()?.unwrap_or_default();
+        #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
+        let at =
+            |start: i16, offset: f64, size: f64| (f64::from(start) + offset + size / 2.0) as i32;
+        Ok((
+            at(window.x, node.x, node.width),
+            at(window.y, node.y, node.height),
+        ))
+    }
+
+    fn ask(&mut self, question: &Value) -> io::Result<Value> {
+        writeln!(self.out, "{question}")?;
+        let mut line = String::new();
+        if self.input.read_line(&mut line)? == 0 {
+            let status = self.process.try_wait()?;
+            return Err(io::Error::other(format!("the app is gone ({status:?})")));
+        }
+        let mut answer: Value = serde_json::from_str(&line).map_err(io::Error::other)?;
+        match answer.get_mut("ok") {
+            Some(ok) => Ok(ok.take()),
+            None => Err(io::Error::other(answer["error"].to_string())),
+        }
+    }
+}
+
+impl Drop for App<'_> {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+fn connect(process: &mut Child, socket: &Path) -> io::Result<(UnixStream, BufReader<UnixStream>)> {
+    let outcome = wait_for(START_LIMIT, || match process.try_wait() {
+        Ok(None) => UnixStream::connect(socket).ok().map(Ok),
+        Ok(Some(status)) => Some(Err(io::Error::other(format!("the app ended: {status}")))),
+        Err(error) => Some(Err(error)),
+    });
+    let stream = outcome.unwrap_or_else(|| Err(io::Error::other("the app did not answer")))?;
+    stream.set_read_timeout(Some(START_LIMIT))?;
+    Ok((stream.try_clone()?, BufReader::new(stream)))
+}

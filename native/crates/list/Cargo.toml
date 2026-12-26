@@ -1,0 +1,19 @@
+[package]
+name = "snowdrop-list"
+description = "A long list placed by the row being read, not by a scroll offset"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gtk.workspace = true
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+snowdrop-inspector = { path = "../inspector" }
+snowdrop-journey = { path = "../journey" }
+
+[lints]
+workspace = true

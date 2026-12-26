@@ -1,0 +1,407 @@
+//! The list as a widget, to put in a [`gtk::ScrolledWindow`].
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::place::{Anchor, Places, View};
+
+/// What tells one row from every other, for as long as it is in the list.
+pub type RowKey = Rc<str>;
+
+/// Where a row goes in the view when the list is sent to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    /// This far below the top.
+    Start(f64),
+    Center,
+}
+
+/// A reader this close to the end, in heights of the view, is following what arrives (C1).
+const FOLLOW_VIEWS: f64 = 0.5;
+const FOLLOW_AT_LEAST: f64 = 120.0;
+
+/// Further than this many views in one go, and the rows in between are not even made.
+const FAR_VIEWS: f64 = 3.0;
+
+glib::wrapper! {
+    /// A long list that keeps the reader's place. Give it row keys and a function that makes the
+    /// widget for one; it makes them only near the view.
+    pub struct List(ObjectSubclass<imp::List>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
+}
+
+impl List {
+    pub fn new(make_row: impl Fn(&RowKey) -> gtk::Widget + 'static) -> Self {
+        let list: Self = glib::Object::new();
+        list.imp().make_row.replace(Some(Box::new(make_row)));
+        list
+    }
+
+    /// Replaces the rows. The ones in both lists keep their widgets, and the reader their place,
+    /// unless they were at the end, or near enough: then what is new comes into view.
+    pub fn set_rows(&self, keys: Vec<RowKey>) {
+        let imp = self.imp();
+        let follows = imp.is_following();
+        let mut places = imp.places.borrow_mut();
+        let grew = keys.last() != places.keys().last();
+        places.set_keys(keys);
+        if follows && grew {
+            places.set_anchor(Anchor::End);
+        }
+        drop(places);
+        self.queue_allocate();
+    }
+
+    pub fn go_to_end(&self) {
+        let imp = self.imp();
+        imp.held.set(false);
+        imp.places.borrow_mut().set_anchor(Anchor::End);
+        self.queue_allocate();
+    }
+
+    /// Shows a row and holds it there, whatever loads around it, until the reader moves (C5, C14).
+    pub fn go_to(&self, key: &RowKey, align: Align) {
+        let imp = self.imp();
+        if imp.places.borrow().index_of(key).is_none() {
+            return;
+        }
+        imp.held.set(true);
+        imp.sent_to.replace(Some((key.clone(), align)));
+        self.queue_allocate();
+    }
+
+    /// Makes a row again, because what it is made from changed.
+    pub fn remake_row(&self, key: &RowKey) {
+        if let Some(row) = self.imp().rows.borrow_mut().remove(key) {
+            row.unparent();
+        }
+        self.queue_allocate();
+    }
+
+    /// The widget of a row, if it is near the view.
+    pub fn row(&self, key: &RowKey) -> Option<gtk::Widget> {
+        self.imp().rows.borrow().get(key).cloned()
+    }
+
+    /// Whether the end of the list is on screen.
+    pub fn is_at_end(&self) -> bool {
+        *self.imp().places.borrow().anchor() == Anchor::End
+    }
+
+    /// Whether the list was sent to a row and the reader has not moved since.
+    pub fn is_held(&self) -> bool {
+        self.imp().held.get()
+    }
+
+    /// The first and last row on screen.
+    pub fn rows_in_view(&self) -> Option<(RowKey, RowKey)> {
+        let places = self.imp().places.borrow();
+        let height = f64::from(self.height());
+        let mut seen = places
+            .rows()
+            .iter()
+            .filter(|row| row.top + row.height > 0.0 && row.top < height);
+        let first = seen.next()?;
+        let last = seen.next_back().unwrap_or(first);
+        Some((
+            places.keys()[first.index].clone(),
+            places.keys()[last.index].clone(),
+        ))
+    }
+
+    /// Calls `f` whenever other rows, or other parts of them, came into view.
+    pub fn connect_moved(&self, f: impl Fn(&Self) + 'static) {
+        self.imp().moved.borrow_mut().push(Rc::new(f));
+    }
+}
+
+type MakeRow = Box<dyn Fn(&RowKey) -> gtk::Widget>;
+type Moved = Rc<dyn Fn(&List)>;
+
+#[allow(missing_debug_implementations, reason = "the wrapper type has one")]
+mod imp {
+    use super::{
+        Align, Anchor, Cell, FAR_VIEWS, FOLLOW_AT_LEAST, FOLLOW_VIEWS, HashMap, MakeRow, Moved,
+        Places, RefCell, RowKey, View, glib,
+    };
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+
+    #[derive(glib::Properties)]
+    #[properties(wrapper_type = super::List)]
+    pub struct List {
+        pub(super) places: RefCell<Places<RowKey>>,
+        pub(super) rows: RefCell<HashMap<RowKey, gtk::Widget>>,
+        pub(super) make_row: RefCell<Option<MakeRow>>,
+        pub(super) moved: RefCell<Vec<Moved>>,
+        /// Sent to a row and not moved by the reader since.
+        pub(super) held: Cell<bool>,
+        /// Where to go, once the height of the row is known.
+        pub(super) sent_to: RefCell<Option<(RowKey, Align)>>,
+        width: Cell<i32>,
+        /// The scroll position last seen. The number means nothing by itself: only its changes
+        /// count, and it is the scroll range that is moved around it. So nothing the list does can
+        /// be mistaken for the reader, or disturb a fling.
+        value: Cell<f64>,
+        value_changed: RefCell<Option<glib::SignalHandlerId>>,
+
+        #[property(get, set = Self::set_vadjustment, nullable, override_interface = gtk::Scrollable)]
+        vadjustment: RefCell<Option<gtk::Adjustment>>,
+        #[property(get, set, nullable, override_interface = gtk::Scrollable)]
+        hadjustment: RefCell<Option<gtk::Adjustment>>,
+        #[property(get, set, override_interface = gtk::Scrollable, builder(gtk::ScrollablePolicy::Minimum))]
+        vscroll_policy: Cell<gtk::ScrollablePolicy>,
+        #[property(get, set, override_interface = gtk::Scrollable, builder(gtk::ScrollablePolicy::Minimum))]
+        hscroll_policy: Cell<gtk::ScrollablePolicy>,
+        /// Empty space above the first row.
+        #[property(get, set)]
+        space_before: Cell<f64>,
+        /// Empty space below the last row.
+        #[property(get, set)]
+        space_after: Cell<f64>,
+    }
+
+    impl Default for List {
+        fn default() -> Self {
+            Self {
+                places: RefCell::default(),
+                rows: RefCell::default(),
+                make_row: RefCell::default(),
+                moved: RefCell::default(),
+                held: Cell::default(),
+                sent_to: RefCell::default(),
+                width: Cell::default(),
+                value: Cell::default(),
+                value_changed: RefCell::default(),
+                vadjustment: RefCell::default(),
+                hadjustment: RefCell::default(),
+                vscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
+                hscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
+                space_before: Cell::default(),
+                space_after: Cell::default(),
+            }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for List {
+        const NAME: &'static str = "SnowdropList";
+        type Type = super::List;
+        type ParentType = gtk::Widget;
+        type Interfaces = (gtk::Scrollable,);
+
+        fn class_init(class: &mut Self::Class) {
+            class.set_css_name("list");
+            class.set_accessible_role(gtk::AccessibleRole::List);
+        }
+    }
+
+    #[glib::derived_properties]
+    impl ObjectImpl for List {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().set_overflow(gtk::Overflow::Hidden);
+        }
+
+        fn dispose(&self) {
+            self.set_vadjustment(None);
+            for (_, row) in self.rows.take() {
+                row.unparent();
+            }
+        }
+    }
+
+    impl ScrollableImpl for List {}
+
+    impl WidgetImpl for List {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::ConstantSize
+        }
+
+        fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            (0, 0, -1, -1)
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
+            if self.width.replace(width) != width {
+                self.places.borrow_mut().forget_heights();
+            }
+            let view = self.view(height);
+            self.go_where_sent(width, view);
+            self.places
+                .borrow_mut()
+                .place(view, |key| height_of(&self.row(key), width));
+            self.drop_far_rows();
+            self.allocate_rows(width);
+            self.update_scroll_range(view);
+            for moved in self.moved.borrow().clone() {
+                moved(&self.obj());
+            }
+        }
+    }
+
+    impl List {
+        fn view(&self, height: i32) -> View {
+            let height = f64::from(height);
+            View {
+                height,
+                margin: height / 2.0,
+                before: self.space_before.get(),
+                after: self.space_after.get(),
+            }
+        }
+
+        /// Close enough to the end to be shown what arrives.
+        pub(super) fn is_following(&self) -> bool {
+            let places = self.places.borrow();
+            if *places.anchor() == Anchor::End {
+                return true;
+            }
+            let view = self.view(self.obj().height());
+            let left = places.extent(view).1 - view.height;
+            !self.held.get() && left <= (view.height * FOLLOW_VIEWS).max(FOLLOW_AT_LEAST)
+        }
+
+        fn go_where_sent(&self, width: i32, view: View) {
+            let Some((key, align)) = self.sent_to.take() else {
+                return;
+            };
+            let top = match align {
+                Align::Start(top) => top,
+                Align::Center => {
+                    let row = height_of(&self.row(&key), width);
+                    // A row taller than the view shows its beginning.
+                    ((view.height - row) / 2.0).max(0.0)
+                }
+            };
+            self.places
+                .borrow_mut()
+                .set_anchor(Anchor::Row { key, top });
+        }
+
+        /// The widget of a row, made if there is none.
+        fn row(&self, key: &RowKey) -> gtk::Widget {
+            if let Some(row) = self.rows.borrow().get(key) {
+                return row.clone();
+            }
+            let make_row = self.make_row.borrow();
+            let make_row = make_row.as_ref().expect("List::new always sets it");
+            let row = make_row(key);
+            row.set_parent(&*self.obj());
+            self.rows.borrow_mut().insert(key.clone(), row.clone());
+            row
+        }
+
+        /// Lets go of the rows far from the view, but never of one that has the focus.
+        fn drop_far_rows(&self) {
+            let places = self.places.borrow();
+            let near = |key: &RowKey| {
+                let rows = places.rows();
+                places.index_of(key).is_some_and(|index| {
+                    rows.first().is_some_and(|row| row.index <= index)
+                        && rows.last().is_some_and(|row| index <= row.index)
+                })
+            };
+            // The window's focus, whether or not the window itself is the one being used.
+            let focus = self.obj().root().and_then(|root| root.focus());
+            self.rows.borrow_mut().retain(|key, row| {
+                let focused = || {
+                    focus
+                        .as_ref()
+                        .is_some_and(|f| f == row || f.is_ancestor(row))
+                };
+                let keep = near(key) || (places.index_of(key).is_some() && focused());
+                if !keep {
+                    row.unparent();
+                }
+                keep
+            });
+        }
+
+        fn allocate_rows(&self, width: i32) {
+            let places = self.places.borrow();
+            let rows = self.rows.borrow();
+            let mut in_order: Vec<(usize, &gtk::Widget)> = rows
+                .iter()
+                .filter_map(|(key, row)| Some((places.index_of(key)?, row)))
+                .collect();
+            in_order.sort_unstable_by_key(|(index, _)| *index);
+            let mut before: Option<&gtk::Widget> = None;
+            for (index, row) in in_order {
+                // Reading order is the order of the children, for the keyboard and screen readers.
+                if row.prev_sibling().as_ref() != before {
+                    row.insert_after(&*self.obj(), before);
+                }
+                before = Some(row);
+                let (_, height, ..) = row.measure(gtk::Orientation::Vertical, width);
+                #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
+                let top = places.top_of(index).round() as i32;
+                row.size_allocate(&gtk::Allocation::new(0, top, width, height), -1);
+            }
+        }
+
+        fn update_scroll_range(&self, view: View) {
+            let Some(adjustment) = self.vadjustment.borrow().clone() else {
+                return;
+            };
+            let (above, below) = self.places.borrow().extent(view);
+            let value = self.value.get();
+            adjustment.configure(
+                value,
+                value - above,
+                value + below,
+                view.height * 0.1,
+                view.height * 0.9,
+                view.height,
+            );
+        }
+
+        fn set_vadjustment(&self, adjustment: Option<gtk::Adjustment>) {
+            if let Some(old) = self.vadjustment.take()
+                && let Some(handler) = self.value_changed.take()
+            {
+                old.disconnect(handler);
+            }
+            if let Some(adjustment) = &adjustment {
+                self.value.set(adjustment.value());
+                let handler = adjustment.connect_value_changed(glib::clone!(
+                    #[weak(rename_to = list)]
+                    self,
+                    move |adjustment| list.scrolled_to(adjustment.value())
+                ));
+                self.value_changed.replace(Some(handler));
+            }
+            self.vadjustment.replace(adjustment);
+            self.obj().queue_allocate();
+        }
+
+        /// The reader moved: only they change the position.
+        fn scrolled_to(&self, value: f64) {
+            let distance = value - self.value.replace(value);
+            if distance == 0.0 {
+                return;
+            }
+            self.held.set(false);
+            let view = self.view(self.obj().height());
+            let mut places = self.places.borrow_mut();
+            if distance.abs() > view.height * FAR_VIEWS {
+                let above = places.extent(view).0;
+                places.go_to_distance(above + distance, view);
+            } else {
+                places.scroll(distance);
+            }
+            drop(places);
+            self.obj().queue_allocate();
+        }
+    }
+
+    fn height_of(row: &gtk::Widget, width: i32) -> f64 {
+        f64::from(row.measure(gtk::Orientation::Vertical, width).1)
+    }
+}
