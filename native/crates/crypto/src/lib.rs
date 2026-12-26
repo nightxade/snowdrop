@@ -11,6 +11,7 @@
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hkdf::Hkdf;
+use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::fmt;
 use zeroize::{Zeroize, Zeroizing};
@@ -65,6 +66,15 @@ pub fn hkdf_subkey(ikm: &Key32, label: &str) -> Key32 {
     Key32(out)
 }
 
+/// A stand-in for `name` that is always the same under `key` and says nothing about it without
+/// (HMAC-SHA256): for ids that have to be looked up on disk.
+pub fn blind(key: &Key32, name: &[u8]) -> [u8; 32] {
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key.as_bytes())
+        .expect("HMAC takes a key of any length");
+    mac.update(name);
+    mac.finalize().into_bytes().into()
+}
+
 /// Seals `plaintext` under `key`, authenticating (but not encrypting) `aad`.
 /// Returns `[version][nonce][ciphertext]`; see the module docs.
 pub fn seal(key: &Key32, plaintext: &[u8], aad: &[u8]) -> Vec<u8> {
@@ -88,10 +98,8 @@ pub fn seal(key: &Key32, plaintext: &[u8], aad: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Why [`open`] failed. Kept distinct from [`crate::error::Error`]: this
-/// module has no IPC surface of its own, and callers that do expose one
-/// (`keyslots`, the vault) are better placed to decide what each case means
-/// for them (e.g. a tampered blob vs. a format this build predates).
+/// Why [`open`] failed. What each case means (a tampered blob, a format this
+/// build predates) is for the caller to say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AeadError {
     /// Fewer bytes than a version byte plus a nonce.
@@ -232,5 +240,18 @@ mod tests {
         assert!(Key32::from_slice(&[0u8; 31]).is_none());
         assert!(Key32::from_slice(&[0u8; 33]).is_none());
         assert!(Key32::from_slice(&[0u8; 32]).is_some());
+    }
+}
+
+#[cfg(test)]
+mod blind_tests {
+    use super::*;
+
+    #[test]
+    fn a_blinded_name_is_stable_and_depends_on_the_key() {
+        let key = |b| Key32::from_slice(&[b; 32]).expect("32 bytes");
+        assert_eq!(blind(&key(1), b"dm:a"), blind(&key(1), b"dm:a"));
+        assert_ne!(blind(&key(1), b"dm:a"), blind(&key(2), b"dm:a"));
+        assert_ne!(blind(&key(1), b"dm:a"), blind(&key(1), b"dm:b"));
     }
 }

@@ -43,7 +43,8 @@
 // Helpers beside the tests, where a failed step should end the test.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
-pub mod aead;
+pub use snowdrop_crypto as aead;
+
 pub mod app_id;
 pub mod applog;
 pub mod attachment_scratch;
