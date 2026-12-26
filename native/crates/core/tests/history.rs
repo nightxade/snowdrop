@@ -462,6 +462,15 @@ fn leaves_a_sticker_the_archive_cannot_supply_and_does_not_ask_again() {
 }
 
 #[test]
+fn asks_no_archive_where_there_is_none() {
+    let mut f = Fixture::new();
+    f.store(vec![legacy()]);
+    f.open(&chat());
+    assert_eq!(f.shown(), [1000]);
+    assert!(rereads(&f).is_empty());
+}
+
+#[test]
 fn keeps_the_row_when_reading_it_again_fails_and_asks_only_for_old_ones() {
     let mut f = with_archive();
     f.store(vec![archived(900), legacy()]);
@@ -730,6 +739,49 @@ fn closes_the_chat_longest_not_opened_past_the_cap() {
     for chat in [&c, &a, &e] {
         assert_eq!(f.loaded(chat), Some(true));
     }
+}
+
+#[test]
+fn opening_the_open_chat_again_leaves_it_as_it_is() {
+    let mut f = Fixture::with(&[], Limits { page: 20, open: 1 });
+    f.store(archive(60));
+    f.open(&chat());
+    f.older();
+    f.open(&chat());
+    assert_eq!(f.shown(), span(21, 60));
+}
+
+#[test]
+fn takes_in_what_arrives_while_a_jump_or_a_newer_page_reaches_the_present() {
+    let mut f = Fixture::local_only();
+    f.store(archive(30));
+    let (release, held) = oneshot::channel();
+    f.app.archive.script([Step::Pass, Step::Hold(held)]);
+    let jump = f.history.jump_to(&chat(), &archived(28).id);
+    f.begin(jump);
+    f.store(vec![archived(31)]);
+    f.release(release);
+    assert_eq!(f.shown(), span(18, 31));
+
+    assert!(f.jump(&archived(12).id));
+    let (release, held) = oneshot::channel();
+    f.app.archive.script([Step::Hold(held)]);
+    let newer = f.history.load_newer(&chat());
+    f.begin(newer);
+    f.store(vec![archived(32)]);
+    f.release(release);
+    assert_eq!(f.shown(), span(2, 32));
+}
+
+#[test]
+fn there_is_nothing_newer_than_the_present() {
+    let mut f = Fixture::local_only();
+    f.store(archive(3));
+    f.open(&chat());
+    let (_never, held) = oneshot::channel();
+    f.app.archive.script([Step::Hold(held)]);
+    let newer = f.history.load_newer(&chat());
+    assert!(f.begin(newer).get());
 }
 
 #[test]

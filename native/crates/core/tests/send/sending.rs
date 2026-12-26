@@ -525,8 +525,14 @@ fn an_edit_of_an_unsent_message_changes_its_emoji_too() {
     };
     assert_eq!(names(f.last()), [key.as_str()]);
     assert_eq!(names(f.stored(&f.last().id).unwrap()), [key]);
+    // The new text and its picture are what a restart finds.
+    let mut f = f.restart();
+    f.wait(f.send.restore_outbox()).unwrap();
+    f.asked("");
     f.wait(f.send.retry("n1")).unwrap();
-    assert!(f.asked("send")[0].contains("OutgoingEmoji { name: \"party\""));
+    let sent = f.asked("send").remove(0);
+    assert!(sent.contains("hi :party:"), "{sent}");
+    assert!(sent.contains("OutgoingEmoji { name: \"party\""), "{sent}");
 }
 
 // Stickers
@@ -858,6 +864,7 @@ fn sending_reads_what_came_before_and_the_new_line_follows() {
 fn a_disappearing_message_goes_when_its_time_is_up() {
     let mut f = Fixture::new();
     f.change_chat(|c| c.expire_timer_sec = 5);
+    f.advance(1_000); // past the look at what is due that starting takes
     f.text("not for long");
     f.advance(4_000);
     assert_eq!(f.list().len(), 1);
