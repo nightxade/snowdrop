@@ -1,0 +1,3 @@
+[
+{"input":"extra","output":[{"id":"mine","name":"Mine","kind":"light","tokens":[["bg-chat","#fafafa"],["bg-hover","rgba(1.2.3, 0, 0, 0.5)"],["accent","rgb(1, 2, 3)"],["zoom","3"]],"css":":root { --snowdrop-accent: red }\na{b:url(https://evil.example/t)}"},{"id":"seven","name":"Seven","kind":"dark","tokens":[["accent","#333333"],["bg-chat","red"]],"css":""}]}
+]

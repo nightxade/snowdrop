@@ -6,4 +6,4 @@ cargo fmt --check
 cargo clippy --all-targets --quiet -- -D warnings
 cargo test --quiet
 (cd .. && npx vitest run --config native/oracle/vitest.config.ts)
-git diff --exit-code --stat -- crates/domain/tests/golden
+git diff --exit-code --stat -- 'crates/*/tests/golden'

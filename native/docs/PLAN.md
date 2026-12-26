@@ -52,4 +52,14 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
 - States that cannot happen should not be expressible: enums over flags, newtypes for ids.
 - Tests first, made-up data only, as in [CLAUDE.md](../../CLAUDE.md).
 
+## Bugs found in the TypeScript
+
+Reported to the user, not fixed on `main` yet:
+
+- `sanitizeUserCss` never ends on CSS whose last character is a lone backslash: it runs out of memory.
+- `sanitizeUserCss` keeps a remote `url()` after a string broken by a carriage return or form feed. The CSP still stops
+  the request. The Rust one removes it.
+- The tokens `tui-gap`, `tui-pad-x`, `tui-pad-y`, `tui-row` and `pane-radius` are checked as colours, so a theme file
+  can't set them.
+
 Run `native/check.sh` before every commit.
