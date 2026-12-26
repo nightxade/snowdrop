@@ -49,6 +49,13 @@ pub fn icon_button(shape: Shape, label: &str, class: &str) -> gtk::Button {
     button
 }
 
+/// One that shows on what it belongs to. The keyboard has the menu there instead.
+pub fn hover_button(shape: Shape, label: &str) -> gtk::Button {
+    let button = icon_button(shape, label, "small");
+    button.set_focusable(false);
+    button
+}
+
 pub fn set_label(button: &gtk::Button, label: &str) {
     button.set_tooltip_text(Some(label));
     name(button, label);

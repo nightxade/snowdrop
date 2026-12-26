@@ -1,6 +1,7 @@
 //! Puts Snowdrop together. This is the only place that knows which connection is in use; all else
 //! is given what it works with. There is no window here: that sits on top.
 
+pub mod actions;
 pub mod commands;
 pub mod connections;
 pub mod scope;
@@ -40,6 +41,7 @@ use snowdrop_core::{Closing, Runtime, Store, Subscription};
 use snowdrop_domain::ids::Millis;
 use snowdrop_history::{Dropped, History, Scan, Usage};
 
+use actions::LastArchived;
 use commands::add_core_commands;
 use connections::{Connection, Environment, Opened, choose};
 use saved::{Saved, scope_of};
@@ -124,6 +126,7 @@ pub struct Snowdrop {
     config: RefCell<Option<ConfigSync>>,
     /// When the user last pressed a key or a button.
     last_input: Rc<Cell<Option<Millis>>>,
+    archived: LastArchived,
     /// What the connection keeps going beside itself.
     beside: Rc<RefCell<Vec<Subscription>>>,
     _watching: Vec<Subscription>,
@@ -172,12 +175,7 @@ impl Snowdrop {
         // Before anything reads the settings.
         let ui = stores.ui.clone();
         let config = ConfigSync::new(&runtime, &stores.settings, config, move |message| {
-            let toast = NewToast {
-                message,
-                kind: ToastKind::Error,
-                source: "core".to_owned(),
-                action: None,
-            };
+            let toast = NewToast::new(ToastKind::Error, message);
             ui.update(|ui| ui.push_toast(toast));
         });
         let spaces = Store::new(Spaces::new(spaces, Box::new(unique)));
@@ -240,6 +238,7 @@ impl Snowdrop {
             saved,
             config: RefCell::new(Some(config)),
             last_input,
+            archived: LastArchived::default(),
             _watching: watching,
         })
     }

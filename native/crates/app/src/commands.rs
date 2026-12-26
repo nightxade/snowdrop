@@ -50,7 +50,16 @@ pub fn mark_all_read(runtime: &Runtime, stores: &Stores, reads: &ReadState) {
         let all = conversations.all().map(|chat| &chat.id);
         unread_conversations(&conversations, local.conversations(), all, true)
     };
-    // The user asked for it: badges held back while catching up clear at once.
+    mark_read_now(runtime, stores, reads, chats);
+}
+
+/// The user asked for it: badges held back while catching up clear at once.
+pub(crate) fn mark_read_now(
+    runtime: &Runtime,
+    stores: &Stores,
+    reads: &ReadState,
+    chats: Vec<ConversationId>,
+) {
     stores
         .session
         .update(|s| s.release_held(chats.iter().cloned()));

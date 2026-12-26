@@ -189,6 +189,18 @@ pub struct NewToast {
     pub action: Option<ToastAction>,
 }
 
+impl NewToast {
+    /// From the app itself, without a button.
+    pub fn new(kind: ToastKind, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            kind,
+            source: "core".to_owned(),
+            action: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ZoomNotice {
     pub percent: u32,
@@ -452,6 +464,11 @@ impl Ui {
     /// Makes `place` show the chat as its open one, without going there.
     pub fn remember_conversation(&mut self, chat: &ConversationId, place: Place) {
         self.open.insert(place, chat.clone());
+    }
+
+    /// Closes the chat that is open in the place on show.
+    pub fn close_conversation(&mut self) {
+        self.open.remove(&self.place);
     }
 
     /// The chat is gone for good: no place has it open, and everything held for it goes.

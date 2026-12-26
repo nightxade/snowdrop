@@ -7,13 +7,17 @@ use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::Place;
 use snowdrop_domain::ConversationId;
+use snowdrop_view::menu::category_menu;
 use snowdrop_view::{ChatList, SectionId, ShownSection};
 
 use super::row::{Listed, Row, Variant};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{empty_state, icon_button, line, name, row, set_expanded};
+use crate::menu::{self, Menu, Side};
+use crate::parts::{
+    empty_state, hover_button, icon_button, line, name, row, set_expanded, set_label,
+};
 use crate::roving::{Roving, make_item};
 use crate::style::Mark;
 
@@ -360,6 +364,27 @@ impl Section {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header.hook("section-header");
         header.append(&toggle);
+        if let (Place::Space(space), SectionId::Category(category)) =
+            (model.place, &model.section.id)
+        {
+            let (space, category) = (space.clone(), category.clone());
+            let heading = title.clone();
+            let options = move |context: &Context| Menu {
+                label: format!("{} options", heading.text()),
+                entries: category_menu(&context.app, &space, &category),
+            };
+            menu::on_right_click(&toggle, context, options.clone());
+            let more = hover_button(Shape::Ellipsis, "");
+            more.add_css_class("section-more");
+            menu::on_click(&more, context, Side::Bottom, options);
+            header.append(&more);
+            let shown = more.downgrade();
+            title.connect_label_notify(move |title| {
+                if let Some(more) = shown.upgrade() {
+                    set_label(&more, &format!("{} options", title.text()));
+                }
+            });
+        }
         let rows = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .accessible_role(gtk::AccessibleRole::List)

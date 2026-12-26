@@ -45,6 +45,34 @@
   padding-bottom: var(--snowdrop-space-4);
 }
 
+/* Over where the badge is, which steps aside while they show (gtk.css, for the keyboard). */
+.row-actions {
+  margin-right: calc(var(--snowdrop-space-3) * 2);
+  opacity: 0;
+  transition: opacity var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+[data-snowdrop='conversation-row']:hover .row-actions {
+  opacity: 1;
+}
+
+[data-snowdrop='conversation-row']:hover .badge,
+[data-snowdrop='conversation-row']:hover .muted-icon {
+  opacity: 0;
+}
+
+[data-snowdrop='conversation-row']:hover .text {
+  margin-right: var(--snowdrop-space-6);
+}
+
+.section-more {
+  opacity: 0;
+}
+
+[data-snowdrop='section-header']:hover .section-more {
+  opacity: 1;
+}
+
 [data-snowdrop='section-header'] {
   min-height: 28px;
   margin: var(--snowdrop-space-4) var(--snowdrop-space-3) var(--snowdrop-space-2)

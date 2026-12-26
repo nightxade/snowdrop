@@ -9,6 +9,34 @@ tooltip {
   font-weight: var(--snowdrop-font-weight-semibold);
 }
 
+popover.menu > contents {
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-menu);
+  animation: menu-in var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* While the keyboard is on the row, as while the pointer is: only GTK says so on the row itself. */
+.sd-conversation-row:focus-visible .row-actions {
+  opacity: 1;
+}
+
+.sd-conversation-row:focus-visible .badge,
+.sd-conversation-row:focus-visible .muted-icon {
+  opacity: 0;
+}
+
+.sd-conversation-row:focus-visible .text {
+  margin-right: var(--snowdrop-space-6);
+}
+
 scrollbar slider {
   min-width: 6px;
   min-height: 24px;

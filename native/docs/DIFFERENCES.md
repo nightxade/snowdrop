@@ -47,4 +47,7 @@ These are in both. Changing one is a decision of its own.
   business. The look needs no copy for the time before unlocking: `config.json` can be read then.
 - Data from before records had an account is moved by the import (N7), not at each start.
 - Linux only: no Mac shortcuts, and no warning about shortcuts a browser keeps for itself.
+- A click outside an open menu only closes it. On the web, one outside a right-click menu also does what it would do.
+- Toasts stand in a plain column, not in a pile that opens under the pointer.
+- The title bar and the tooltips are GTK's.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.

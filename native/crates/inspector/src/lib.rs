@@ -3,14 +3,19 @@
 //! For test builds only: whoever can reach the socket can read every message shown. It listens only
 //! when `SNOWDROP_INSPECT` names a socket.
 
+use std::cell::Cell;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
 use serde_json::{Value, json};
+
+/// Longer than any frame takes.
+const FRAME: Duration = Duration::from_millis(200);
 
 /// Starts answering, if the environment asks for it.
 pub fn start() -> io::Result<()> {
@@ -42,12 +47,34 @@ fn serve(mut stream: UnixStream) -> io::Result<()> {
 /// with everything already waiting for it.
 fn on_main_thread(question: Value) -> Value {
     let (send, receive) = mpsc::channel();
-    glib::MainContext::default().spawn_with_priority(glib::Priority::LOW, async move {
-        let _ = send.send(answer(&question));
+    glib::MainContext::default().invoke_with_priority(glib::Priority::LOW, move || {
+        glib::spawn_future_local(async move {
+            in_place().await;
+            let _ = send.send(answer(&question));
+        });
     });
     receive
         .recv()
         .unwrap_or_else(|_| json!({ "error": "the app is closing" }))
+}
+
+/// Waits until what just changed is laid out: a widget is not where it says before that.
+async fn in_place() {
+    for window in roots() {
+        let clock = window.frame_clock().filter(|_| window.is_mapped());
+        let Some(clock) = clock else { continue };
+        let (done, laid_out) = futures_channel::oneshot::channel();
+        let done = Cell::new(Some(done));
+        let after = clock.connect_after_paint(move |_| {
+            if let Some(done) = done.take() {
+                let _ = done.send(());
+            }
+        });
+        clock.request_phase(gdk::FrameClockPhase::PAINT);
+        // A window that is not on screen has no frames.
+        let _ = glib::future_with_timeout(FRAME, laid_out).await;
+        clock.disconnect(after);
+    }
 }
 
 fn answer(question: &Value) -> Value {
@@ -160,6 +187,28 @@ fn place(widget: &gtk::Widget) -> (f64, f64) {
     (x, y)
 }
 
+/// Draws the open popovers over the window, which has them in surfaces of their own.
+fn popovers(widget: &gtk::Widget, snapshot: &gtk::Snapshot) {
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if let Some(popover) = widget
+            .downcast_ref::<gtk::Popover>()
+            .filter(|p| p.is_mapped())
+        {
+            let (x, y) = place(&widget);
+            #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
+            let at = graphene::Point::new(x as f32, y as f32);
+            snapshot.save();
+            snapshot.translate(&at);
+            let (width, height) = (popover.width().into(), popover.height().into());
+            gtk::WidgetPaintable::new(Some(popover)).snapshot(snapshot, width, height);
+            snapshot.restore();
+        }
+        popovers(&widget, snapshot);
+    }
+}
+
 fn screenshot(file: &str) -> Result<(), String> {
     let window = roots()
         .into_iter()
@@ -168,6 +217,7 @@ fn screenshot(file: &str) -> Result<(), String> {
     let (width, height) = (window.width(), window.height());
     let snapshot = gtk::Snapshot::new();
     gtk::WidgetPaintable::new(Some(&window)).snapshot(&snapshot, width.into(), height.into());
+    popovers(window.upcast_ref(), &snapshot);
     let node = snapshot.to_node().ok_or("the window draws nothing")?;
     let renderer = window
         .native()

@@ -1,0 +1,117 @@
+.menu-list {
+  min-width: 188px;
+  padding: 6px;
+}
+
+.menu-item {
+  min-height: 20px;
+  padding: 6px 8px;
+  border-radius: var(--snowdrop-radius-xs);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+  line-height: var(--snowdrop-line-height-ui);
+}
+
+.menu-item .line {
+  gap: var(--snowdrop-space-3);
+}
+
+/* What the pointer or the keyboard is on has the focus: no ring around it. */
+.menu-item:focus-visible {
+  outline: none;
+}
+
+.menu-item:focus,
+.menu-item[data-open] {
+  background: var(--snowdrop-accent-soft);
+  color: var(--snowdrop-text-strong);
+}
+
+.menu-item[data-danger] {
+  color: var(--snowdrop-danger);
+}
+
+.menu-item[data-danger]:focus {
+  background: var(--snowdrop-danger-strong);
+  color: var(--snowdrop-text-on-danger);
+}
+
+.menu-item:disabled {
+  opacity: 0.45;
+}
+
+.menu-item .icon,
+.menu-item .chevron {
+  color: var(--snowdrop-text-muted);
+}
+
+.menu-item:focus .icon,
+.menu-item:focus .chevron,
+.menu-item[data-open] .chevron {
+  color: currentColor;
+}
+
+.menu-item .check {
+  color: var(--snowdrop-accent-text);
+}
+
+.menu-separator {
+  min-height: 1px;
+  margin: 4px 6px;
+  background: var(--snowdrop-border);
+}
+
+/* Clear of the composer. */
+.toasts {
+  margin: 0 16px 104px;
+  gap: 8px;
+}
+
+.toast {
+  min-width: calc(360px - 3px - 2 * var(--snowdrop-space-5));
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
+  border-left: 3px solid var(--snowdrop-text-muted);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-popout);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  gap: var(--snowdrop-space-4);
+}
+
+.toast .title {
+  font-weight: var(--snowdrop-font-weight-medium);
+  line-height: 1.4;
+}
+
+.toast.info {
+  border-left-color: var(--snowdrop-accent);
+}
+
+.toast.success {
+  border-left-color: var(--snowdrop-success);
+}
+
+.toast.success .icon-18 {
+  color: var(--snowdrop-success);
+}
+
+.toast.error {
+  border-left-color: var(--snowdrop-danger);
+}
+
+.toast.error .icon-18 {
+  color: var(--snowdrop-danger);
+}
+
+.toast .action {
+  padding: var(--snowdrop-space-1) var(--snowdrop-space-3);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.toast .action:hover {
+  background: var(--snowdrop-bg-hover);
+}

@@ -34,6 +34,7 @@ impl Key {
     pub const PAGE_UP: Self = Self(0xff55);
     pub const PAGE_DOWN: Self = Self(0xff56);
     pub const END: Self = Self(0xff57);
+    pub const F10: Self = Self(0xffc7);
     pub const DELETE: Self = Self(0xffff);
 }
 
@@ -97,6 +98,8 @@ struct State {
     pointer: (i32, i32),
     under_pointer: u16,
     held: Modifiers,
+    /// The mouse buttons that are down, as they are told with every event.
+    pressed: i32,
     error: Option<String>,
 }
 
@@ -104,6 +107,12 @@ struct State {
 struct Surface {
     frame: Frame,
     visible: bool,
+}
+
+impl Button {
+    fn mask(self) -> i32 {
+        1 << (7 + self as i32)
+    }
 }
 
 impl Display {
@@ -140,6 +149,7 @@ impl Display {
             pointer: (0, 0),
             under_pointer: 0,
             held: Modifiers::NONE,
+            pressed: 0,
             error: None,
         }));
         let shared = Arc::clone(&state);
@@ -229,13 +239,17 @@ impl Display {
     }
 
     pub fn press(&self, button: Button) -> io::Result<()> {
-        self.state()?
-            .pointer_event(Event::ButtonPress, &[button as i32])
+        let mut state = self.state()?;
+        state.pointer_event(Event::ButtonPress, &[button as i32])?;
+        state.pressed |= button.mask();
+        Ok(())
     }
 
     pub fn release(&self, button: Button) -> io::Result<()> {
-        self.state()?
-            .pointer_event(Event::ButtonRelease, &[button as i32])
+        let mut state = self.state()?;
+        state.pointer_event(Event::ButtonRelease, &[button as i32])?;
+        state.pressed &= !button.mask();
+        Ok(())
     }
 
     pub fn click(&self, x: i32, y: i32, button: Button) -> io::Result<()> {
@@ -395,7 +409,7 @@ impl State {
             y,
             x - origin.0,
             y - origin.1,
-            self.held.0,
+            self.held.0 | self.pressed,
         ];
         self.send(event, &[&place, extra].concat())
     }

@@ -274,12 +274,8 @@ impl Inner {
         if self.told.replace(true) {
             return;
         }
-        let toast = NewToast {
-            message: "Couldn’t save your changes: storage is full or blocked.".to_owned(),
-            kind: ToastKind::Error,
-            source: "core".to_owned(),
-            action: None,
-        };
+        let message = "Couldn’t save your changes: storage is full or blocked.";
+        let toast = NewToast::new(ToastKind::Error, message);
         self.stores.ui.update(|ui| ui.push_toast(toast));
     }
 }

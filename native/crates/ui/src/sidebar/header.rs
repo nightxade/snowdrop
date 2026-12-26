@@ -3,11 +3,13 @@
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::commands::{Keybind, core_ids as ids};
-use snowdrop_core::stores::spaces::Spaces;
+use snowdrop_core::stores::spaces::{SpaceId, Spaces};
 use snowdrop_core::stores::ui::Place;
+use snowdrop_view::menu::space_menu;
 
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
+use crate::menu::{self, Menu, Side};
 use crate::parts::{icon_button, line, row, set_label};
 use crate::style::Mark;
 
@@ -63,6 +65,16 @@ pub fn header(context: &Context) -> (gtk::Box, Subscription) {
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
+    menu::on_click(&space, context, Side::Bottom, |context| {
+        let place = context.app.stores.ui.get().place().clone();
+        match place {
+            Place::Space(id) => space_options(context, &id),
+            Place::Home => Menu {
+                label: String::new(),
+                entries: Vec::new(),
+            },
+        }
+    });
     for child in [&find, &search, &new, &space] {
         header.append(child);
     }
@@ -85,6 +97,18 @@ pub fn header(context: &Context) -> (gtk::Box, Subscription) {
         },
     );
     (header, watching)
+}
+
+/// The menu of a space, here and on the rail.
+pub fn space_options(context: &Context, id: &SpaceId) -> Menu {
+    let name = {
+        let spaces = context.app.spaces.get();
+        spaces.data().get(id).map(|space| space.name.clone())
+    };
+    Menu {
+        label: format!("{} options", name.unwrap_or_default()),
+        entries: space_menu(&context.app, id),
+    }
 }
 
 /// The emoji and the name of a space; `None` for Home.

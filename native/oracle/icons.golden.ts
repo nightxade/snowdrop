@@ -6,24 +6,44 @@ import { expect, it } from 'vitest';
 const NAMES = [
   'archive',
   'archive-restore',
+  'arrow-down',
   'arrow-left',
+  'arrow-up',
   'at-sign',
+  'ban',
   'bell',
   'bell-off',
+  'check',
   'chevron-down',
   'chevron-right',
+  'chevrons-down-up',
+  'chevrons-up-down',
+  'circle-alert',
+  'circle-check',
+  'circle-slash',
+  'copy',
   'ellipsis',
   'ellipsis-vertical',
+  'folder-input',
+  'folder-minus',
   'folder-open',
+  'folder-plus',
   'hash',
   'inbox',
+  'list-plus',
   'log-out',
+  'message-square-dot',
   'message-square-text',
+  'pencil',
   'pin',
+  'pin-off',
   'plus',
+  'rows-3',
   'search',
   'settings',
   'square-pen',
+  'timer',
+  'trash-2',
   'x',
 ];
 
@@ -81,8 +101,9 @@ it('writes the icons down', async () => {
     const path = module.default.node.map(([kind, a]) => toPath(kind, a)).join('');
     const constant = `pub(super) const ${name.replaceAll('-', '_').toUpperCase()}: &str =`;
     const value = `"${path}";`;
-    const fits = constant.length + 1 + value.length <= 100;
-    lines.push(fits ? `${constant} ${value}` : `${constant}\n    ${value}`);
+    // As rustfmt has it: a line that is too long either way is not broken.
+    const breaks = constant.length + 1 + value.length > 100 && 4 + value.length <= 100;
+    lines.push(breaks ? `${constant}\n    ${value}` : `${constant} ${value}`);
   }
   writeFileSync(resolve('native/crates/ui/src/icon/lucide.rs'), `${lines.join('\n')}\n`);
 });

@@ -9,13 +9,16 @@ use snowdrop_core::stores::session::Session;
 use snowdrop_core::stores::spaces::{FolderId, SpaceId};
 use snowdrop_core::stores::ui::{Modal, Place};
 use snowdrop_domain::conversation::ConnectionStatus;
+use snowdrop_view::menu::folder_menu;
 use snowdrop_view::{FolderTile, Marks, Rail as Model, SpaceTile, Tile};
 
 use crate::context::Context;
 use crate::icon::{self, Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
+use crate::menu::{self, Menu};
 use crate::parts::{Badge, hue_class, name, set_expanded, set_label};
 use crate::roving::{Roving, make_item};
+use crate::sidebar::space_options;
 use crate::style::Mark;
 
 /// How many of its spaces a closed folder shows.
@@ -314,6 +317,10 @@ impl SpaceItem {
         item.on_click(context, move |context| {
             context.go_to(Place::Space(id.clone()));
         });
+        let id = space.id.clone();
+        menu::on_right_click(&item.button, context, move |context| {
+            space_options(context, &id)
+        });
         Self(item)
     }
 }
@@ -346,6 +353,14 @@ fn toggles(context: &Context, item: &Item, folder: &FolderTile) {
     let id = folder.id.clone();
     item.on_click(context, move |context| {
         context.app.spaces.update(|s| s.toggle_folder(&id));
+    });
+    let (id, button) = (folder.id.clone(), item.button.downgrade());
+    menu::on_right_click(&item.button, context, move |context| {
+        let label = button.upgrade().and_then(|button| button.tooltip_text());
+        Menu {
+            label: format!("{} options", label.unwrap_or_default()),
+            entries: folder_menu(&context.app, &id),
+        }
     });
     set_expanded(&item.button, !folder.collapsed);
 }

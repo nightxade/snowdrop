@@ -11,6 +11,8 @@ use snowdrop_core::Subscription;
 use crate::context::Context;
 use crate::style::Mark;
 
+pub use header::space_options;
+
 pub struct Sidebar {
     pub root: gtk::Box,
     _watching: Vec<Subscription>,

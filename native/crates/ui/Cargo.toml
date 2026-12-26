@@ -21,7 +21,9 @@ snowdrop-view = { path = "../view" }
 tempfile = "3.27.0"
 
 [dev-dependencies]
+jiff = "1.1.1"
 snowdrop-core = { path = "../core", features = ["testing"] }
+snowdrop-demo = { path = "../demo" }
 snowdrop-inspector = { path = "../inspector" }
 snowdrop-journey = { path = "../journey" }
 

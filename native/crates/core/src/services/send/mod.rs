@@ -187,14 +187,14 @@ impl SendService {
         }
     }
 
-    /// The chat is blocked, or a group the user left.
-    fn is_change_refused(&self, chat: &ConversationId) -> bool {
+    /// Why the timer or the details of a chat cannot be changed for everyone now.
+    pub fn change_refusal(&self, chat: &ConversationId) -> Option<Refusal> {
         let stores = &self.0.app.stores;
         let (conversations, contacts) = (stores.conversations.get(), stores.contacts.get());
         let contact = |id: &str| -> Option<&Contact> {
             contacts.get(&ContactId::from(id)).map(AsRef::as_ref)
         };
-        change_refusal(conversations.get(chat).map(AsRef::as_ref), &contact).is_some()
+        change_refusal(conversations.get(chat).map(AsRef::as_ref), &contact)
     }
 
     // Sending
@@ -569,7 +569,7 @@ impl SendService {
         self.run(async move {
             let app = &this.0.app;
             // The change is a message to everyone in the chat.
-            if !app.can(Feature::ConversationSettings) || this.is_change_refused(&chat) {
+            if !app.can(Feature::ConversationSettings) || this.change_refusal(&chat).is_some() {
                 return false;
             }
             let set = app.backend.set_expire_timer(&chat, seconds).await;

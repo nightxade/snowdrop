@@ -63,7 +63,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
-      key (`crates/ui`, drawn from `crates/view`). Left in the sidebar: menus and row buttons, dragging, pictures,
+      key (`crates/ui`, drawn from `crates/view`), menus, row buttons and toasts. Left in the sidebar: the dialogs
+      that menus open, plugin entries in menus, dragging, pictures,
       loading placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its
       own tooltips. Then the chat and the composer.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.

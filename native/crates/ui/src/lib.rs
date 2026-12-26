@@ -6,6 +6,7 @@ mod fonts;
 mod icon;
 mod keyed;
 mod keys;
+mod menu;
 mod navigation;
 mod parts;
 mod platform;
@@ -13,6 +14,7 @@ mod rail;
 mod roving;
 mod sidebar;
 mod style;
+mod toasts;
 mod window;
 
 pub use platform::runtime;

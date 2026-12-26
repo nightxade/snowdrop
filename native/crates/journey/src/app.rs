@@ -108,6 +108,18 @@ impl<'a> App<'a> {
         self.display.click(x, y, Button::Left)
     }
 
+    /// Clicks the middle of `node` with `button`.
+    pub fn click_on(&mut self, node: &Node, button: Button) -> io::Result<()> {
+        let (x, y) = self.middle(node)?;
+        self.display.click(x, y, button)
+    }
+
+    /// Moves the pointer over `node`.
+    pub fn hover_on(&mut self, node: &Node) -> io::Result<()> {
+        let (x, y) = self.middle(node)?;
+        self.display.move_pointer(x, y)
+    }
+
     /// Moves the pointer over the one widget that matches.
     pub fn hover(&mut self, selector: &str) -> io::Result<()> {
         let (x, y) = self.middle_of(selector)?;
@@ -116,6 +128,10 @@ impl<'a> App<'a> {
 
     fn middle_of(&mut self, selector: &str) -> io::Result<(i32, i32)> {
         let node = self.wait_for(selector);
+        self.middle(&node)
+    }
+
+    fn middle(&self, node: &Node) -> io::Result<(i32, i32)> {
         let window = self.display.main_window()?.unwrap_or_default();
         #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
         let at =

@@ -48,7 +48,22 @@ fn main() -> glib::ExitCode {
             .css_classes(["list"])
             .build();
 
+        let pair = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        for name in ["one", "other"] {
+            let button = gtk::Button::builder()
+                .label(name)
+                .css_classes([name])
+                .build();
+            button.connect_clicked(glib::clone!(
+                #[weak]
+                heard,
+                move |_| heard.set_text(name)
+            ));
+            pair.append(&button);
+        }
+
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        content.append(&pair);
         content.append(&field);
         content.append(&menu);
         content.append(&heard);

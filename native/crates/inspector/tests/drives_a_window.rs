@@ -39,6 +39,16 @@ fn a_menu_is_found_where_it_is_drawn() {
 }
 
 #[test]
+fn the_pointer_goes_from_one_thing_to_the_other() {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    for name in ["one", "other", "one"] {
+        app.click(&format!(".{name}")).unwrap();
+        app.wait_until(".heard", |heard| heard[0].text.as_deref() == Some(name));
+    }
+}
+
+#[test]
 fn the_wheel_scrolls_what_is_under_the_pointer() {
     let display = Display::start(800, 600).unwrap();
     let mut app = App::start(&display, widgets()).unwrap();

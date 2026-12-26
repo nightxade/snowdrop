@@ -3,10 +3,13 @@
 use std::fmt;
 use std::rc::Rc;
 
+use gtk::gdk;
+use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
-use snowdrop_core::stores::ui::Place;
+use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_domain::ConversationId;
 use snowdrop_view::Overview;
+use snowdrop_view::menu::Choice;
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -26,6 +29,25 @@ impl Context {
     pub fn execute(&self, command: &str) {
         // It sees itself through, and reports its own failure.
         drop(self.app.commands.execute(command));
+    }
+
+    /// Does what an entry of a menu is for.
+    pub fn choose(&self, choice: &Choice) {
+        match choice {
+            Choice::Act(action) => self.app.act(action.clone()),
+            Choice::Copy { text, what } => {
+                let copied = gdk::Display::default().map(|d| d.clipboard().set_text(text));
+                match copied {
+                    Some(()) => self.app.tell(ToastKind::Success, format!("Copied {what}")),
+                    None => log::error!("there is no display to copy to"),
+                }
+            }
+        }
+    }
+
+    pub fn title(&self, chat: &ConversationId) -> String {
+        let chats = self.app.stores.conversations.get();
+        chats.get(chat).map(|c| c.title.clone()).unwrap_or_default()
     }
 
     /// Opens a chat in the place on show.

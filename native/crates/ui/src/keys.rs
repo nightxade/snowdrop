@@ -5,9 +5,19 @@ use gtk::{gdk, glib};
 use snowdrop_core::commands::{Focus, KeyPress};
 
 use crate::context::Context;
+use crate::menu;
 
 /// Runs the command a key press is for, when nothing that has the focus took the key.
 pub fn listen(window: &gtk::Window, context: &Context) {
+    window.add_controller(controller(window, context));
+}
+
+/// The same for a popover: keys do not leave one while it is open.
+pub fn listen_in(popover: &gtk::Popover, window: &gtk::Window, context: &Context) {
+    popover.add_controller(controller(window, context));
+}
+
+fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKey {
     let keys = gtk::EventControllerKey::new();
     let context = context.clone();
     keys.connect_key_pressed(glib::clone!(
@@ -30,6 +40,7 @@ pub fn listen(window: &gtk::Window, context: &Context) {
             };
             match command {
                 Some(command) => {
+                    menu::close(&window);
                     context.execute(&command.id);
                     glib::Propagation::Stop
                 }
@@ -37,7 +48,7 @@ pub fn listen(window: &gtk::Window, context: &Context) {
             }
         }
     ));
-    window.add_controller(keys);
+    keys
 }
 
 fn is_text_field(widget: &gtk::Widget) -> bool {

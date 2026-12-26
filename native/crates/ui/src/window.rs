@@ -14,6 +14,7 @@ use crate::context::Context;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
 use crate::style::{Mark, Style};
+use crate::toasts::Toasts;
 use crate::{fonts, keys, navigation};
 
 #[derive(Debug)]
@@ -31,6 +32,7 @@ pub struct Window {
     _commands: Vec<Entry>,
     _rail: Rail,
     _sidebar: Sidebar,
+    _toasts: Toasts,
 }
 
 impl fmt::Debug for Window {
@@ -85,7 +87,10 @@ impl Window {
         panes.append(&chat);
         let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
         shell.hook("app");
-        shell.append(&panes);
+        let toasts = Toasts::new(&context);
+        let above = gtk::Overlay::builder().child(&panes).build();
+        above.add_overlay(&toasts.root);
+        shell.append(&above);
         root.set_child(Some(&shell));
         Ok(Self {
             root,
@@ -93,6 +98,7 @@ impl Window {
             _commands: commands,
             _rail: rail,
             _sidebar: sidebar,
+            _toasts: toasts,
         })
     }
 }

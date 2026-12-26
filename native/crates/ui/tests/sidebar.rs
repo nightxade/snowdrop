@@ -2,35 +2,10 @@
 
 #![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
 
-use std::process::Command;
+mod common;
 
+use common::{OPEN_ROW, ROW, demo, demo_with, picture, texts};
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
-
-const ROW: &str = ".sd-conversation-row";
-const OPEN_ROW: &str = ".sd-conversation-row.data-selected .title";
-
-fn demo(display: &Display) -> App<'_> {
-    demo_with(display, &[])
-}
-
-fn demo_with<'a>(display: &'a Display, arguments: &[&str]) -> App<'a> {
-    // Cargo builds the examples beside the tests.
-    let mut program = std::env::current_exe().expect("this test is a file");
-    program.pop();
-    program.pop();
-    let mut command = Command::new(program.join("examples/demo"));
-    command.args(arguments);
-    let mut app = App::start(display, command).unwrap();
-    app.wait_until(ROW, |rows| !rows.is_empty());
-    app
-}
-
-fn texts(nodes: &[Node]) -> Vec<&str> {
-    nodes
-        .iter()
-        .filter_map(|node| node.text.as_deref())
-        .collect()
-}
 
 #[test]
 fn the_demo_lists_its_chats() {
@@ -38,10 +13,7 @@ fn the_demo_lists_its_chats() {
     let mut app = demo(&display);
     let titles = app.find(".sd-conversation-row .title").unwrap();
     assert!(titles.len() > 3, "{titles:?}");
-    if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
-        let file = std::path::Path::new(&folder).join("sidebar.png");
-        app.screenshot(&file).unwrap();
-    }
+    picture(&mut app, "sidebar.png");
 }
 
 /// Many desktops come with a style for every GTK app.
@@ -135,10 +107,7 @@ fn a_space_shows_its_own_chats() {
     app.wait_for(".space-name");
     assert!((app.wait_for(".sidebar-column").width - width).abs() < 0.1);
     assert_eq!(app.find(".find").unwrap(), []);
-    if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
-        let file = std::path::Path::new(&folder).join("space.png");
-        app.screenshot(&file).unwrap();
-    }
+    picture(&mut app, "space.png");
     app.click(".rail-item.accent .tile").unwrap();
     app.wait_for(".find");
 }
@@ -178,13 +147,7 @@ fn a_folder_opens_and_closes_under_the_focus() {
     let mut app = demo_with(&display, &["folder"]);
     let mini = app.wait_until(".mini", |minis| minis.len() == 2);
     assert!((mini[0].width - mini[1].width).abs() < 0.1);
-    let shoot = |app: &mut App<'_>, name: &str| {
-        if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
-            app.screenshot(&std::path::Path::new(&folder).join(name))
-                .unwrap();
-        }
-    };
-    shoot(&mut app, "folder-closed.png");
+    picture(&mut app, "folder-closed.png");
     let folder = mini[0].clone();
     #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
     display
@@ -195,7 +158,7 @@ fn a_folder_opens_and_closes_under_the_focus() {
         )
         .unwrap();
     app.wait_until(".folder-open .rail-item.hue", |tiles| tiles.len() == 2);
-    shoot(&mut app, "folder-open.png");
+    picture(&mut app, "folder-open.png");
     // The tile is another one now, and still has the keyboard.
     app.wait_until(".folder-head .tile", |head| head[0].focused);
     display.key(Key::ENTER, Modifiers::NONE).unwrap();

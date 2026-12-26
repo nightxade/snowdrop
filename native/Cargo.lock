@@ -2889,6 +2889,7 @@ dependencies = [
 name = "snowdrop-inspector"
 version = "0.1.0"
 dependencies = [
+ "futures-channel",
  "gtk4",
  "serde_json",
  "snowdrop-journey",
@@ -2987,10 +2988,12 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "gtk4",
+ "jiff",
  "log",
  "pango",
  "snowdrop-app",
  "snowdrop-core",
+ "snowdrop-demo",
  "snowdrop-domain",
  "snowdrop-inspector",
  "snowdrop-journey",
@@ -3003,10 +3006,13 @@ dependencies = [
 name = "snowdrop-view"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "serde",
  "serde_json",
+ "snowdrop-app",
  "snowdrop-core",
  "snowdrop-domain",
+ "snowdrop-history",
 ]
 
 [[package]]

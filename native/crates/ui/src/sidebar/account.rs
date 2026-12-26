@@ -5,10 +5,12 @@ use snowdrop_core::Subscription;
 use snowdrop_core::commands::core_ids as ids;
 use snowdrop_domain::conversation::ConnectionStatus;
 use snowdrop_view::Account;
+use snowdrop_view::menu::account_menu;
 
 use super::header::with_keys;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
+use crate::menu::{self, Menu, Side};
 use crate::parts::{Avatar, icon_button, line, name, set_label};
 use crate::style::Mark;
 
@@ -46,6 +48,12 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
     let with = context.clone();
     settings.connect_clicked(move |_| with.execute(ids::OPEN_SETTINGS));
 
+    let more = icon_button(Shape::EllipsisVertical, "Account menu", "account-menu");
+    menu::on_click(&more, context, Side::Bottom, |context| Menu {
+        label: "Account menu".to_owned(),
+        entries: account_menu(&context.app),
+    });
+
     let panel = gtk::Box::builder()
         .accessible_role(gtk::AccessibleRole::Region)
         .build();
@@ -54,6 +62,7 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
     panel.append(&identity);
     panel.append(&notify);
     panel.append(&settings);
+    panel.append(&more);
 
     let about = context.overview.account.watch(Account::clone, move |me| {
         avatar.draw(&me.face);

@@ -1,16 +1,20 @@
 //! One chat in the list.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use gtk::prelude::*;
+use snowdrop_app::actions::Action;
 use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_view::ChatRow;
+use snowdrop_view::menu::chat_menu;
 
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
-use crate::parts::{Avatar, Badge, line, name, row};
+use crate::menu::{self, Menu, Side};
+use crate::parts::{Avatar, Badge, hover_button, line, name, row, set_label};
 use crate::roving::make_item;
 use crate::style::Mark;
 
@@ -38,6 +42,8 @@ pub struct Row {
     muted: Icon,
     badge: Badge,
     unread: gtk::Box,
+    archive: gtk::Button,
+    archived: Rc<Cell<bool>>,
     pub selected: Cell<bool>,
 }
 
@@ -87,6 +93,9 @@ impl Row {
         let (with, id) = (context.clone(), chat.chat.clone());
         button.connect_clicked(move |_| with.open_chat(&id));
 
+        let archived = Rc::new(Cell::new(chat.archived));
+        let (actions, archive) = actions(context, chat, &button, &archived);
+
         let unread = gtk::Box::builder()
             .css_classes(["unread-tab"])
             .halign(gtk::Align::Start)
@@ -98,6 +107,7 @@ impl Row {
             .accessible_role(gtk::AccessibleRole::ListItem)
             .build();
         root.add_overlay(&unread);
+        root.add_overlay(&actions);
         root.hook("conversation-row");
         root.mark_as(
             "variant",
@@ -106,7 +116,7 @@ impl Row {
                 Variant::Channel => "channel",
             },
         );
-        Self {
+        let row = Self {
             root,
             button,
             variant,
@@ -117,8 +127,64 @@ impl Row {
             muted,
             badge,
             unread,
+            archive,
+            archived,
             selected: Cell::new(false),
-        }
+        };
+        row.draw_archive();
+        row
+    }
+}
+
+/// The buttons that come up over the row, the last of them for the archive; and the row's menu.
+fn actions(
+    context: &Context,
+    chat: &ChatRow,
+    row: &gtk::Button,
+    archived: &Rc<Cell<bool>>,
+) -> (gtk::Box, gtk::Button) {
+    let id = chat.chat.clone();
+    let options = move |context: &Context| Menu {
+        label: format!("{} options", context.title(&id)),
+        entries: chat_menu(&context.app, &id),
+    };
+    menu::on_right_click(row, context, options.clone());
+    let more = hover_button(Shape::Ellipsis, "More options");
+    menu::on_click(&more, context, Side::Right, options);
+
+    let archive = hover_button(Shape::X, "Archive");
+    let (context, id, archived) = (context.clone(), chat.chat.clone(), Rc::clone(archived));
+    archive.connect_clicked(move |_| {
+        context.app.act(if archived.get() {
+            Action::Unarchive(id.clone())
+        } else {
+            Action::Archive(id.clone())
+        });
+    });
+
+    let actions = gtk::Box::builder()
+        .css_classes(["row-actions"])
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .build();
+    actions.append(&more);
+    actions.append(&archive);
+    (actions, archive)
+}
+
+impl Row {
+    fn draw_archive(&self) {
+        let archived = self.archived.get();
+        let (shape, label) = if archived {
+            (Shape::ArchiveRestore, "Unarchive")
+        } else {
+            (Shape::X, "Archive")
+        };
+        self.archive.set_child(Some(&Icon::new(shape, 20)));
+        set_label(&self.archive, label);
+        // In a space it is in the menu only.
+        self.archive
+            .set_visible(archived || self.variant == Variant::Home);
     }
 }
 
@@ -142,6 +208,9 @@ impl Drawn<Listed<'_>> for Row {
             .set_visible(self.variant == Variant::Channel && chat.muted);
         self.badge.set_count(chat.mentions);
         self.unread.set_visible(chat.unread && !selected);
+        if self.archived.replace(chat.archived) != chat.archived {
+            self.draw_archive();
+        }
         for (state, on) in [
             ("selected", selected),
             ("unread", chat.unread),

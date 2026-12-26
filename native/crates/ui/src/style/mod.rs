@@ -15,6 +15,7 @@ pub const LOOK: &str = concat!(
     include_str!("base.css"),
     include_str!("rail.css"),
     include_str!("sidebar.css"),
+    include_str!("overlays.css"),
 );
 
 /// Takes the desktop's own theme off everything but the title bar.

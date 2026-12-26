@@ -1,10 +1,11 @@
 //! What the window shows, worked out without a window: values made from the stores that the
-//! widgets only have to draw.
+//! widgets only have to draw, and menus with what their entries do.
 
 mod account;
 mod face;
 mod hold;
 mod look;
+pub mod menu;
 mod overview;
 mod rail;
 mod row;
