@@ -1,0 +1,69 @@
+[package]
+name = "snowdrop-shell"
+description = "Snowdrop's desktop shell without a window: vault, keys, the signal-cli process, logs and notifications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The bundled-sidecar step of the signal-cli resolution order (src/config.rs).
+# Off: signal-cli is downloaded into the app data folder instead.
+bundled-sidecar = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+# External-daemon mode: plain HTTP to a loopback signal-cli daemon (no TLS needed).
+ureq = { version = "2", default-features = false }
+# The first-run signal-cli download and link previews, both HTTPS over rustls
+# (no OpenSSL anywhere in the app).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Link previews: a real HTML5 tokenizer (never regex), the page's declared
+# charset, the preview image's size from its header only, and one URL type for
+# every redirect hop.
+html5gum = "0.8"
+encoding_rs = "0.8"
+imagesize = "0.15"
+url = "2"
+# Unpacking the downloaded signal-cli and checking it.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+tar = "0.4"
+sha2 = "0.10"
+# The app-wide logger (applog.rs) and its privacy scrubbing (redact.rs).
+log = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = "1"
+# Pure-Rust Secret Service on Linux (no libdbus or OpenSSL, no ambient Tokio
+# runtime needed); the native credential stores on macOS and Windows.
+keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust", "apple-native", "windows-native"] }
+# Keys and keyslots (docs/agents/ENCRYPTION.md). Only Argon2's low-level API is used.
+zeroize = "1"
+hkdf = "0.12"
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+getrandom = "0.2"
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+# Consistent snapshots of signal-cli's open databases. `bundled` so the copy's
+# SQLite version always matches what this crate links against.
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+# OFD locks (the kind Java's FileChannel.lock takes), statfs and core-dump limits.
+libc = "0.2"
+notify = "8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Notifications, and the quick check that a Secret Service is there at all.
+zbus = "4"
+
+[dev-dependencies]
+# Test pictures for link previews.
+png = "0.18"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time", "test-util"] }
+tempfile = "3"
+
+[lints]
+workspace = true
