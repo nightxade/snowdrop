@@ -17,7 +17,7 @@ as_root apt-get install -yq --no-install-recommends \
     libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libwebkit2gtk-4.1-dev \
     gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-gi python3-gi-cairo \
     gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    dbus fonts-noto-color-emoji xauth xvfb
+    dbus fonts-noto-color-emoji libgtk-3-bin xauth xvfb
 
 if ! command -v rustup >/dev/null; then
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none

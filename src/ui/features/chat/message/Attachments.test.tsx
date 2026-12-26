@@ -124,12 +124,13 @@ describe('MediaTile: a dead "ready" URL re-resolves instead of sticking broken',
     renderTile(video, resolveAttachmentUrl);
 
     await screen.findByRole('button', { name: 'Open Video' });
-    const videoEl = document.querySelector('video');
-    expect(videoEl).toBeTruthy();
-
-    act(() => {
-      fireEvent.error(videoEl!);
-    });
+    // The first failures only load the same file again (SteadyVideo): nothing is downloaded for them.
+    for (let i = 0; i < 4; i++) {
+      expect(resolveAttachmentUrl).toHaveBeenCalledTimes(1);
+      act(() => {
+        fireEvent.error(document.querySelector('video')!);
+      });
+    }
 
     await screen.findByRole('button', { name: 'Open Video' });
     expect(document.querySelector('video')).toHaveProperty('src', 'blob:fresh-video');
@@ -156,6 +157,30 @@ describe('attachment viewer', () => {
       'src',
       'blob:recovered',
     );
+  });
+
+  it('a video that would not play is tried again when the viewer is opened again', async () => {
+    renderTile({ id: 'clip', contentType: 'video/mp4', fileName: 'clip.mp4' }, () =>
+      Promise.resolve('blob:clip'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Open clip.mp4' }));
+    const dialog = await screen.findByRole('dialog');
+    await vi.waitFor(() => {
+      expect(dialog.querySelector('video')).toBeTruthy();
+    });
+    // Every try at the file, then every try at a fresh copy of it.
+    for (let i = 0; i < 8; i++) {
+      await vi.waitFor(() => {
+        fireEvent.error(dialog.querySelector('video')!);
+      });
+      await act(() => Promise.resolve());
+    }
+    await within(dialog).findByText("Couldn't display");
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open clip.mp4' }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole('dialog').querySelector('video')).toBeTruthy();
+    });
   });
 
   it('opens media beyond the four-thumbnail limit through Next', async () => {

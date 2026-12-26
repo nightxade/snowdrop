@@ -3265,6 +3265,23 @@ Logic that could drift apart; each side is tested, not always across sides.
 Left as is: a browser-killed IndexedDB connection is only logged (a reload recovers);
 `PendingOpsBuffer.restore()` does not re-apply age and per-author limits.
 
+## Video
+
+`SteadyVideo` is the only `<video>` in the app.
+
+- **One engine error is not a bad file.** WebKitGTK 2.54 now and then calls a good file invalid
+  (`MEDIA_ERR_SRC_NOT_SUPPORTED`, "atom has bogus size" in GStreamer's log): data from a read it dropped for a seek
+  leaks into the next read. Seen in about 1 open in 45 at 20 MB and 1 in 10 to 15 at 43 MB, wherever the file keeps
+  its index. The same URL plays the next time, so it is loaded again on the spot, from where it was; only the fourth
+  failure at one place counts, and then the file is downloaded once more before "Couldn't display".
+- **A retry never takes a URL away from another place that shows it**: the tile and the viewer share one
+  (`AttachmentResolver`), and revoking it made each fail in turn.
+- **Opening the viewer again is another try** at a video that could not be displayed.
+- **One size from the start**: the message's width and height (a blank poster of that size); without them the video is
+  not seen until its size is known.
+- Pinned by `SteadyVideo.test.tsx`, `Lightbox.test.tsx`, `Attachments.test.tsx`, `params.test.ts` and
+  `journeys/test_video.py`. The engine's own fault can't be made to happen, so the journey raises the error itself.
+
 ## Not pinned
 
 G3 and G8 have no test (Java suite only). Other gaps are noted in their entries. Behaviour with no journey yet:

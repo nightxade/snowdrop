@@ -115,7 +115,7 @@ def pump_until(predicate, timeout_ms):
 JOURNEYS = []
 
 
-def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False, backend='mock', receive='on-connection', open_page=None, linked=True):
+def journey(query='', known_bug=None, fails_at=None, settings=None, notifications=False, microphone=None, slow=False, motion=False, backend='mock', receive='on-connection', open_page=None, linked=True, onscreen=False):
     """Registers a journey: `def name(page)`. `query` is added to the app's URL
     (for example `journeyCatchUp=held`, a demo that acts like a patched signal-cli).
 
@@ -150,6 +150,9 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
     reads its contacts when it connects and does not see one the account accepts later, so the cast comes first.
     `linked=False` starts the daemon with no account: the journey links it, with `world.phone()` as the phone that
     scans the code (`world.approve_link(page)`).
+
+    `onscreen=True` runs the journey in a normal window, on a display of its own that nobody sees (run.py,
+    `broadway`): WebKit loads no video in an offscreen window. Only for journeys that need it.
     """
     if callable(query):
         raise TypeError('write @journey() with parentheses: a bare @journey registers nothing')
@@ -180,6 +183,7 @@ def journey(query='', known_bug=None, fails_at=None, settings=None, notification
                 'receive': receive,
                 'open_page': open_page,
                 'linked': linked,
+                'onscreen': onscreen,
             }
         )
         return fn
@@ -517,13 +521,20 @@ class Page:
         content.connect('script-message-received::inputseen', lambda m, msg: shell['page']._on_input_seen(m, msg))
         content.register_script_message_handler('pageready')
         content.connect('script-message-received::pageready', lambda m, msg: shell['page']._on_page_ready(m, msg))
-        self.webview = WebKit2.WebView(web_context=context, user_content_manager=content, settings=settings)
+        # As in the desktop app (wry's default): a video or a voice note may start by itself, with sound.
+        policies = WebKit2.WebsitePolicies(autoplay=WebKit2.AutoplayPolicy.ALLOW)
+        self.webview = WebKit2.WebView(web_context=context, user_content_manager=content, settings=settings, website_policies=policies)
         # Nothing in the runner has a microphone, camera or location to give: a permission prompt that reaches
         # here is answered "no". (In practice a microphone request in the offscreen window is never answered at all;
         # `microphone='denied'` gives the refusal instead.)
         self.webview.connect('permission-request', lambda _wv, request: request.deny() or True)
         self.webview.set_size_request(WIDTH, HEIGHT)
-        self.window = Gtk.OffscreenWindow()
+        if os.environ.get('JOURNEY_ONSCREEN'):
+            # Broadway has no font resolution (-1), and WebKit scales the page by it.
+            Gtk.Settings.get_default().set_property('gtk-xft-dpi', 96 * 1024)
+            self.window = Gtk.Window()
+        else:
+            self.window = Gtk.OffscreenWindow()
         self.window.set_default_size(WIDTH, HEIGHT)
         self.window.add(self.webview)
         self.window.show_all()

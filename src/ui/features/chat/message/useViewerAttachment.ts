@@ -47,6 +47,14 @@ export function useViewerAttachment(
     };
   }, [wanted, id, contentType, repository]);
 
+  // The viewer stays mounted while closed: opening it again is another try at a file that would not play.
+  const failed = state.status === 'error' && state.kind === 'media-decode';
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (active && failed) state.retry();
+  }
+
   if (wanted && original?.id === id && broken !== id) {
     return {
       ...state,

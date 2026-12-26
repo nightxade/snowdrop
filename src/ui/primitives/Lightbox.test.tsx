@@ -49,6 +49,43 @@ describe('Lightbox arrow keys', () => {
     expect(onIndexChange).toHaveBeenCalledWith(1);
   });
 
+  it('gives a video its size before it has loaded, and keeps it', () => {
+    render(
+      <TooltipProvider>
+        <Lightbox
+          items={[{ src: 'blob:v', kind: 'video', alt: 'clip', width: 720, height: 1280 }]}
+          index={0}
+          onIndexChange={vi.fn()}
+          open
+          onOpenChange={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    const video = document.querySelector('video')!;
+    expect(screen.getByText('Loading video…')).toBeTruthy();
+    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain(
+      'width="720" height="1280"',
+    );
+    Object.defineProperty(video, 'videoWidth', { value: 720 });
+    Object.defineProperty(video, 'videoHeight', { value: 1280 });
+    fireEvent.loadedData(video);
+    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain(
+      'width="720" height="1280"',
+    );
+    expect(screen.queryByText('Loading video…')).toBeNull();
+  });
+
+  it('shows a video of unknown size only once its size is known', () => {
+    show();
+    const video = document.querySelector('video')!;
+    expect(video.style.visibility).toBe('hidden');
+    Object.defineProperty(video, 'videoWidth', { value: 640 });
+    Object.defineProperty(video, 'videoHeight', { value: 360 });
+    fireEvent.loadedData(video);
+    expect(video.style.visibility).toBe('');
+    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain('width="640" height="360"');
+  });
+
   it('has no axe violations', async () => {
     show();
     expect((await axe(screen.getByRole('dialog'))).violations.map((v) => v.id)).toEqual([]);

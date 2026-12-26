@@ -15,7 +15,7 @@
 import type { MockBackend } from '@/core/backend/mock';
 import { MOCK_EMOJI_PNG } from '@/core/backend/mock/content/customEmoji';
 import { AppError } from '@/core/lib';
-import { messageId, type ConversationId, type Message } from '@/core/domain';
+import { messageId, type Attachment, type ConversationId, type Message } from '@/core/domain';
 import {
   attentionOf,
   isMuted,
@@ -94,6 +94,8 @@ export interface DeliverOptions {
   customEmoji?: boolean;
   /** The message is a poll with this question and these options (no votes yet); the body is empty. */
   poll?: { question: string; options: string[]; allowMultiple?: boolean };
+  /** The message's files, each with a `url` the page can load. */
+  attachments?: Attachment[];
 }
 
 export interface JourneyDriver {
@@ -237,6 +239,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
       exact = false,
       customEmoji = false,
       poll,
+      attachments = [],
     }) => {
       const id = conv(conversation);
       const authorId = sender(id, from);
@@ -261,7 +264,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
               }
             : {}),
           ranges: [],
-          attachments: [],
+          attachments: [...attachments],
           reactions: [],
           status: 'read',
           kind: 'normal',

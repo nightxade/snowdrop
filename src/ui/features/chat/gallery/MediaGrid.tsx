@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import type { MessageRef } from '@/core/backend';
 import type { ConversationId, GalleryItem, GallerySection } from '@/core/domain';
-import { ContextMenu, IconButton, type MenuEntry } from '@/ui/primitives';
+import { ContextMenu, IconButton, SteadyVideo, type MenuEntry } from '@/ui/primitives';
 import {
   attachmentFailureCopy,
   attachmentKind,
@@ -253,7 +253,7 @@ function TileBody({
   if (status === 'ready') {
     return video ? (
       <>
-        <video
+        <SteadyVideo
           className={styles.media}
           src={state.url}
           preload="metadata"

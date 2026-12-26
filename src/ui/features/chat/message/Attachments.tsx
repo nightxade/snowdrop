@@ -11,7 +11,7 @@ import {
 import { lazy, memo, Suspense, useState, type CSSProperties } from 'react';
 import type { MessageRef } from '@/core/backend';
 import { isVoiceNote, type Attachment, type ConversationId, type MessageId } from '@/core/domain';
-import { Tooltip, type LightboxItem } from '@/ui/primitives';
+import { SteadyVideo, Tooltip, type LightboxItem } from '@/ui/primitives';
 import {
   attachmentFailureCopy,
   attachmentKind,
@@ -288,7 +288,7 @@ function MediaTile({
     >
       {video ? (
         <>
-          <video
+          <SteadyVideo
             className={styles.media}
             src={state.url}
             preload="metadata"

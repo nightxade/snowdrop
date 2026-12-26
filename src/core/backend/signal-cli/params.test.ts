@@ -495,6 +495,27 @@ describe('AttachmentResolver: overlapping downloads, clear() and bad data', () =
     expect(revoked.sort()).toEqual(['blob:1', 'blob:2']);
   });
 
+  it('a retry of what two places show (a tile and the viewer) leaves the other one its URL', async () => {
+    const daemon = new FakeDaemon().reply('getAttachment', { data: 'AAAA' });
+    const revoked: string[] = [];
+    let n = 0;
+    const resolver = new AttachmentResolver({
+      rpc: new JsonRpcClient({ baseUrl: '', fetch: daemon.fetch }),
+      createObjectUrl: () => `blob:${++n}`,
+      revokeObjectUrl: (url) => revoked.push(url),
+    });
+    resolver.retain('a'); // the tile
+    resolver.retain('a'); // the viewer
+    await resolver.resolve(png);
+    await resolver.resolve(png, {}, { forceRefresh: true });
+    await resolver.resolve(png, {}, { forceRefresh: true });
+    expect(revoked).toEqual([]);
+    resolver.release('a');
+    expect(revoked).toEqual([]);
+    resolver.release('a');
+    expect(revoked.sort()).toEqual(['blob:1', 'blob:2']);
+  });
+
   it('keeps a retained URL alive through clear() until its holder releases it', async () => {
     const daemon = new FakeDaemon().reply('getAttachment', { data: 'AAAA' });
     const revoked: string[] = [];

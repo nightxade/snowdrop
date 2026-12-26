@@ -375,7 +375,7 @@ export class AttachmentResolver {
    */
   private readonly refCounts = new Map<string, number>();
   /**
-   * Entries `clear()` took out of the cache while a component still held
+   * Entries `clear()` or a forced refresh took out of the cache while a component still held
    * their URL: not served to anyone new, revoked when the last holder of
    * their id releases it.
    */
@@ -407,8 +407,8 @@ export class AttachmentResolver {
    * allows. `forceRefresh` bypasses both the success cache and any in-flight
    * de-duplication, so a user-initiated retry can't just hand back the same
    * (possibly corrupt — see `onMediaError`) URL it already has: it always
-   * starts a fresh download, revoking a cached URL immediately so nothing
-   * else hands it out meanwhile.
+   * starts a fresh download. The cached URL is not handed out again, and is
+   * revoked once nothing shows it.
    */
   resolve(
     attachment: Attachment,
@@ -474,7 +474,7 @@ export class AttachmentResolver {
       if (stale) {
         this.cache.delete(id);
         this.cachedBytes -= stale.bytes;
-        this.revokeObjectUrl(stale.url);
+        this.retire(id, stale.url);
       }
     }
     const generation = this.generation;
@@ -526,12 +526,17 @@ export class AttachmentResolver {
   clear(): void {
     this.generation++;
     for (const [id, entry] of this.cache) {
-      if ((this.refCounts.get(id) ?? 0) > 0) this.detached.push({ id, url: entry.url });
-      else this.revokeObjectUrl(entry.url);
+      this.retire(id, entry.url);
     }
     this.cache.clear();
     this.inFlight.clear();
     this.cachedBytes = 0;
+  }
+
+  /** Revokes a URL that left the cache, once nothing shows this id any more: a tile and the viewer may share it. */
+  private retire(id: string, url: string): void {
+    if ((this.refCounts.get(id) ?? 0) > 0) this.detached.push({ id, url });
+    else this.revokeObjectUrl(url);
   }
 
   private revokeDetached(id: string): void {
@@ -614,7 +619,7 @@ export class AttachmentResolver {
     if (replaced) {
       this.cache.delete(id);
       this.cachedBytes -= replaced.bytes;
-      this.revokeObjectUrl(replaced.url);
+      this.retire(id, replaced.url);
     }
     this.cache.set(id, { url, bytes });
     this.cachedBytes += bytes;

@@ -743,6 +743,8 @@ acts like a patched signal-cli. A unit test keeps the driver out of other builds
 `data-snowdrop` hooks ([../THEMING.md](../THEMING.md)) and ARIA roles. For missing behaviour use
 `@journey(known_bug=..., fails_at=...)`: it passes only while that exact expectation fails.
 `@journey(settings=..., notifications=True, microphone='denied')` sets up the starting state.
+`@journey(onscreen=True)` is for journeys that play video, which WebKit does not load in the usual offscreen window: a
+normal window on a private Broadway display (`broadwayd`, part of GTK 3) that nobody sees.
 
 | `Page` method                      | What it does                                                                                                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

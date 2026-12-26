@@ -31,6 +31,7 @@ export {
 export { FullScreenDialog, type FullScreenDialogProps } from './FullScreenDialog';
 export { IconButton, type IconButtonProps } from './IconButton';
 export { Kbd, splitCombo } from './Kbd';
+export { SteadyVideo } from './SteadyVideo';
 // Lightbox is loaded on demand: import it from '@/ui/primitives/Lightbox'.
 export type { LightboxItem, LightboxProps } from './Lightbox';
 export {

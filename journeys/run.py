@@ -21,7 +21,9 @@ It serves the bundle itself (journeys/forwarder.py, one per worker) instead of u
 Exit status is non-zero if any journey failed.
 """
 import argparse
+import contextlib
 import importlib.util
+import itertools
 import json
 import os
 import random
@@ -29,6 +31,7 @@ import selectors
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from pathlib import Path
@@ -217,18 +220,45 @@ def slowest_first(selected):
 WORKER_TIMES = []
 
 
-def run_parallel(selected, base_url, jobs, keep_order=False):
+@contextlib.contextmanager
+def broadway():
+    """A GTK display of its own for the onscreen journeys, shown nowhere: yields the environment that opens windows on it."""
+    display = f':{os.getpid()}'
+    with tempfile.TemporaryDirectory(prefix='journeys-broadway-') as folder:
+        env = {**os.environ, 'XDG_RUNTIME_DIR': folder, 'GDK_BACKEND': 'broadway', 'BROADWAY_DISPLAY': display, 'JOURNEY_ONSCREEN': '1'}
+        server = subprocess.Popen(
+            ['broadwayd', '--unixsocket', f'{folder}/http', display],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 10
+            # An abstract socket: no file, only this list has it.
+            while f'{folder}/broadway' not in Path('/proc/net/unix').read_text():
+                if server.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError('broadwayd did not start (the onscreen journeys need it)')
+                time.sleep(0.02)
+            yield env
+        finally:
+            server.terminate()
+            server.wait()
+
+
+def run_onscreen(selected, base_url, keep_order=False):
+    with broadway() as env:
+        yield from run_parallel(selected, base_url, min(2, len(selected)), keep_order, env)
+
+
+def run_parallel(selected, base_url, jobs, keep_order=False, env=None):
     """`jobs` worker processes (each its own WebKit, pages ephemeral as always) take journeys from one
     queue, slowest first (or in the order given, with `keep_order`); results are yielded as they finish."""
     queue = [entry['name'] for entry in (selected if keep_order else slowest_first(selected))]
     workers = []
     run_start = time.monotonic()
-    WORKER_TIMES.clear()
     times = {}
     for _ in range(jobs):
         proc = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), *(['--url', base_url] if base_url else []), '--worker'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env,
         )
         workers.append(proc)
         times[proc] = {'journeys': 0}
@@ -430,11 +460,16 @@ def main():
 
     shots = HERE / 'shots'
     started = time.monotonic()
-    jobs = max(1, min(args.jobs, len(selected)))
+    WORKER_TIMES.clear()
+    onscreen = [j for j in selected if j['onscreen']]
+    offscreen = [j for j in selected if not j['onscreen']]
+    jobs = max(1, min(args.jobs, len(offscreen)))
     if jobs > 1:
-        results = run_parallel(selected, args.url, jobs, keep_order=args.shuffle)
+        results = run_parallel(offscreen, args.url, jobs, keep_order=args.shuffle)
     else:
-        results = (outcome(entry, *timed(entry, args.url, shots)) for entry in selected)
+        results = (outcome(entry, *timed(entry, args.url, shots)) for entry in offscreen)
+    if onscreen:
+        results = itertools.chain(results, run_onscreen(onscreen, args.url, keep_order=args.shuffle))
     failed = still_known = 0
     took_by_name = {}
     phases_by_name = {}

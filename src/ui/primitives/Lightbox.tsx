@@ -1,11 +1,12 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useChatCover } from '@/ui/hooks/useChatCover';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { useOpenerFocus } from './openerFocus';
 import { useStrayClick } from './strayClick';
+import { SteadyVideo } from './SteadyVideo';
 import styles from './Lightbox.module.css';
 
 export interface LightboxItem {
@@ -154,15 +155,7 @@ export function Lightbox({
                 )}
               </div>
             ) : item?.kind === 'video' ? (
-              <video
-                key={item.src}
-                className={styles.media}
-                src={item.src}
-                onError={onMediaError}
-                controls
-                autoPlay
-                aria-label={item.alt}
-              />
+              <ViewerVideo key={item.src} item={item} onError={onMediaError} />
             ) : item ? (
               <img
                 key={item.src}
@@ -205,5 +198,46 @@ export function Lightbox({
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
+  );
+}
+
+/** An empty picture of this size: a video takes its poster's size until it has its own, like a photo. */
+function blankPoster({ width, height }: { width: number; height: number }): string {
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+}
+
+/** Has its final size before the file has loaded; if the message did not say the size, it shows once it is known. */
+function ViewerVideo({
+  item,
+  onError,
+}: {
+  item: LightboxItem;
+  onError?: (() => void) | undefined;
+}) {
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const size =
+    natural ?? (item.width && item.height ? { width: item.width, height: item.height } : undefined);
+  return (
+    <>
+      <SteadyVideo
+        className={styles.media}
+        poster={size && blankPoster(size)}
+        style={size ? undefined : { visibility: 'hidden' }}
+        src={item.src}
+        onError={() => onError?.()}
+        onPicture={(video) => {
+          if (video.videoWidth > 0 && video.videoHeight > 0)
+            setNatural({ width: video.videoWidth, height: video.videoHeight });
+        }}
+        controls
+        autoPlay
+        aria-label={item.alt}
+      />
+      {!natural && (
+        <p role="status" className={styles.loading}>
+          Loading video…
+        </p>
+      )}
+    </>
   );
 }

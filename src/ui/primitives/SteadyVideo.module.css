@@ -1,0 +1,30 @@
+/* Nothing to see yet: the same shimmer as a tile that is still downloading. */
+.video[data-loading] {
+  background: linear-gradient(
+    100deg,
+    var(--snowdrop-bg-elevated) 30%,
+    var(--snowdrop-bg-active) 50%,
+    var(--snowdrop-bg-elevated) 70%
+  );
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion='off']) .video[data-loading] {
+    animation: none;
+  }
+}
+
+:root[data-reduced-motion='on'] .video[data-loading] {
+  animation: none;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
