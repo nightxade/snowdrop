@@ -4,7 +4,7 @@
 //! history brings in hours after. Whoever stores a message applies what is held for it first.
 
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::time::HOUR;
@@ -18,7 +18,8 @@ pub(super) const MAX_PER_AUTHOR: usize = 500;
 /// As long as Signal Desktop waits.
 pub(super) const TTL: Millis = 24 * HOUR;
 
-pub type Op = Rc<dyn Fn(&mut Message)>;
+/// A change to a message, made to its stored copy and to the one shown.
+pub type Op = Arc<dyn Fn(&mut Message) + Send + Sync>;
 
 #[derive(Clone)]
 struct Held {
@@ -66,7 +67,7 @@ fn author(id: &MessageId) -> &str {
 }
 
 impl HeldOps {
-    pub fn hold(&mut self, id: MessageId, op: impl Fn(&mut Message) + 'static, now: Millis) {
+    pub fn hold(&mut self, id: MessageId, op: Op, now: Millis) {
         self.prune(now);
         let same_author = |held: &Held| author(&held.id) == author(&id);
         if self.held.iter().filter(|h| same_author(h)).count() >= self.max_per_author
@@ -74,11 +75,7 @@ impl HeldOps {
         {
             self.held.remove(oldest);
         }
-        self.held.push(Held {
-            id,
-            op: Rc::new(op),
-            at: now,
-        });
+        self.held.push(Held { id, op, at: now });
         self.trim();
     }
 
@@ -130,8 +127,8 @@ mod tests {
         MessageId::new(&author.into(), sent_at)
     }
 
-    fn write(tag: &'static str) -> impl Fn(&mut Message) {
-        move |m| m.body.push_str(tag)
+    fn write(tag: &'static str) -> Op {
+        Arc::new(move |m| m.body.push_str(tag))
     }
 
     /// What is held for `id`, told by what it writes.
