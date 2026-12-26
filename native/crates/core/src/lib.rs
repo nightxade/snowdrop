@@ -1,0 +1,18 @@
+//! Snowdrop's state and services: everything but the wire and the window.
+//!
+//! All of it runs on one thread, as local futures on a [`runtime::Runtime`]. Slow work (the
+//! database, encryption, the network) happens on other threads behind the traits it calls.
+
+pub mod backend;
+pub mod emitter;
+pub mod error;
+pub mod runtime;
+pub mod store;
+pub mod stores;
+#[cfg(feature = "testing")]
+pub mod testing;
+
+pub use emitter::{Emitter, Subscription};
+pub use error::{Error, ErrorKind, Outcome, Result};
+pub use runtime::Runtime;
+pub use store::Store;

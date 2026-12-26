@@ -1,0 +1,28 @@
+[package]
+name = "snowdrop-core"
+description = "Snowdrop's state and services: everything but the wire and the window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Virtual time and made-up data, for the tests of this crate and the ones above it.
+testing = ["dep:futures-executor"]
+
+[dependencies]
+async-trait = "0.1.92"
+futures-channel = "0.3.34"
+futures-executor = { version = "0.3.34", optional = true }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+serde.workspace = true
+snowdrop-domain.workspace = true
+thiserror = "2.0.24"
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+snowdrop-core = { path = ".", features = ["testing"] }
+
+[lints]
+workspace = true

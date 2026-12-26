@@ -2762,6 +2762,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
+name = "snowdrop-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-channel",
+ "futures-executor",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "snowdrop-core",
+ "snowdrop-domain",
+ "thiserror",
+]
+
+[[package]]
+name = "snowdrop-crypto"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.2.17",
+ "hkdf",
+ "hmac",
+ "sha2",
+ "zeroize",
+]
+
+[[package]]
 name = "snowdrop-domain"
 version = "0.1.0"
 dependencies = [
@@ -2777,6 +2804,20 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-properties",
+]
+
+[[package]]
+name = "snowdrop-history"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "snowdrop-crypto",
+ "snowdrop-domain",
+ "tempfile",
+ "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -2834,6 +2875,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "snowdrop-crypto",
  "tar",
  "tempfile",
  "tokio",
@@ -2841,6 +2883,20 @@ dependencies = [
  "url",
  "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "snowdrop-theme"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "icu_normalizer",
+ "icu_properties",
+ "regex",
+ "serde",
+ "serde_json",
+ "snowdrop-journey",
+ "thiserror",
 ]
 
 [[package]]

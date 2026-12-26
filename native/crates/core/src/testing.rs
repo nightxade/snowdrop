@@ -1,0 +1,129 @@
+//! Time that moves only when told to, and made-up data.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::future::Future;
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures_executor::{LocalPool, LocalSpawner};
+use futures_util::future::LocalBoxFuture;
+use futures_util::task::LocalSpawnExt;
+use snowdrop_domain::ids::Millis;
+
+use crate::runtime::{Platform, Runtime};
+
+type Due = BTreeMap<(Millis, u64), Box<dyn FnOnce()>>;
+
+#[derive(Default)]
+struct Timers {
+    now: Cell<Millis>,
+    next: Cell<u64>,
+    due: RefCell<Due>,
+}
+
+struct Virtual {
+    timers: Rc<Timers>,
+    spawner: LocalSpawner,
+}
+
+impl Platform for Virtual {
+    fn now(&self) -> Millis {
+        self.timers.now.get()
+    }
+
+    fn after(&self, delay: Duration, then: Box<dyn FnOnce()>) {
+        let delay = Millis::try_from(delay.as_millis()).unwrap_or(Millis::MAX);
+        let order = self.timers.next.get();
+        self.timers.next.set(order + 1);
+        let at = self.timers.now.get().saturating_add(delay);
+        self.timers.due.borrow_mut().insert((at, order), then);
+    }
+
+    fn spawn(&self, task: LocalBoxFuture<'static, ()>) {
+        self.spawner
+            .spawn_local(task)
+            .expect("the test's executor is there");
+    }
+}
+
+/// An executor and clock for one test. Nothing in it waits for real.
+pub struct TestRuntime {
+    pool: LocalPool,
+    timers: Rc<Timers>,
+    pub runtime: Runtime,
+}
+
+impl fmt::Debug for TestRuntime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestRuntime")
+            .field("now", &self.timers.now)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TestRuntime {
+    pub fn starting_at(now: Millis) -> Self {
+        let pool = LocalPool::new();
+        let timers = Rc::new(Timers::default());
+        timers.now.set(now);
+        let runtime = Runtime::new(Virtual {
+            timers: Rc::clone(&timers),
+            spawner: pool.spawner(),
+        });
+        Self {
+            pool,
+            timers,
+            runtime,
+        }
+    }
+
+    /// Lets every task go on until all of them wait for something.
+    pub fn settle(&mut self) {
+        self.pool.run_until_stalled();
+    }
+
+    /// Moves the clock on, running each timer at its own time and settling after it.
+    pub fn advance(&mut self, by: Duration) {
+        let by = Millis::try_from(by.as_millis()).expect("a sensible time");
+        let end = self.timers.now.get() + by;
+        self.settle();
+        loop {
+            let next = {
+                let mut due = self.timers.due.borrow_mut();
+                match due.first_entry() {
+                    Some(first) if first.key().0 <= end => Some(first.remove_entry()),
+                    _ => None,
+                }
+            };
+            let Some(((at, _), then)) = next else { break };
+            self.timers.now.set(at);
+            then();
+            self.settle();
+        }
+        self.timers.now.set(end);
+    }
+
+    /// Runs `work` to its end, moving the clock on whenever everything waits for it.
+    pub fn block_on<T: 'static>(&mut self, work: impl Future<Output = T> + 'static) -> T {
+        let result = Rc::new(RefCell::new(None));
+        let into = Rc::clone(&result);
+        self.runtime
+            .spawn(async move {
+                let done = work.await;
+                into.borrow_mut().replace(done);
+            })
+            .detach();
+        loop {
+            self.settle();
+            if let Some(done) = result.borrow_mut().take() {
+                return done;
+            }
+            let next = self.timers.due.borrow().keys().next().map(|(at, _)| *at);
+            let wait = next.expect("the work waits for something that never happens")
+                - self.timers.now.get();
+            self.advance(Duration::from_millis(wait.unsigned_abs()));
+        }
+    }
+}
