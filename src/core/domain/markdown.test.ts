@@ -215,21 +215,34 @@ describe('parseMarkdownToRanges', () => {
 
   it('is linear on pathological input', () => {
     const inputs = [
-      '**a *b _c ~~d '.repeat(400), // ~5.6 KB of unclosed openers (was 5.9 s)
-      '**a *b _c ~~d ||e **f'.repeat(250),
-      '*a'.repeat(3000),
-      '*_'.repeat(2000) + '~~||'.repeat(1000),
-      '`` ` '.repeat(1000),
-      '*'.repeat(20000),
-      '_ '.repeat(10000),
-      '``a `b '.repeat(3000),
-      Array.from({ length: 3000 }, (_, i) => '`'.repeat((i % 50) + 1) + 'x').join(''),
-      'int main(int argc, char **argv) { char *p = *argv; if (a || b) x_y = *p; }\n'.repeat(60),
+      '**a *b _c ~~d '.repeat(100), // unclosed openers: four times this was 5.9 s
+      '**a *b _c ~~d ||e **f'.repeat(60),
+      '*a'.repeat(750),
+      '*_'.repeat(500) + '~~||'.repeat(250),
+      '`` ` '.repeat(250),
+      '*'.repeat(5000),
+      '_ '.repeat(2500),
+      '``a `b '.repeat(750),
+      Array.from({ length: 750 }, (_, i) => '`'.repeat((i % 50) + 1) + 'x').join(''),
+      'int main(int argc, char **argv) { char *p = *argv; if (a || b) x_y = *p; }\n'.repeat(15),
     ];
+    // Growth, not speed, so a slow or busy machine passes too: four times the input takes about four
+    // times as long, and would take sixteen times as long if the parser were quadratic.
+    const best = (input: string) => {
+      let ms = Infinity;
+      const started = performance.now();
+      // Stops early when a run is slow, so a quadratic parser fails here instead of hanging.
+      for (let i = 0; i < 20 && performance.now() - started < 200; i++) {
+        const t = performance.now();
+        p(input);
+        ms = Math.min(ms, performance.now() - t);
+      }
+      return ms;
+    };
     for (const input of inputs) {
-      const t = performance.now();
-      p(input);
-      expect(performance.now() - t, `${input.slice(0, 20)}… (${input.length})`).toBeLessThan(60);
+      best(input); // warms up the compiler, which would flatter the longer input
+      const growth = best(input.repeat(4)) / best(input);
+      expect(growth, `${input.slice(0, 20)}… (${input.length})`).toBeLessThan(10);
     }
   });
 });
