@@ -1,0 +1,5 @@
+[
+{"input":{"kind":"contact","id":"ana"},"output":"contact:ana"},
+{"input":{"kind":"contact","id":"+15550100"},"output":"contact:+15550100"},
+{"input":{"kind":"group","id":"group:g1"},"output":"group:group:g1"}
+]

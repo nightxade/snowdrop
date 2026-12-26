@@ -29,12 +29,14 @@ Still open, to be decided by a trial:
 
 - Custom CSS that uses web-only layout (grid, flex, `position`, `::before`).
 - The browser build: the native app has none.
+- Dates in some languages (German, Dutch, Japanese, Portuguese and others): the same words, but a different order or
+  padding. English is identical. The list is `KNOWN_DIFFERENCES` in `crates/domain/tests/time.rs`.
 
 ## Milestones
 
 Each ends with its tests passing. Nothing counts as done because it compiles.
 
-- [ ] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
+- [x] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
 - [ ] **N2 Core**: stores, services, persistence, demo backend, commands.
 - [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
 - [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations.

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{ContactId, ConversationId, MessageId, Millis};
+use crate::ids::{ContactId, ConversationId, MessageId, Millis, Seq};
 
 /// Signal's own text styles, so formatting survives the round trip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -272,7 +272,7 @@ pub struct Message {
     /// Arrival order, given by the repository: what the timeline and unread state go by, so a
     /// sender's wrong clock can't bury a message. Absent until stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seq: Option<i64>,
+    pub seq: Option<Seq>,
     pub body: String,
     pub ranges: Vec<BodyRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

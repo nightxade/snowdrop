@@ -1,0 +1,10 @@
+[
+{"input":0,"output":{"valid":true,"sent":false}},
+{"input":-1,"output":{"valid":true,"sent":false}},
+{"input":1,"output":{"valid":true,"sent":true}},
+{"input":8640000000000000,"output":{"valid":true,"sent":true}},
+{"input":8640000000000001,"output":{"valid":false,"sent":false}},
+{"input":-8640000000000000,"output":{"valid":true,"sent":false}},
+{"input":-8640000000000001,"output":{"valid":false,"sent":false}},
+{"input":1790000000000,"output":{"valid":true,"sent":true}}
+]

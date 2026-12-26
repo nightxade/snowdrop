@@ -1,0 +1,8 @@
+[
+{"input":"","output":{"title":"","description":""}},
+{"input":" a \r\n\r b\n","output":{"title":"a   b","description":"a \r\n\r b"}},
+{"input":"﻿x","output":{"title":"x","description":"x"}},
+{"input":"a b","output":{"title":"a b","description":"a b"}},
+{"input":"  ","output":{"title":"","description":""}},
+{"input":" y　","output":{"title":"y","description":"y"}}
+]

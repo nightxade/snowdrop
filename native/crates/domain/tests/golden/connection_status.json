@@ -1,0 +1,6 @@
+[
+{"input":"connecting","output":"connecting"},
+{"input":"online","output":"online"},
+{"input":"offline","output":"offline"},
+{"input":"error","output":"error"}
+]

@@ -3,9 +3,12 @@
 //! Everything is addressed by strings on the wire. A type for each keeps a contact id from being
 //! passed where a conversation id is wanted. Build them with the constructors here.
 
+use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Milliseconds since the Unix epoch.
 pub type Millis = i64;
@@ -16,7 +19,7 @@ const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
 macro_rules! string_id {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
-        #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
         #[serde(transparent)]
         pub struct $name(String);
 
@@ -38,6 +41,77 @@ macro_rules! string_id {
             }
         }
     };
+}
+
+/// A message's place in arrival order. Not a whole number: history placed between two messages
+/// takes a fraction, and backfill goes below zero. Always finite, and never -0.0.
+#[derive(Clone, Copy, Debug)]
+pub struct Seq(f64);
+
+impl Seq {
+    pub fn new(value: f64) -> Option<Self> {
+        // Adding 0.0 turns -0.0 into 0.0.
+        value.is_finite().then_some(Self(value + 0.0))
+    }
+
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl From<i32> for Seq {
+    fn from(value: i32) -> Self {
+        Self(f64::from(value))
+    }
+}
+
+impl PartialEq for Seq {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Seq {}
+
+impl Ord for Seq {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Seq {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for Seq {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.to_bits().hash(state);
+    }
+}
+
+/// A whole value is written as a whole number, as JavaScript writes it.
+impl Serialize for Seq {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            reason = "only for whole values JSON keeps exact"
+        )]
+        if self.0.fract() == 0.0 && self.0.abs() <= MAX_SAFE_INTEGER as f64 {
+            serializer.serialize_i64(self.0 as i64)
+        } else {
+            serializer.serialize_f64(self.0)
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Seq {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(f64::deserialize(deserializer)?)
+            .ok_or_else(|| D::Error::custom("a seq that is not finite"))
+    }
 }
 
 string_id! {

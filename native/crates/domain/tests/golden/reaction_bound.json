@@ -1,0 +1,14 @@
+[
+{"input":{"size":999,"author":"newcomer","remove":false},"output":{"length":1000,"last":{"emoji":"👍","authorId":"newcomer","at":2},"removals":999,"firstRemoval":"oldm0"}},
+{"input":{"size":999,"author":"newcomer","remove":true},"output":{"length":999,"last":{"emoji":"👍","authorId":"m998","at":1},"removals":999,"firstRemoval":"oldm0"}},
+{"input":{"size":999,"author":"m5","remove":false},"output":{"length":999,"last":{"emoji":"👍","authorId":"m5","at":2},"removals":999,"firstRemoval":"oldm0"}},
+{"input":{"size":999,"author":"m5","remove":true},"output":{"length":998,"last":{"emoji":"👍","authorId":"m998","at":1},"removals":1000,"firstRemoval":"oldm0"}},
+{"input":{"size":1000,"author":"newcomer","remove":false},"output":{"length":1000,"last":{"emoji":"👍","authorId":"m999","at":1},"removals":1000,"firstRemoval":"oldm0"}},
+{"input":{"size":1000,"author":"newcomer","remove":true},"output":{"length":1000,"last":{"emoji":"👍","authorId":"m999","at":1},"removals":1000,"firstRemoval":"oldm0"}},
+{"input":{"size":1000,"author":"m5","remove":false},"output":{"length":1000,"last":{"emoji":"👍","authorId":"m5","at":2},"removals":1000,"firstRemoval":"oldm0"}},
+{"input":{"size":1000,"author":"m5","remove":true},"output":{"length":999,"last":{"emoji":"👍","authorId":"m999","at":1},"removals":1000,"firstRemoval":"oldm1"}},
+{"input":{"size":1001,"author":"newcomer","remove":false},"output":{"length":1001,"last":{"emoji":"👍","authorId":"m1000","at":1},"removals":1001,"firstRemoval":"oldm0"}},
+{"input":{"size":1001,"author":"newcomer","remove":true},"output":{"length":1001,"last":{"emoji":"👍","authorId":"m1000","at":1},"removals":1001,"firstRemoval":"oldm0"}},
+{"input":{"size":1001,"author":"m5","remove":false},"output":{"length":1001,"last":{"emoji":"👍","authorId":"m5","at":2},"removals":1001,"firstRemoval":"oldm0"}},
+{"input":{"size":1001,"author":"m5","remove":true},"output":{"length":1000,"last":{"emoji":"👍","authorId":"m1000","at":1},"removals":1000,"firstRemoval":"oldm2"}}
+]

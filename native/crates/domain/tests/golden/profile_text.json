@@ -1,0 +1,9 @@
+[
+{"input":"","output":""},
+{"input":" a \r\n\r b\n","output":"a   b"},
+{"input":"﻿x","output":"x"},
+{"input":"a b","output":"a b"},
+{"input":"  ","output":""},
+{"input":" y　","output":"y"},
+{"input":"a\n\n","output":"a"}
+]
