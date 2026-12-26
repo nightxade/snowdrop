@@ -200,7 +200,9 @@ fn simple_update(kind: &str) -> Option<&'static str> {
 fn timer_line(update: &Record) -> Result<String> {
     let millis = timestamp(update.get("expiresInMs"))?;
     Ok(match u32::try_from(millis / 1000) {
-        Ok(seconds) if millis % 1000 == 0 => crate::group_lines::timer_sentence(None, seconds),
+        Ok(seconds) if millis % 1000 == 0 => {
+            snowdrop_domain::group_lines::timer_sentence(None, seconds)
+        }
         _ => {
             #[allow(clippy::cast_precision_loss, reason = "a safe integer is exact")]
             let seconds = millis as f64 / 1000.0;

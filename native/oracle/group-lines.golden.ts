@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import type { Conversation } from '@/core/domain';
 import { describeGroupChange } from '@/core/backend/groupLines';
 
-const OUT = resolve(import.meta.dirname, '../crates/signal-cli/tests/golden/lines.json');
+const OUT = resolve(import.meta.dirname, '../crates/domain/tests/golden/group_lines.json');
 
 /** A small generator with a fixed seed, so that a re-recording is the same. */
 function generator(seed: number): (n: number) => number {

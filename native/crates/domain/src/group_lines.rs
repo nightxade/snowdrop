@@ -2,13 +2,13 @@
 
 use std::collections::HashSet;
 
-use snowdrop_domain::ContactId;
-use snowdrop_domain::conversation::{Conversation, GroupPermission};
-use snowdrop_domain::text::strip_bidi_controls;
-use snowdrop_domain::time::format_duration;
+use crate::ContactId;
+use crate::conversation::{Conversation, GroupPermission};
+use crate::text::strip_bidi_controls;
+use crate::time::format_duration;
 
 /// "Disappearing messages", with or without who did it.
-pub(crate) fn timer_sentence(actor: Option<&str>, seconds: u32) -> String {
+pub fn timer_sentence(actor: Option<&str>, seconds: u32) -> String {
     let duration = || format_duration(i64::from(seconds));
     match (actor, seconds) {
         (None, 0) => "Disappearing messages were turned off.".to_owned(),
@@ -34,7 +34,7 @@ fn missing<'a>(ids: &'a [ContactId], without: &[ContactId]) -> Vec<&'a ContactId
 /// Lines saying how a group changed. No `actor` words them passively (several people changed
 /// things). `mine`: the change is ours, so it can say who was added or removed, where for someone
 /// else's the protocol only says who joined or left.
-pub(crate) fn describe_group_change(
+pub fn describe_group_change(
     before: &Conversation,
     after: &Conversation,
     actor: Option<&str>,
@@ -263,8 +263,8 @@ mod tests {
 
     #[test]
     fn the_lines_are_the_typescripts() {
-        let cases: Value =
-            serde_json::from_str(include_str!("../tests/golden/lines.json")).expect("recorded");
+        let cases: Value = serde_json::from_str(include_str!("../tests/golden/group_lines.json"))
+            .expect("recorded");
         let cases = cases.as_array().expect("a list");
         assert!(cases.len() > 1000);
         let group = |value: &Value| {

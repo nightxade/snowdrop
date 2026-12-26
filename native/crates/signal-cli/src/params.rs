@@ -10,6 +10,7 @@ use snowdrop_core::backend::{
     AvatarChange, FailureReason, GroupChange, Media, NewGroup, OutgoingPoll, PollVoteInput,
     ProfileUpdate, ReadSummary, ReceiptOutcome, RecipientFailure, SyncOutcome,
 };
+use snowdrop_core::data_url::encode_component;
 use snowdrop_core::error::{ErrorKind, Result};
 use snowdrop_domain::conversation::{GroupLinkMode, GroupPermission};
 use snowdrop_domain::groups::{
@@ -73,22 +74,6 @@ pub fn target_params(
         }
     };
     Ok(params.into_iter().collect())
-}
-
-/// Percent-encodes all but the characters `encodeURIComponent` keeps.
-fn encode_component(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push('%');
-            for digit in [byte >> 4, byte & 0xf] {
-                out.extend(char::from_digit(u32::from(digit), 16).map(|c| c.to_ascii_uppercase()));
-            }
-        }
-    }
-    out
 }
 
 fn is_media_type(text: &str) -> bool {

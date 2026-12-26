@@ -3,13 +3,12 @@
 use std::fmt;
 use std::rc::Rc;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use futures_channel::oneshot;
 use snowdrop_domain::contact::Contact;
 
 use super::{App, Queue};
 use crate::backend::{AvatarChange, Feature, ProfileUpdate};
+use crate::data_url;
 
 /// Why a profile was not saved; the text is what Settings shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -36,11 +35,7 @@ async fn save(app: &App, profile: ProfileUpdate) -> Result<(), ProfileFailure> {
     let photo = match &profile.avatar {
         AvatarChange::Keep => held.filter(|url| !url.is_empty()),
         AvatarChange::Remove => None,
-        AvatarChange::Set(media) => Some(format!(
-            "data:{};base64,{}",
-            media.content_type,
-            STANDARD.encode(&media.bytes)
-        )),
+        AvatarChange::Set(media) => Some(data_url::encode(media)),
     };
     let fresh = app.backend.update_profile(profile).await.map_err(|error| {
         log::error!("a profile update failed: {:?}", error.kind);

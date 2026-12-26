@@ -14,6 +14,7 @@ pub mod editing;
 pub mod forward;
 pub mod fuzzy;
 pub mod gallery;
+pub mod group_lines;
 pub mod group_messages;
 pub mod groups;
 pub mod ids;

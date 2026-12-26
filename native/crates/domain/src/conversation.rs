@@ -122,6 +122,28 @@ impl Conversation {
             member_labels: None,
         }
     }
+
+    /// A group of which only these members are known.
+    pub fn group(id: ConversationId, title: impl Into<String>, members: Vec<ContactId>) -> Self {
+        let nobody = ContactId::default();
+        Self {
+            id,
+            kind: ConversationKind::Group,
+            member_ids: members,
+            ..Self::direct(&nobody, &nobody, title)
+        }
+    }
+}
+
+impl Default for GroupPermissions {
+    /// What Signal gives a new group.
+    fn default() -> Self {
+        Self {
+            add_member: GroupPermission::EveryMember,
+            edit_details: GroupPermission::EveryMember,
+            send_messages: GroupPermission::EveryMember,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

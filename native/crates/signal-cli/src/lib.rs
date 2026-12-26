@@ -8,7 +8,6 @@ pub mod capabilities;
 pub mod directory;
 pub mod errors;
 pub mod group_changes;
-mod group_lines;
 pub mod history;
 pub mod identity;
 mod lenient;

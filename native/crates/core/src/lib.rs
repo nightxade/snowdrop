@@ -6,6 +6,7 @@
 pub mod archive;
 pub mod backend;
 pub mod commands;
+pub mod data_url;
 pub mod emitter;
 pub mod error;
 pub mod list;
@@ -21,5 +22,5 @@ pub use archive::Archive;
 pub use emitter::{Emitter, Subscription};
 pub use error::{Error, ErrorKind, Outcome, Result};
 pub use list::List;
-pub use runtime::Runtime;
+pub use runtime::{Runtime, Task, Timer};
 pub use store::Store;

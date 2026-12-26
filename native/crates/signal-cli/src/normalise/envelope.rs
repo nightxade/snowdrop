@@ -20,8 +20,8 @@ use snowdrop_domain::{ContactId, ConversationId};
 use super::content::{Meta, build_message, link_previews, system_message};
 use super::ranges::body_ranges;
 use super::{AdapterEvent, Context};
-use crate::group_lines::timer_sentence;
 use crate::wire::{self, address, clamp_u32, whole};
+use snowdrop_domain::group_lines::timer_sentence;
 
 /// Signal's clients drop a typing notice after 15 s.
 pub const TYPING_STALE_MS: Millis = 15_000;

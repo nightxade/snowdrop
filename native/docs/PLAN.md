@@ -55,7 +55,7 @@ The small differences are in [DIFFERENCES.md](DIFFERENCES.md). The ones a user c
 Each ends with its tests passing. Nothing counts as done because it compiles.
 
 - [x] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
-- [ ] **N2 Core**: stores, services, persistence, demo backend, commands. Left: the demo backend, starting and wiring the
+- [ ] **N2 Core**: stores, services, persistence, demo backend, commands. Left: starting and wiring the
       app, the recorded scenarios.
 - [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
       Left: connecting the tray and notifications, the release profile.

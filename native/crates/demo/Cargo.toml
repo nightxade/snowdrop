@@ -1,0 +1,27 @@
+[package]
+name = "snowdrop-demo"
+description = "A made-up Signal account that lives in memory: the demo, and what the interface is tested on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait = "0.1.92"
+base64 = "0.22"
+futures-channel = "0.3.34"
+indexmap = "2"
+jiff = "1.1.1"
+serde.workspace = true
+serde_json.workspace = true
+snowdrop-core = { path = "../core" }
+snowdrop-domain.workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"
+snowdrop-core = { path = "../core", features = ["testing"] }
+
+[lints]
+workspace = true

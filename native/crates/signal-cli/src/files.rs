@@ -9,9 +9,9 @@ use futures_channel::oneshot;
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared, WeakShared};
 use indexmap::IndexMap;
-use snowdrop_core::Result;
 use snowdrop_core::backend::{Media, MessageRef};
 use snowdrop_core::error::ErrorKind;
+use snowdrop_core::{Result, data_url};
 use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::limits::MAX_ATTACHMENT_BYTES;
@@ -21,7 +21,7 @@ use snowdrop_domain::{ContactId, ConversationId};
 use crate::errors::failure;
 use crate::media::{
     AVATAR_CACHE_ENTRIES, AVATAR_CONCURRENCY, AVATAR_MISS_TTL_MS, attachment_media, avatar_media,
-    decode_base64, is_missing_avatar, sticker_media,
+    is_missing_avatar, sticker_media,
 };
 use crate::params::Params;
 use crate::rpc::{Call, invalid_response};
@@ -241,15 +241,6 @@ fn too_large() -> snowdrop_core::Error {
     )
 }
 
-/// The bytes of a `data:` URL.
-fn from_data_url(url: &str) -> Option<Media> {
-    let (head, base64) = url.strip_prefix("data:")?.split_once(";base64,")?;
-    Some(Media {
-        content_type: head.to_owned(),
-        bytes: decode_base64(base64)?.into(),
-    })
-}
-
 impl Session {
     /// The `data` of a method that answers with a file.
     async fn file_data(&self, what: Call<'_>) -> Result<String> {
@@ -286,7 +277,7 @@ impl Session {
         attachment: &Attachment,
         fresh: bool,
     ) -> Result<Media> {
-        if let Some(media) = attachment.url.as_deref().and_then(from_data_url) {
+        if let Some(media) = attachment.url.as_deref().and_then(data_url::decode) {
             return Ok(media);
         }
         if attachment.size.is_some_and(|s| s > MAX_ATTACHMENT_BYTES) {

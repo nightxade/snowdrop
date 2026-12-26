@@ -13,12 +13,12 @@ use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
 
 use crate::errors::failure;
-use crate::group_lines::{describe_group_change, timer_sentence};
 use crate::messaging::millis;
 use crate::params::{Params, data_uri, group_change_params, new_group_params};
 use crate::rpc::{Call, invalid_response};
 use crate::session::Session;
 use crate::wire;
+use snowdrop_domain::group_lines::{describe_group_change, timer_sentence};
 
 /// Uploading a photo and telling the members takes a while.
 const GROUP_TIMEOUT_SECS: u64 = 60;

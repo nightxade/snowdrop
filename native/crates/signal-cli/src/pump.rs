@@ -26,10 +26,10 @@ use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::text::strip_bidi_controls;
 use snowdrop_domain::{ContactId, ConversationId};
 
-use crate::group_lines::describe_group_change;
 use crate::normalise::{AdapterEvent, Context, normalise_receive, system_line};
 use crate::session::Session;
 use crate::transport::TransportEvent;
+use snowdrop_domain::group_lines::describe_group_change;
 
 /// The notification's parameters; a transport may hand them over as text.
 fn payload(data: Value) -> Option<Value> {
