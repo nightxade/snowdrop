@@ -195,7 +195,7 @@ pub(crate) fn with_emoji(
 }
 
 /// The `:name:` tokens in `text`, as byte ranges with the name, left to right.
-fn tokens(text: &str) -> impl Iterator<Item = (std::ops::Range<usize>, &str)> {
+pub fn tokens(text: &str) -> impl Iterator<Item = (std::ops::Range<usize>, &str)> {
     let mut from = 0;
     std::iter::from_fn(move || {
         while let Some(colon) = text[from..].find(':') {

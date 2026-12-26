@@ -66,7 +66,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
       folders, categories and blocking. Left in the sidebar: plugin entries in menus, dragging, pictures, loading
       placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its own
-      tooltips. Then the chat and the composer.
+      tooltips. Then the chat and the composer. Of the chat only what a message's text is made of is there, links
+      included (`view::body`); nothing draws it yet.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then.

@@ -2,9 +2,13 @@
 
 mod common;
 
+use std::time::Instant;
+
 use common::replay;
 use serde::Deserialize;
+use snowdrop_domain::links::{self, Link};
 use snowdrop_domain::segments::{Segment, Spoilers, plain_text, segments};
+use snowdrop_domain::text::utf16_len;
 use snowdrop_domain::{BodyRange, ConversationId, ConversationKind, MessageId, markdown};
 
 #[derive(Debug, Deserialize)]
@@ -87,4 +91,60 @@ fn conversation_ids_split_the_same() {
             })
         })
     });
+}
+
+/// `[start, end, text, href]`, in UTF-16 units.
+type Found = (usize, usize, String, String);
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Links {
+    all: Vec<Found>,
+    explicit: Vec<Found>,
+}
+
+#[test]
+fn the_same_parts_of_a_text_are_links() {
+    replay("links", |text: &String| {
+        let say = |links: Vec<Link>| {
+            let links = links.into_iter().map(|link| {
+                let start = utf16_len(&text[..link.at.start]);
+                let typed = &text[link.at.clone()];
+                let end = start + utf16_len(typed);
+                (start, end, typed.to_owned(), link.href)
+            });
+            links.collect()
+        };
+        Links {
+            all: say(links::find(text)),
+            explicit: say(links::explicit(text)),
+        }
+    });
+}
+
+#[test]
+fn a_hostile_text_is_searched_in_no_time() {
+    /// As much text as a message can have.
+    const LONGEST: usize = 64 * 1024;
+    let units = [
+        "x.co/(",
+        "x.co/[",
+        "x.co/(a[b{",
+        "mailto:",
+        "www.",
+        "a.com ",
+        "x.co/\"",
+        "a.",
+        "+a.",
+        "a+",
+        "//+a.",
+        "$",
+        "https://",
+        "//",
+    ];
+    for unit in units {
+        let text = unit.repeat(LONGEST / unit.len());
+        let started = Instant::now();
+        links::find(&text);
+        assert!(started.elapsed().as_secs() < 2, "{unit}");
+    }
 }

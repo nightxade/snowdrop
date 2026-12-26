@@ -2,7 +2,9 @@
 //! sender, which would paint over the conversation.
 
 use icu_properties::CodePointSetData;
-use icu_properties::props::{EmojiComponent, ExtendedPictographic, RegionalIndicator};
+use icu_properties::props::{
+    EmojiComponent, EmojiModifier, EmojiPresentation, ExtendedPictographic, RegionalIndicator,
+};
 
 use crate::text::{graphemes, utf16_len};
 
@@ -23,6 +25,19 @@ fn is_pictograph(text: &str) -> bool {
     let mut chars = text.chars();
     chars.next().is_some_and(|c| pictograph.contains(c))
         && chars.all(|c| component.contains(c) || pictograph.contains(c))
+}
+
+/// Whether one character is shown as an emoji by itself. Some pictographs are text unless something
+/// after them says otherwise: ©, ™, a bare ❤.
+pub fn is_shown_as_emoji(grapheme: &str) -> bool {
+    let mut chars = grapheme.chars();
+    let is_emoji = chars.next().is_some_and(|c| {
+        CodePointSetData::new::<EmojiPresentation>().contains(c)
+            || chars.next().is_some_and(|next| {
+                next == '\u{fe0f}' || CodePointSetData::new::<EmojiModifier>().contains(next)
+            })
+    });
+    (is_emoji && is_pictograph(grapheme)) || is_flag(grapheme) || is_keycap(grapheme)
 }
 
 /// Two regional indicators.

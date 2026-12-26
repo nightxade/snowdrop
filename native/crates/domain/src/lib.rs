@@ -19,6 +19,7 @@ pub mod group_messages;
 pub mod groups;
 pub mod ids;
 pub mod limits;
+pub mod links;
 pub mod markdown;
 pub mod mentions;
 pub mod message;
