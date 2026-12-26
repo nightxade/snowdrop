@@ -5,8 +5,10 @@
 
 pub mod archive;
 pub mod backend;
+pub mod commands;
 pub mod emitter;
 pub mod error;
+pub mod list;
 pub mod records;
 pub mod runtime;
 pub mod services;
@@ -18,5 +20,6 @@ pub mod testing;
 pub use archive::Archive;
 pub use emitter::{Emitter, Subscription};
 pub use error::{Error, ErrorKind, Outcome, Result};
+pub use list::List;
 pub use runtime::Runtime;
 pub use store::Store;
