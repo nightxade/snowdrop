@@ -2772,6 +2772,7 @@ dependencies = [
  "icu_collator",
  "icu_locale_core",
  "indexmap",
+ "log",
  "serde",
  "serde_json",
  "sha2",

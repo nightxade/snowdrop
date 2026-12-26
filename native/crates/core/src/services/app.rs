@@ -1,0 +1,81 @@
+//! What every service works on.
+
+use std::fmt;
+use std::rc::Rc;
+
+use snowdrop_domain::message_requests::MessageRequestState;
+use snowdrop_domain::{ContactId, ConversationId};
+
+use crate::Archive;
+use crate::backend::{ChatBackend, Feature};
+use crate::runtime::Runtime;
+use crate::store::Store;
+use crate::stores::contacts::Contacts;
+use crate::stores::conversations::Conversations;
+use crate::stores::identities::Identities;
+use crate::stores::local::Local;
+use crate::stores::message_requests::request_state;
+use crate::stores::messages::Messages;
+use crate::stores::privacy::{EffectivePrivacy, effective_privacy};
+use crate::stores::session::Session;
+use crate::stores::settings::Settings;
+use crate::stores::typing::Typing;
+use crate::stores::ui::Ui;
+
+/// Everything the window shows is in here.
+#[derive(Clone, Debug, Default)]
+pub struct Stores {
+    pub contacts: Store<Contacts>,
+    pub conversations: Store<Conversations>,
+    pub identities: Store<Identities>,
+    pub local: Store<Local>,
+    pub messages: Store<Messages>,
+    pub session: Store<Session>,
+    pub settings: Store<Settings>,
+    pub typing: Store<Typing>,
+    pub ui: Store<Ui>,
+}
+
+pub struct App {
+    pub runtime: Runtime,
+    pub backend: Rc<dyn ChatBackend>,
+    pub archive: Archive,
+    pub stores: Stores,
+}
+
+impl fmt::Debug for App {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("App").finish_non_exhaustive()
+    }
+}
+
+impl App {
+    pub fn can(&self, feature: Feature) -> bool {
+        self.backend.features().has(feature)
+    }
+
+    pub fn self_id(&self) -> Option<ContactId> {
+        self.stores.session.get().self_id().cloned()
+    }
+
+    pub fn is_self(&self, who: &ContactId) -> bool {
+        self.stores.session.get().self_id() == Some(who)
+    }
+
+    pub fn request_state(&self, chat: &ConversationId) -> MessageRequestState {
+        request_state(
+            &self.stores.conversations.get(),
+            &self.stores.contacts.get(),
+            &self.stores.local.get(),
+            self.stores.session.get().self_id(),
+            chat,
+        )
+    }
+
+    pub fn privacy(&self) -> EffectivePrivacy {
+        effective_privacy(
+            &self.stores.settings.get().behaviour,
+            self.stores.session.get().phone_privacy,
+        )
+    }
+}

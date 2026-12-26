@@ -19,6 +19,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 icu_collator = "~2.2"
 icu_locale_core = "~2.2"
 indexmap = "2"
+log = "0.4"
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = "0.10"

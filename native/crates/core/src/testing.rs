@@ -1,4 +1,6 @@
-//! Time that moves only when told to, and made-up data.
+//! Time that moves only when told to, a backend that does as told, and made-up data.
+
+mod backend;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -11,10 +13,15 @@ use std::time::Duration;
 use futures_executor::{LocalPool, LocalSpawner};
 use futures_util::future::LocalBoxFuture;
 use futures_util::task::LocalSpawnExt;
+use snowdrop_domain::contact::Contact;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::{ContactId, ConversationId, Message, Seq};
 
+use crate::Archive;
 use crate::runtime::{Platform, Runtime};
+use crate::services::{App, Stores};
+
+pub use backend::{Answers, FakeBackend};
 
 type Due = BTreeMap<(Millis, u64), Box<dyn FnOnce()>>;
 
@@ -127,6 +134,26 @@ impl TestRuntime {
                 - self.timers.now.get();
             self.advance(Duration::from_millis(wait.unsigned_abs()));
         }
+    }
+}
+
+/// An app on made-up state: an empty history in memory, and `backend`.
+pub fn app(time: &TestRuntime, backend: &Rc<FakeBackend>) -> Rc<App> {
+    let history = snowdrop_history::History::in_memory().expect("a history in memory opens");
+    Rc::new(App {
+        runtime: time.runtime.clone(),
+        backend: Rc::clone(backend) as Rc<dyn crate::backend::ChatBackend>,
+        archive: Archive::here(history),
+        stores: Stores::default(),
+    })
+}
+
+/// Someone made up, whose name is their id.
+pub fn contact(id: &str) -> Contact {
+    Contact {
+        id: ContactId::from(id),
+        name: id.to_owned(),
+        ..Contact::default()
     }
 }
 

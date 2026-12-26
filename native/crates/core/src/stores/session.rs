@@ -7,6 +7,7 @@ use snowdrop_domain::conversation::ConnectionStatus;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::{ContactId, ConversationId};
 
+use super::privacy::PhonePrivacyState;
 use crate::error::{Error, ErrorKind};
 
 /// What the window shows.
@@ -93,6 +94,7 @@ pub struct Session {
     /// Another try is planned after a failure.
     pub retrying: bool,
     pub history_import: HistoryImport,
+    pub phone_privacy: PhonePrivacyState,
     /// Forgotten at exit: after a restart the file just shows as missing, with a retry.
     pub backfills: HashMap<MessageKey, Backfill>,
 }
@@ -108,6 +110,7 @@ impl Default for Session {
             me: None,
             retrying: false,
             history_import: HistoryImport::Idle,
+            phone_privacy: PhonePrivacyState::default(),
             backfills: HashMap::new(),
         }
     }
