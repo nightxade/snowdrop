@@ -2835,6 +2835,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowdrop-desktop"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-channel",
+ "futures-util",
+ "log",
+ "serde_json",
+ "snowdrop-app",
+ "snowdrop-core",
+ "snowdrop-domain",
+ "snowdrop-history",
+ "snowdrop-shell",
+ "snowdrop-signal-cli",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "snowdrop-domain"
 version = "0.1.0"
 dependencies = [

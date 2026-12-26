@@ -33,6 +33,7 @@ These are in both. Changing one is a decision of its own.
 ## Different by design
 
 - Pictures and files are bytes, not object URLs. Dropping a future replaces abort signals.
+- An external daemon counts as connected once its stream is open, not already when it was asked for.
 - The transport retries the event stream, not the adapter. A connect that fails shows as an error, one that was called
   off as offline.
 - Sticker packs are sorted by their title in lower case, not by the rules of the user's language.

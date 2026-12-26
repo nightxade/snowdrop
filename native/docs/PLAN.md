@@ -59,8 +59,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       (`oracle/scenarios.golden.ts`) go the same in both, step by step.
 - [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
       Left: connecting the tray and notifications, the release profile.
-- [ ] **N4 signal-cli adapter**, checked against the same fake daemon conversations. Left: the transport over the shell's
-      signal-cli process, and the adapter under the real event queue.
+- [x] **N4 signal-cli adapter**, checked against the same fake daemon conversations. `crates/desktop` joins it to the
+      shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.

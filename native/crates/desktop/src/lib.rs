@@ -1,0 +1,17 @@
+//! Joins the shell to the app. The shell works on threads of its own and shares nothing with the
+//! window; the app lives on the window's thread. What crosses goes through here: a [`Worker`] runs
+//! the shell's work, and what the shell reports comes back over channels.
+
+mod config;
+mod connection;
+mod error;
+mod feed;
+mod transport;
+mod worker;
+
+pub use config::ConfigFolder;
+pub use connection::SignalCli;
+pub use error::to_core;
+pub use feed::{Feed, Notice, Reports, reports};
+pub use transport::ShellTransport;
+pub use worker::Worker;
