@@ -28,6 +28,7 @@ export {
   storageUnlock,
   storageWebcacheKey,
 } from './desktop';
+export { onMarkAllRead } from './tray';
 export { tauriConfigTier, decodeConfigSnapshot, EVENT_CONFIG_CHANGED } from './configTier';
 export { getLastIpcCommand } from './ipc';
 export type { LastIpcCommand, TauriIpc } from './ipc';

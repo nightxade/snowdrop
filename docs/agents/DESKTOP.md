@@ -333,11 +333,12 @@ Linux, `Shell_NotifyIcon` on Windows, `NSStatusItem` on macOS.
   already the focused, visible window. **Linux never delivers this event at
   all** (Tauri's own doc on `TrayIconEvent`) — the menu's "Show Snowdrop" is
   the one affordance guaranteed on every host.
-- **Menu**: "Show Snowdrop", a separator, "Quit Snowdrop" (always runs the
+- **Menu**: "Show Snowdrop", "Mark all as read", a separator, "Quit Snowdrop" (always runs the
   real close handshake — `EVENT_FLUSH_BEFORE_CLOSE`/`CloseGate` in `lib.rs`
-  — regardless of "Keep running in the tray", below). No "Mark all as read":
-  there's no command for marking _every_ conversation read today, only
-  per-space/per-folder and per-conversation ones, so nothing to wire up yet.
+  — regardless of "Keep running in the tray", below). "Mark all as read" emits
+  `snowdrop://mark-all-read`; `src/app/markAllRead.ts` reads every chat with something
+  unread, muted and archived ones too, as a space's own item does. While the storage is
+  locked nothing listens, so it does nothing.
 - **Badge**: the tray icon is re-rendered (and cached per label) with a red
   circle and a white digit, or "9+" for ten or more — capped at one glyph
   rather than two exact digits, since a single big glyph stays legible where
@@ -394,11 +395,12 @@ Linux, `Shell_NotifyIcon` on Windows, `NSStatusItem` on macOS.
   font, not a real font library.
 - **Linux packaging**: the deb's `depends` includes
   `libayatana-appindicator3-1` (`tauri.conf.json`). The AppImage target
-  stays in `bundle.targets` for local testing, but isn't published — the
-  AppIndicator library above is `dlopen`'d at runtime, not linked, so the
-  AppImage bundler's usual automatic dependency scan (which only follows
-  normal ELF `NEEDED` entries) won't pick it up, and this hasn't been
-  verified end-to-end yet.
+  stays in `bundle.targets` for local testing, but isn't published. Tauri's
+  bundler copies `libayatana-appindicator3.so.1` into it, and the binary's
+  run path (`$ORIGIN/../lib`) finds it there. Checked on 2026-12-26 by running
+  the bundled binary (not its `AppRun`) in a sandbox: with the system's
+  libraries hidden the tray and its menu appear; with the bundled one hidden
+  too, the app runs without a tray.
 
 Unit tests (`cargo test tray::`) cover the badge label mapping, the pixel
 painter (zero unread leaves the icon untouched; a nonzero one paints red),

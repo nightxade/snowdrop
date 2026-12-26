@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use tauri::image::Image;
 use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::CloseGate;
 
@@ -376,12 +376,9 @@ pub fn init(app: &AppHandle) -> TrayState {
 }
 
 fn build_tray(app: &AppHandle, icon: Image<'static>) -> Option<TrayIcon> {
-    // No "Mark all as read": there's no command for marking *every*
-    // conversation read today (only per-space/per-folder, in
-    // src/ui/features/spaces/useSpaceMenu.tsx, and per-conversation,
-    // CoreCommand.MarkRead) — only wiring up what already exists.
     let menu = match MenuBuilder::new(app)
         .text("show", "Show Snowdrop")
+        .text("mark-all-read", "Mark all as read")
         .separator()
         .text("quit", "Quit Snowdrop")
         .build()
@@ -404,6 +401,7 @@ fn build_tray(app: &AppHandle, icon: Image<'static>) -> Option<TrayIcon> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => crate::focus_main(app),
+            "mark-all-read" => mark_all_read(app),
             "quit" => begin_quit_from_menu(app),
             _ => {}
         })
@@ -438,6 +436,16 @@ fn toggle_or_focus(app: &AppHandle) {
         let _ = window.hide();
     } else {
         crate::focus_main(app);
+    }
+}
+
+/// Emitted when "Mark all as read" is chosen in the tray menu; the frontend does it
+/// (src/app/markAllRead.ts). Nothing listens while the storage is locked, so it then does nothing.
+const EVENT_MARK_ALL_READ: &str = "snowdrop://mark-all-read";
+
+fn mark_all_read(app: &AppHandle) {
+    if let Err(e) = app.emit_to("main", EVENT_MARK_ALL_READ, ()) {
+        log::warn!("snowdrop: couldn't pass on \"Mark all as read\": {e}");
     }
 }
 

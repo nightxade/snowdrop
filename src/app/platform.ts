@@ -167,6 +167,23 @@ export function desktopSetUnread(count: number, mentions: number): void {
     .catch(ignored('best-effort tray badge'));
 }
 
+/** Calls `handler` when "Mark all as read" is chosen in the tray menu. Returns what stops that. */
+export function onDesktopMarkAllRead(handler: () => void): () => void {
+  let stopped = false;
+  let stop = (): void => undefined;
+  void platform()
+    .then((m) => m.onMarkAllRead(handler))
+    .then((off) => {
+      stop = off;
+      if (stopped) off();
+    })
+    .catch(ignored('the tray item does nothing'));
+  return () => {
+    stopped = true;
+    stop();
+  };
+}
+
 /**
  * Mirrors Settings → Behaviour's "Keep running in the tray" setting into
  * Rust, which decides hide-vs-quit at the main window's close

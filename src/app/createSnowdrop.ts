@@ -107,6 +107,7 @@ import { openChatFollowsSpace } from './openChatFollowsSpace';
 import { installStallDetector } from './perf';
 import { createPluginHost } from './pluginHost';
 import { registerCoreStatusItems } from './statusItems';
+import { markAllRead } from './markAllRead';
 import { UnreadSync, unreadInputsChanged } from './unreadSync';
 import { trackUserInput } from './userInput';
 import {
@@ -117,6 +118,7 @@ import {
   desktopClipboardFiles,
   desktopSetCloseToTray,
   desktopSetUnread,
+  onDesktopMarkAllRead,
   desktopStorageAdmin,
   installDesktopLinks,
   isTauri,
@@ -747,6 +749,13 @@ export function createSnowdrop(options: SnowdropOptions = {}): Snowdrop {
       syncLog.error(context, error);
     },
   });
+  if (isTauri()) {
+    cleanups.push(
+      onDesktopMarkAllRead(() => {
+        markAllRead(stores, (id) => sync.markConversationRead(id));
+      }),
+    );
+  }
   const requests = new MessageRequestService({
     backend,
     repository,
