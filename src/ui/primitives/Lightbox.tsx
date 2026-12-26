@@ -1,6 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useState, type KeyboardEvent } from 'react';
 import { useChatCover } from '@/ui/hooks/useChatCover';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
@@ -63,6 +63,7 @@ export function Lightbox({
   retryLabel = 'Retry',
 }: LightboxProps) {
   const item = items[index];
+  const [stage, setStage] = useState<HTMLElement | null>(null);
   const focus = useOpenerFocus(open);
   const isStray = useStrayClick(open);
   // It hides the whole window, so the chat behind it is not being looked at (N4).
@@ -133,6 +134,7 @@ export function Lightbox({
             </RadixDialog.Close>
           </div>
           <div
+            ref={setStage}
             className={styles.stage}
             onClick={(e) => {
               // Clicking the backdrop around the media closes, like a scrim.
@@ -155,7 +157,7 @@ export function Lightbox({
                 )}
               </div>
             ) : item?.kind === 'video' ? (
-              <ViewerVideo key={item.src} item={item} onError={onMediaError} />
+              <ViewerVideo key={item.src} item={item} stage={stage} onError={onMediaError} />
             ) : item ? (
               <img
                 key={item.src}
@@ -201,28 +203,62 @@ export function Lightbox({
   );
 }
 
-/** An empty picture of this size: a video takes its poster's size until it has its own, like a photo. */
-function blankPoster({ width, height }: { width: number; height: number }): string {
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`)}`;
+interface Size {
+  width: number;
+  height: number;
 }
 
-/** Has its final size before the file has loaded; if the message did not say the size, it shows once it is known. */
+/** The room inside `stage`, followed as the window changes. */
+function useRoom(stage: HTMLElement | null): Size | null {
+  const [room, setRoom] = useState<Size | null>(null);
+  useLayoutEffect(() => {
+    if (!stage) return;
+    const measure = () => {
+      const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(stage);
+      const px = (value: string) => Number.parseFloat(value) || 0;
+      const width = stage.clientWidth - px(paddingLeft) - px(paddingRight);
+      const height = stage.clientHeight - px(paddingTop) - px(paddingBottom);
+      setRoom((was) => (was?.width === width && was.height === height ? was : { width, height }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => {
+      observer.disconnect();
+    };
+  }, [stage]);
+  return room;
+}
+
+/** `size`, made smaller if it must be to fit. */
+function fit(size: Size, room: Size): Size {
+  const scale = Math.min(1, room.width / size.width, room.height / size.height);
+  // No room to speak of (not laid out): its own size.
+  return scale > 0 ? { width: size.width * scale, height: size.height * scale } : size;
+}
+
+/**
+ * Has its final size before the file has loaded; if the message did not say the size, it shows once it is known.
+ * The size is worked out here: left to the element, it is 300 x 150 until the video (or a poster) has loaded.
+ */
 function ViewerVideo({
   item,
+  stage,
   onError,
 }: {
   item: LightboxItem;
+  stage: HTMLElement | null;
   onError?: (() => void) | undefined;
 }) {
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const [natural, setNatural] = useState<Size | null>(null);
+  const room = useRoom(stage);
   const size =
     natural ?? (item.width && item.height ? { width: item.width, height: item.height } : undefined);
   return (
     <>
       <SteadyVideo
         className={styles.media}
-        poster={size && blankPoster(size)}
-        style={size ? undefined : { visibility: 'hidden' }}
+        style={size && room ? fit(size, room) : { visibility: 'hidden' }}
         src={item.src}
         onError={() => onError?.()}
         onPicture={(video) => {

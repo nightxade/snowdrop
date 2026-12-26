@@ -63,16 +63,30 @@ describe('Lightbox arrow keys', () => {
     );
     const video = document.querySelector('video')!;
     expect(screen.getByText('Loading video…')).toBeTruthy();
-    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain(
-      'width="720" height="1280"',
-    );
+    expect([video.style.width, video.style.height]).toEqual(['720px', '1280px']);
     Object.defineProperty(video, 'videoWidth', { value: 720 });
     Object.defineProperty(video, 'videoHeight', { value: 1280 });
     fireEvent.loadedData(video);
-    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain(
-      'width="720" height="1280"',
-    );
+    expect([video.style.width, video.style.height]).toEqual(['720px', '1280px']);
     expect(screen.queryByText('Loading video…')).toBeNull();
+  });
+
+  it('fits a video bigger than the viewer into it, in its own shape', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    render(
+      <TooltipProvider>
+        <Lightbox
+          items={[{ src: 'blob:v', kind: 'video', alt: 'clip', width: 1080, height: 1920 }]}
+          index={0}
+          onIndexChange={vi.fn()}
+          open
+          onOpenChange={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    const { width, height } = document.querySelector('video')!.style;
+    expect([width, height]).toEqual(['337.5px', '600px']);
   });
 
   it('shows a video of unknown size only once its size is known', () => {
@@ -83,7 +97,7 @@ describe('Lightbox arrow keys', () => {
     Object.defineProperty(video, 'videoHeight', { value: 360 });
     fireEvent.loadedData(video);
     expect(video.style.visibility).toBe('');
-    expect(decodeURIComponent(video.getAttribute('poster')!)).toContain('width="640" height="360"');
+    expect([video.style.width, video.style.height]).toEqual(['640px', '360px']);
   });
 
   it('has no axe violations', async () => {

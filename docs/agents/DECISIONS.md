@@ -3277,8 +3277,8 @@ Left as is: a browser-killed IndexedDB connection is only logged (a reload recov
 - **A retry never takes a URL away from another place that shows it**: the tile and the viewer share one
   (`AttachmentResolver`), and revoking it made each fail in turn.
 - **Opening the viewer again is another try** at a video that could not be displayed.
-- **One size from the start**: the message's width and height (a blank poster of that size); without them the video is
-  not seen until its size is known.
+- **One size from the start**: the message's width and height, fitted to the viewer in code; without them the video is
+  not seen until its size is known. Not a blank poster of that size: it loads too, and the box is 300 x 150 till then.
 - Pinned by `SteadyVideo.test.tsx`, `Lightbox.test.tsx`, `Attachments.test.tsx`, `params.test.ts` and
   `journeys/test_video.py`. The engine's own fault can't be made to happen, so the journey raises the error itself.
 

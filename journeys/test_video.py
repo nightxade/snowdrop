@@ -79,3 +79,16 @@ def a_video_the_engine_fails_on_plays_on_without_a_word(page):
     page.eval(f'(() => {{ const v = document.querySelector({VIDEO!r}); v.dataset.failed = ""; v.dispatchEvent(new Event("error")); return 1; }})()')
     page.wait_for(f'(() => {{ const v = document.querySelector({VIDEO!r}); return !!v && !("failed" in v.dataset) && v.currentTime > 1; }})()')
     page.expect('!document.querySelector("[role=dialog]").textContent.includes("Couldn\'t")')
+
+
+
+@journey(onscreen=True)
+def a_video_in_the_viewer_follows_the_window(page):
+    """With a video open the window is made smaller: the video gets smaller with it, whole and in its own shape."""
+    receive_video(page)
+    watch_it_open(page)
+    page.resize(700, 450)
+    page.wait_for(
+        f'(() => {{ const v = document.querySelector({VIDEO!r}), b = v.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight'
+        ' && b.height > innerHeight / 2 && Math.abs(b.width / b.height - 360 / 640) < 0.01; })()'
+    )
