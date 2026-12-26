@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use snowdrop_domain::ContactId;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -84,6 +85,8 @@ pub struct Error {
     pub transient: bool,
     pub outcome: Outcome,
     pub from: Option<Source>,
+    /// Whose changed safety number stopped a send, if that is why.
+    pub untrusted: Vec<ContactId>,
 }
 
 impl Error {
@@ -98,7 +101,13 @@ impl Error {
                 Outcome::Unknown
             },
             from: None,
+            untrusted: Vec::new(),
         }
+    }
+
+    /// Refused here, before anything went out. `why` is said to the user as it is.
+    pub fn refused(why: impl Into<String>) -> Self {
+        Self::new(ErrorKind::User, why).outcome(Outcome::NotSent)
     }
 
     /// A call this backend does not have. Nothing was tried.
@@ -123,7 +132,7 @@ impl Error {
     }
 
     #[must_use]
-    pub fn from(mut self, source: Source) -> Self {
+    pub fn with_source(mut self, source: Source) -> Self {
         self.from = Some(source);
         self
     }

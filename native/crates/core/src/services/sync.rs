@@ -331,6 +331,10 @@ impl Sync {
         debug_assert!(set.is_ok(), "message requests are set once");
     }
 
+    pub(super) fn parts(&self) -> &Parts {
+        &self.0.parts
+    }
+
     pub fn news(&self) -> &Emitter<News> {
         &self.0.news
     }

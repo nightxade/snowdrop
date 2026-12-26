@@ -4,9 +4,13 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::rc::Rc;
 
+use base64::Engine as _;
+use base64::alphabet;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use sha2::{Digest, Sha256};
 use snowdrop_domain::text::{graphemes, trim, utf16_len};
 
+use crate::backend::Media;
 use crate::records::Json;
 
 pub const CUSTOM_EMOJI_MAX_BYTES: usize = 256 * 1024;
@@ -243,6 +247,20 @@ pub fn expand_text_emoticons(
     }
     out.push_str(&text[copied..]);
     out
+}
+
+/// The picture in a `data:` URI.
+pub fn image_of(data_url: &str) -> Option<Media> {
+    // Written by whatever program the picture came from, some of which leave stray bits at the end.
+    let lenient = GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true);
+    let (kind, payload) = data_url.strip_prefix("data:")?.split_once(";base64,")?;
+    let bytes = GeneralPurpose::new(&alphabet::STANDARD, lenient)
+        .decode(payload)
+        .ok()?;
+    Some(Media {
+        content_type: kind.to_owned(),
+        bytes: bytes.into(),
+    })
 }
 
 /// The content key of an emoji image: the SHA-256, in hex, of its `data:` URI. A sent message holds

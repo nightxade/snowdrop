@@ -45,7 +45,7 @@ pub fn signal_error(kind: ErrorKind, detail: impl Into<String>, about: Circumsta
         .unwrap_or_else(|| outcome_of(kind, about.request_sent));
     let mut error = Error::new(kind, detail)
         .outcome(outcome)
-        .from(Source::SignalCli);
+        .with_source(Source::SignalCli);
     error.transient = is_transient(kind, about.status);
     error
 }

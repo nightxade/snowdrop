@@ -8,6 +8,7 @@ use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{
     Attachment, BodyRange, LinkPreview, Message, Quote, StickerContent,
 };
+use snowdrop_domain::text::trim;
 use snowdrop_domain::{ContactId, ConversationId, MessageId};
 
 use super::FileData;
@@ -76,6 +77,19 @@ pub struct OutgoingPoll {
     pub question: String,
     pub options: Vec<String>,
     pub allow_multiple: bool,
+}
+
+impl OutgoingPoll {
+    /// As the user typed it: spaces around it trimmed, blank answers left out.
+    #[must_use]
+    pub fn tidied(self) -> Self {
+        let options = self.options.iter().map(|o| trim(o).to_owned());
+        Self {
+            question: trim(&self.question).to_owned(),
+            options: options.filter(|o| !o.is_empty()).collect(),
+            allow_multiple: self.allow_multiple,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

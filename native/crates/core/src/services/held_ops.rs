@@ -79,6 +79,13 @@ impl HeldOps {
         self.trim();
     }
 
+    /// What came for `id`, in the order it came, and lets go of it.
+    pub fn take(&mut self, id: &MessageId, now: Millis) -> Vec<Op> {
+        self.prune(now);
+        let mine = self.held.extract_if(.., |held| held.id == *id);
+        mine.map(|held| held.op).collect()
+    }
+
     /// Applies what is held for these messages, oldest first, and lets go of it.
     pub fn apply(&mut self, messages: &mut [Message], now: Millis) -> Applied {
         self.prune(now);

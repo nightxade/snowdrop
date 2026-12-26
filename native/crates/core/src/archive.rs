@@ -31,7 +31,21 @@ enum Place {
     Thread(mpsc::Sender<Job>),
     /// On the spot, so that a test's virtual time never waits for a real thread.
     #[cfg(feature = "testing")]
-    Here(std::cell::RefCell<History>),
+    Here {
+        history: Box<std::cell::RefCell<History>>,
+        steps: std::cell::RefCell<std::collections::VecDeque<Step>>,
+    },
+}
+
+/// What happens to one call, in a test.
+#[cfg(feature = "testing")]
+#[derive(Debug)]
+pub enum Step {
+    Pass,
+    /// Nothing is done and the call fails, as on a full disk.
+    Fail,
+    /// It is done, and answered once the test says so.
+    Hold(oneshot::Receiver<()>),
 }
 
 impl fmt::Debug for Archive {
@@ -58,7 +72,18 @@ impl Archive {
 
     #[cfg(feature = "testing")]
     pub fn here(history: History) -> Self {
-        Self(Rc::new(Place::Here(history.into())))
+        Self(Rc::new(Place::Here {
+            history: Box::new(history.into()),
+            steps: std::cell::RefCell::default(),
+        }))
+    }
+
+    /// What happens to the next calls, in order. After them everything passes again.
+    #[cfg(feature = "testing")]
+    pub fn script(&self, next: impl IntoIterator<Item = Step>) {
+        if let Place::Here { steps, .. } = &*self.0 {
+            steps.replace(next.into_iter().collect());
+        }
     }
 
     /// Runs `work` after everything asked before it. It is asked for by this call, not by the
@@ -69,6 +94,18 @@ impl Archive {
         work: impl FnOnce(&mut History) -> Result<T, HistoryError> + Send + 'static,
     ) -> LocalBoxFuture<'static, Result<T>> {
         let (answer, wait) = oneshot::channel();
+        #[cfg(feature = "testing")]
+        let step = match &*self.0 {
+            Place::Here { steps, .. } => steps.borrow_mut().pop_front(),
+            Place::Thread(_) => None,
+        };
+        #[cfg(feature = "testing")]
+        if matches!(step, Some(Step::Fail)) {
+            return Box::pin(async {
+                crate::testing::give_way().await;
+                Err(Error::new(ErrorKind::Io, "the disk is full"))
+            });
+        }
         let job: Job = Box::new(move |history| {
             // Nobody has to be waiting.
             let _ = answer.send(work(history));
@@ -77,11 +114,15 @@ impl Archive {
             // A thread that is gone took `answer` with it, which the wait below reports.
             Place::Thread(jobs) => drop(jobs.send(job)),
             #[cfg(feature = "testing")]
-            Place::Here(history) => job(&mut history.borrow_mut()),
+            Place::Here { history, .. } => job(&mut history.borrow_mut()),
         }
         Box::pin(async move {
             #[cfg(feature = "testing")]
             crate::testing::give_way().await;
+            #[cfg(feature = "testing")]
+            if let Some(Step::Hold(until)) = step {
+                let _ = until.await;
+            }
             match wait.await {
                 Ok(result) => result.map_err(Into::into),
                 Err(_) => Err(Error::new(ErrorKind::Internal, "the history has stopped")),

@@ -2774,6 +2774,7 @@ dependencies = [
  "icu_locale_core",
  "icu_normalizer",
  "indexmap",
+ "jiff",
  "log",
  "serde",
  "serde_json",

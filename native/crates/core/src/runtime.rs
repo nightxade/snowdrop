@@ -80,6 +80,28 @@ impl Runtime {
     }
 }
 
+impl Runtime {
+    /// Runs `work` to its end whether or not anyone waits for the answer.
+    pub fn see_through<T: 'static, W: Future<Output = T> + 'static>(
+        &self,
+        work: W,
+    ) -> impl Future<Output = T> + use<T, W> {
+        let (done, wait) = oneshot::channel();
+        self.spawn(async move {
+            // Nobody has to be waiting.
+            let _ = done.send(work.await);
+        })
+        .detach();
+        async move {
+            match wait.await {
+                Ok(answer) => answer,
+                // The app is going away, and whoever waits with it.
+                Err(_) => std::future::pending().await,
+            }
+        }
+    }
+}
+
 /// A timer that has not run yet; dropping it cancels it.
 #[must_use = "dropping it cancels the timer"]
 #[derive(Debug)]

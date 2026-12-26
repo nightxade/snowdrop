@@ -21,6 +21,7 @@ icu_collator = "~2.2"
 icu_locale_core = "~2.2"
 icu_normalizer = "~2.2"
 indexmap = "2"
+jiff = "1.1.1"
 log = "0.4"
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }

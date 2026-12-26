@@ -6,9 +6,43 @@ use serde::Serialize;
 
 use crate::ids::{ContactId, Millis};
 use crate::message::{Message, PollContent, PollVote};
+use crate::text::{graphemes, utf16_len};
 
 /// The marker of a poll where only text fits.
 pub const POLL_EMOJI: &str = "📊";
+
+/// In characters as people count them, for the question.
+pub const POLL_QUESTION_MAX: usize = 100;
+/// In UTF-16 units, as signal-cli counts an answer it is to send.
+pub const POLL_OPTION_MAX: usize = 100;
+pub const POLL_MIN_OPTIONS: usize = 2;
+pub const POLL_MAX_OPTIONS: usize = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PollProblem {
+    QuestionMissing,
+    QuestionTooLong,
+    OptionsMissing,
+    TooManyOptions,
+    OptionTooLong,
+}
+
+/// What keeps a tidied poll from being sent, in the order a person would fix it.
+pub fn poll_problem(question: &str, options: &[String]) -> Option<PollProblem> {
+    if question.is_empty() {
+        Some(PollProblem::QuestionMissing)
+    } else if graphemes(question).nth(POLL_QUESTION_MAX).is_some() {
+        Some(PollProblem::QuestionTooLong)
+    } else if options.len() < POLL_MIN_OPTIONS || options.iter().any(String::is_empty) {
+        Some(PollProblem::OptionsMissing)
+    } else if options.len() > POLL_MAX_OPTIONS {
+        Some(PollProblem::TooManyOptions)
+    } else if options.iter().any(|o| utf16_len(o) > POLL_OPTION_MAX) {
+        Some(PollProblem::OptionTooLong)
+    } else {
+        None
+    }
+}
 
 /// What a poll quotes as, and reads as in the chat list.
 pub fn poll_preview_text(question: &str) -> String {
@@ -177,5 +211,40 @@ pub fn tally_poll(poll: &PollContent) -> PollTally<'_> {
         total_votes,
         unique_voters: voters.len(),
         top_count,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn problem(question: &str, options: &[&str]) -> Option<PollProblem> {
+        let options: Vec<_> = options.iter().map(|&o| o.to_owned()).collect();
+        poll_problem(question, &options)
+    }
+
+    #[test]
+    fn a_poll_has_a_question_and_two_to_ten_answers() {
+        assert_eq!(problem("Where to eat?", &["Pizza", "Ramen"]), None);
+        assert_eq!(problem("Where to eat?", &["o"; 10]), None);
+        assert_eq!(problem("", &[]), Some(PollProblem::QuestionMissing));
+        for few in [&["Pizza"][..], &["Pizza", ""]] {
+            assert_eq!(problem("Where?", few), Some(PollProblem::OptionsMissing));
+        }
+        let many = problem("Where?", &["o"; 11]);
+        assert_eq!(many, Some(PollProblem::TooManyOptions));
+    }
+
+    #[test]
+    fn a_question_is_counted_in_characters_and_an_answer_in_units() {
+        let family = "👨‍👩‍👧";
+        assert_eq!(problem(&family.repeat(100), &["a", "b"]), None);
+        let long = problem(&family.repeat(101), &["a", "b"]);
+        assert_eq!(long, Some(PollProblem::QuestionTooLong));
+        assert_eq!(problem("Where?", &[&"a".repeat(100), "b"]), None);
+        for long in ["a".repeat(101), "😀".repeat(51)] {
+            let found = problem("Where?", &[&long, "b"]);
+            assert_eq!(found, Some(PollProblem::OptionTooLong));
+        }
     }
 }

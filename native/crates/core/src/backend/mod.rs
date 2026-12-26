@@ -10,8 +10,10 @@ mod event;
 mod feature;
 mod types;
 
+use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use snowdrop_domain::avatar::AvatarRef;
@@ -191,7 +193,12 @@ pub trait ChatBackend {
     }
     // Feature::AttachmentBackfill
     /// Asks the phone for files that are gone. It answers with [`Event::Backfill`].
-    async fn request_backfill(&self, _message: &MessageRef, _ids: &[String]) -> Result<()> {
+    async fn request_backfill(
+        &self,
+        _chat: &ConversationId,
+        _message: &MessageRef,
+        _ids: &[String],
+    ) -> Result<()> {
         Err(Error::unsupported("request_backfill"))
     }
     // Feature::AttachmentDelete
@@ -269,9 +276,26 @@ pub trait ChatBackend {
 /// Where a picked file's bytes are.
 #[derive(Clone, PartialEq, Eq)]
 pub enum FileData {
-    Memory(std::sync::Arc<[u8]>),
+    Memory(Arc<[u8]>),
     /// A file of the user's, read when it is sent.
     Disk(PathBuf),
+}
+
+impl FileData {
+    pub fn size(&self) -> io::Result<u64> {
+        match self {
+            Self::Memory(bytes) => Ok(bytes.len() as u64),
+            Self::Disk(path) => Ok(std::fs::metadata(path)?.len()),
+        }
+    }
+
+    /// Slow for a file on the disk: not for the thread the window is on.
+    pub fn read(&self) -> io::Result<Arc<[u8]>> {
+        match self {
+            Self::Memory(bytes) => Ok(Arc::clone(bytes)),
+            Self::Disk(path) => Ok(std::fs::read(path)?.into()),
+        }
+    }
 }
 
 /// Names a stored message in the archive.

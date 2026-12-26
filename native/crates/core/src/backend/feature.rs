@@ -56,6 +56,11 @@ impl Features {
     }
 
     #[must_use]
+    pub fn without(self, feature: Feature) -> Self {
+        Self(self.0 & !(1 << feature as u8))
+    }
+
+    #[must_use]
     pub fn and(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
@@ -81,5 +86,7 @@ mod tests {
                 .has(Feature::Pins)
         );
         assert!(!Features::default().has(Feature::History));
+        let fewer = some.without(Feature::History);
+        assert!(!fewer.has(Feature::History) && fewer.has(Feature::LargeRequests));
     }
 }

@@ -1,7 +1,7 @@
 //! A backend that answers what a test tells it to, and remembers what it was asked.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::rc::Rc;
 
@@ -10,13 +10,15 @@ use futures_channel::oneshot;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::{ContactId, ConversationId};
+use snowdrop_domain::message::Attachment;
+use snowdrop_domain::{ContactId, ConversationId, Message};
 
 use super::give_way;
 use crate::backend::{
     ArchiveRef, ArchiveState, ChatBackend, EditInput, EditResult, Event, Features, GroupChange,
-    HistoryPage, HistoryQuery, MessageRef, NewGroup, PhonePrivacy, PhonePrivacyChange,
-    ProfileUpdate, ReactInput, ReadSummary, RequestAnswer, SafetyNumber, SendInput, SendResult,
+    HistoryPage, HistoryQuery, Media, MessageRef, NewGroup, PhonePrivacy, PhonePrivacyChange,
+    PinInput, PollVoteInput, ProfileUpdate, ReactInput, ReadSummary, RequestAnswer, SafetyNumber,
+    SendInput, SendResult,
 };
 use crate::emitter::{Emitter, Subscription};
 use crate::error::{Error, ErrorKind, Result};
@@ -89,6 +91,13 @@ pub struct FakeBackend {
     pub edit: Answers<EditResult>,
     pub react: Answers<()>,
     pub delete: Answers<()>,
+    pub pin: Answers<()>,
+    pub vote_poll: Answers<()>,
+    pub end_poll: Answers<()>,
+    pub set_expire_timer: Answers<()>,
+    pub set_typing: Answers<()>,
+    pub sync_delete: Answers<()>,
+    pub attachment: Answers<Option<Media>>,
     pub mark_read: Answers<Option<ReadSummary>>,
     pub archive_state: Answers<Vec<ArchiveState>>,
     pub archive_has_outgoing: Answers<bool>,
@@ -104,6 +113,14 @@ pub struct FakeBackend {
     pub approve_identity: Answers<()>,
     pub update_profile: Answers<Contact>,
     pub delete_attachments: Answers<()>,
+    pub archive_id: Answers<Option<String>>,
+    pub reread_archive: Answers<Vec<Message>>,
+    /// What `history` was asked, in order.
+    pub history_queries: RefCell<Vec<(ConversationId, HistoryQuery)>>,
+    /// A chat here has its pages served from these, oldest first, as an archive serves them.
+    pub archived: RefCell<BTreeMap<ConversationId, Vec<Message>>>,
+    /// The next pages of `archived` wait for these, one each.
+    pub page_gates: RefCell<VecDeque<oneshot::Receiver<()>>>,
 }
 
 impl FakeBackend {
@@ -132,6 +149,13 @@ impl FakeBackend {
             },
             react: Answers::default(),
             delete: Answers::default(),
+            pin: Answers::default(),
+            vote_poll: Answers::default(),
+            end_poll: Answers::default(),
+            set_expire_timer: Answers::default(),
+            set_typing: Answers::default(),
+            sync_delete: Answers::default(),
+            attachment: Answers::default(),
             mark_read: Answers::default(),
             archive_state: Answers::default(),
             archive_has_outgoing: Answers::default(),
@@ -147,6 +171,11 @@ impl FakeBackend {
             approve_identity: Answers::default(),
             update_profile: Answers::default(),
             delete_attachments: Answers::default(),
+            archive_id: Answers::default(),
+            reread_archive: Answers::default(),
+            history_queries: RefCell::default(),
+            archived: RefCell::default(),
+            page_gates: RefCell::default(),
         })
     }
 
@@ -242,7 +271,58 @@ impl ChatBackend for FakeBackend {
 
     async fn set_typing(&self, chat: &ConversationId, typing: bool) -> Result<()> {
         self.note(format!("typing {chat} {typing}"));
-        Ok(())
+        self.set_typing.get().await
+    }
+
+    async fn admin_delete(&self, chat: &ConversationId, message: &MessageRef) -> Result<()> {
+        self.note(format!("admin delete {chat} {}", message.id()));
+        self.delete.get().await
+    }
+
+    async fn pin(&self, pin: PinInput) -> Result<()> {
+        self.note(format!("pin {pin:?}"));
+        self.pin.get().await
+    }
+
+    async fn vote_poll(&self, vote: PollVoteInput) -> Result<()> {
+        self.note(format!(
+            "vote {} {:?} #{}",
+            vote.poll.id(),
+            vote.options,
+            vote.vote_count
+        ));
+        self.vote_poll.get().await
+    }
+
+    async fn end_poll(&self, chat: &ConversationId, sent_at: Millis) -> Result<()> {
+        self.note(format!("end poll {chat} {sent_at}"));
+        self.end_poll.get().await
+    }
+
+    async fn set_expire_timer(&self, chat: &ConversationId, seconds: u32) -> Result<()> {
+        self.note(format!("timer {chat} {seconds}"));
+        self.set_expire_timer.get().await
+    }
+
+    async fn sync_delete_for_me(
+        &self,
+        chat: &ConversationId,
+        messages: &[MessageRef],
+    ) -> Result<()> {
+        self.note(format!("delete for me {chat} {}", names(messages)));
+        self.sync_delete.get().await
+    }
+
+    /// The scripted bytes; with none scripted it fails.
+    async fn attachment(
+        &self,
+        _chat: &ConversationId,
+        attachment: &Attachment,
+        _fresh: bool,
+    ) -> Result<Media> {
+        self.note(format!("attachment {}", attachment.id));
+        let media = self.attachment.get().await?;
+        media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
     }
 
     async fn mark_read(
@@ -264,8 +344,29 @@ impl ChatBackend for FakeBackend {
         self.note(format!("acknowledge {cursor}"));
     }
 
+    async fn archive_id(&self) -> Result<Option<String>> {
+        self.note("archive id".to_owned());
+        self.archive_id.get().await
+    }
+
+    async fn reread_archive(&self, messages: &[Message]) -> Result<Vec<Message>> {
+        let ids: Vec<&str> = messages.iter().map(|m| m.id.as_str()).collect();
+        self.note(format!("reread {}", ids.join(",")));
+        self.reread_archive.get().await
+    }
+
     async fn history(&self, chat: &ConversationId, page: HistoryQuery) -> Result<HistoryPage> {
         self.note(format!("history {chat} {}", page.limit));
+        let served = self.serve(chat, &page);
+        self.history_queries.borrow_mut().push((chat.clone(), page));
+        if let Some(served) = served {
+            let gate = self.page_gates.borrow_mut().pop_front();
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            give_way().await;
+            return Ok(served);
+        }
         self.history.get().await
     }
 
@@ -346,5 +447,31 @@ impl ChatBackend for FakeBackend {
     async fn delete_attachments(&self, ids: &[String]) -> Result<usize> {
         self.note(format!("delete attachments {}", ids.join(",")));
         self.delete_attachments.get().await.map(|()| ids.len())
+    }
+}
+
+impl FakeBackend {
+    /// The page of `archived` before the query's cursor, or before its time without one.
+    fn serve(&self, chat: &ConversationId, query: &HistoryQuery) -> Option<HistoryPage> {
+        let archived = self.archived.borrow();
+        let all = archived.get(chat)?;
+        let end = query.before.as_ref().map_or(all.len(), |before| {
+            let by_cursor = before.cursor.is_some();
+            all.iter()
+                .position(|m| {
+                    if by_cursor {
+                        m.history_cursor == before.cursor
+                    } else {
+                        m.sent_at >= before.sent_at
+                    }
+                })
+                .unwrap_or(if by_cursor { 0 } else { all.len() })
+        });
+        let start = end.saturating_sub(query.limit);
+        Some(HistoryPage {
+            messages: all[start..end].to_vec(),
+            has_more_before: start > 0,
+            read_up_to: None,
+        })
     }
 }
