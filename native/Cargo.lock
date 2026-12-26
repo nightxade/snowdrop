@@ -2777,6 +2777,7 @@ dependencies = [
  "sha2",
  "snowdrop-core",
  "snowdrop-domain",
+ "snowdrop-history",
  "snowdrop-theme",
  "thiserror",
 ]
@@ -2888,6 +2889,18 @@ dependencies = [
  "url",
  "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "snowdrop-signal-cli"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "snowdrop-core",
+ "snowdrop-domain",
 ]
 
 [[package]]

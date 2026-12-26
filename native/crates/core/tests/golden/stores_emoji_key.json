@@ -1,0 +1,6 @@
+[
+{"input":"data:image/png;base64,aGVsbG8=","output":"3ce781d3ab1d65fee96552a54415d9902cf9622911ab54192015a158e18dc0e6"},
+{"input":"","output":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+{"input":"data:image/gif;base64,aGk=","output":"857706c80ed6ca46c0b3d95d78ed9c43f5c90feceb448bf2971e1158a3a7827d"},
+{"input":"é🎉","output":"457eec3d021f59e24b2e57e2bc9f0239490b4c290f4ab01820e159caa757ba93"}
+]

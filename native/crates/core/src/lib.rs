@@ -3,9 +3,11 @@
 //! All of it runs on one thread, as local futures on a [`runtime::Runtime`]. Slow work (the
 //! database, encryption, the network) happens on other threads behind the traits it calls.
 
+pub mod archive;
 pub mod backend;
 pub mod emitter;
 pub mod error;
+pub mod records;
 pub mod runtime;
 pub mod services;
 pub mod store;
@@ -13,6 +15,7 @@ pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+pub use archive::Archive;
 pub use emitter::{Emitter, Subscription};
 pub use error::{Error, ErrorKind, Outcome, Result};
 pub use runtime::Runtime;

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
 use std::rc::Rc;
+use std::task::Poll;
 use std::time::Duration;
 
 use futures_executor::{LocalPool, LocalSpawner};
@@ -127,6 +128,19 @@ impl TestRuntime {
             self.advance(Duration::from_millis(wait.unsigned_abs()));
         }
     }
+}
+
+/// Lets every other task that can go on do so first.
+pub async fn give_way() {
+    let mut gave = false;
+    std::future::poll_fn(|cx| {
+        if std::mem::replace(&mut gave, true) {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
 }
 
 /// A message in the chat `group:default`. Its place is its send time, so tests can think in that

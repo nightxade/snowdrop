@@ -16,8 +16,15 @@ async-trait = "0.1.92"
 futures-channel = "0.3.34"
 futures-executor = { version = "0.3.34", optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+icu_collator = "~2.2"
+icu_locale_core = "~2.2"
+indexmap = "2"
 serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"
 snowdrop-domain.workspace = true
+snowdrop-history = { path = "../history" }
+snowdrop-theme = { path = "../theme" }
 thiserror = "2.0.24"
 
 [dev-dependencies]
