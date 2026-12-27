@@ -1,6 +1,8 @@
 //! Writing a message.
 
 mod composer;
+mod editor;
+mod link;
 mod marks;
 mod mentions;
 mod names;
@@ -10,6 +12,8 @@ mod trigger;
 mod writing;
 
 pub use composer::{Answers, Around, Composer, Escaped};
+pub use editor::{EditGuard, Editor};
+pub use link::{FoundLink, Link, LinkCard, LinkPicture};
 pub use marks::{Mark, Replace};
 pub use mentions::{Edit, Written};
 pub use names::search as emoji_named;

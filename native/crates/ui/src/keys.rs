@@ -62,7 +62,7 @@ fn is_letter(key: gdk::Key, held: gdk::ModifierType) -> bool {
     (held - shift).is_empty() && letter.is_some_and(|c| !c.is_control() && c != ' ')
 }
 
-fn is_text_field(widget: &gtk::Widget) -> bool {
+pub fn is_text_field(widget: &gtk::Widget) -> bool {
     widget.is::<gtk::Text>() || widget.is::<gtk::TextView>()
 }
 

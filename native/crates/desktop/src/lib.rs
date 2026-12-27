@@ -6,6 +6,7 @@ mod config;
 mod connection;
 mod error;
 mod feed;
+mod link_previews;
 mod transport;
 mod worker;
 
@@ -13,5 +14,6 @@ pub use config::ConfigFolder;
 pub use connection::SignalCli;
 pub use error::to_core;
 pub use feed::{Feed, Notice, Reports, reports};
+pub use link_previews::FromTheWeb;
 pub use transport::ShellTransport;
 pub use worker::Worker;

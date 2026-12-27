@@ -18,6 +18,7 @@ use super::Here;
 use super::bar::{Bar, Opens, is_quick_delete};
 use super::files::Settled;
 use crate::emoji;
+use crate::keys::is_text_field;
 use crate::menu::{self, Menu};
 use crate::popover::At;
 use crate::style::Mark;
@@ -107,6 +108,10 @@ impl AtHand {
                 }
             }
         }))
+    }
+
+    pub fn has_focus_inside(&self) -> bool {
+        self.0.has_focus_inside()
     }
 
     /// Gives the focus from something in the message to the message.
@@ -403,7 +408,7 @@ impl Inner {
                 let row: &gtk::Widget = this.row.upcast_ref();
                 std::iter::successors(Some(on), gtk::Widget::parent)
                     .take_while(|widget| widget != row)
-                    .any(|widget| is_control(&widget))
+                    .any(|widget| is_control(&widget) || is_text_field(&widget))
             });
             if !on_control && let Some(id) = this.id() {
                 this.here.rows.focus(&id);

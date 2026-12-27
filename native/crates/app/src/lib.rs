@@ -30,6 +30,7 @@ use snowdrop_core::services::groups::GroupService;
 use snowdrop_core::services::history::HistoryService;
 use snowdrop_core::services::history_import::HistoryImportService;
 use snowdrop_core::services::identities::IdentityService;
+use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::message_requests::MessageRequestService;
 use snowdrop_core::services::notifications::{Boost, Desktop, NotificationService};
 use snowdrop_core::services::profile::ProfileService;
@@ -67,6 +68,8 @@ pub struct Parts {
     pub connections: Rc<[Box<dyn Connection>]>,
     /// Shows notifications.
     pub desktop: Rc<dyn Desktop>,
+    /// Previews of the links the user writes, where they can be made.
+    pub link_previews: Option<Rc<dyn LinkPreviews>>,
     /// What plugins do to messages on their way out.
     pub pipeline: Rc<dyn DraftPipeline>,
     /// Why a plugin finds a message important.
@@ -82,7 +85,7 @@ impl fmt::Debug for Parts {
 }
 
 impl Parts {
-    /// Without plugins, and the history on a thread of its own.
+    /// Without plugins and link previews, and the history on a thread of its own.
     pub fn new(
         runtime: Runtime,
         records: Rc<dyn Records>,
@@ -96,6 +99,7 @@ impl Parts {
             config,
             connections,
             desktop,
+            link_previews: None,
             pipeline: Rc::new(Unchanged),
             boost: Box::new(|_| None),
             archive: Archive::on_a_thread,
@@ -121,6 +125,7 @@ pub struct Snowdrop {
     pub identities: IdentityService,
     pub profile: ProfileService,
     pub notifications: Rc<NotificationService>,
+    pub link_previews: Option<Rc<dyn LinkPreviews>>,
 
     app: Rc<App>,
     records: Rc<dyn Records>,
@@ -158,6 +163,7 @@ impl Snowdrop {
             config,
             connections,
             desktop,
+            link_previews,
             pipeline,
             boost,
             archive,
@@ -235,6 +241,7 @@ impl Snowdrop {
             identities: services.identities,
             profile: ProfileService::new(Rc::clone(&app)),
             notifications: services.notifications,
+            link_previews,
             beside: services.beside,
             app,
             records,

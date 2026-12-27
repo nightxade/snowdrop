@@ -3306,6 +3306,7 @@ name = "snowdrop-desktop"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "futures-channel",
  "futures-util",
  "log",

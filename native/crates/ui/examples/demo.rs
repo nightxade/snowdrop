@@ -4,6 +4,7 @@
 //! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
 //! Lucía and Marlowe, whom the user does not know, sent some, and with `cards` stickers and links.
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
+//! With `previews` the links the user writes get one.
 //! It is always the same afternoon: the demo makes up its messages from the time.
 
 use std::cell::OnceCell;
@@ -15,9 +16,10 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
-use snowdrop_core::backend::{Media, OutgoingPoll};
+use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::records::MemoryRecords;
 use snowdrop_core::runtime::Platform;
+use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::services::send::OutgoingDraft;
 use snowdrop_core::stores::conversations::compute_unread;
@@ -75,6 +77,29 @@ impl Desktop for Silent {
     }
 
     fn close(&self, _: &str) {}
+}
+
+/// Previews of links, which are looked up nowhere.
+struct MadeUp;
+
+impl LinkPreviews for MadeUp {
+    fn fetch(&self, url: &str) -> LocalBoxFuture<'static, Option<OutgoingPreview>> {
+        let drawing = picture("preview", (64, 64), 200);
+        let drawing = data_url::decode(&drawing.url.expect("it is in its address"));
+        let found = drawing.map(|drawing| OutgoingPreview {
+            url: url.to_owned(),
+            title: "The route along the river".to_owned(),
+            description: Some("Twelve miles, mostly flat.".to_owned()),
+            image: Some(OutgoingFile {
+                name: "preview".to_owned(),
+                content_type: drawing.content_type,
+                data: FileData::Memory(drawing.bytes),
+                size: Some((64, 64)),
+                voice_note: false,
+            }),
+        });
+        Box::pin(std::future::ready(found))
+    }
 }
 
 fn is_asked_for(what: &str) -> bool {
@@ -364,13 +389,17 @@ fn main() -> glib::ExitCode {
             ..snowdrop_demo::Options::default()
         });
         let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(demo)]);
-        let app = Snowdrop::new(Parts::new(
+        let parts = Parts::new(
             runtime.clone(),
             Rc::new(MemoryRecords::default()),
             Rc::new(MemoryConfig::default()),
             connections,
             Rc::new(Silent),
-        ));
+        );
+        let app = Snowdrop::new(Parts {
+            link_previews: is_asked_for("previews").then(|| Rc::new(MadeUp) as _),
+            ..parts
+        });
         let app = Rc::new(app.expect("the demo opens"));
         // Nothing arrives by itself, so that a journey finds the list as it left it.
         app.stores

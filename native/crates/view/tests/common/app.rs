@@ -11,6 +11,7 @@ use snowdrop_core::archive::Archive;
 use snowdrop_core::backend::Feature;
 use snowdrop_core::error::Result;
 use snowdrop_core::records::{MemoryRecords, Schema, load};
+use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::stores::spaces::{RailEntry, Space, SpaceId, SpacesSchema};
 use snowdrop_core::testing::{FakeBackend, MemoryConfig, TestRuntime};
@@ -59,10 +60,21 @@ pub fn app_of(
     spaces: &Value,
     features: impl IntoIterator<Item = Feature>,
 ) -> (Rc<Snowdrop>, Rc<FakeBackend>) {
+    app_with(time, spaces, features, None)
+}
+
+/// The same, where links are looked up like this.
+pub fn app_with(
+    time: &TestRuntime,
+    spaces: &Value,
+    features: impl IntoIterator<Item = Feature>,
+    link_previews: Option<Rc<dyn LinkPreviews>>,
+) -> (Rc<Snowdrop>, Rc<FakeBackend>) {
     let backend = FakeBackend::new(me(), features);
     let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(Fake(Rc::clone(&backend)))]);
     let parts = Parts {
         archive: |history| Ok(Archive::here(history)),
+        link_previews,
         ..Parts::new(
             time.runtime.clone(),
             Rc::new(MemoryRecords::default()),

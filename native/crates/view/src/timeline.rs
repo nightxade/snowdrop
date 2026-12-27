@@ -181,7 +181,7 @@ impl OpenChat {
         let message = window.message(id)?;
         let may = inner.app.permissions(message);
         let look = inner.look();
-        Some(MessageRow::of(
+        let row = MessageRow::of(
             &look,
             &inner.dates,
             window,
@@ -189,7 +189,13 @@ impl OpenChat {
             &may,
             inner.app.app().can(Feature::Stickers),
             opens,
-        ))
+        );
+        let ui = inner.app.stores.ui.get();
+        let editing = ui.editing().filter(|editing| editing.message == *id);
+        Some(match editing {
+            Some(editing) => row.edited_in(editing.session),
+            None => row,
+        })
     }
 
     pub fn system(&self, id: &MessageId) -> Option<SystemRow> {

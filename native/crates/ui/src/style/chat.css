@@ -1214,7 +1214,8 @@ button.link-card:hover {
   transition: box-shadow var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
-.composer-shell[data-reply] .composer-box {
+.composer-shell[data-reply] .composer-box,
+.composer-shell[data-link] .composer-box {
   border-radius: 0 0 var(--snowdrop-radius-md) var(--snowdrop-radius-md);
 }
 
@@ -1313,6 +1314,99 @@ button.link-card:hover {
     opacity: 1;
     transform: translateY(-2px);
   }
+}
+
+.link-bar {
+  gap: var(--snowdrop-space-3);
+  min-height: calc(36px - 2 * var(--snowdrop-space-2));
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-3) var(--snowdrop-space-2)
+    var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-md) var(--snowdrop-radius-md) 0 0;
+  background: var(--snowdrop-bg-elevated);
+}
+
+.composer-shell[data-reply] .link-bar {
+  border-radius: 0;
+}
+
+.link-bar-place {
+  gap: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-muted);
+}
+
+.link-bar-fetching {
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.link-bar-picture {
+  min-width: 32px;
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.link-bar-icon {
+  color: var(--snowdrop-accent-text);
+}
+
+.link-bar-host {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.link-bar-title {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.link-bar .remove:hover {
+  background: var(--snowdrop-danger);
+  color: var(--snowdrop-text-on-danger);
+}
+
+/* The editor of a message. */
+
+.message-editor {
+  gap: var(--snowdrop-space-2);
+  margin: var(--snowdrop-space-1) 0 var(--snowdrop-space-2);
+}
+
+.message-editor .link-bar {
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.editor-box {
+  padding: 6px var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+}
+
+.editor-box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border-strong);
+}
+
+.editor-problem {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.editor-hint {
+  gap: 0.3em;
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.editor-link {
+  color: var(--snowdrop-text-link);
+}
+
+.editor-link:hover {
+  text-decoration: underline;
 }
 
 /* What is offered for what is typed. */

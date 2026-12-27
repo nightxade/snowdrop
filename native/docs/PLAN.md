@@ -71,9 +71,9 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker
       (`crates/ui/src/emoji.rs`), and the dialogs to delete, pin and end a poll and with its details. Videos
       play in the viewer (`crates/player`). Voice notes play one after the other, with a bar over the chat. Polls, stickers with their packs, and the cards of links are there.
-      Messages are written, with mentions, emoji, answers and drafts, and requests are answered (`crates/view/src/compose`,
+      Messages are written, with mentions, emoji, answers and drafts, edited in their place, sent with a preview of their link, and requests are answered (`crates/view/src/compose`,
       `crates/ui/src/chat/foot`).
-      Missing: editing a message, sending files, stickers, polls, voice notes and link cards, a video over the whole screen, pictures of custom emoji, forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
+      Missing: sending files, stickers, polls and voice notes, a video over the whole screen, pictures of custom emoji, forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the

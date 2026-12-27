@@ -57,6 +57,15 @@ fn is_wide(picture: &Attachment) -> bool {
     })
 }
 
+/// "example.com", without the "www." before it.
+pub(crate) fn shown_host(url: &str) -> String {
+    let host = host(url).unwrap_or_else(|| url.to_owned());
+    match host.split_at_checked(4) {
+        Some((start, rest)) if start.eq_ignore_ascii_case("www.") => rest.to_owned(),
+        _ => host,
+    }
+}
+
 impl Preview {
     /// Only one whose address is still in the text: an edit may have taken it out, and what the
     /// card opens must be what the reader sees.
@@ -66,16 +75,11 @@ impl Preview {
         if message.deleted || !links.any(|link| link.href == preview.url) {
             return None;
         }
-        let host = host(&preview.url).unwrap_or_else(|| preview.url.clone());
-        let is_www = |start: &str| start.eq_ignore_ascii_case("www.");
         let held = is_held(look, &message.conversation_id, &message.author_id);
         let words = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
         Some(Self {
             url: preview.url.clone(),
-            host: match host.split_at_checked(4) {
-                Some((start, rest)) if is_www(start) => rest.to_owned(),
-                _ => host,
-            },
+            host: shown_host(&preview.url),
             title: words(&preview.title),
             description: words(&preview.description),
             picture: preview.image.as_ref().map(|picture| {

@@ -1,9 +1,7 @@
 //! What stands below the messages of the open chat.
 
 mod composer;
-mod field;
 mod request;
-mod suggestions;
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};

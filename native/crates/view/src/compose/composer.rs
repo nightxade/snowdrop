@@ -15,6 +15,7 @@ use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::text::trim;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
+use super::link::Link;
 use super::mentions::Written;
 use super::quote::quote_of;
 use super::writing::Writing;
@@ -69,6 +70,7 @@ pub enum Escaped {
 pub struct Composer {
     pub around: Store<Around>,
     pub writing: Rc<Writing>,
+    pub link: Rc<Link>,
     /// Something was sent, or could not be: the end of the chat is where that shows.
     pub went: Emitter<()>,
     inner: Rc<Inner>,
@@ -79,6 +81,7 @@ struct Inner {
     app: Rc<Snowdrop>,
     chat: ConversationId,
     writing: Rc<Writing>,
+    link: Rc<Link>,
     error: Store<Option<String>>,
     went: Emitter<()>,
 }
@@ -102,11 +105,12 @@ impl Composer {
             let text = local.draft(&chat).to_owned();
             Written::of(text, local.draft_mentions(&chat))
         };
-        let writing = Writing::new(app, chat.clone(), order, written);
+        let writing = Rc::new(Writing::new(app, chat.clone(), order, written));
         let inner = Rc::new(Inner {
             app: Rc::clone(app),
             chat,
-            writing: Rc::new(writing),
+            link: Rc::new(Link::new(app, &writing)),
+            writing,
             error: Store::new(None),
             went: Emitter::default(),
         });
@@ -116,6 +120,7 @@ impl Composer {
         Self {
             around,
             writing: Rc::clone(&inner.writing),
+            link: Rc::clone(&inner.link),
             went: inner.went.clone(),
             inner,
             _watching: watching,
@@ -190,6 +195,8 @@ impl Composer {
         let draft = OutgoingDraft {
             mentions,
             quote: answers.as_deref().map(quote_of),
+            // Before the text goes, and the preview with it.
+            preview: this.link.found(),
             ..OutgoingDraft::text(this.chat.clone(), text)
         };
         let before = this.writing.replace(Written::default());

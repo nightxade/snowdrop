@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait = "0.1.92"
+base64 = "0.22"
 futures-channel = "0.3.34"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 log = "0.4"

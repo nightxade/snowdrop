@@ -11,6 +11,7 @@ use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 
 use super::Here;
 use super::at_hand::AtHand;
+use super::editor::Editor;
 use super::files::FileList;
 use super::lines::gutter;
 use super::poll::PollCard;
@@ -35,6 +36,9 @@ pub struct Message {
     gutter: gtk::Box,
     /// The part of it that is made again when anything changes.
     body: gtk::Box,
+    /// The editor is in it while the message is edited: it stays while the rest is made again.
+    writing: gtk::Box,
+    editor: RefCell<Option<Editor>>,
     preview: PreviewCard,
     files: FileList,
     sticker: StickerCard,
@@ -54,6 +58,8 @@ impl Message {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let reactions = Reactions::new(here);
         content.append(&body);
+        let writing = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&writing);
         let parts = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["message-parts"])
@@ -93,6 +99,8 @@ impl Message {
             quote_shown: RefCell::default(),
             gutter,
             body,
+            writing,
+            editor: RefCell::default(),
             preview,
             files,
             sticker,
@@ -146,6 +154,7 @@ impl Message {
             }
         }
         self.said(&now);
+        self.edit(&now);
         if let Some(notes) = self.notes(&now) {
             self.body.append(&notes);
         }
@@ -166,8 +175,12 @@ impl Message {
         }
     }
 
+    /// Unless the user is writing in it.
     pub fn grab_focus(&self) {
-        self.row.grab_focus();
+        let is_edited = self.editor.borrow().is_some();
+        if !is_edited || !self.at_hand.has_focus_inside() {
+            self.row.grab_focus();
+        }
     }
 
     fn said(&self, now: &MessageRow) {
@@ -190,6 +203,7 @@ impl Message {
                     .build();
                 self.body.append(&deleted);
             }
+            Said::Editing(_) => {}
             Said::Nothing => {
                 if now.pending {
                     let mark = pending_mark();
@@ -197,6 +211,42 @@ impl Message {
                     self.body.append(&mark);
                 }
             }
+        }
+    }
+
+    /// Opens its editor, or closes it.
+    fn edit(&self, now: &MessageRow) {
+        let Said::Editing(session) = now.said else {
+            if self.editor.borrow().is_some() {
+                // It may still have the focus, if there was nothing left to edit.
+                if self.at_hand.has_focus_inside() {
+                    self.at_hand.leave();
+                }
+                let editor = self.editor.take();
+                if let Some(editor) = editor {
+                    self.writing.remove(&editor.root);
+                }
+            }
+            return;
+        };
+        let is_there = self
+            .editor
+            .borrow()
+            .as_ref()
+            .is_some_and(|e| e.id == now.id);
+        if !is_there {
+            let app = &self.here.context.app;
+            let Some(message) = app.message(&self.here.chat, &now.id) else {
+                return;
+            };
+            let editor = Editor::new(&self.here, &message);
+            self.writing.append(&editor.root);
+            if let Some(before) = self.editor.replace(Some(editor)) {
+                self.writing.remove(&before.root);
+            }
+        }
+        if let Some(editor) = &*self.editor.borrow() {
+            editor.begin(session);
         }
     }
 

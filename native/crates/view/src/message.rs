@@ -4,6 +4,7 @@ use std::fmt;
 
 use snowdrop_core::stores::messages::Window;
 use snowdrop_core::stores::privacy::effective_privacy;
+use snowdrop_core::stores::ui::EditSession;
 use snowdrop_domain::attachments::describe_quoted;
 use snowdrop_domain::color::initials_for;
 use snowdrop_domain::ids::{ContactId, MessageId, Millis};
@@ -73,6 +74,8 @@ pub struct MessageRow {
 pub enum Said {
     Nothing,
     Text(Body),
+    /// It is being edited.
+    Editing(EditSession),
     /// It was deleted, and this says by whom.
     Deleted(String),
 }
@@ -179,6 +182,14 @@ impl MessageRow {
             ""
         };
         format!("{}, {}{edited}", self.name, self.clock)
+    }
+
+    /// The editor takes the place of what the message says, and of all about that.
+    pub(crate) fn edited_in(mut self, session: EditSession) -> Self {
+        self.said = Said::Editing(session);
+        self.preview = None;
+        self.problems = Problems::default();
+        self
     }
 }
 

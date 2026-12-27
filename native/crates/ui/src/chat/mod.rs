@@ -2,6 +2,7 @@
 
 mod at_hand;
 mod bar;
+mod editor;
 mod empty;
 mod files;
 mod foot;
@@ -16,8 +17,9 @@ mod reactions;
 mod start;
 mod sticker;
 mod text;
+mod writing;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
@@ -29,7 +31,7 @@ use snowdrop_core::commands::{
     Command, DuplicateCommand, core_ids as ids, default_keybind, navigation_ids as navigation,
 };
 use snowdrop_core::list::Entry;
-use snowdrop_core::stores::ui::{DeleteFor, Ui};
+use snowdrop_core::stores::ui::{DeleteFor, EditSession, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::context::Context;
@@ -45,6 +47,8 @@ struct Here {
     context: Context,
     chat: ConversationId,
     rows: Rc<dyn Rows>,
+    /// The edit whose editor had the focus.
+    edited: Rc<Cell<Option<EditSession>>>,
 }
 
 /// The messages of the open chat, for what is not the list of them.

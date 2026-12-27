@@ -6,8 +6,8 @@ use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_view::compose::{Around, Composer as Model, Escaped};
 
-use super::field::{Field, Press};
 use crate::chat::Here;
+use crate::chat::writing::{Field, LinkBar, Press};
 use crate::emoji;
 use crate::icon::Shape;
 use crate::parts::{color_class, icon_button, set_expanded};
@@ -28,10 +28,11 @@ pub struct Composer {
 struct Inner {
     here: Here,
     model: Model,
-    field: Field,
+    field: Rc<Field>,
     shell: gtk::Box,
     error: gtk::Label,
     reply: ReplyBar,
+    _preview: LinkBar,
     emoji: gtk::Button,
     typing: Typing,
 }
@@ -106,7 +107,7 @@ impl Composer {
             .css_classes(["composer-box"])
             .build();
         space.append(&line);
-        let field = Field::new(context, &model.writing, &space, TALLEST);
+        let field = Rc::new(Field::new(context, &model.writing, &space, TALLEST));
         field.root.hook("composer-input");
         let emoji = icon_button(Shape::Smile, "Emoji", "composer-button");
         emoji.set_valign(gtk::Align::End);
@@ -118,6 +119,13 @@ impl Composer {
             .css_classes(["composer-shell"])
             .build();
         shell.append(&reply.root);
+        let back = Rc::downgrade(&field);
+        let preview = LinkBar::new(context, &model.link, move || {
+            if let Some(field) = back.upgrade() {
+                field.focus();
+            }
+        });
+        shell.append(&preview.root);
         shell.append(&space);
         let error = gtk::Label::builder()
             .css_classes(["composer-error"])
@@ -141,6 +149,7 @@ impl Composer {
             shell,
             error,
             reply,
+            _preview: preview,
             emoji,
             typing,
         });
@@ -153,11 +162,15 @@ impl Composer {
         });
         let rows = Rc::clone(&here.rows);
         let went = inner.model.went.subscribe(move |()| rows.go_to_latest());
+        let marked = inner.shell.clone();
+        let linked = inner.model.link.card.watch(Option::is_some, move |shown| {
+            marked.mark("link", *shown);
+        });
         // Drawn first above, when there was no one to upgrade to.
         Self {
             root,
             inner,
-            _watching: vec![around, went],
+            _watching: vec![around, went, linked],
         }
     }
 

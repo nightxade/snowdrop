@@ -13,6 +13,7 @@ use snowdrop_core::stores::ui::{ToastKind, Ui};
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_list::{Align, List, RowKey};
+use snowdrop_view::compose::EditGuard;
 use snowdrop_view::{
     Announcer, Around, Divider, Goal, Line, OpenChat, Opening, Pills, Position, Reading, Shows,
     Start, began_to_send, pages_wanted,
@@ -40,6 +41,7 @@ pub struct Pane {
     pub root: gtk::Overlay,
     inner: Rc<Inner>,
     _announcer: Announcer,
+    _guard: EditGuard,
     _watching: Vec<Subscription>,
 }
 
@@ -92,6 +94,7 @@ impl Pane {
                     context: context.clone(),
                     chat: id.clone(),
                     rows: Rc::new(inner.clone()),
+                    edited: Rc::default(),
                 },
                 chat: OpenChat::new(app, Rc::clone(&context.dates), id.clone()),
                 drawn: RefCell::default(),
@@ -167,6 +170,7 @@ impl Pane {
             root,
             inner,
             _announcer: announcer,
+            _guard: EditGuard::new(app, id),
             _watching: vec![changed, scaled, pills, writing],
         }
     }

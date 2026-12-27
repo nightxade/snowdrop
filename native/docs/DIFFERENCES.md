@@ -62,6 +62,7 @@ These are in both. Changing one is a decision of its own.
 - When a voice note ends, the next one of a stranger's does not start before the user has let it in; on the web it is
   fetched. The waveform is drawn for any note up to 15 minutes, however large. A sound file has the app's own controls.
 - The bars of a poll jump to their new length; on the web they glide.
+- An edit that is saved late no longer closes the editor the user opened on another message meanwhile.
 - "@Sam" picked from the list stays a mention when more is typed after it, even where that spells another name.
 - When a request can't be deleted, its dialog says so and stays open; on the web the dialog closes and the bar says it.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.

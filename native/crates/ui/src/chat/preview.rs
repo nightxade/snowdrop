@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use snowdrop_pictures::Room;
-use snowdrop_view::{File, FileState, MessageRow, Preview, PreviewPicture};
+use snowdrop_view::{Attached, File, FileState, MessageRow, Preview, PreviewPicture};
 
 use super::Here;
 use super::files::Settled;
@@ -62,7 +62,10 @@ impl PreviewCard {
 }
 
 fn card(context: &Context, preview: &Preview) -> (gtk::Widget, Option<Banner>) {
-    let banner = preview.picture.as_ref().map(|p| Banner::new(context, p));
+    let banner = preview
+        .picture
+        .as_ref()
+        .map(|picture| of_card(context, picture));
     let is_wide = preview.picture.as_ref().is_some_and(|p| p.wide);
     let way = if is_wide {
         gtk::Orientation::Vertical
@@ -131,8 +134,23 @@ fn words(preview: &Preview) -> gtk::Box {
     words
 }
 
-/// The picture on the card. Its place stays blank where there is none to be had.
-struct Banner(Rc<Inner>);
+fn of_card(context: &Context, of: &PreviewPicture) -> Banner {
+    let (wide, high) = of.size;
+    // Across all of the card, or as it is and beside the words.
+    let size = if of.wide {
+        (WIDTH, (WIDTH * high / wide).max(1))
+    } else {
+        of.size
+    };
+    let banner = Banner::new(context, "link-picture", &of.file, size);
+    if !of.wide {
+        banner.root().set_valign(gtk::Align::Center);
+    }
+    banner
+}
+
+/// The picture of a link. Its place stays blank where there is none to be had.
+pub struct Banner(Rc<Inner>);
 
 struct Inner {
     root: gtk::Box,
@@ -144,16 +162,8 @@ struct Inner {
 }
 
 impl Banner {
-    fn new(context: &Context, of: &PreviewPicture) -> Self {
-        let (root, plan) = Planned::parent("link-picture");
-        let (wide, high) = of.size;
-        // Across all of the card, or as it is and beside the words.
-        let size = if of.wide {
-            (WIDTH, (WIDTH * high / wide).max(1))
-        } else {
-            root.set_valign(gtk::Align::Center);
-            of.size
-        };
+    pub fn new(context: &Context, class: &str, of: &Attached, size: (u32, u32)) -> Self {
+        let (root, plan) = Planned::parent(class);
         root.set_overflow(gtk::Overflow::Hidden);
         plan.set_plan(Plan::Alone(size.0, size.1), context.scale());
         let picture = Picture::new(gtk::ContentFit::Cover);
@@ -166,7 +176,7 @@ impl Banner {
             file: RefCell::default(),
         });
         let changed = Rc::downgrade(&inner);
-        let file = context.files.show(&of.file, &of.file.files[0], move || {
+        let file = context.files.show(of, &of.files[0], move || {
             if let Some(this) = changed.upgrade() {
                 this.draw();
             }
@@ -174,6 +184,10 @@ impl Banner {
         inner.file.replace(Some(file));
         inner.draw();
         Self(inner)
+    }
+
+    pub fn root(&self) -> &gtk::Box {
+        &self.0.root
     }
 }
 
