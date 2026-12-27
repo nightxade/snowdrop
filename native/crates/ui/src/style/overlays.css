@@ -304,6 +304,11 @@
   gap: var(--snowdrop-space-4);
 }
 
+.emoji-card-picture {
+  min-width: 48px;
+  min-height: 48px;
+}
+
 /* Nothing moves when the picture comes. */
 .emoji-card-preview {
   min-width: 48px;
@@ -345,4 +350,96 @@
 .emoji-card-error {
   color: var(--snowdrop-danger);
   font-size: var(--snowdrop-font-size-sm);
+}
+
+/* The user's own emoji, beside the others in the picker. */
+.emoji-modes {
+  padding: var(--snowdrop-space-3);
+  border-bottom: 1px solid var(--snowdrop-border);
+  gap: var(--snowdrop-space-2);
+}
+
+.emoji-modes .button[data-active] {
+  background: var(--snowdrop-bg-active);
+}
+
+.own-emoji {
+  padding: var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-3);
+}
+
+.own-emoji-input {
+  padding: var(--snowdrop-space-3);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.own-emoji-input:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
+.own-emoji-item {
+  margin: 0 var(--snowdrop-space-2) var(--snowdrop-space-2) 0;
+}
+
+.own-emoji-one {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px;
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.own-emoji-picture {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.own-emoji-one:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.own-emoji-text {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.own-emoji-remove {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+}
+
+.own-emoji-remove:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+.own-emoji-form,
+.own-emoji-line {
+  gap: var(--snowdrop-space-2);
+}
+
+.own-emoji-error {
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.own-emoji-question {
+  padding: var(--snowdrop-space-5);
+  gap: var(--snowdrop-space-4);
+}
+
+.own-emoji-answers {
+  gap: var(--snowdrop-space-3);
+}
+
+.own-emoji-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
 }

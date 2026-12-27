@@ -123,3 +123,105 @@ fn an_emoji_in_a_message_is_reached_with_the_keys() {
     app.display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(TAKE, |all| all[2].focused);
 }
+
+const FIELD: &str = ".composer-text";
+const OWN: &str = ".own-emoji-one";
+
+/// Goes to the user's own emoji in the picker.
+fn own_emoji(app: &mut snowdrop_journey::App<'_>) {
+    app.click(".composer-emoji").unwrap();
+    let modes = app.wait_until(".emoji-modes .button", |modes| {
+        modes.len() == 2 && modes[1].height > 1.0
+    });
+    app.click_on(&modes[1], Button::Left).unwrap();
+    app.wait_until(OWN, |all| all.len() == 2 && all[1].height > 1.0);
+}
+
+#[test]
+fn ones_own_emoji_are_in_the_picker() {
+    let display = Display::start(1024, 768).unwrap();
+    let mut app = demo_with(&display, &["emoji"]);
+    open(&mut app, "Lucía Fenwick");
+    own_emoji(&mut app);
+    app.wait_until(".own-emoji-one .image.data-shown", |all| all.len() == 1);
+    picture(&mut app, "own-emoji.png");
+    // No larger than its place, nor the page than the picker is without it.
+    let images = app.find(".own-emoji-one .image").unwrap();
+    assert!((images[0].width - 36.0 * 0.9).abs() < 2.0);
+    let search = app.find(".sd-own-emoji-search").unwrap();
+    assert!(search[0].width < 352.0 * 0.9);
+    app.click(".sd-own-emoji-search").unwrap();
+    app.display.type_text("shr").unwrap();
+    let left = app.wait_until(OWN, |all| all.len() == 1);
+    app.click_on(&left[0], Button::Left).unwrap();
+    app.wait_until(".emoji-picker", <[_]>::is_empty);
+    app.wait_until(FIELD, |field| {
+        texts(field) == ["¯\\_(ツ)_/¯ "] && field[0].focused
+    });
+}
+
+#[test]
+fn an_emoji_is_added_and_removed_in_the_picker() {
+    let display = Display::start(1024, 768).unwrap();
+    let mut app = demo_with(&display, &["emoji"]);
+    open(&mut app, "Lucía Fenwick");
+    own_emoji(&mut app);
+    app.click(".sd-own-emoji-name").unwrap();
+    app.display.type_text("Sun").unwrap();
+    let add = ".sd-own-emoji-add";
+    app.wait_until(add, |add| add.len() == 1 && add[0].enabled);
+    app.click(add).unwrap();
+    app.wait_until(OWN, |all| all.len() == 3);
+    // A name that is there is refused.
+    app.click(".sd-own-emoji-name").unwrap();
+    app.display.type_text("sun").unwrap();
+    app.wait_until(add, |add| add[0].enabled);
+    app.click(add).unwrap();
+    let taken = "That name is already in your collection. Choose another.";
+    app.wait_until(".own-emoji-error", |error| texts(error) == [taken]);
+    // Another as text, which has a field of its own.
+    let kinds = app.find(".segment").unwrap();
+    app.click_on(&kinds[1], Button::Left).unwrap();
+    app.wait_until(".own-emoji-error", <[_]>::is_empty);
+    app.wait_until(add, |add| !add[0].enabled);
+    app.click(".sd-own-emoji-name").unwrap();
+    app.display.type_text("ny").unwrap();
+    let text = ".sd-own-emoji-text";
+    app.click(text).unwrap();
+    app.display.type_text("(:").unwrap();
+    app.wait_until(add, |add| add[0].enabled);
+    picture(&mut app, "own-emoji-text.png");
+    app.click(add).unwrap();
+    app.wait_until(OWN, |all| all.len() == 4);
+
+    app.click(".sd-own-emoji-manage").unwrap();
+    let remove = ".own-emoji-remove";
+    let all = app.wait_until(remove, |all| all.len() == 4 && all[3].width > 1.0);
+    app.click_on(&all[0], Button::Left).unwrap();
+    // It asks, and starts on the answer that changes nothing.
+    let answers = ".own-emoji-question .button";
+    app.wait_until(answers, |answers| answers.len() == 2 && answers[0].focused);
+    picture(&mut app, "own-emoji-remove.png");
+    app.display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    let all = app.wait_until(remove, |all| all.len() == 4 && all[0].focused);
+    app.click_on(&all[0], Button::Left).unwrap();
+    let answers = app.wait_until(answers, |answers| answers.len() == 2 && answers[0].focused);
+    app.click_on(&answers[1], Button::Left).unwrap();
+    app.wait_until(remove, |all| all.len() == 3);
+    app.wait_until(".sd-own-emoji-search", |search| search[0].focused);
+}
+
+#[test]
+fn ones_own_emoji_are_offered_with_their_pictures() {
+    let display = Display::start(1024, 768).unwrap();
+    let mut app = demo_with(&display, &["emoji"]);
+    open(&mut app, "Lucía Fenwick");
+    app.click(FIELD).unwrap();
+    app.display.type_text(":wav").unwrap();
+    app.wait_until(".suggestion .image.data-shown", |images| {
+        images.len() == 1 && (images[0].width - 20.0 * 0.9).abs() < 2.0
+    });
+    picture(&mut app, "suggested-emoji.png");
+    app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(FIELD, |field| texts(field) == [":wave:"]);
+}

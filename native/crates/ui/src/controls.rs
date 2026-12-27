@@ -200,6 +200,8 @@ pub struct Line {
     hint: gtk::Label,
     /// It is being drawn: that is not the user.
     drawing: Rc<Cell<bool>>,
+    /// GTK is still at what was typed.
+    typing: Rc<Cell<bool>>,
 }
 
 impl Line {
@@ -228,34 +230,41 @@ impl Line {
             text,
             hint,
             drawing: Rc::default(),
+            typing: Rc::default(),
         }
     }
 
     pub fn on_change(&self, changed: impl Fn(&str) + 'static) {
-        let drawing = Rc::clone(&self.drawing);
+        let (drawing, typing) = (Rc::clone(&self.drawing), Rc::clone(&self.typing));
         self.text.connect_text_notify(move |text| {
             if !drawing.get() {
+                typing.set(true);
                 changed(&text.text());
+                typing.set(false);
             }
         });
     }
 
     /// Shows `now`, which is what was typed or what is left of it.
     pub fn set_text(&self, now: &str) {
-        if self.text.text() == now {
+        let before = self.text.text();
+        if before == now {
             return;
         }
         let (text, now) = (self.text.clone(), now.to_owned());
         let drawing = Rc::clone(&self.drawing);
         let set = move || {
+            // More was typed meanwhile, and what is left of that is on its way.
+            if text.text() != before {
+                return;
+            }
             let at = text.position();
             drawing.set(true);
             text.set_text(&now);
             drawing.set(false);
             text.set_position(at);
         };
-        if self.text.is_focus() {
-            // Not while GTK is still at what was typed.
+        if self.typing.get() {
             glib::idle_add_local_once(set);
         } else {
             set();
@@ -361,4 +370,41 @@ pub fn hue_picker(
     root.append(&heading("Colour"));
     root.append(&line);
     root
+}
+
+/// One of a few, side by side. The arrows go from one to the next, and take it.
+pub fn segments<T: Copy + PartialEq + 'static>(
+    label: &str,
+    choices: &[(T, &str)],
+    current: T,
+    picked: impl Fn(T) + 'static,
+) -> gtk::Box {
+    let line = gtk::Box::builder()
+        .css_classes(["segmented"])
+        .accessible_role(gtk::AccessibleRole::RadioGroup)
+        .build();
+    name(&line, label);
+    let picked = Rc::new(picked);
+    let mut first: Option<gtk::CheckButton> = None;
+    for &(value, label) in choices {
+        let says = gtk::Label::builder().label(label).hexpand(true).build();
+        let choice = gtk::CheckButton::builder()
+            .child(&says)
+            .css_classes(["segment"])
+            .active(value == current)
+            .build();
+        choice.mark("checked", value == current);
+        name(&choice, label);
+        choice.set_group(first.as_ref());
+        first.get_or_insert_with(|| choice.clone());
+        let picked = Rc::clone(&picked);
+        choice.connect_toggled(move |choice| {
+            choice.mark("checked", choice.is_active());
+            if choice.is_active() {
+                picked(value);
+            }
+        });
+        line.append(&choice);
+    }
+    line
 }

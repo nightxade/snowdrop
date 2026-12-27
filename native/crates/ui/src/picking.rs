@@ -1,29 +1,85 @@
 //! Files from outside of the app: chosen in the system's dialog, dropped, or pasted.
 
+use std::io::Read;
 use std::path::Path;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use snowdrop_core::backend::{FileData, OutgoingFile};
+use snowdrop_core::backend::{FileData, Media, OutgoingFile};
+use snowdrop_core::stores::custom_emoji::CUSTOM_EMOJI_MAX_BYTES;
 use snowdrop_view::compose::Picked;
+use snowdrop_view::emoji::KINDS as EMOJI_KINDS;
 
 /// What a file is gets decided by its name and this much of it.
 const LOOKED_AT: usize = 4096;
 const FOLDER: &str = "Folders can't be attached. Choose files instead.";
 const NOT_LOCAL: &str = "Only files on this computer can be attached.";
 
+/// What files are chosen for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    /// To send, as many as there are.
+    Files,
+    /// One picture, for a custom emoji.
+    Picture,
+}
+
 /// Has the user choose files, in the dialog of their system.
-pub fn choose_files(window: &gtk::Window, then: Box<dyn FnOnce(Vec<gio::File>)>) {
+pub fn choose_files(window: &gtk::Window, wanted: Wanted, then: Box<dyn FnOnce(Vec<gio::File>)>) {
     let dialog = gtk::FileDialog::builder().title("Upload a file").build();
+    if wanted == Wanted::Picture {
+        let pictures = gtk::FileFilter::new();
+        pictures.set_name(Some("Images"));
+        for kind in EMOJI_KINDS {
+            pictures.add_mime_type(kind);
+        }
+        dialog.set_title("Add image");
+        dialog.set_default_filter(Some(&pictures));
+        dialog.open(
+            Some(window),
+            gio::Cancellable::NONE,
+            move |chosen| match chosen {
+                Ok(file) => then(vec![file]),
+                Err(error) => log_refusal(&error),
+            },
+        );
+        return;
+    }
     dialog.open_multiple(
         Some(window),
         gio::Cancellable::NONE,
         move |chosen| match chosen {
             Ok(files) => then(files.iter::<gio::File>().flatten().collect()),
-            Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
-            Err(error) => log::error!("no files can be chosen: {:?}", error.domain()),
+            Err(error) => log_refusal(&error),
         },
     );
+}
+
+fn log_refusal(error: &glib::Error) {
+    if !error.matches(gtk::DialogError::Dismissed) {
+        log::error!("no files can be chosen: {:?}", error.domain());
+    }
+}
+
+/// Reads the picture for a custom emoji, though no more of it than shows that it is too large.
+/// The error is for the user.
+pub async fn read_picture(file: gio::File) -> Result<Media, String> {
+    let reading = gio::spawn_blocking(move || {
+        let path = file.path().ok_or_else(|| NOT_LOCAL.to_owned())?;
+        let picked = look(&path)?;
+        let name = &picked.file.name;
+        let mut bytes = Vec::new();
+        let file = std::fs::File::open(&path).ok();
+        let file = file.map(|file| file.take(CUSTOM_EMOJI_MAX_BYTES as u64 + 1));
+        let read = file.and_then(|mut file| file.read_to_end(&mut bytes).ok());
+        read.ok_or_else(|| format!("Couldn't open “{name}”."))?;
+        Ok(Media {
+            content_type: picked.file.content_type,
+            bytes: bytes.into(),
+        })
+    });
+    let failed = |_| "Could not add this emoji.".to_owned();
+    reading.await.map_err(failed)?
 }
 
 /// The files that can be attached, and why the others can't. They stay where they are, and are
@@ -45,7 +101,6 @@ pub async fn look_at(files: Vec<gio::File>) -> (Vec<Picked>, Option<String>) {
 }
 
 fn look(path: &Path) -> Result<Picked, String> {
-    use std::io::Read;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let unread = |_| format!("Couldn't open “{name}”.");
     // Before it is opened: a pipe would wait for someone to write into it.

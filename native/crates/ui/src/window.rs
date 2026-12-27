@@ -21,6 +21,7 @@ use crate::chat::{Chat, Handle, MembersHandle};
 use crate::context::Context;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
+use crate::picking::Wanted;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
@@ -29,7 +30,7 @@ use crate::toasts::Toasts;
 use crate::{fonts, keys, navigation, picture, viewer};
 
 /// Calls back with what was chosen, if anything was.
-pub type ChooseFiles = dyn Fn(&gtk::Window, Box<dyn FnOnce(Vec<gio::File>)>);
+pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
 
 pub struct Options {
     /// How titles are sorted.
@@ -38,7 +39,7 @@ pub struct Options {
     pub dates: DateFormat,
     /// Opens a web address the user pressed, outside of the app.
     pub open_link: Box<dyn Fn(&str)>,
-    /// Has the user choose files to send. [`crate::choose_files`] opens the system's dialog.
+    /// Has the user choose files. [`crate::choose_files`] opens the system's dialog.
     pub choose_files: Box<ChooseFiles>,
     /// Where files from chats are kept when the user asks for that.
     pub downloads: PathBuf,

@@ -6,16 +6,21 @@ use std::rc::Rc;
 use gtk::accessible::{Property, Relation, State};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::stores::custom_emoji::image_of;
+use snowdrop_pictures::Room;
 use snowdrop_view::compose::{Kind, Offered, Suggestion, Writing};
 
 use crate::context::Context;
 use crate::parts::{Avatar, line};
+use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
 
 /// Between the field and the suggestions, in px at 100%.
 const GAP: f64 = 8.0;
 /// The most of its height, in px at 100%.
 const TALLEST: f64 = 300.0;
+/// The picture of one's own emoji, in px of the design.
+const OWN: u32 = 20;
 
 pub struct Suggestions {
     context: Context,
@@ -29,6 +34,7 @@ pub struct Suggestions {
     scroller: gtk::ScrolledWindow,
     list: gtk::Box,
     drawn: RefCell<Option<Offered>>,
+    pictures: RefCell<Vec<Picture>>,
     pick: Rc<dyn Fn(usize)>,
     /// Where the pointer was seen last: a list that appears under it is not pointed at.
     pointer: Rc<Cell<Option<(f32, f32)>>>,
@@ -87,6 +93,7 @@ impl Suggestions {
             scroller,
             list,
             drawn: RefCell::default(),
+            pictures: RefCell::default(),
             pick: Rc::new(pick),
             pointer: Rc::default(),
         }
@@ -128,11 +135,14 @@ impl Suggestions {
         while let Some(row) = self.list.first_child() {
             self.list.remove(&row);
         }
+        let mut pictures = Vec::new();
         for (at, item) in offered.items.iter().enumerate() {
-            let row = row(item);
+            let (row, picture) = row(item);
+            pictures.extend(picture);
             self.follow_pointer(&row, at);
             self.list.append(&row);
         }
+        self.pictures.replace(pictures);
     }
 
     fn follow_pointer(&self, row: &gtk::Box, at: usize) {
@@ -231,7 +241,8 @@ fn mark_active(list: &gtk::Box, active: usize) {
     }
 }
 
-fn row(item: &Suggestion) -> gtk::Box {
+/// With the picture in it, which is drawn for as long as it is kept.
+fn row(item: &Suggestion) -> (gtk::Box, Option<Picture>) {
     let row = gtk::Box::builder()
         .css_classes(["suggestion", "line"])
         .accessible_role(gtk::AccessibleRole::Option)
@@ -241,6 +252,7 @@ fn row(item: &Suggestion) -> gtk::Box {
         label.add_css_class(class);
         label
     };
+    let mut drawn = None;
     let name = match item {
         Suggestion::Person {
             face,
@@ -265,8 +277,14 @@ fn row(item: &Suggestion) -> gtk::Box {
             row.append(&text("primary", &format!(":{name}:")));
             format!(":{name}:")
         }
-        // Pictures of one's own emoji are not drawn yet: the name says which one it is.
-        Suggestion::Picture { name, .. } => {
+        Suggestion::Picture { name, url } => {
+            let picture = Picture::new(gtk::ContentFit::Contain);
+            if let Some(media) = image_of(url) {
+                let side = OWN * SPARE * u32::try_from(row.scale_factor()).unwrap_or(1);
+                picture.show(media, Room::Within(side, side), |_| {});
+            }
+            row.append(&picture.placed("suggestion-picture"));
+            drawn = Some(picture);
             row.append(&text("primary", &format!(":{name}:")));
             format!(":{name}:")
         }
@@ -279,7 +297,7 @@ fn row(item: &Suggestion) -> gtk::Box {
         }
     };
     row.update_property(&[Property::Label(&name)]);
-    row
+    (row, drawn)
 }
 
 fn footer() -> gtk::Box {

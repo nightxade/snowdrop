@@ -10,6 +10,8 @@ use gtk::{gdk, gio, glib};
 use snowdrop_core::backend::Media;
 use snowdrop_pictures::{Frame, Room, Unreadable, first, play};
 
+use crate::style::Mark;
+
 /// The app's own drawings (the demo's). Nobody can send one: see `attachment_kind`.
 const DRAWING: &str = "image/svg+xml";
 
@@ -55,6 +57,7 @@ impl Picture {
                 return;
             };
             picture.set_paintable(Some(&texture));
+            picture.mark("shown", true);
             shown(Some(size));
             if moves {
                 follow(&picture, media, room).await;
@@ -64,9 +67,23 @@ impl Picture {
         self.work.replace(Some(glib::spawn_future_local(work)));
     }
 
+    /// Puts it in a place that has the size its look gives it. A picture alone asks for its own.
+    pub fn placed(&self, class: &str) -> gtk::Overlay {
+        let size = gtk::Box::builder().css_classes([class]).build();
+        let place = gtk::Overlay::builder()
+            .child(&size)
+            .hexpand(false)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
+        place.add_overlay(&self.root);
+        place
+    }
+
     pub fn clear(&self) {
         self.stop();
         self.root.set_paintable(gdk::Paintable::NONE);
+        self.root.mark("shown", false);
     }
 
     fn stop(&self) {

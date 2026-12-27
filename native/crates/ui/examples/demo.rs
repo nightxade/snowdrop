@@ -38,7 +38,7 @@ use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, Sti
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
-use snowdrop_ui::{Options, Sound, Window, runtime};
+use snowdrop_ui::{Options, Sound, Wanted, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
@@ -90,6 +90,16 @@ fn made_files() -> Vec<gio::File> {
     let folder = glib::user_runtime_dir();
     let named = |name| gio::File::for_path(folder.join(name));
     ["notes.txt", "drawing.bmp"].map(named).into()
+}
+
+/// A small one, as for an emoji.
+fn made_picture() -> gio::File {
+    let url = snowdrop_demo::emoji("sun", "sunny").attachment.url;
+    let picture = url.as_deref().and_then(data_url::decode);
+    let picture = picture.expect("the demo's emoji have their pictures");
+    let path = glib::user_runtime_dir().join("sun.png");
+    std::fs::write(&path, &*picture.bytes).expect("the test's own folder can be written to");
+    gio::File::for_path(path)
 }
 
 /// The first widget that takes drops.
@@ -607,7 +617,12 @@ fn main() -> glib::ExitCode {
                 }
             }),
             // Nor open a dialog of their desktop.
-            choose_files: Box::new(|_, then| then(made_files())),
+            choose_files: Box::new(|_, wanted, then| {
+                then(match wanted {
+                    Wanted::Files => made_files(),
+                    Wanted::Picture => vec![made_picture()],
+                });
+            }),
             // Nor write among their files.
             downloads: glib::user_runtime_dir().join("downloads"),
             // Nor be heard.

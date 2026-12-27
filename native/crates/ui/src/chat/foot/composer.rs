@@ -22,7 +22,7 @@ use crate::emoji;
 use crate::icon::Shape;
 use crate::menu::{self, Menu, Side};
 use crate::parts::{color_class, holds_focus, icon_button, set_expanded};
-use crate::picking::{Pasted, as_file, is_web_page, look_at, pasted};
+use crate::picking::{Pasted, Wanted, as_file, is_web_page, look_at, pasted};
 use crate::popover::At;
 use crate::stickers;
 use crate::style::Mark;
@@ -285,7 +285,7 @@ impl Composer {
                 this.attach(files);
             }
         };
-        (self.inner.here.context.choose_files)(&window, Box::new(chosen));
+        (self.inner.here.context.choose_files)(&window, Wanted::Files, Box::new(chosen));
     }
 
     /// Opens the dialog for a poll. The focus comes back here.
@@ -559,7 +559,7 @@ impl Inner {
 
     fn pick_emoji(self: &Rc<Self>) {
         let this = Rc::downgrade(self);
-        emoji::open(
+        emoji::open_with_own(
             &self.here.context,
             self.emoji.upcast_ref(),
             self.above(),

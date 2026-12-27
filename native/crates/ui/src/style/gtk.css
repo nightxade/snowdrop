@@ -110,6 +110,7 @@ text > placeholder {
 .check-row > check,
 .switch-row > check,
 .poll-choice > check,
+.segment > radio,
 .hue-choice > radio {
   -gtk-icon-size: 0;
   outline: none;

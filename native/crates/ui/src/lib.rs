@@ -40,7 +40,7 @@ mod viewer;
 mod window;
 mod wrap;
 
-pub use picking::choose_files;
+pub use picking::{Wanted, choose_files};
 pub use platform::runtime;
 pub use snowdrop_player::Output as Sound;
 pub use window::{Options, Window};

@@ -10,6 +10,7 @@ use snowdrop_domain::message::Attachment;
 use snowdrop_pictures::Room;
 use snowdrop_view::emoji::{CardView, EmojiCard};
 
+use super::own::note;
 use crate::context::Context;
 use crate::controls::{Line, Variant, button, heading};
 use crate::icon::{Icon, Shape};
@@ -49,6 +50,8 @@ struct Inner {
     model: EmojiCard,
     preview: gtk::Box,
     picture: Picture,
+    /// Where the picture is, once there is one.
+    place: gtk::Overlay,
     /// What is below its head, which is made anew when there is something else to say.
     says: gtk::Box,
     drawn: Cell<Option<Discriminant<CardView>>>,
@@ -93,11 +96,13 @@ impl Card {
             root.append(&says);
             let error = note("emoji-card-error", "");
             error.set_accessible_role(gtk::AccessibleRole::Alert);
+            let picture = Picture::new(gtk::ContentFit::ScaleDown);
             Inner {
                 root,
                 model: EmojiCard::new(&context.own_emoji, chat, emoji, file, changed),
                 preview,
-                picture: Picture::new(gtk::ContentFit::ScaleDown),
+                place: picture.placed("emoji-card-picture"),
+                picture,
                 says,
                 drawn: Cell::default(),
                 rename: Line::new("Name", ""),
@@ -261,7 +266,7 @@ impl Inner {
             let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
             let room = Room::Within(SIDE * screen, SIDE * screen);
             self.picture.show(media, room, |_| {});
-            self.preview.append(&self.picture.root);
+            self.preview.append(&self.place);
         } else if *now == CardView::Loading {
             let coming = gtk::Box::builder()
                 .css_classes(["skeleton"])
@@ -284,18 +289,4 @@ impl Inner {
         let priority = gtk::AccessibleAnnouncementPriority::Medium;
         self.root.announce(says, priority);
     }
-}
-
-fn note(class: &str, says: &str) -> gtk::Label {
-    let note = gtk::Label::builder()
-        .label(says)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .xalign(0.0)
-        .build();
-    if !class.is_empty() {
-        note.add_css_class(class);
-    }
-    note
 }

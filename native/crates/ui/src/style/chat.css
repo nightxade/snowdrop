@@ -1566,6 +1566,11 @@ button.link-card:hover {
   line-height: 1;
 }
 
+.suggestion-picture {
+  min-width: 20px;
+  min-height: 20px;
+}
+
 .suggestion .own-text {
   color: var(--snowdrop-text-strong);
   font-weight: var(--snowdrop-font-weight-medium);

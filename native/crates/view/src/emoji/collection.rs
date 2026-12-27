@@ -14,7 +14,8 @@ use snowdrop_domain::text::lowercase;
 
 /// The longest side of a picture, in pixels.
 const LONGEST: u32 = 1024;
-const KINDS: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+/// What a picture for an emoji can be.
+pub const KINDS: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 const BAD_NAME: &str = "Name your emoji using 1–32 lowercase letters, numbers, +, - or _.";
 const TAKEN: &str = "That name is already in your collection. Choose another.";

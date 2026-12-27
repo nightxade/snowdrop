@@ -80,7 +80,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
-      Missing: a video over the whole screen, one's own emoji in the picker and their pictures among the suggestions, gliding to where a jump goes.
+      Missing: a video over the whole screen, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the

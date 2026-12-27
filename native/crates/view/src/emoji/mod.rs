@@ -8,7 +8,7 @@ mod list;
 use list::{EMOJI, Known};
 
 pub use card::{CardView, EmojiCard};
-pub use collection::{Collection, NotAnEmoji};
+pub use collection::{Collection, KINDS, NotAnEmoji};
 
 /// The tones a hand can have, by what a screen reader calls them. The first is none of them.
 const TONES: [(&str, &str); 6] = [

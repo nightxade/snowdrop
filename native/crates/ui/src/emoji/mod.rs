@@ -1,8 +1,9 @@
 //! The emoji picker: all there are, by kind, to search with the keyboard or to point at.
 
 mod card;
+mod own;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
@@ -16,10 +17,14 @@ use crate::popover::{self, At};
 use crate::style::Mark;
 
 pub use card::{Card, open as open_card};
+use own::Own;
 
 const COLUMNS: usize = 9;
 /// Of all of it at 100%, in px, where the window has the room.
 const SIZE: (f64, f64) = (352.0, 380.0);
+
+/// Between the two of the picker, at 100%, in px.
+const MODES: f64 = 45.0;
 
 /// Opens the picker at `from`. It closes with the first pick; `closed` is called whenever it does,
 /// before `picked`.
@@ -32,24 +37,86 @@ pub fn open(
 ) -> Option<gtk::Popover> {
     let window = from.root().and_downcast::<gtk::Window>()?;
     let popover = popover::picker(context, from, "Emoji picker", "emoji-picker", SIZE)?;
+    let panel = Panel::new(&window, closes_first(&popover, picked));
+    popover.set_child(Some(&panel.root));
+    let search = panel.search.clone();
+    show(&popover, context, from, at, &search, move || {
+        closed();
+        drop(panel);
+    })
+}
+
+/// The same for writing, with the user's own emoji on a second page. `picked` gets what goes into
+/// the text.
+pub fn open_with_own(
+    context: &Context,
+    from: &gtk::Widget,
+    at: At,
+    picked: impl Fn(&str) + 'static,
+    closed: impl FnOnce() + 'static,
+) -> Option<gtk::Popover> {
+    let window = from.root().and_downcast::<gtk::Window>()?;
+    let size = (SIZE.0, SIZE.1 + MODES);
+    let popover = popover::picker(context, from, "Emoji picker", "emoji-picker", size)?;
+    let picked = Rc::new(closes_first(&popover, picked));
+    let own_picked = Rc::clone(&picked);
+    let panel = Panel::new(&window, move |emoji| picked(emoji));
+    let pages = gtk::Stack::builder().vexpand(true).build();
+    pages.add_child(&panel.root);
+    let own: Rc<OnceCell<Own>> = Rc::default();
+    let modes = {
+        let (context, pages, own) = (context.clone(), pages.clone(), Rc::clone(&own));
+        let all = panel.root.clone();
+        own::modes(move |is_own| {
+            if is_own {
+                let own = own.get_or_init(|| {
+                    let picked = Rc::clone(&own_picked);
+                    let own = Own::new(&context, move |text| picked(text));
+                    pages.add_child(&own.root);
+                    own
+                });
+                pages.set_visible_child(&own.root);
+            } else {
+                pages.set_visible_child(&all);
+            }
+        })
+    };
+    let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    both.append(&modes);
+    both.append(&pages);
+    popover.set_child(Some(&both));
+    let search = panel.search.clone();
+    show(&popover, context, from, at, &search, move || {
+        closed();
+        drop((panel, own));
+    })
+}
+
+fn closes_first(
+    popover: &gtk::Popover,
+    picked: impl Fn(&str) + 'static,
+) -> impl Fn(&str) + 'static {
     let closing = popover.downgrade();
-    let panel = Panel::new(&window, move |emoji| {
+    move |emoji: &str| {
         if let Some(popover) = closing.upgrade() {
             popover.popdown();
         }
         picked(emoji);
-    });
-    popover.set_child(Some(&panel.root));
-    let search = panel.search.clone();
-    let is_open = popover::open(&popover, context, from, at, move || {
-        closed();
-        drop(panel);
-    });
-    if !is_open {
-        return None;
     }
-    search.grab_focus();
-    Some(popover)
+}
+
+fn show(
+    popover: &gtk::Popover,
+    context: &Context,
+    from: &gtk::Widget,
+    at: At,
+    search: &gtk::Text,
+    closed: impl FnOnce() + 'static,
+) -> Option<gtk::Popover> {
+    popover::open(popover, context, from, at, closed).then(|| {
+        search.grab_focus();
+        popover.clone()
+    })
 }
 
 struct Panel {

@@ -823,3 +823,34 @@
   font-size: var(--snowdrop-font-size-sm);
   gap: var(--snowdrop-space-2);
 }
+
+/* One of a few, side by side. */
+.segmented {
+  padding: 3px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border);
+}
+
+.segment {
+  min-width: calc(64px - 2 * var(--snowdrop-space-4));
+  min-height: 30px;
+  padding: 0 var(--snowdrop-space-4);
+  border-radius: calc(var(--snowdrop-radius-sm) - 3px);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.segment:hover {
+  color: var(--snowdrop-text-strong);
+}
+
+.segment[data-checked] {
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-strong);
+  box-shadow: 0 0 0 1px var(--snowdrop-border-strong);
+}
