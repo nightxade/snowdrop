@@ -11,6 +11,8 @@ use std::rc::Rc;
 use snowdrop_domain::message::Attachment;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
+use super::removals::Removals;
+
 /// Most messages kept per window.
 pub const WINDOW_CAP: usize = 400;
 
@@ -115,6 +117,7 @@ pub struct Messages {
     windows: HashMap<ConversationId, Window>,
     /// Ids of messages deleted or expired, not merely let go of; oldest first.
     gone: Vec<MessageId>,
+    removals: Removals,
     cap: usize,
 }
 
@@ -129,6 +132,7 @@ impl Messages {
         Self {
             windows: HashMap::new(),
             gone: Vec::new(),
+            removals: Removals::default(),
             cap,
         }
     }
@@ -149,6 +153,11 @@ impl Messages {
     /// Messages removed for good, oldest removal first. Bounded.
     pub fn gone(&self) -> &[MessageId] {
         &self.gone
+    }
+
+    /// The same, also of chats with no window.
+    pub const fn removals(&self) -> &Removals {
+        &self.removals
     }
 
     /// Opens a window at a place: the chat's end, or a message jumped to.
@@ -265,7 +274,7 @@ impl Messages {
 
     /// Takes out messages that were deleted or expired.
     pub fn remove(&mut self, chat: &ConversationId, ids: &[MessageId]) {
-        // A chat with no window has no reader to tell.
+        self.removals.note(ids);
         let Some(window) = self.windows.get_mut(chat) else {
             return;
         };

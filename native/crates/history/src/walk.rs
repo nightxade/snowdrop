@@ -55,7 +55,7 @@ impl Walk {
 }
 
 /// Every term appears in the message as it reads on screen, case and diacritics ignored.
-pub(crate) fn matches_search(
+pub fn matches_search(
     message: &Message,
     terms: &[String],
     name_for: Option<&dyn Fn(&ContactId) -> String>,

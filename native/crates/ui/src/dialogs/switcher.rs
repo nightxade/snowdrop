@@ -13,8 +13,8 @@ use crate::icon::{Icon, Shape};
 use crate::layout;
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::navigation;
-use crate::palette::{About, Item, Line, Palette, Picture};
-use crate::parts::{key_caps, name};
+use crate::palette::{About, Item, Line, Nothing, Palette, Picture, hint};
+use crate::parts::name;
 use crate::style::Mark;
 
 pub struct Switcher(Rc<Inner>);
@@ -38,24 +38,13 @@ fn key(hit: &Hit) -> String {
     }
 }
 
-/// "↑ ↓ move"
-fn hint(keys: &[&str], does: &str) -> gtk::Box {
-    let hint = gtk::Box::builder().css_classes(["switcher-hint"]).build();
-    for key in keys {
-        hint.append(&key_caps(key));
-    }
-    hint.append(&gtk::Label::new(Some(does)));
-    layout::hide("below-640", &hint);
-    hint
-}
-
 fn prefix_button(scope: Scope) -> gtk::Button {
     let key = gtk::Label::builder()
         .css_classes(["switcher-prefix-key"])
         .label(scope.prefix())
         .valign(gtk::Align::Center)
         .build();
-    let line = gtk::Box::builder().css_classes(["switcher-hint"]).build();
+    let line = gtk::Box::builder().css_classes(["palette-hint"]).build();
     line.append(&key);
     line.append(&gtk::Label::new(Some(scope.label())));
     let what = scope.label().to_lowercase();
@@ -96,12 +85,13 @@ impl Switcher {
             frame.hide_header();
             frame.body.append(&palette.root);
             frame.show_footer(true);
-            frame.footer.add_css_class("switcher-footer");
+            frame.footer.add_css_class("palette-footer");
             for hint in [
                 hint(&["↑", "↓"], "move"),
                 hint(&["Enter"], "open"),
                 hint(&["Esc"], "close"),
             ] {
+                layout::hide("below-640", &hint);
                 frame.footer.append(&hint);
             }
             let scopes = gtk::Box::builder()
@@ -242,7 +232,7 @@ impl Inner {
             }
         }
         self.hits.replace(hits);
-        self.palette.show(lines, &nothing, afresh);
+        self.palette.show(lines, &Nothing::from(nothing), afresh);
     }
 
     /// `None` for a chat that went just now.

@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
-use crate::palette::{About, Item, Line, Palette, Picture};
+use crate::palette::{About, Item, Line, Nothing, Palette, Picture};
 use crate::parts::{key_caps, name};
 use crate::style::Mark;
 
@@ -466,8 +466,8 @@ impl Inner {
             }),
         });
         let afresh = self.afresh.take();
-        self.palette
-            .show(lines.collect(), &Forwarding::nothing(&query), afresh);
+        let nothing = Nothing::from(Forwarding::nothing(&query));
+        self.palette.show(lines.collect(), &nothing, afresh);
     }
 
     fn draw_text(&self, view: &ForwardView) {

@@ -719,9 +719,49 @@
   color: var(--snowdrop-accent);
 }
 
-.palette-nothing {
+.palette-empty {
   padding: var(--snowdrop-space-8) var(--snowdrop-space-5);
   color: var(--snowdrop-text-muted);
+  gap: var(--snowdrop-space-3);
+}
+
+.palette-nothing-more {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.palette-message .author {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.palette-message-head {
+  gap: var(--snowdrop-space-3);
+}
+
+.palette-message .context,
+.palette-excerpt {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.palette-message .time {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.palette-coming {
+  min-height: 44px;
+  margin-bottom: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.import-hint {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
+  border-bottom: 1px solid var(--snowdrop-border);
+  background: color-mix(in srgb, var(--snowdrop-warning) 12%, transparent);
+  color: var(--snowdrop-warning);
+  font-size: var(--snowdrop-font-size-xs);
 }
 
 /* The quick switcher. */
@@ -735,13 +775,13 @@
   font-weight: var(--snowdrop-font-weight-semibold);
 }
 
-.switcher-footer {
+.palette-footer {
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-sm);
   gap: var(--snowdrop-space-5);
 }
 
-.switcher-hint,
+.palette-hint,
 .switcher-prefixes {
   gap: var(--snowdrop-space-2);
 }

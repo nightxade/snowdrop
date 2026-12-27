@@ -9,6 +9,7 @@ mod naming;
 mod new_poll;
 mod poll;
 mod question;
+mod search_all;
 mod space;
 mod sticker;
 mod switcher;
@@ -67,6 +68,7 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             let query = query.as_deref().unwrap_or_default();
             Some(switcher::Switcher::new(context, query))
         }
+        Modal::SearchAll => Some(search_all::SearchAll::new(context)),
         // Not built yet.
         _ => None,
     }

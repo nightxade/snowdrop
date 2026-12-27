@@ -15,6 +15,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
+use crate::navigation::go_to_message;
 use crate::parts::{color_class, line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::prose::Prose;
@@ -95,13 +96,7 @@ pub fn open(context: &Context, what: What, from: &gtk::Button) {
             if let Some(popover) = popover.upgrade() {
                 popover.popdown();
             }
-            let ui = &with.app.stores.ui;
-            if place.is_some() {
-                ui.update(|ui| ui.select_conversation(chat, place.cloned()));
-            }
-            if let Some(rows) = with.chat.rows() {
-                rows.reveal(id);
-            }
+            go_to_message(&with, place.cloned(), chat, id);
         })
     };
     let tallest = (TALLEST * scale).min(f64::from(window.height()) * PART);

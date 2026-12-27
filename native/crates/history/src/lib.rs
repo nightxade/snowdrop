@@ -43,7 +43,8 @@ pub use snowdrop_crypto::Key32;
 
 use rows::{Ctx, Found, GALLERY_KINDS, PENDING_TIMERS, limit_of, media_label, pinned_label};
 use seal::{Blind, Keys};
-use walk::{SLICE, Walk, matches_search};
+pub use walk::matches_search;
+use walk::{SLICE, Walk};
 
 /// The newest layout this build reads, kept in `user_version`.
 const SCHEMA_VERSION: i64 = 1;

@@ -26,6 +26,49 @@ const PART: f64 = 0.52;
 pub enum Line {
     Heading(String),
     Item(Item),
+    Message(Message),
+    /// More that is looked for.
+    Coming,
+}
+
+/// Who said what where, in two lines.
+#[derive(Clone, PartialEq)]
+pub struct Message {
+    pub key: String,
+    pub face: Face,
+    pub author: String,
+    pub context: Option<String>,
+    pub time: String,
+    pub excerpt: String,
+    /// Which characters of the excerpt were searched for, in UTF-16 units.
+    pub marks: Vec<usize>,
+}
+
+/// What is said where nothing is listed.
+pub struct Nothing {
+    pub icon: Option<Shape>,
+    pub text: String,
+    pub more: Option<&'static str>,
+}
+
+impl From<String> for Nothing {
+    fn from(text: String) -> Self {
+        Self {
+            icon: None,
+            text,
+            more: None,
+        }
+    }
+}
+
+/// What keys do, below a list: "↑ ↓ move".
+pub fn hint(keys: &[&str], does: &str) -> gtk::Box {
+    let hint = gtk::Box::builder().css_classes(["palette-hint"]).build();
+    for key in keys {
+        hint.append(&key_caps(key));
+    }
+    hint.append(&gtk::Label::new(Some(does)));
+    hint
 }
 
 #[derive(Clone, PartialEq)]
@@ -111,7 +154,8 @@ impl Line {
     fn key(&self) -> Option<&str> {
         match self {
             Self::Item(item) => Some(&item.key),
-            Self::Heading(_) => None,
+            Self::Message(message) => Some(&message.key),
+            Self::Heading(_) | Self::Coming => None,
         }
     }
 }
@@ -132,7 +176,7 @@ struct Inner {
     selection: gtk::SingleSelection,
     view: gtk::ListView,
     scroller: gtk::ScrolledWindow,
-    nothing: gtk::Label,
+    nothing: Empty,
     /// Never seen: the stylesheet gives them the colours of what was found.
     colors: [gtk::Label; 2],
     lines: RefCell<Vec<Line>>,
@@ -158,7 +202,7 @@ enum Step {
 
 /// The line that a step from `at` leads to. The ends are next to each other.
 fn step(lines: &[Line], at: Option<usize>, step: Step) -> Option<usize> {
-    let is_item = |place: &usize| matches!(lines[*place], Line::Item(_));
+    let is_item = |place: &usize| lines[*place].key().is_some();
     let first = (0..lines.len()).find(is_item);
     let last = (0..lines.len()).rfind(is_item);
     let Some(at) = at else {
@@ -261,7 +305,7 @@ impl Palette {
             field.upcast_ref(),
             notices.upcast_ref(),
             inner.scroller.upcast_ref(),
-            inner.nothing.upcast_ref(),
+            inner.nothing.root.upcast_ref(),
             inner.colors[0].upcast_ref(),
             inner.colors[1].upcast_ref(),
         ];
@@ -295,8 +339,9 @@ impl Palette {
     }
 
     /// Shows what was found; `nothing` is said if that is nothing. The line the user is on stays
-    /// theirs for as long as it is there, unless `afresh`: they searched for something else.
-    pub fn show(&self, lines: Vec<Line>, nothing: &str, afresh: bool) {
+    /// theirs for as long as it is there, and then the one beside it is, unless `afresh`: they
+    /// searched for something else.
+    pub fn show(&self, lines: Vec<Line>, nothing: &Nothing, afresh: bool) {
         self.inner.show(lines, nothing, afresh);
     }
 }
@@ -327,15 +372,6 @@ impl Inner {
             .propagate_natural_height(true)
             .focusable(false)
             .build();
-        let nothing = gtk::Label::builder()
-            .css_classes(["palette-nothing"])
-            .accessible_role(gtk::AccessibleRole::Status)
-            .wrap(true)
-            .max_width_chars(1)
-            .hexpand(true)
-            .justify(gtk::Justification::Center)
-            .visible(false)
-            .build();
         let color = |class: &str| {
             gtk::Label::builder()
                 .css_classes([class])
@@ -349,7 +385,7 @@ impl Inner {
             selection,
             view,
             scroller,
-            nothing,
+            nothing: Empty::new(),
             colors: [color("palette-mark"), color("palette-mark-line")],
             lines: RefCell::default(),
             at: RefCell::default(),
@@ -408,11 +444,14 @@ impl Inner {
         lines.iter().position(|line| line.key() == Some(at))
     }
 
-    fn show(&self, lines: Vec<Line>, nothing: &str, afresh: bool) {
+    fn show(&self, lines: Vec<Line>, nothing: &Nothing, afresh: bool) {
         self.fit();
         self.scroller.set_visible(!lines.is_empty());
-        self.nothing.set_visible(lines.is_empty());
-        self.nothing.set_text(nothing);
+        self.nothing.root.set_visible(lines.is_empty());
+        self.nothing.say(nothing);
+        if !afresh {
+            self.leave_gone(&lines);
+        }
         let (start, end) = alike(&self.lines.borrow(), &lines);
         let fresh: Vec<_> = lines[start..lines.len() - end]
             .iter()
@@ -434,6 +473,22 @@ impl Inner {
                 None => drop(self.at.take()),
             },
         }
+    }
+
+    /// Goes on beside the line that is chosen, if that will be gone: to the next one that stays,
+    /// or else the one before.
+    fn leave_gone(&self, now: &[Line]) {
+        let Some(place) = self.place() else { return };
+        let before = self.lines.borrow();
+        let stays = |line: &&Line| {
+            let key = line.key();
+            key.is_some() && now.iter().any(|now| now.key() == key)
+        };
+        let (above, below) = before.split_at(place);
+        let beside = below.iter().find(stays);
+        let beside = beside.or_else(|| above.iter().rfind(stays));
+        self.at
+            .replace(beside.and_then(Line::key).map(str::to_owned));
     }
 
     fn walk(&self, step_to: Step) {
@@ -524,10 +579,124 @@ impl Inner {
     }
 }
 
+struct Empty {
+    root: gtk::Box,
+    icon: Icon,
+    text: gtk::Label,
+    more: gtk::Label,
+}
+
+impl Empty {
+    fn new() -> Self {
+        let label = |class: &str| {
+            gtk::Label::builder()
+                .css_classes([class])
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .max_width_chars(1)
+                .hexpand(true)
+                .justify(gtk::Justification::Center)
+                .build()
+        };
+        let icon = Icon::new(Shape::SearchX, 32);
+        icon.set_halign(gtk::Align::Center);
+        let (text, more) = (label("palette-nothing"), label("palette-nothing-more"));
+        text.set_accessible_role(gtk::AccessibleRole::Status);
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["palette-empty"])
+            .visible(false)
+            .build();
+        root.append(&icon);
+        root.append(&text);
+        root.append(&more);
+        Self {
+            root,
+            icon,
+            text,
+            more,
+        }
+    }
+
+    fn say(&self, nothing: &Nothing) {
+        self.icon.set_visible(nothing.icon.is_some());
+        if let Some(icon) = nothing.icon {
+            self.icon.set_shape(icon);
+        }
+        self.text.set_text(&nothing.text);
+        self.more.set_visible(nothing.more.is_some());
+        self.more.set_text(nothing.more.unwrap_or_default());
+    }
+}
+
+/// The widgets of a message.
+struct Said {
+    root: gtk::Box,
+    avatar: Avatar,
+    author: gtk::Label,
+    context: gtk::Label,
+    time: gtk::Label,
+    excerpt: gtk::Label,
+}
+
+impl Said {
+    fn new(portraits: &Portraits) -> Self {
+        // Up to 40 % of the line on the web. Its natural width comes first here.
+        let author = gtk::Label::builder()
+            .css_classes(["author"])
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(28)
+            .build();
+        let context = line("context");
+        let time = gtk::Label::builder().css_classes(["time"]).build();
+        let excerpt = line("palette-excerpt");
+        let head = gtk::Box::builder()
+            .css_classes(["palette-message-head"])
+            .build();
+        for part in [&author, &context, &time] {
+            part.set_valign(gtk::Align::Baseline);
+            head.append(part);
+        }
+        let text = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        text.append(&head);
+        text.append(&excerpt);
+        let avatar = Avatar::new(portraits, 24);
+        let root = gtk::Box::builder()
+            .css_classes(["palette-item", "palette-message"])
+            .build();
+        root.append(&avatar.root);
+        root.append(&text);
+        Self {
+            root,
+            avatar,
+            author,
+            context,
+            time,
+            excerpt,
+        }
+    }
+
+    fn draw(&self, message: &Message, marks: &AttrList) {
+        self.avatar.draw(&message.face);
+        self.author.set_text(&message.author);
+        self.context
+            .set_text(message.context.as_deref().unwrap_or_default());
+        self.time.set_text(&message.time);
+        self.excerpt.set_text(&message.excerpt);
+        self.excerpt.set_attributes(Some(marks));
+    }
+}
+
 /// The widgets of one line. They are used again for others.
 struct Drawn {
     root: gtk::Stack,
     heading: gtk::Label,
+    said: Said,
+    coming: gtk::Box,
     item: gtk::Box,
     tick: gtk::Box,
     avatar: Avatar,
@@ -576,11 +745,19 @@ impl Drawn {
             item.append(part);
         }
         let root = gtk::Stack::builder().vhomogeneous(false).build();
+        let said = Said::new(portraits);
+        let coming = gtk::Box::builder()
+            .css_classes(["skeleton", "palette-coming"])
+            .build();
         root.add_child(&heading);
+        root.add_child(&said.root);
+        root.add_child(&coming);
         root.add_child(&item);
         Self {
             root,
             heading,
+            said,
+            coming,
             item,
             tick,
             avatar,
@@ -606,6 +783,22 @@ impl Drawn {
                 self.heading.set_text(text);
                 self.root.set_visible_child(&self.heading);
                 slot.set_accessible_label(text);
+            }
+            Line::Coming => {
+                self.ticked.set(None);
+                self.root.set_visible_child(&self.coming);
+                slot.set_accessible_label("");
+            }
+            Line::Message(message) => {
+                self.ticked.set(None);
+                self.said
+                    .draw(message, &palette.marks(&message.excerpt, &message.marks));
+                self.root.set_visible_child(&self.said.root);
+                let context = message.context.as_deref().unwrap_or_default();
+                slot.set_accessible_label(&format!(
+                    "{} {context} {}: {}",
+                    message.author, message.time, message.excerpt
+                ));
             }
             Line::Item(item) => {
                 self.title.set_text(&item.title);
@@ -643,6 +836,7 @@ impl Drawn {
 
     fn select(&self, palette: &Inner, on: bool) {
         self.item.mark("selected", on);
+        self.said.root.mark("selected", on);
         self.is_on.set(on);
         self.read_out(palette);
     }

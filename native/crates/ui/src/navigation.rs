@@ -9,7 +9,7 @@ use snowdrop_core::Subscription;
 use snowdrop_core::commands::{Command, DuplicateCommand, core_ids as ids, default_keybind};
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::ui::{Place, Ui};
-use snowdrop_domain::ConversationId;
+use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::context::Context;
 
@@ -68,6 +68,21 @@ fn open(context: &Context, place: Place, chat: &ConversationId) {
 pub fn go_to_chat(context: &Context, place: Place, chat: &ConversationId) {
     select(context, place, chat);
     context.go_on_in_chat();
+}
+
+/// Shows a message where it is. `None`: in the chat that is open.
+pub fn go_to_message(
+    context: &Context,
+    place: Option<Place>,
+    chat: &ConversationId,
+    message: &MessageId,
+) {
+    if let Some(place) = place {
+        select(context, place, chat);
+    }
+    if let Some(rows) = context.chat.rows() {
+        rows.reveal(message);
+    }
 }
 
 fn select(context: &Context, place: Place, chat: &ConversationId) {

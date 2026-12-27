@@ -19,7 +19,7 @@ use crate::look::Look;
 use crate::until::Until;
 
 const MOST: usize = 50;
-const PAUSE: Duration = Duration::from_millis(200);
+pub(crate) const PAUSE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Searched {
@@ -145,6 +145,17 @@ impl Search {
     }
 }
 
+/// What everyone is called now, to take along to the history.
+pub(crate) fn names(app: &Snowdrop) -> impl Fn(&ContactId) -> String + Send + use<> {
+    let contacts = app.stores.contacts.get();
+    let people = contacts.all().map(|c| (c.id.clone(), c.name.clone()));
+    let names: HashMap<ContactId, String> = people.collect();
+    move |id| {
+        let known = names.get(id).map(String::as_str);
+        known.unwrap_or(UNKNOWN_CONTACT_NAME).to_owned()
+    }
+}
+
 impl Inner {
     /// Searches once the user pauses. What was found for the same words stays until then.
     fn ask(self: &Rc<Self>) {
@@ -191,15 +202,9 @@ impl Inner {
         query: String,
         until: &Until,
     ) -> impl Future<Output = snowdrop_core::Result<Vec<Message>>> + use<> {
-        let names: HashMap<ContactId, String> = {
-            let contacts = self.app.stores.contacts.get();
-            let named = contacts.all().map(|c| (c.id.clone(), c.name.clone()));
-            named.collect()
-        };
+        let name_for = names(&self.app);
         let (chat, scan) = (self.chat.clone(), until.scan());
         self.app.app().archive.run(move |history| {
-            let unknown = || UNKNOWN_CONTACT_NAME.to_owned();
-            let name_for = |id: &ContactId| names.get(id).cloned().unwrap_or_else(unknown);
             let wanted = Wanted {
                 conversation: Some(&chat),
                 limit: MOST,
