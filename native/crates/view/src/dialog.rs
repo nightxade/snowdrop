@@ -1,6 +1,8 @@
 //! The dialogs about spaces, folders and categories, and the ones that only ask. Each is a value
 //! that the window draws and changes as the user does, until they are done.
 
+mod message;
+
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fmt;
@@ -8,6 +10,7 @@ use std::rc::Rc;
 
 use indexmap::IndexSet;
 use snowdrop_app::Snowdrop;
+use snowdrop_app::actions::Action;
 use snowdrop_app::arrange::SpaceDraft;
 use snowdrop_core::stores::spaces::{CategoryId, FolderId, Hue, RailEntry, Space, SpaceId};
 use snowdrop_core::stores::ui::Modal;
@@ -23,6 +26,8 @@ use snowdrop_domain::{ContactId, ConversationId};
 use crate::face::Face;
 use crate::look::Look;
 use crate::overview::Overview;
+
+pub use message::{Details, Person};
 
 /// How many characters a name can have.
 pub const LONGEST_NAME: usize = 40;
@@ -402,6 +407,23 @@ pub struct Question {
     pub danger: bool,
     /// It cannot be done now; `body` says why.
     pub refused: bool,
+    /// The message it is about. The answer is then the button with the focus, dangerous or not.
+    pub about: Option<About>,
+}
+
+/// What is shown of the message a question is about.
+#[derive(Clone, PartialEq, Eq)]
+pub struct About {
+    pub author: Option<String>,
+    pub text: String,
+    /// The question is not asked while Ctrl and Shift are held, and says so.
+    pub can_skip: bool,
+}
+
+impl fmt::Debug for About {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("About").finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for Question {
@@ -416,6 +438,11 @@ impl Question {
         match modal {
             Modal::DeleteSpace(space) => Self::delete_space(app, space),
             Modal::Block { chat, unblock } => Self::block(app, chat, *unblock),
+            Modal::Message {
+                chat,
+                message,
+                dialog,
+            } => Self::of_message(app, chat, message, dialog),
             _ => None,
         }
     }
@@ -439,6 +466,7 @@ impl Question {
             busy: "Working…",
             danger: true,
             refused: false,
+            about: None,
         })
     }
 
@@ -500,6 +528,7 @@ impl Question {
             },
             danger: !unblock,
             refused,
+            about: None,
         })
     }
 }
@@ -512,6 +541,16 @@ pub async fn answer(app: Rc<Snowdrop>, modal: Modal) -> Result<(), String> {
             return Ok(());
         }
         Modal::Block { chat, unblock } => (chat, unblock),
+        Modal::Message {
+            chat,
+            message,
+            dialog,
+        } => {
+            if let Some(what) = message::answered(&dialog) {
+                app.act(Action::Message(chat, message, what));
+            }
+            return Ok(());
+        }
         _ => return Ok(()),
     };
     let (verb, done) = if unblock {

@@ -13,13 +13,14 @@ use snowdrop_core::stores::spaces::{
 };
 use snowdrop_core::stores::ui::{Modal, NewToast, ToastAction, ToastId, ToastKind, Ui};
 use snowdrop_core::stores::views::unread_conversations;
-use snowdrop_domain::ConversationId;
 use snowdrop_domain::conversation::MuteState;
 use snowdrop_domain::ids::Millis;
+use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::Snowdrop;
 use crate::commands::mark_read_now;
 use crate::failures::of_sending;
+use crate::messages::OnMessage;
 
 #[derive(Clone, PartialEq)]
 pub enum Action {
@@ -60,6 +61,8 @@ pub enum Action {
     Retry(String),
     /// Drops the failed message of this nonce.
     Discard(ConversationId, String),
+
+    Message(ConversationId, MessageId, OnMessage),
 
     Open(Modal),
 }
@@ -133,6 +136,8 @@ impl Snowdrop {
 
             Action::Retry(nonce) => self.retry(&nonce),
             Action::Discard(chat, nonce) => self.discard(&chat, &nonce),
+
+            Action::Message(chat, id, what) => self.on_message(&chat, &id, what),
 
             Action::Open(modal) => self.stores.ui.update(|ui| ui.open_modal(modal)),
         }

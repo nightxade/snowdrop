@@ -7,12 +7,14 @@ use gtk::prelude::*;
 use snowdrop_app::actions::Action;
 use snowdrop_core::stores::ui::Modal;
 use snowdrop_domain::message::MessageStatus;
+use snowdrop_view::menu::message_menu;
 use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 
 use super::Here;
 use super::lines::gutter;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::icon::{Icon, Shape};
+use crate::menu::{self, Menu};
 use crate::parts::{Avatar, color_class, name};
 use crate::style::Mark;
 use crate::wrap::wrapping;
@@ -47,6 +49,16 @@ impl Message {
             .build();
         root.append(&row);
         show_when_active(&row);
+        let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
+        let (chat, says) = (here.chat.clone(), Rc::clone(&shown));
+        menu::on_right_click(&row, &here.context, move |context| {
+            let id = says.borrow().as_ref().map(|now| now.id.clone());
+            let entries = id.map(|id| message_menu(&context.app, &chat, &id));
+            Menu {
+                label: "Message actions".to_owned(),
+                entries: entries.unwrap_or_default(),
+            }
+        });
         Self {
             root,
             text: Text::new(here),
@@ -54,7 +66,7 @@ impl Message {
             row,
             gutter,
             content,
-            shown: Rc::default(),
+            shown,
         }
     }
 

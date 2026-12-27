@@ -7,6 +7,7 @@ use snowdrop_core::stores::session::{Phase, Session};
 
 use crate::context::Context;
 use crate::icon;
+use crate::parts::key_caps;
 use crate::style::Mark;
 
 pub struct Empty {
@@ -92,9 +93,7 @@ fn choices(context: &Context) -> gtk::Box {
         name.set_hexpand(true);
         let line = gtk::Box::builder().css_classes(["line"]).build();
         line.append(&name);
-        for key in keycaps(&keybind.label()) {
-            line.append(&says("key", &key));
-        }
+        line.append(&key_caps(&keybind.label()));
         shortcuts.append(&line);
     }
     pane.append(&shortcuts);
@@ -110,27 +109,4 @@ fn centred() -> gtk::Box {
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build()
-}
-
-/// "Ctrl++" is Ctrl and the plus.
-fn keycaps(label: &str) -> Vec<String> {
-    let (held, plus) = match label.strip_suffix('+') {
-        Some(held) => (held, Some("+")),
-        None => (label, None),
-    };
-    let keys = held.split('+').filter(|key| !key.is_empty());
-    keys.chain(plus).map(str::to_owned).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::keycaps;
-
-    #[test]
-    fn a_shortcut_is_drawn_key_by_key() {
-        assert_eq!(keycaps("Ctrl+Shift+M"), ["Ctrl", "Shift", "M"]);
-        assert_eq!(keycaps("Ctrl++"), ["Ctrl", "+"]);
-        assert_eq!(keycaps("F5"), ["F5"]);
-        assert_eq!(keycaps("+"), ["+"]);
-    }
 }

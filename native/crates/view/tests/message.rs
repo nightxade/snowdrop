@@ -1,0 +1,416 @@
+//! What is offered for one message and what its dialogs say, as in the TypeScript
+//! (`native/oracle`), and what choosing it does.
+
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
+mod common;
+
+use std::path::Path;
+use std::rc::Rc;
+
+use common::app::app_of;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use snowdrop_app::Snowdrop;
+use snowdrop_core::backend::Feature;
+use snowdrop_core::error::{Error, ErrorKind};
+use snowdrop_core::stores::ui::{DeleteFor, MessageDialog, Modal, Ui};
+use snowdrop_core::testing::{FakeBackend, TestRuntime};
+use snowdrop_domain::contact::Contact;
+use snowdrop_domain::conversation::Conversation;
+use snowdrop_domain::ids::Millis;
+use snowdrop_domain::message::{MessageStatus, Reaction};
+use snowdrop_domain::time::DateFormat;
+use snowdrop_domain::{ConversationId, Message, MessageId};
+use snowdrop_view::dialog::{Details, Question, answer};
+use snowdrop_view::menu::{Choice, Entry, Glyph, Item, message_menu};
+
+/// 30 September 2026, 12:20 UTC.
+const NOW: Millis = 1_790_770_800_000;
+
+#[derive(Deserialize)]
+struct Case {
+    input: Run,
+    output: Output,
+}
+
+#[derive(Deserialize)]
+struct Run {
+    chat: Conversation,
+    contacts: Vec<Contact>,
+    message: Message,
+    used: Vec<String>,
+    can: Can,
+    clock24h: bool,
+    receipts: bool,
+}
+
+#[allow(clippy::struct_excessive_bools, reason = "one for each feature")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Can {
+    pins: bool,
+    admin_delete: bool,
+    polls: bool,
+    stickers: bool,
+}
+
+#[derive(Deserialize)]
+struct Output {
+    menu: Value,
+    dialogs: Vec<Value>,
+}
+
+/// The name lucide gives the icon.
+fn icon(glyph: Glyph) -> String {
+    match glyph {
+        Glyph::SmilePlus => "FaceSlightlySmilingPlus".to_owned(),
+        Glyph::Smile => "FaceSlightlySmiling".to_owned(),
+        other => format!("{other:?}"),
+    }
+}
+
+fn written(entry: &Entry) -> Value {
+    match entry {
+        Entry::Separator => Value::Null,
+        Entry::Item(item) => {
+            let flags = if item.danger { "danger" } else { "" };
+            json!([item.label, item.icon.map(icon), flags, null])
+        }
+        Entry::Submenu(menu) => {
+            let entries: Vec<_> = menu.entries.iter().map(written).collect();
+            json!([menu.label, icon(menu.icon), "", entries])
+        }
+    }
+}
+
+fn question(app: &Snowdrop, modal: &Modal) -> Option<Value> {
+    let question = Question::of(app, modal)?;
+    let about = question.about.unwrap();
+    let tip = "Tip: hold CtrlShift while deleting to skip this.";
+    Some(json!({
+        "title": question.title,
+        "description": question.body,
+        "about": about.author.into_iter().chain([about.text]).collect::<Vec<_>>(),
+        "tip": about.can_skip.then_some(tip),
+        "times": [],
+        "groups": [],
+        "buttons": ["Cancel", question.confirm],
+        "focus": question.confirm,
+    }))
+}
+
+fn details(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Value> {
+    let dates = DateFormat::new(jiff::tz::TimeZone::UTC, "en-GB").unwrap();
+    let details = Details::of(app, &dates, chat, id)?;
+    let mut groups: Vec<_> = details
+        .people
+        .iter()
+        .map(|(title, people)| {
+            let people = people
+                .iter()
+                .map(|person| json!([person.name, person.when]));
+            json!([title, people.collect::<Vec<_>>()])
+        })
+        .collect();
+    if !details.files.is_empty() {
+        let files = details.files.iter();
+        let files = files.map(|(name, kind)| match name {
+            Some(name) => json!([name, kind]),
+            None => json!([kind]),
+        });
+        groups.push(json!(["Files", files.collect::<Vec<_>>()]));
+    }
+    Some(json!({ "times": details.times, "groups": groups }))
+}
+
+#[test]
+fn a_message_offers_and_says_what_it_does_in_the_typescript() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/message.json");
+    let json = std::fs::read_to_string(file).unwrap();
+    let cases: Vec<Case> = serde_json::from_str(&json).unwrap();
+    assert!(!cases.is_empty());
+    for (at, Case { input, output }) in cases.into_iter().enumerate() {
+        let can = [
+            (input.can.pins, Feature::Pins),
+            (input.can.admin_delete, Feature::AdminDelete),
+            (input.can.polls, Feature::Polls),
+            (input.can.stickers, Feature::Stickers),
+        ];
+        let can = can.into_iter().filter(|(can, _)| *can).map(|(_, f)| f);
+        let time = TestRuntime::starting_at(NOW);
+        let (app, _) = app_with(&time, can);
+        let (chat, id) = (input.chat.id.clone(), input.message.id.clone());
+        app.stores
+            .contacts
+            .update(|c| c.upsert_many(input.contacts));
+        app.stores.conversations.update(|c| c.upsert(input.chat));
+        app.stores.local.update(|local| {
+            for emoji in &input.used {
+                local.note_reaction_used(emoji);
+            }
+        });
+        app.stores.settings.update(|settings| {
+            settings.appearance.clock24h = input.clock24h;
+            settings.behaviour.show_read_receipts = input.receipts;
+        });
+        let messages = &app.stores.messages;
+        messages.update(|m| m.replace_window(&chat, vec![input.message], false, false));
+
+        let menu: Vec<_> = message_menu(&app, &chat, &id).iter().map(written).collect();
+        assert_eq!(json!(menu), output.menu, "case {at}, menu");
+        let dialogs = [
+            MessageDialog::Delete(DeleteFor::Me),
+            MessageDialog::Delete(DeleteFor::Everyone),
+            MessageDialog::Delete(DeleteFor::EveryoneAsAdmin),
+            MessageDialog::Pin(true),
+            MessageDialog::Pin(false),
+            MessageDialog::EndPoll,
+            MessageDialog::Details,
+        ];
+        for (n, (dialog, expected)) in dialogs.into_iter().zip(output.dialogs).enumerate() {
+            let place = format!("case {at}, dialog {n}");
+            if dialog == MessageDialog::Details {
+                let expected = (!expected.is_null())
+                    .then(|| json!({ "times": expected["times"], "groups": expected["groups"] }));
+                assert_eq!(details(&app, &chat, &id), expected, "{place}");
+                continue;
+            }
+            let modal = Modal::Message {
+                chat: chat.clone(),
+                message: id.clone(),
+                dialog,
+            };
+            let expected = (!expected.is_null()).then_some(expected);
+            assert_eq!(question(&app, &modal), expected, "{place}");
+        }
+    }
+}
+
+fn app_with(
+    time: &TestRuntime,
+    can: impl IntoIterator<Item = Feature>,
+) -> (Rc<Snowdrop>, Rc<FakeBackend>) {
+    let spaces = json!({ "spaces": {}, "order": [], "assignments": {} });
+    app_of(time, &spaces, can)
+}
+
+// What choosing does
+
+struct Chat {
+    time: TestRuntime,
+    app: Rc<Snowdrop>,
+    backend: Rc<FakeBackend>,
+    id: ConversationId,
+}
+
+impl Chat {
+    fn new() -> Self {
+        let time = TestRuntime::starting_at(NOW);
+        let (app, backend) = app_with(&time, [Feature::Pins]);
+        let id = ConversationId::group("walks");
+        let members = vec!["me".into(), "bo".into()];
+        let group = Conversation::group(id.clone(), "Walks", members);
+        app.stores.conversations.update(|c| c.upsert(group));
+        app.stores.local.update(|l| l.mark_accepted(&id, 1));
+        backend.take_asked();
+        Self {
+            time,
+            app,
+            backend,
+            id,
+        }
+    }
+
+    fn message(&self, who: &str) -> Message {
+        Message {
+            body: "hello".to_owned(),
+            seq: Some(1.into()),
+            ..Message::new(self.id.clone(), who.into(), NOW - 60_000)
+        }
+    }
+
+    fn show(&self, message: Message) -> MessageId {
+        let id = message.id.clone();
+        let messages = &self.app.stores.messages;
+        messages.update(|m| m.replace_window(&self.id, vec![message], false, false));
+        id
+    }
+
+    fn item(&self, message: &MessageId, path: &[&str]) -> Item {
+        let mut entries = message_menu(&self.app, &self.id, message);
+        for label in path {
+            let found = entries.into_iter().find_map(|entry| match entry {
+                Entry::Item(item) if item.label == *label => Some(Ok(item)),
+                Entry::Submenu(menu) if menu.label == *label => Some(Err(menu.entries)),
+                _ => None,
+            });
+            match found.unwrap_or_else(|| panic!("no {label}")) {
+                Ok(item) => return item,
+                Err(inside) => entries = inside,
+            }
+        }
+        panic!("{path:?} is a menu")
+    }
+
+    fn choose(&mut self, message: &MessageId, path: &[&str]) {
+        match self.item(message, path).choice {
+            Choice::Act(action) => self.app.act(action),
+            other => panic!("{other:?} is for the window"),
+        }
+        self.time.settle();
+    }
+
+    /// Confirms the dialog that is open.
+    fn confirm(&mut self) {
+        let modal = self.app.stores.ui.get().modal().cloned().unwrap();
+        assert!(Question::of(&self.app, &modal).is_some());
+        self.app.stores.ui.update(Ui::close_modal);
+        let app = Rc::clone(&self.app);
+        self.time.block_on(answer(app, modal)).unwrap();
+        self.time.settle();
+    }
+
+    fn toasts(&self) -> Vec<String> {
+        let ui = self.app.stores.ui.get();
+        ui.toasts()
+            .iter()
+            .map(|toast| toast.message.clone())
+            .collect()
+    }
+
+    fn now(&self, id: &MessageId) -> Rc<Message> {
+        self.app.message(&self.id, id).unwrap()
+    }
+}
+
+#[test]
+fn a_reaction_goes_out_and_the_same_one_again_takes_it_back() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("bo"));
+    let react = ["Add reaction", "👍"];
+    chat.choose(&id, &react);
+    let ours = |chat: &Chat| -> Vec<String> {
+        let message = chat.now(&id);
+        message.reactions.iter().map(|r| r.emoji.clone()).collect()
+    };
+    assert_eq!(ours(&chat), ["👍"]);
+    chat.choose(&id, &react);
+    assert!(ours(&chat).is_empty());
+    assert_eq!(chat.backend.take_asked().len(), 2);
+    assert!(chat.toasts().is_empty());
+}
+
+#[test]
+fn a_reaction_that_does_not_go_out_says_so() {
+    let mut chat = Chat::new();
+    let id = chat.show(Message {
+        reactions: vec![Reaction {
+            emoji: "🎉".to_owned(),
+            author_id: "me".into(),
+            at: 1,
+        }],
+        ..chat.message("bo")
+    });
+    let local = &chat.app.stores.local;
+    local.update(|local| local.note_reaction_used("🎉"));
+    let down = || Err(Error::new(ErrorKind::Unreachable, "down"));
+    chat.backend.react.once(down());
+    chat.choose(&id, &["Add reaction", "👍"]);
+    chat.backend.react.once(down());
+    chat.choose(&id, &["Add reaction", "🎉"]);
+    let told = [
+        "Couldn't send your reaction",
+        "Couldn't remove your reaction",
+    ];
+    assert_eq!(chat.toasts(), told);
+    assert_eq!(chat.now(&id).reactions[0].emoji, "🎉");
+}
+
+#[test]
+fn a_pin_and_a_deletion_ask_first() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    chat.choose(&id, &["Pin message"]);
+    assert!(chat.backend.take_asked().is_empty());
+    chat.confirm();
+    assert_eq!(chat.now(&id).pinned, Some(true));
+    assert_eq!(chat.toasts(), ["Message pinned"]);
+    chat.choose(&id, &["Unpin message"]);
+    chat.confirm();
+    assert_eq!(chat.toasts(), ["Message pinned", "Message unpinned"]);
+    chat.choose(&id, &["Delete for everyone"]);
+    assert!(!chat.now(&id).deleted);
+    chat.confirm();
+    assert!(chat.now(&id).deleted);
+    chat.choose(&id, &["Delete for me"]);
+    chat.confirm();
+    assert!(chat.app.message(&chat.id, &id).is_none());
+}
+
+#[test]
+fn a_question_goes_when_there_is_nothing_left_to_ask() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    chat.choose(&id, &["Delete for everyone"]);
+    let modal = chat.app.stores.ui.get().modal().cloned().unwrap();
+    assert!(Question::of(&chat.app, &modal).is_some());
+    chat.app.stores.conversations.update(|c| {
+        let mut group = (**c.get(&chat.id).unwrap()).clone();
+        group.left = true;
+        c.upsert(group);
+    });
+    assert!(Question::of(&chat.app, &modal).is_none());
+}
+
+#[test]
+fn a_dialog_follows_its_message_from_sending_to_sent() {
+    let chat = Chat::new();
+    let sent = Message {
+        nonce: Some("n1".to_owned()),
+        ..chat.message("me")
+    };
+    let id = chat.show(Message {
+        id: MessageId::pending("n1"),
+        status: MessageStatus::Pending,
+        seq: None,
+        ..sent.clone()
+    });
+    let modal = Modal::Message {
+        chat: chat.id.clone(),
+        message: id,
+        dialog: MessageDialog::Delete(DeleteFor::Me),
+    };
+    assert!(Question::of(&chat.app, &modal).is_some());
+    let messages = &chat.app.stores.messages;
+    messages.update(|m| m.reconcile(&chat.id, "n1", sent));
+    assert!(Question::of(&chat.app, &modal).is_some());
+}
+
+#[test]
+fn replying_and_editing_are_for_the_composer() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    chat.choose(&id, &["Reply"]);
+    chat.choose(&id, &["Edit message"]);
+    let ui = chat.app.stores.ui.get();
+    assert_eq!(ui.reply(&chat.id).unwrap().to, id);
+    assert_eq!(ui.editing().unwrap().message, id);
+}
+
+#[test]
+fn an_edit_that_came_too_late_says_why() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    // The menu stays open past the time in which it may be edited.
+    let edit = chat.item(&id, &["Edit message"]);
+    chat.time
+        .advance(std::time::Duration::from_secs(24 * 60 * 60));
+    let Choice::Act(action) = edit.choice else {
+        panic!("it does something");
+    };
+    chat.app.act(action);
+    assert!(chat.app.stores.ui.get().editing().is_none());
+    let told = ["Messages can only be edited for 24 hours."];
+    assert_eq!(chat.toasts(), told);
+}

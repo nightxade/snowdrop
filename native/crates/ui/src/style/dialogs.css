@@ -322,6 +322,80 @@
   color: var(--snowdrop-text-strong);
 }
 
+/* The message a question is about. */
+.excerpt {
+  padding: var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border);
+  gap: var(--snowdrop-space-1);
+}
+
+.excerpt-author {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.excerpt-text {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-message);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.tip {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  gap: var(--snowdrop-space-2);
+}
+
+/* Message details. */
+.facts {
+  gap: var(--snowdrop-space-3);
+}
+
+.fact {
+  gap: var(--snowdrop-space-1);
+}
+
+.fact-label,
+.group-title {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.group-title {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.fact-value,
+.person-name {
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.detail-group {
+  gap: var(--snowdrop-space-2);
+}
+
+.people {
+  gap: var(--snowdrop-space-1);
+}
+
+.person {
+  padding: var(--snowdrop-space-2) 0;
+  gap: var(--snowdrop-space-3);
+}
+
+.file-detail {
+  padding: var(--snowdrop-space-2) 0;
+}
+
+.detail {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
 @keyframes fade {
   from {
     opacity: 0;

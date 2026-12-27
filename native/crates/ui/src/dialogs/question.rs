@@ -7,11 +7,12 @@ use std::rc::Rc;
 use gtk::accessible::State;
 use gtk::prelude::*;
 use snowdrop_core::stores::ui::Modal;
-use snowdrop_view::dialog::{Question, answer};
+use snowdrop_view::dialog::{About, Question, answer};
 
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::modal::{Dialog, Frame, Size, dismiss};
+use crate::parts::key_caps;
 use crate::style::Mark;
 
 pub struct Asking {
@@ -21,17 +22,71 @@ pub struct Asking {
     cancel: gtk::Button,
     confirm: gtk::Button,
     error: gtk::Label,
-    danger: bool,
+    /// The button that takes nothing away has the focus.
+    careful: bool,
+    about: Option<Excerpt>,
     busy: Cell<bool>,
+}
+
+/// The message it is about.
+struct Excerpt {
+    author: gtk::Label,
+    text: gtk::Label,
+}
+
+impl Excerpt {
+    /// How many lines of the message there are.
+    const LINES: i32 = 4;
+
+    fn new(body: &gtk::Box) -> Self {
+        let author = crate::parts::line("excerpt-author");
+        let text = gtk::Label::builder()
+            .css_classes(["excerpt-text"])
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .lines(Self::LINES)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["excerpt"])
+            .accessible_role(gtk::AccessibleRole::BlockQuote)
+            .build();
+        root.append(&author);
+        root.append(&text);
+        body.append(&root);
+        Self { author, text }
+    }
+
+    fn draw(&self, about: &About) {
+        self.author.set_visible(about.author.is_some());
+        self.author
+            .set_text(about.author.as_deref().unwrap_or_default());
+        self.text.set_text(&about.text);
+    }
+}
+
+fn tip() -> gtk::Box {
+    let tip = gtk::Box::builder().css_classes(["tip", "line"]).build();
+    tip.append(&gtk::Label::new(Some("Tip: hold")));
+    tip.append(&key_caps("Ctrl+Shift"));
+    tip.append(&gtk::Label::new(Some("while deleting to skip this.")));
+    tip
 }
 
 impl Asking {
     pub fn new(context: &Context, modal: Modal) -> Option<Rc<Self>> {
         let question = Question::of(&context.app, &modal)?;
-        let (role, variant) = if question.danger {
-            (gtk::AccessibleRole::AlertDialog, Variant::Danger)
+        let role = if question.danger || question.about.is_some() {
+            gtk::AccessibleRole::AlertDialog
         } else {
-            (gtk::AccessibleRole::Dialog, Variant::Primary)
+            gtk::AccessibleRole::Dialog
+        };
+        let variant = if question.danger {
+            Variant::Danger
+        } else {
+            Variant::Primary
         };
         let frame = Frame::new(Size::Small, role);
         let error = gtk::Label::builder()
@@ -41,6 +96,13 @@ impl Asking {
             .accessible_role(gtk::AccessibleRole::Alert)
             .visible(false)
             .build();
+        let about = question.about.as_ref().map(|about| {
+            let excerpt = Excerpt::new(&frame.body);
+            if about.can_skip {
+                frame.body.append(&tip());
+            }
+            excerpt
+        });
         frame.body.append(&error);
         let cancel = button("Cancel", Variant::Ghost);
         let confirm = button(question.confirm, variant);
@@ -52,7 +114,8 @@ impl Asking {
             cancel,
             confirm,
             error,
-            danger: question.danger,
+            careful: question.danger && question.about.is_none(),
+            about,
             busy: Cell::new(false),
         });
         this.draw(&question);
@@ -73,6 +136,9 @@ impl Asking {
 
     fn draw(&self, question: &Question) {
         self.frame.say(&question.title, Some(&question.body));
+        if let (Some(excerpt), Some(about)) = (&self.about, &question.about) {
+            excerpt.draw(about);
+        }
         let busy = self.busy.get();
         self.confirm.set_label(if busy {
             question.busy
@@ -124,9 +190,8 @@ impl Dialog for Asking {
         &self.frame
     }
 
-    /// The safe choice, where the other takes something away.
     fn first(&self) -> gtk::Widget {
-        let first = if self.danger {
+        let first = if self.careful {
             &self.cancel
         } else {
             &self.confirm

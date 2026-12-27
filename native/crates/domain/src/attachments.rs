@@ -87,6 +87,24 @@ fn kind_of(content_type: &str) -> AttachmentKind {
     }
 }
 
+/// "812 B", "3.4 MB", "120 KB".
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let fits = UNITS.into_iter().rfind(|(_, unit)| bytes >= *unit);
+    let (name, unit) = fits.unwrap_or(UNITS[0]);
+    // Halves are rounded up.
+    let rounded = |parts: u64| (bytes.saturating_mul(2 * parts) + unit) / (2 * unit);
+    if bytes < 10 * unit {
+        let tenths = rounded(10);
+        format!("{}.{} {name}", tenths / 10, tenths % 10)
+    } else {
+        format!("{} {name}", rounded(1))
+    }
+}
+
 /// What a quote says of a file it does not show.
 pub fn describe_quoted(file: &QuotedAttachment) -> &str {
     match kind_of(&file.content_type) {

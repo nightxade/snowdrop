@@ -10,6 +10,7 @@ import {
   type BodyRange,
   type MessageId,
 } from '@/core/domain';
+import { toMarkdown } from '@/ui/features/chat/lib/toMarkdown';
 import { golden, Random } from './golden';
 
 const PIECES = [
@@ -68,6 +69,20 @@ test('text', () => {
     shown: bodyToPlainText(body, ranges, (id) => `name of ${id}`),
     masked: bodyToPlainText(body, ranges, (id) => `name of ${id}`, { hideSpoilers: true }),
   }));
+
+  const written = Array.from({ length: 1500 }, () => {
+    const body = random.list(1, 7, () => random.pick([...PIECES, ' ', 'word', '￼ '])).join('');
+    const near = (): BodyRange => {
+      const at = { start: random.int(0, body.length), length: random.int(1, 9) };
+      return random.chance(0.15)
+        ? { ...at, length: 1, mentionId: `p${random.int(1, 3)}` }
+        : { ...at, style: random.pick(TEXT_STYLES) };
+    };
+    return { body, ranges: random.list(0, 5, near) };
+  });
+  golden('domain', 'to_markdown', [...ranged.slice(0, 300), ...written], ({ body, ranges }) =>
+    toMarkdown(body, ranges, (id) => `name of ${id}`),
+  );
 });
 
 test('ids', () => {

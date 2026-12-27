@@ -199,6 +199,11 @@ impl MessageId {
         self.0.starts_with("pending:")
     }
 
+    /// The nonce of a message still being sent.
+    pub fn nonce(&self) -> Option<&str> {
+        self.0.strip_prefix("pending:")
+    }
+
     /// The author and send time in the id (for a system line, those of its envelope).
     pub fn parts(&self) -> Option<(ContactId, Millis)> {
         let id = match self.0.rsplit_once(':') {

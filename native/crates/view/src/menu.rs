@@ -1,4 +1,7 @@
-//! The menus of chats, spaces, folders and categories, as they are at the moment they open.
+//! The menus of chats, spaces, folders, categories and messages, as they are at the moment they
+//! open.
+
+mod message;
 
 use std::time::Duration;
 
@@ -14,6 +17,8 @@ use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::groups::can_edit_group_info;
 use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::{ContactId, ConversationId};
+
+pub use message::{copy_markdown, copy_text, message_menu};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
@@ -75,6 +80,8 @@ pub enum Choice {
         text: String,
         what: &'static str,
     },
+    /// Has the user pick an emoji to react with, where the menu belongs to a message.
+    PickReaction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,17 +97,27 @@ pub enum Glyph {
     ChevronsDownUp,
     ChevronsUpDown,
     CircleSlash,
+    CircleStop,
     Copy,
+    FileCode,
     FolderInput,
     FolderMinus,
     FolderPlus,
+    Forward,
+    Hash,
+    Info,
     ListPlus,
     LogOut,
     MessageSquareDot,
     Pencil,
     Pin,
     PinOff,
+    Reply,
+    RotateCw,
     Rows,
+    Smile,
+    SmilePlus,
+    Sticker,
     Timer,
     Trash,
 }

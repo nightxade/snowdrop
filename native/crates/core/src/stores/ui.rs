@@ -47,6 +47,28 @@ pub enum GroupDialog {
     },
 }
 
+/// Whom a message is deleted for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteFor {
+    Me,
+    Everyone,
+    /// Someone else's, by an admin of the group.
+    EveryoneAsAdmin,
+}
+
+/// A dialog about one message.
+#[derive(Clone, PartialEq, Eq)]
+pub enum MessageDialog {
+    Delete(DeleteFor),
+    /// Pins it, or takes the pin off.
+    Pin(bool),
+    EndPoll,
+    Details,
+    StickerPack,
+    /// Adds an emoji that came with it to the user's own, by its name.
+    Emoji(String),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum Modal {
     /// `query` is what it opens with (`>` lists commands).
@@ -59,6 +81,11 @@ pub enum Modal {
     Forward {
         chat: ConversationId,
         messages: Vec<MessageId>,
+    },
+    Message {
+        chat: ConversationId,
+        message: MessageId,
+        dialog: MessageDialog,
     },
     Block {
         chat: ConversationId,
@@ -277,6 +304,7 @@ macro_rules! quiet_debug {
 
 quiet_debug!(
     GroupDialog,
+    MessageDialog,
     Modal,
     Editing,
     ScrollAnchor,

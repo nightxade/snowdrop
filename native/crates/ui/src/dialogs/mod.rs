@@ -1,13 +1,14 @@
 //! The dialogs.
 
 mod checklist;
+mod details;
 mod naming;
 mod question;
 mod space;
 
 use std::rc::Rc;
 
-use snowdrop_core::stores::ui::Modal;
+use snowdrop_core::stores::ui::{MessageDialog, Modal};
 use snowdrop_view::dialog::{CategoryDialog, FolderDialog, SpaceDialog};
 
 use crate::context::Context;
@@ -29,7 +30,17 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             let category = CategoryDialog::new(app, space, category.as_ref());
             Some(naming::Naming::category(context, category))
         }
-        Modal::DeleteSpace(_) | Modal::Block { .. } => {
+        Modal::Message {
+            chat,
+            message,
+            dialog: MessageDialog::Details,
+        } => Some(details::MessageDetails::new(context, chat, message)?),
+        // Not built yet.
+        Modal::Message {
+            dialog: MessageDialog::StickerPack | MessageDialog::Emoji(_),
+            ..
+        } => None,
+        Modal::DeleteSpace(_) | Modal::Block { .. } | Modal::Message { .. } => {
             Some(question::Asking::new(context, modal.clone())?)
         }
         // Not built yet.

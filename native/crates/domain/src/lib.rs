@@ -21,6 +21,7 @@ pub mod ids;
 pub mod limits;
 pub mod links;
 pub mod markdown;
+pub mod markdown_writer;
 pub mod mentions;
 pub mod message;
 pub mod message_actions;

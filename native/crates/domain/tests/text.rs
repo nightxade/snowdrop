@@ -6,10 +6,13 @@ use std::time::Instant;
 
 use common::replay;
 use serde::Deserialize;
+use snowdrop_domain::attachments::format_bytes;
 use snowdrop_domain::links::{self, Link};
 use snowdrop_domain::segments::{Segment, Spoilers, plain_text, segments};
 use snowdrop_domain::text::utf16_len;
-use snowdrop_domain::{BodyRange, ConversationId, ConversationKind, MessageId, markdown};
+use snowdrop_domain::{
+    BodyRange, ConversationId, ConversationKind, MessageId, markdown, markdown_writer,
+};
 
 #[derive(Debug, Deserialize)]
 struct Ranged {
@@ -39,6 +42,13 @@ struct ConversationParts {
 #[test]
 fn markdown_becomes_the_same_ranges() {
     replay("markdown", |text: &String| markdown::parse(text));
+}
+
+#[test]
+fn ranges_become_the_same_markdown() {
+    replay("to_markdown", |it: &Ranged| {
+        markdown_writer::write(&it.body, &it.ranges, &|id| format!("name of {id}"))
+    });
 }
 
 #[test]
@@ -147,4 +157,9 @@ fn a_hostile_text_is_searched_in_no_time() {
         links::find(&text);
         assert!(started.elapsed().as_secs() < 2, "{unit}");
     }
+}
+
+#[test]
+fn sizes_are_written_the_same() {
+    replay("format_bytes", |bytes: &u64| format_bytes(*bytes));
 }

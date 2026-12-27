@@ -41,7 +41,7 @@ pub fn segments(body: &str, ranges: &[BodyRange]) -> Vec<Segment> {
         return Vec::new();
     }
     let text = Utf16Text::new(body);
-    let atoms = atoms(&text, &clean(&text, ranges));
+    let atoms = atoms(&text, ranges);
     build(&text, &atoms, StyleSet::default())
 }
 
@@ -128,18 +128,26 @@ fn clean<'a>(text: &Utf16Text<'_>, ranges: &'a [BodyRange]) -> Vec<CleanRange<'a
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct StyleSet(u8);
+pub(crate) struct StyleSet(u8);
 
 impl StyleSet {
-    fn with(self, style: TextStyle) -> Self {
+    pub(crate) fn with(self, style: TextStyle) -> Self {
         Self(self.0 | 1 << style as u8)
     }
 
-    fn contains(self, style: TextStyle) -> bool {
+    pub(crate) fn contains(self, style: TextStyle) -> bool {
         self.0 & (1 << style as u8) != 0
     }
 
-    fn without(self, other: Self) -> Self {
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub(crate) fn only(self, others: Self) -> Self {
+        Self(self.0 & others.0)
+    }
+
+    pub(crate) fn without(self, other: Self) -> Self {
         Self(self.0 & !other.0)
     }
 
@@ -149,15 +157,20 @@ impl StyleSet {
 }
 
 /// A piece no range starts or ends inside of.
-struct Atom<'a> {
-    start: usize,
-    end: usize,
-    styles: StyleSet,
-    mention: Option<&'a ContactId>,
+pub(crate) struct Atom<'a> {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) styles: StyleSet,
+    pub(crate) mention: Option<&'a ContactId>,
+}
+
+/// The pieces of a body that is not empty.
+pub(crate) fn atoms<'a>(text: &Utf16Text<'_>, ranges: &'a [BodyRange]) -> Vec<Atom<'a>> {
+    cut(text, &clean(text, ranges))
 }
 
 /// Cuts the body wherever a range starts or ends, except inside a mention.
-fn atoms<'a>(text: &Utf16Text<'_>, ranges: &[CleanRange<'a>]) -> Vec<Atom<'a>> {
+fn cut<'a>(text: &Utf16Text<'_>, ranges: &[CleanRange<'a>]) -> Vec<Atom<'a>> {
     let mut mentions: Vec<(usize, usize)> = ranges
         .iter()
         .filter(|range| matches!(range.kind, RangeKind::Mention(_)))

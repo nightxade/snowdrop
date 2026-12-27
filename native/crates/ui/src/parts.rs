@@ -179,6 +179,33 @@ pub fn empty_state(shape: Shape, title: &str, body: &str) -> gtk::Box {
     state
 }
 
+/// A shortcut, a key at a time.
+pub fn key_caps(shortcut: &str) -> gtk::Box {
+    let caps = gtk::Box::builder()
+        .css_classes(["keys"])
+        .valign(gtk::Align::Center)
+        .build();
+    for key in keys_of(shortcut) {
+        caps.append(
+            &gtk::Label::builder()
+                .css_classes(["key"])
+                .label(key)
+                .build(),
+        );
+    }
+    caps
+}
+
+/// "Ctrl++" is Ctrl and the plus.
+fn keys_of(label: &str) -> Vec<String> {
+    let (held, plus) = match label.strip_suffix('+') {
+        Some(held) => (held, Some("+")),
+        None => (label, None),
+    };
+    let keys = held.split('+').filter(|key| !key.is_empty());
+    keys.chain(plus).map(str::to_owned).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +215,13 @@ mod tests {
         assert_eq!(hue_of("var(--snowdrop-avatar-12)"), Some(12));
         assert_eq!(hue_of("#123456"), None);
         assert_eq!(hue_of("var(--snowdrop-avatar-)"), None);
+    }
+
+    #[test]
+    fn a_shortcut_is_drawn_key_by_key() {
+        assert_eq!(keys_of("Ctrl+Shift+M"), ["Ctrl", "Shift", "M"]);
+        assert_eq!(keys_of("Ctrl++"), ["Ctrl", "+"]);
+        assert_eq!(keys_of("F5"), ["F5"]);
+        assert_eq!(keys_of("+"), ["+"]);
     }
 }

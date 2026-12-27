@@ -49,30 +49,32 @@ pub enum Side {
     Right,
 }
 
-/// Gives `button` a menu for a right click and the keys that mean the same. It is built each time
+/// Gives `widget` a menu for a right click and the keys that mean the same. It is built each time
 /// it opens; one without entries does not open.
 pub fn on_right_click(
-    button: &gtk::Button,
+    widget: &impl IsA<gtk::Widget>,
     context: &Context,
     menu: impl Fn(&Context) -> Menu + 'static,
 ) {
     let menu = Rc::new(menu);
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_SECONDARY)
+        // Before a text in it, which would open one of GTK's.
+        .propagation_phase(gtk::PropagationPhase::Capture)
         .build();
     let (with, build) = (context.clone(), Rc::clone(&menu));
     click.connect_pressed(move |click, _, x, y| {
-        if let Some(button) = click.widget() {
+        if let Some(widget) = click.widget() {
             click.set_state(gtk::EventSequenceState::Claimed);
-            open(&with, &button, At::Point(x, y), false, build(&with));
+            open(&with, &widget, At::Point(x, y), false, build(&with));
         }
     });
-    button.add_controller(click);
+    widget.add_controller(click);
     let with = context.clone();
-    on_menu_keys(button, move |button| {
+    on_menu_keys(widget, move |widget| {
         let half = |size: i32| f64::from(size) / 2.0;
-        let at = At::Point(half(button.width()).min(24.0), half(button.height()));
-        open(&with, button, at, true, menu(&with));
+        let at = At::Point(half(widget.width()).min(24.0), half(widget.height()));
+        open(&with, widget, at, true, menu(&with));
     });
 }
 
@@ -101,7 +103,7 @@ pub fn on_click(
 }
 
 /// Runs `open` for the Menu key, Shift+F10 and Ctrl+Enter.
-fn on_menu_keys(button: &gtk::Button, open: impl Fn(&gtk::Widget) + 'static) {
+fn on_menu_keys(widget: &impl IsA<gtk::Widget>, open: impl Fn(&gtk::Widget) + 'static) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(move |keys, key, _, held| {
         use gdk::ModifierType as Held;
@@ -115,14 +117,14 @@ fn on_menu_keys(button: &gtk::Button, open: impl Fn(&gtk::Widget) + 'static) {
             _ => false,
         };
         match keys.widget() {
-            Some(button) if is_for_menu => {
-                open(&button);
+            Some(widget) if is_for_menu => {
+                open(&widget);
                 glib::Propagation::Stop
             }
             _ => glib::Propagation::Proceed,
         }
     });
-    button.add_controller(keys);
+    widget.add_controller(keys);
 }
 
 /// Closes the menu that is open in `window`, so that a shortcut does not act behind it.
@@ -598,17 +600,27 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::ChevronsDownUp => Shape::ChevronsDownUp,
         Glyph::ChevronsUpDown => Shape::ChevronsUpDown,
         Glyph::CircleSlash => Shape::CircleSlash,
+        Glyph::CircleStop => Shape::CircleStop,
         Glyph::Copy => Shape::Copy,
+        Glyph::FileCode => Shape::FileCode,
         Glyph::FolderInput => Shape::FolderInput,
         Glyph::FolderMinus => Shape::FolderMinus,
         Glyph::FolderPlus => Shape::FolderPlus,
+        Glyph::Forward => Shape::Forward,
+        Glyph::Hash => Shape::Hash,
+        Glyph::Info => Shape::Info,
         Glyph::ListPlus => Shape::ListPlus,
         Glyph::LogOut => Shape::LogOut,
         Glyph::MessageSquareDot => Shape::MessageSquareDot,
         Glyph::Pencil => Shape::Pencil,
         Glyph::Pin => Shape::Pin,
         Glyph::PinOff => Shape::PinOff,
+        Glyph::Reply => Shape::Reply,
+        Glyph::RotateCw => Shape::RotateCw,
         Glyph::Rows => Shape::Rows,
+        Glyph::Smile => Shape::Smile,
+        Glyph::SmilePlus => Shape::SmilePlus,
+        Glyph::Sticker => Shape::Sticker,
         Glyph::Timer => Shape::Timer,
         Glyph::Trash => Shape::Trash,
     }

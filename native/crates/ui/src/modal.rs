@@ -97,6 +97,7 @@ impl Frame {
         let footer = gtk::Box::builder()
             .css_classes(["modal-footer"])
             .halign(gtk::Align::Fill)
+            .visible(false)
             .build();
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -131,6 +132,7 @@ impl Frame {
 
     /// The buttons, from the left.
     pub fn end_with(&self, buttons: &[&gtk::Button]) {
+        self.footer.set_visible(true);
         for (at, button) in buttons.iter().enumerate() {
             if at == 0 {
                 button.set_hexpand(true);
@@ -208,6 +210,7 @@ impl Modals {
             modal,
             stores.conversations.subscribe(changed()),
             stores.contacts.subscribe(changed()),
+            stores.messages.subscribe(changed()),
             stores.local.subscribe(changed()),
             context.app.spaces.subscribe(changed()),
         ];

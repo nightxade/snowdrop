@@ -23,6 +23,7 @@ These are in both. Changing one is a decision of its own.
 
 - An unsent message that is edited sends the custom emoji of its new text; the TypeScript sends those of the old one.
 - What a retry is to send is saved even if the message is not on screen.
+- A message that could not be deleted on this device says so.
 - A failed delete brings back which of a message's files could not be shown.
 - A chat deleted while a message to it goes out keeps nothing of that message; in the TypeScript its row can stay.
 - A message that was sent but could not be recorded counts as sent for everything that listens.

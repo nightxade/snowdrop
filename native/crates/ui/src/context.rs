@@ -45,6 +45,8 @@ impl Context {
                     None => log::error!("there is no display to copy to"),
                 }
             }
+            // Not built yet.
+            Choice::PickReaction => {}
         }
     }
 

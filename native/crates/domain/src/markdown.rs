@@ -282,7 +282,7 @@ fn inline(raw: &str) -> &str {
 }
 
 /// The address `text` starts with, without the punctuation that ends a sentence.
-fn url_at(text: &str) -> Option<&str> {
+pub(crate) fn url_at(text: &str) -> Option<&str> {
     let scheme = ["https://", "http://"].into_iter().find(|scheme| {
         text.get(..scheme.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(scheme))

@@ -9,7 +9,7 @@ use snowdrop_domain::color::initials_for;
 use snowdrop_domain::ids::{ContactId, MessageId, Millis};
 use snowdrop_domain::mentions::mentions_contact;
 use snowdrop_domain::message::{Message, MessageKind, MessageStatus, Quote, QuotedSticker};
-use snowdrop_domain::message_actions::{RetryCopy, retry_copy, send_refusal};
+use snowdrop_domain::message_actions::{RetryCopy, retry_copy};
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
@@ -246,10 +246,7 @@ impl Problems {
             return Self::default();
         }
         let unsent = (message.status == MessageStatus::Failed).then(|| {
-            let chat = look.conversations.get(&message.conversation_id);
-            let contact = |id: &str| look.contacts.get(&id.into()).map(AsRef::as_ref);
-            let can_retry =
-                send_refusal(chat.map(AsRef::as_ref), &contact, look.session.self_id()).is_none();
+            let can_retry = look.can_send(&message.conversation_id);
             let review = message.blocked_by_identity.clone();
             Unsent {
                 nonce: message.nonce.clone(),

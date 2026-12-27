@@ -16,6 +16,7 @@ use snowdrop_core::{Runtime, Store};
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::{ConversationKind, Millis};
+use snowdrop_domain::message_actions::send_refusal;
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::{ContactId, ConversationId};
 
@@ -61,6 +62,13 @@ impl<'a> Look<'a> {
             self.session.self_id(),
             chat,
         )
+    }
+
+    /// Whether anything can be sent into the chat.
+    pub fn can_send(&self, chat: &ConversationId) -> bool {
+        let contact = |id: &str| self.contacts.get(&id.into()).map(AsRef::as_ref);
+        let chat = self.conversations.get(chat).map(AsRef::as_ref);
+        send_refusal(chat, &contact, self.session.self_id()).is_none()
     }
 
     pub fn name(&self, who: &ContactId) -> &str {
