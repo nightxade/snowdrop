@@ -1,6 +1,0 @@
-[
-{"input":"a{x:\"\\\r\n\";background:url(https://evil.example/crlf)}\"}","output":"a{x:\"\\\r\n\";background:url(https://evil.example/crlf)}\"}"},
-{"input":"a{x:\"\r;background:url(https://evil.example/cr)}","output":"a{x:\"\r;background:url(https://evil.example/cr)}"},
-{"input":"a{x:\"\f;background:url(https://evil.example/ff)}","output":"a{x:\"\f;background:url(https://evil.example/ff)}"},
-{"input":"a{x:'\\\r\n';}@import 'https://evil.example/i';","output":"a{x:'\\\r\n';}@import 'https://evil.example/i';"}
-]

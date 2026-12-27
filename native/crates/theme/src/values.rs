@@ -28,10 +28,20 @@ pub enum TokenKind {
 pub fn token_kind(token: Token) -> TokenKind {
     let name = token.name();
     let starts = |prefixes: &[&str]| prefixes.iter().any(|p| name.starts_with(p));
-    let ends = ["-width", "-height", "-size"]
+    let ends = ["-width", "-height", "-size", "-radius"]
         .iter()
         .any(|s| name.ends_with(s));
-    if starts(&["space-", "radius-", "font-size-", "tracking-"]) || ends {
+    if ends
+        || starts(&[
+            "space-",
+            "radius-",
+            "font-size-",
+            "tracking-",
+            "tui-gap",
+            "tui-pad-",
+            "tui-row",
+        ])
+    {
         TokenKind::Length
     } else if starts(&[
         "font-scale",

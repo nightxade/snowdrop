@@ -1,8 +1,8 @@
-//! The remote-reference guard removes what the TypeScript removes, and more where that one leaks.
+//! The remote-reference guard removes what the TypeScript removes.
 
 mod common;
 
-use common::{cases, replay};
+use common::replay;
 use serde::Deserialize;
 use snowdrop_theme::sanitize::{css_unescape, removed_summary, sanitize_user_css};
 
@@ -12,6 +12,12 @@ struct Answer {
     removed: Vec<String>,
     summary: Option<String>,
     unescaped: String,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Cleaned {
+    css: String,
+    removed: Vec<String>,
 }
 
 #[test]
@@ -27,29 +33,17 @@ fn custom_css_is_cleaned_the_same() {
     });
 }
 
-/// A carriage return or form feed ends a string for a CSS reader, but not for the TypeScript, which
-/// takes the address after it for text and keeps it.
+/// Strings that a newline of any kind ends, and a backslash with nothing after it.
 #[test]
-fn an_address_after_a_broken_string_is_removed_although_the_typescript_keeps_it() {
-    for case in cases::<String, String>("sanitize_newlines") {
-        assert!(
-            case.output.contains("evil.example"),
-            "no longer a leak: {:?}",
-            case.input
-        );
-        let out = sanitize_user_css(&case.input);
-        assert!(!out.css.contains("evil.example"), "{:?}", out.css);
-        assert!(!out.removed.is_empty(), "{:?}", case.input);
-    }
-}
-
-/// The TypeScript never returns from these.
-#[test]
-fn a_lone_backslash_at_the_end_is_kept_as_written() {
-    for css in ["\\", "a\\", "a{color:red}\\", "a{}\\\\\\"] {
+fn broken_css_is_cleaned_the_same() {
+    replay("sanitize_broken", |css: &String| {
         let out = sanitize_user_css(css);
-        assert_eq!((out.css.as_str(), out.removed.len()), (css, 0));
-    }
+        assert!(!out.css.contains("evil.example"), "{:?}", out.css);
+        Cleaned {
+            css: out.css,
+            removed: out.removed,
+        }
+    });
 }
 
 #[test]

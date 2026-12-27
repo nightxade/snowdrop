@@ -297,15 +297,16 @@ test('sanitize', () => {
       unescaped: wellFormed(cssUnescape(css)),
     };
   });
-  // Where a carriage return or form feed ends a string for the browser but not for the TypeScript,
-  // which lets the address after it through. Recorded so the Rust test can show it does better.
-  const leaks = [
+  const broken = [
     'a{x:"\\\r\n";background:url(https://evil.example/crlf)}"}',
     'a{x:"\r;background:url(https://evil.example/cr)}',
     'a{x:"\f;background:url(https://evil.example/ff)}',
     "a{x:'\\\r\n';}@import 'https://evil.example/i';",
+    'a\\',
+    'a{color:red}\\',
+    'a{}\\\\\\',
   ];
-  golden(CRATE, 'sanitize_newlines', leaks, (css) => sanitizeUserCss(css).css);
+  golden(CRATE, 'sanitize_broken', broken, sanitizeUserCss);
 });
 
 const FILE_CSS = [

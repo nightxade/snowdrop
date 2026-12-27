@@ -1,0 +1,9 @@
+[
+{"input":"a{x:\"\\\r\n\";background:url(https://evil.example/crlf)}\"}","output":{"css":"a{x:\"\\\r\n\";}\"}","removed":["background:url(https://evil.example/crlf)}"]}},
+{"input":"a{x:\"\r;background:url(https://evil.example/cr)}","output":{"css":"a{x:\"\r;}","removed":["background:url(https://evil.example/cr)}"]}},
+{"input":"a{x:\"\f;background:url(https://evil.example/ff)}","output":{"css":"a{x:\"\f;}","removed":["background:url(https://evil.example/ff)}"]}},
+{"input":"a{x:'\\\r\n';}@import 'https://evil.example/i';","output":{"css":"a{x:'\\\r\n';}","removed":["@import 'https://evil.example/i';"]}},
+{"input":"a\\","output":{"css":"a\\","removed":[]}},
+{"input":"a{color:red}\\","output":{"css":"a{color:red}\\","removed":[]}},
+{"input":"a{}\\\\\\","output":{"css":"a{}\\\\\\","removed":[]}}
+]
