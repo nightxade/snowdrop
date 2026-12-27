@@ -11,6 +11,7 @@ use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
+use snowdrop_player::Output;
 use snowdrop_view::{Files, Overview};
 
 use crate::chat::{Chat, Handle};
@@ -31,6 +32,7 @@ pub struct Options {
     pub open_link: Box<dyn Fn(&str)>,
     /// Where files from chats are kept when the user asks for that.
     pub downloads: PathBuf,
+    pub sound: Output,
     /// Leaves out the user's own CSS and themes.
     pub safe_mode: bool,
 }
@@ -79,6 +81,7 @@ impl Window {
             viewer: viewer::Handle::default(),
             files: Files::new(Rc::clone(app)),
             downloads: options.downloads.into(),
+            sound: options.sound,
         };
         let mut commands = navigation::register(&context)?;
 

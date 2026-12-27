@@ -73,3 +73,45 @@
 .viewer-nav:hover {
   opacity: 1;
 }
+
+/* A video. Its controls are there while it stands, and when the pointer or the focus is on it. */
+
+.theatre {
+  background: #000;
+  outline: none;
+}
+
+.theatre-controls {
+  gap: var(--snowdrop-space-3);
+  padding: var(--snowdrop-space-7) var(--snowdrop-space-4) var(--snowdrop-space-3);
+  background-image: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
+.theatre[data-paused] .theatre-controls,
+.theatre:hover .theatre-controls,
+.theatre:focus-within .theatre-controls {
+  opacity: 1;
+}
+
+.theatre-button {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: #fff;
+}
+
+.theatre-button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.theatre-time {
+  font-size: var(--snowdrop-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.theatre-volume {
+  min-width: 64px;
+}

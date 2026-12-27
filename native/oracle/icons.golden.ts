@@ -50,6 +50,7 @@ const NAMES = [
   'pencil',
   'pin',
   'pin-off',
+  'pause',
   'play',
   'plus',
   'reply',
@@ -70,6 +71,8 @@ const NAMES = [
   'user-minus',
   'user-plus',
   'video',
+  'volume-2',
+  'volume-x',
   'x',
 ];
 

@@ -18,8 +18,9 @@ fn pictures(display: &Display) -> App<'_> {
     open(&mut app, "Lucía Fenwick");
     app.wait_until(TILE, |tiles| !tiles.is_empty());
     display.move_pointer(700, 400).unwrap();
-    display.scroll(-4).unwrap();
-    app.wait_until(TILE, |tiles| tiles.len() == 5 && tiles[0].y > 60.0);
+    display.scroll(-7).unwrap();
+    // Those of the first message, and the wide one after it.
+    app.wait_until(TILE, |tiles| tiles.len() >= 5 && tiles[0].y > 60.0);
     app
 }
 
@@ -155,9 +156,13 @@ fn a_strangers_other_pictures_still_wait() {
     let display = Display::start(1200, 900).unwrap();
     let mut app = demo_with(&display, &["files"]);
     open(&mut app, "Marlowe Quist");
-    let offers = app.wait_until(".media-tile .media-offer", |all| !all.is_empty());
-    let shown = offers.iter().find(|offer| offer.y > 100.0).unwrap();
-    app.click_on(shown, Button::Left).unwrap();
+    display.move_pointer(700, 400).unwrap();
+    display.scroll(-7).unwrap();
+    // Above the message with several is one of the demo's, with one.
+    let offers = app.wait_until(".media-tile .media-offer", |all| {
+        all.len() >= 6 && all[1].y > 100.0
+    });
+    app.click_on(&offers[1], Button::Left).unwrap();
     app.wait_until(TILE, |tiles| tiles.len() == 1);
     click_tile(&mut app, 0);
     key(&display, Key::RIGHT);

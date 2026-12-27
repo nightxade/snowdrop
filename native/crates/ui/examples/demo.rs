@@ -28,7 +28,7 @@ use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::Attachment;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message};
-use snowdrop_ui::{Options, Window, runtime};
+use snowdrop_ui::{Options, Sound, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
@@ -128,8 +128,25 @@ fn picture(id: &str, (width, height): (u32, u32), blue: u8) -> Attachment {
     }
 }
 
-/// A chat gets messages with files: several pictures, a wide one, a document, and one that is
-/// nowhere to be had.
+/// Four seconds without a sound.
+fn video() -> Attachment {
+    let media = Media {
+        content_type: "video/mp4".to_owned(),
+        bytes: include_bytes!("../../../../journeys/fixtures/portrait.mp4")[..].into(),
+    };
+    Attachment {
+        id: "portrait".to_owned(),
+        file_name: Some("portrait.mp4".to_owned()),
+        width: Some(360),
+        height: Some(640),
+        url: Some(data_url::encode(&media)),
+        content_type: media.content_type,
+        ..Attachment::default()
+    }
+}
+
+/// A chat gets messages with files: several pictures, a wide one, a document, some that are
+/// nowhere to be had, and a video.
 async fn receive_files(app: &Snowdrop, title: &str) {
     let (chat, from) = {
         let chats = app.stores.conversations.get();
@@ -161,6 +178,7 @@ async fn receive_files(app: &Snowdrop, title: &str) {
         vec![picture("wide", (1200, 400), 90)],
         vec![plan, lost("lost", "application/zip")],
         vec![lost("gone", "image/jpeg"), lost("clip", "video/mp4")],
+        vec![video()],
     ];
     for (minute, files) in (1..).zip(messages) {
         let at = START - 60_000 * (10 - minute);
@@ -229,6 +247,8 @@ fn main() -> glib::ExitCode {
             }),
             // Nor write among their files.
             downloads: glib::user_runtime_dir().join("downloads"),
+            // Nor be heard.
+            sound: Sound::Nowhere,
             order: TitleOrder::new("en-GB").expect("a locale"),
             safe_mode: false,
         };

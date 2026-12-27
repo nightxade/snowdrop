@@ -26,10 +26,12 @@ mod roving;
 mod sidebar;
 mod stage;
 mod style;
+mod theatre;
 mod toasts;
 mod viewer;
 mod window;
 mod wrap;
 
 pub use platform::runtime;
+pub use snowdrop_player::Output as Sound;
 pub use window::{Options, Window};

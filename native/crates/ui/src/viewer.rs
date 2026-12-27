@@ -7,6 +7,7 @@ use std::rc::{Rc, Weak};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::backend::Media;
 use snowdrop_core::stores::ui::ChatCover;
 use snowdrop_pictures::Room;
 use snowdrop_view::{Attached, FileState, Viewer, Viewing};
@@ -16,8 +17,9 @@ use crate::context::Context;
 use crate::downloads;
 use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name};
-use crate::picture::Picture;
+use crate::picture::{Picture, Size};
 use crate::plan::{Plan, Planned};
+use crate::theatre::Theatre;
 
 /// How the rest of the window opens the viewer.
 #[derive(Clone, Default)]
@@ -78,12 +80,30 @@ pub struct Layer {
     open: RefCell<Option<Rc<Open>>>,
 }
 
+/// Held while it is in its place: it goes on working.
+enum Shown {
+    /// It is being made.
+    Soon(#[allow(dead_code, reason = "held")] Soon),
+    Picture(#[allow(dead_code, reason = "held")] Picture),
+    Video(#[allow(dead_code, reason = "held")] Theatre),
+}
+
+/// Work that ends with what holds it.
+struct Soon(glib::JoinHandle<()>);
+
+impl Drop for Soon {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 struct Open {
     from: glib::WeakRef<gtk::Box>,
     viewer: Viewer,
     /// What is in the place now, and the bytes it was made from.
-    picture: RefCell<Option<(Picture, *const u8)>>,
-    size: Cell<(u32, u32)>,
+    shown: RefCell<Option<(Shown, *const u8)>>,
+    /// Its size, once there is something to see.
+    size: Cell<Option<Size>>,
     _cover: ChatCover,
 }
 
@@ -216,7 +236,7 @@ impl Layer {
         self.open.replace(Some(Rc::new(Open {
             from: from.downgrade(),
             viewer,
-            picture: RefCell::default(),
+            shown: RefCell::default(),
             size: Cell::default(),
             _cover: ChatCover::new(&self.context.app.stores.ui),
         })));
@@ -275,53 +295,94 @@ impl Layer {
         if let Some(offer) = offer {
             self.offer.set_label(offer.label());
         }
+        if let FileState::Ready(media) = open.viewer.state() {
+            let made_from = media.bytes.as_ptr();
+            let is_shown = |(_, shown): &(Shown, *const u8)| *shown == made_from;
+            if !open.shown.borrow().as_ref().is_some_and(is_shown) {
+                self.clear();
+                open.size.take();
+                let shown = if is_video {
+                    self.video(&open, media)
+                } else {
+                    self.picture(&open, media)
+                };
+                open.shown.replace(Some((shown, made_from)));
+            }
+        } else {
+            open.shown.take();
+            open.size.take();
+            self.clear();
+        }
+        let is_seen = open.size.get().is_some();
         let says = missing.map(|(says, _)| says);
-        // Until there is a player.
-        let says = says.or_else(|| is_video.then_some("Videos can’t be played here yet"));
+        let says = says.or_else(|| (is_video && !is_seen).then_some("Loading video…"));
         self.says.set_text(says.unwrap_or_default());
         self.status.set_visible(says.is_some());
         self.place.set_visible(says.is_none());
-        match open.viewer.state() {
-            FileState::Ready(media) if says.is_none() => {
-                let made_from = media.bytes.as_ptr();
-                let is_shown = |(_, shown): &(Picture, *const u8)| *shown == made_from;
-                if open.picture.borrow().as_ref().is_some_and(is_shown) {
-                    self.set_size(&open);
-                    return;
-                }
-                self.clear();
-                let picture = Picture::new(gtk::ContentFit::Contain);
-                picture.root.add_css_class("viewer-picture");
-                picture.root.set_visible(false);
-                self.place.append(&picture.root);
-                let (this, root) = (Rc::downgrade(self), picture.root.downgrade());
-                let of = Rc::downgrade(&open);
-                picture.show(media, self.room(), move |size| {
-                    let Some((this, open)) = this.upgrade().zip(of.upgrade()) else {
-                        return;
-                    };
-                    match (size, root.upgrade()) {
-                        (Some(size), Some(root)) => {
-                            open.size.set(size);
-                            this.set_size(&open);
-                            root.set_visible(true);
-                        }
-                        _ => open.viewer.is_unreadable(),
-                    }
-                });
-                open.picture.replace(Some((picture, made_from)));
-            }
-            _ => {
-                open.picture.take();
-                self.clear();
-            }
+        if let Some((width, height)) = open.size.get() {
+            self.plan
+                .set_plan(Plan::Within(width, height), self.context.scale());
+        }
+        if let Some(shown) = self.place.first_child() {
+            shown.set_visible(is_seen);
         }
     }
 
-    fn set_size(&self, open: &Open) {
-        let (width, height) = open.size.get();
-        self.plan
-            .set_plan(Plan::Within(width, height), self.context.scale());
+    fn picture(self: &Rc<Self>, open: &Rc<Open>, media: Media) -> Shown {
+        let picture = Picture::new(gtk::ContentFit::Contain);
+        self.put(&picture.root);
+        picture.show(media, self.room(), self.sized(open));
+        Shown::Picture(picture)
+    }
+
+    fn video(self: &Rc<Self>, open: &Rc<Open>, media: Media) -> Shown {
+        let sized = self.sized(open);
+        let (this, of) = (Rc::downgrade(self), Rc::downgrade(open));
+        let work = async move {
+            let is_ready = snowdrop_player::ready().await;
+            let Some((this, open)) = this.upgrade().zip(of.upgrade()) else {
+                return;
+            };
+            let theatre =
+                is_ready.and_then(|()| Theatre::new(&media, this.context.sound, sized.clone()));
+            match theatre {
+                Ok(theatre) => {
+                    this.put(theatre.root());
+                    let made_from = media.bytes.as_ptr();
+                    open.shown.replace(Some((Shown::Video(theatre), made_from)));
+                }
+                Err(error) => {
+                    log::error!("{error}");
+                    sized(None);
+                }
+            }
+        };
+        Shown::Soon(Soon(glib::spawn_future_local(work)))
+    }
+
+    fn put(&self, shown: &impl IsA<gtk::Widget>) {
+        shown.add_css_class("viewer-picture");
+        shown.set_visible(false);
+        self.place.append(shown);
+    }
+
+    /// Hears how large what was put there is, or that it can't be shown.
+    fn sized(self: &Rc<Self>, open: &Rc<Open>) -> impl Fn(Option<Size>) + Clone + 'static {
+        let (this, open) = (Rc::downgrade(self), Rc::downgrade(open));
+        move |size| {
+            let Some((this, open)) = this.upgrade().zip(open.upgrade()) else {
+                return;
+            };
+            if size.is_some() {
+                open.size.set(size);
+                this.draw();
+            } else {
+                // What failed goes, so that a new try makes another.
+                open.shown.take();
+                open.viewer.is_unreadable();
+                this.draw();
+            }
+        }
     }
 
     /// No picture has to be larger than the screens are.

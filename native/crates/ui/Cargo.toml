@@ -20,6 +20,7 @@ snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
 snowdrop-list = { path = "../list" }
 snowdrop-pictures = { path = "../pictures" }
+snowdrop-player = { path = "../player" }
 snowdrop-theme = { path = "../theme" }
 snowdrop-view = { path = "../view" }
 tempfile = "3.27.0"

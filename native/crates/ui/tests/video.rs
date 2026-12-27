@@ -1,0 +1,91 @@
+//! Videos in the chat and in the viewer, in the demo. Nothing is heard.
+
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
+mod common;
+
+use std::thread::sleep;
+use std::time::Duration;
+
+use common::{demo_with, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+
+const PLAYER: &str = ".theatre";
+const TIME: &str = ".theatre-time";
+
+/// Lucía's chat, that ends with a video.
+fn received(display: &Display) -> App<'_> {
+    let mut app = demo_with(display, &["files"]);
+    open(&mut app, "Lucía Fenwick");
+    app.wait_until(".media-play", |all| !all.is_empty());
+    app
+}
+
+/// Clicks the video at the end of the chat.
+fn watch(app: &mut App<'_>) -> Node {
+    let tiles = app.wait_until(".media-tile.data-state-ready", |all| !all.is_empty());
+    app.click_on(tiles.last().unwrap(), Button::Left).unwrap();
+    app.wait_for(PLAYER)
+}
+
+fn key(display: &Display, key: Key) {
+    display.key(key, Modifiers::NONE).unwrap();
+}
+
+#[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
+fn size(node: &Node) -> (i32, i32) {
+    (node.width.round() as i32, node.height.round() as i32)
+}
+
+fn time_is(app: &mut App<'_>, what: impl Fn(&str) -> bool) {
+    app.wait_until(TIME, |times| what(texts(times)[0]));
+}
+
+#[test]
+fn a_video_plays_each_time_it_is_opened() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = received(&display);
+    // The chat shows a picture of it.
+    app.wait_until(".media-tile.data-blank", <[Node]>::is_empty);
+    sleep(Duration::from_millis(300));
+    picture(&mut app, "video-tile.png");
+    for _ in 0..2 {
+        let shown = watch(&mut app);
+        assert_eq!(size(&shown), (324, 576));
+        time_is(&mut app, |time| time == "0:01");
+        let times = app.find(TIME).unwrap();
+        assert_eq!(texts(&times)[1], "0:04");
+        picture(&mut app, "video.png");
+        key(&display, Key::ESCAPE);
+        app.wait_until(".viewer", <[Node]>::is_empty);
+    }
+}
+
+#[test]
+fn it_is_paused_sought_and_played_again() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = received(&display);
+    let shown = watch(&mut app);
+    // The arrows are the viewer's until the video has the focus.
+    app.click_on(&shown, Button::Left).unwrap();
+    app.wait_for(".theatre.data-paused");
+    key(&display, Key::RIGHT);
+    time_is(&mut app, |time| time == "0:04");
+    key(&display, Key::LEFT);
+    time_is(&mut app, |time| time == "0:00");
+    // By the slider, to about the middle.
+    let place = app.wait_for(".theatre-place");
+    app.click_on(&place, Button::Left).unwrap();
+    time_is(&mut app, |time| time == "0:02" || time == "0:01");
+    sleep(Duration::from_millis(200));
+    picture(&mut app, "video-paused.png");
+    app.wait_for(".theatre.data-paused");
+    let buttons = app.find(".theatre-button").unwrap();
+    app.click_on(&buttons[0], Button::Left).unwrap();
+    app.wait_until(".theatre.data-paused", <[Node]>::is_empty);
+    // At its end it stops, and starts over.
+    app.wait_for(".theatre.data-paused");
+    time_is(&mut app, |time| time == "0:04");
+    app.click_on(&buttons[0], Button::Left).unwrap();
+    time_is(&mut app, |time| time == "0:01");
+}

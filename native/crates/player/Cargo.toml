@@ -1,0 +1,30 @@
+[package]
+name = "snowdrop-player"
+description = "Plays sounds and videos from memory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-channel = "0.3.34"
+futures-util = "0.3.34"
+glib = "0.21"
+gstreamer = { version = "0.24", features = ["v1_22"] }
+gstreamer-app = "0.24"
+gst-plugin-gtk4 = { version = "0.14", default-features = false, features = ["gtk_v4_16"] }
+gtk.workspace = true
+log = "0.4"
+thiserror = "2"
+
+# How a picture gets from the decoder to the screen without a copy differs by system. Without these
+# it is copied.
+[target.'cfg(target_os = "linux")'.dependencies]
+gst-plugin-gtk4 = { version = "0.14", default-features = false, features = ["dmabuf", "waylandegl", "x11egl"] }
+
+[target.'cfg(windows)'.dependencies]
+gst-plugin-gtk4 = { version = "0.14", default-features = false, features = ["winegl"] }

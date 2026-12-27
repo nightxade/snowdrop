@@ -700,7 +700,8 @@
   background: var(--snowdrop-bg-elevated);
 }
 
-.media-tile[data-state='loading'] {
+.media-tile[data-state='loading'],
+.media-tile[data-blank] {
   background-image: linear-gradient(
     100deg,
     var(--snowdrop-bg-elevated) 30%,

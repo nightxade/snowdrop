@@ -15,6 +15,7 @@ pub mod menu;
 mod message;
 mod overview;
 mod pills;
+mod playing;
 mod rail;
 mod reactions;
 mod reading;
@@ -35,6 +36,7 @@ pub use files::{
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};
+pub use playing::{player_time, spoken_time};
 pub use rail::{FolderTile, Marks, Rail, SpaceTile, Tile};
 pub use reactions::Reacted;
 pub use reading::{Divider, Opening, Position, Reading, began_to_send, pages_wanted};

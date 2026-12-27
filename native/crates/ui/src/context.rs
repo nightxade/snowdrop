@@ -11,6 +11,7 @@ use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
+use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview};
@@ -28,6 +29,7 @@ pub struct Context {
     pub viewer: viewer::Handle,
     pub files: Files,
     pub downloads: Rc<Path>,
+    pub sound: Output,
 }
 
 impl fmt::Debug for Context {

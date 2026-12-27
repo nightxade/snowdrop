@@ -13,6 +13,7 @@ use tempfile::TempDir;
 
 use crate::wire::{self, Command, Event, Frame};
 
+const GST_REGISTRY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/gst-registry.bin");
 const DISPLAY_NAME: &str = ":1";
 const START_LIMIT: Duration = Duration::from_secs(10);
 
@@ -196,7 +197,9 @@ impl Display {
             .env("GDK_BACKEND", "broadway")
             .env("BROADWAY_DISPLAY", DISPLAY_NAME)
             .env("XDG_RUNTIME_DIR", self.folder.path())
-            .env("GTK_A11Y", "none");
+            .env("GTK_A11Y", "none")
+            // A list of GStreamer's parts, which takes a second to make in each new home folder.
+            .env("GST_REGISTRY", GST_REGISTRY);
     }
 
     /// The home folder of what runs here, with its settings right in it.

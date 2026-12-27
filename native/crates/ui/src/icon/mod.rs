@@ -74,6 +74,7 @@ icons! {
     PenLine = PEN_LINE,
     Pin = PIN,
     PinOff = PIN_OFF,
+    Pause = PAUSE,
     Play = PLAY,
     Plus = PLUS,
     Reply = REPLY,
@@ -94,6 +95,8 @@ icons! {
     UserMinus = USER_MINUS,
     UserPlus = USER_PLUS,
     Video = VIDEO,
+    Volume = VOLUME_2,
+    VolumeOff = VOLUME_X,
     X = X,
 }
 

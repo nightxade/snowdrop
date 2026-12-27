@@ -21,9 +21,8 @@ here as there. The TypeScript stays on this branch until the native app passes e
 | 11  | **Tests press real keys on a private Broadway display**                                                                                       | As the journeys do now, and nobody sees a window                                                                                                                                                                    | Calling widget methods                                                                                                                             |
 | 12  | **Our own chat list** (`crates/list`), placed by the row being read instead of a scroll offset                                                | Tried `GtkListView`: it makes 205 rows to show 7 (first frame 0.32 s), and slides 18 px when a message arrives at the end. Ours makes only the rows near the view, and C1, C5, C14 and C25 follow from how it works | `GtkListView`                                                                                                                                      |
 
-Still open, to be decided by a trial:
-
-- **Video**: GStreamer or libmpv. Files must play from memory (nothing decrypted on disk) and seek at 43 MB.
+Smaller ones made on the way are in [CHOICES.md](CHOICES.md). Linux is what is built and tested; no choice may shut out
+Windows or macOS.
 
 ## Will not be identical
 
@@ -70,7 +69,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       (`crates/ui/src/chat`): text with links, mentions, code and spoilers, times, marks, quotes, system lines, failed
       messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker
-      (`crates/ui/src/emoji.rs`), and the dialogs to delete, pin and end a poll and with its details. Missing: videos, voice notes and sounds (a card for now), pictures of custom emoji, polls, stickers, link previews,
+      (`crates/ui/src/emoji.rs`), and the dialogs to delete, pin and end a poll and with its details. Videos
+      play in the viewer (`crates/player`). Missing: a video over the whole screen, voice notes and sounds (a card for now), pictures of custom emoji, polls, stickers, link previews,
       forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.

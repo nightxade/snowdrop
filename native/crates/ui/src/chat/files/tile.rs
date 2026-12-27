@@ -3,10 +3,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gtk::glib;
 use gtk::prelude::*;
+use snowdrop_core::backend::Media;
 use snowdrop_domain::attachments::{AttachmentKind, attachment_kind};
 use snowdrop_domain::message::Attachment;
 use snowdrop_pictures::Room;
+use snowdrop_player::first_picture;
 use snowdrop_view::{Attached, File, FileState, Offer, fitted};
 
 use super::{Settled, offer_icon};
@@ -42,6 +45,8 @@ struct Inner {
     offer: gtk::Button,
     open: gtk::Button,
     picture: Picture,
+    /// Until there is a picture of the video.
+    still: RefCell<Option<glib::JoinHandle<()>>>,
     more: gtk::Label,
     is_video: bool,
     place: RefCell<Place>,
@@ -121,6 +126,7 @@ impl Tile {
             offer,
             open,
             picture,
+            still: RefCell::default(),
             more,
             is_video,
             place: RefCell::new(place.clone()),
@@ -181,21 +187,23 @@ impl Inner {
             };
             name(&self.open, &format!("Open {title}{and_more}"));
             let shows = Some(media.bytes.as_ptr());
-            if self.shows.replace(shows) != shows && !self.is_video {
-                let this = Rc::downgrade(self);
-                self.picture.show(media, self.room(&place), move |size| {
-                    // Not from within the drawing of it.
-                    if let (None, Some(this)) = (size, this.upgrade()) {
-                        this.shows.take();
-                        if let Some(file) = &*this.file.borrow() {
-                            file.is_unreadable();
+            if self.shows.replace(shows) != shows {
+                if self.is_video {
+                    self.look_into(media);
+                } else {
+                    let this = Rc::downgrade(self);
+                    self.picture.show(media, self.room(&place), move |size| {
+                        if let (None, Some(this)) = (size, this.upgrade()) {
+                            this.is_unreadable();
                         }
-                    }
-                });
+                    });
+                }
             }
             return;
         }
         self.shows.take();
+        self.stop_looking();
+        self.root.mark("blank", false);
         self.picture.clear();
         let offer = file.offer();
         let says = file.tile(pending);
@@ -231,6 +239,42 @@ impl Inner {
         }
     }
 
+    /// Shows the first picture of a video.
+    fn look_into(self: &Rc<Self>, media: Media) {
+        self.root.mark("blank", true);
+        let this = Rc::downgrade(self);
+        let work = async move {
+            let found = match first_picture(media.bytes).await {
+                Ok(found) => found,
+                Err(error) => {
+                    log::error!("{error}");
+                    None
+                }
+            };
+            let Some(this) = this.upgrade() else { return };
+            this.root.mark("blank", false);
+            match found {
+                Some(picture) => this.picture.root.set_paintable(Some(&picture)),
+                None => this.is_unreadable(),
+            }
+        };
+        self.stop_looking();
+        self.still.replace(Some(glib::spawn_future_local(work)));
+    }
+
+    fn stop_looking(&self) {
+        if let Some(work) = self.still.take() {
+            work.abort();
+        }
+    }
+
+    fn is_unreadable(&self) {
+        self.shows.take();
+        if let Some(file) = &*self.file.borrow() {
+            file.is_unreadable();
+        }
+    }
+
     fn room(&self, place: &Place) -> Room {
         let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
         if place.alone {
@@ -240,6 +284,12 @@ impl Inner {
             // The largest place there is, the first of three.
             Room::Over(267 * screen, 300 * screen)
         }
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.stop_looking();
     }
 }
 

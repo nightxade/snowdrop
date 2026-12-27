@@ -84,3 +84,27 @@ text > placeholder {
   -gtk-icon-size: 0;
   outline: none;
 }
+
+.theatre scale {
+  min-height: 24px;
+}
+
+.theatre scale trough {
+  min-height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.theatre scale highlight {
+  min-height: 4px;
+  border-radius: 99px;
+  background: #fff;
+}
+
+.theatre scale slider {
+  min-width: 12px;
+  min-height: 12px;
+  margin: -4px 0;
+  border-radius: 99px;
+  background: #fff;
+}
