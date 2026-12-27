@@ -18,7 +18,7 @@ pub const CUSTOM_EMOJI_MAX_BYTES: usize = 256 * 1024;
 pub const CUSTOM_EMOJI_TEXT_MAX_LENGTH: usize = 200;
 pub const CUSTOM_EMOJI_NAME_MAX: usize = 32;
 /// The library is bounded so that it cannot exhaust storage.
-const LIBRARY_MAX: usize = 32;
+pub const LIBRARY_MAX: usize = 32;
 const LIBRARY_MAX_UNITS: usize = 1400 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]

@@ -3,7 +3,10 @@
 mod accessibility;
 mod appearance;
 mod behaviour;
+mod code_editor;
 mod colour;
+mod custom_css;
+mod custom_emoji;
 mod keep_focus;
 mod keybinds;
 mod notifications;
@@ -12,7 +15,9 @@ mod plugin_settings;
 mod plugins;
 mod rows;
 mod slider;
+mod theme_page;
 mod themes;
+pub mod trial;
 
 use std::cell::{Cell, RefCell};
 use std::fmt;

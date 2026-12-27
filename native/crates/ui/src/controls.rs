@@ -100,6 +100,18 @@ pub fn name_field(label: &str, value: &str, example: &str) -> (gtk::Box, gtk::Te
     (root, text)
 }
 
+/// A line to type in, whose name is beside it.
+pub fn text_field(label: &str, example: &str, longest: usize) -> (gtk::Box, gtk::Text) {
+    let text = gtk::Text::builder()
+        .css_classes(["input"])
+        .placeholder_text(example)
+        .max_length(i32::try_from(longest).unwrap_or(0))
+        .hexpand(true)
+        .build();
+    name(&text, label);
+    (field(&[text.upcast_ref()], ""), text)
+}
+
 /// A line to search in. Escape clears it before it does anything else.
 pub fn search_field(label: &str, example: &str) -> (gtk::Box, gtk::Text) {
     let text = gtk::Text::builder()

@@ -28,6 +28,9 @@ const RESET: &str = ".sd-app, .sd-app * { all: unset; }";
 /// GTK's own widgets, which no theme names.
 const OF_GTK: &str = include_str!("gtk.css");
 
+/// The one part that nothing the user wrote reaches.
+const OF_TRIAL: &str = include_str!("trial.css");
+
 /// Above the `gtk.css` a user may have for all apps: Snowdrop has its own.
 const PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 1;
 
@@ -99,6 +102,9 @@ impl Style {
         for (provider, above) in [(&reset, 0), (&own, 1), (&provider, 1)] {
             gtk::style_context_add_provider_for_display(&display, provider, PRIORITY + above);
         }
+        let trial = gtk::CssProvider::new();
+        trial.load_from_string(OF_TRIAL);
+        gtk::style_context_add_provider_for_display(&display, &trial, PRIORITY + 2);
         let desktop = window.settings();
         // As the desktop has it; from here on the window's own answer is in its place.
         let os_reduced_motion = !desktop.is_gtk_enable_animations();

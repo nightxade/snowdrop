@@ -99,3 +99,6 @@ These are in both. Changing one is a decision of its own.
 - Settings, Notifications: no step that asks for permission, as the desktop needs none.
 - Settings, Plugins: no "failed to start" state, as the plugins are part of the program and starting one cannot fail.
   The question whether to reset a plugin's settings takes the place of its dialog while it is asked.
+- Settings, Custom CSS: what GTK has no counterpart for is listed below the editor, and likewise after a theme is
+  imported. After Esc, Shift+Tab leaves the editor backwards; the TypeScript indents instead. Going back to the CSS
+  that was kept can be undone with Ctrl+Z. The bar that asks whether to keep a look is always dark.

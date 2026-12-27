@@ -14,7 +14,7 @@ use super::rows::{Row, Way};
 use super::slider::Slider;
 use crate::context::Context;
 use crate::controls::{Line, Segments, Switch, Variant, button};
-use crate::dialogs::confirm::{Ask, ask};
+use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size};
 use crate::parts::name;
@@ -166,7 +166,7 @@ fn ask_to_reset(context: &Context, plugin: &'static Plugin) {
         body: "Every setting you changed here goes back to its default.",
         confirm: "Reset",
         busy: "Working…",
-        danger: true,
+        manner: Manner::Danger,
     };
     let app = Rc::clone(&context.app);
     ask(context, &question, move || {

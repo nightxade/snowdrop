@@ -144,6 +144,7 @@ impl Window {
         shell.hook("app");
         let toasts = Toasts::new(&context);
         let above = gtk::Overlay::builder().child(&layout.root).build();
+        context.top.set(Some(&above));
         above.add_overlay(&context.drag.layer());
         let settings = settings::Layer::new(&context, &layout.root);
         above.add_overlay(&settings.root);
@@ -234,6 +235,7 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         downloads: options.downloads.into(),
         sound: options.sound,
         over: front::Handle::default(),
+        top: settings::trial::Top::default(),
         is_safe: options.safe_mode,
         // Asked before the window has its own answer to that.
         desktop_is_still: gtk::Settings::default()

@@ -8,7 +8,10 @@ use gtk::prelude::*;
 use snowdrop_view::settings::pages::Page;
 
 use super::rows::Content;
-use super::{accessibility, appearance, behaviour, keybinds, notifications, plugins};
+use super::{
+    accessibility, appearance, behaviour, custom_css, custom_emoji, keybinds, notifications,
+    plugins, theme_page,
+};
 use crate::context::Context;
 use crate::icon::Shape;
 use crate::parts::name;
@@ -82,6 +85,9 @@ impl PageView {
             Page::Notifications => notifications::page(context, go),
             Page::Keybinds => keybinds::page(context),
             Page::Plugins => plugins::page(context),
+            Page::CustomEmoji => custom_emoji::page(context),
+            Page::Themes => theme_page::page(context),
+            Page::CustomCss => custom_css::page(context),
             // Not built yet.
             _ => Content::new(),
         };

@@ -1,7 +1,7 @@
 //! The user's own emoji in the picker: to write with, to add to, and to take from.
 
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 use gtk::accessible::State;
 use gtk::prelude::*;
@@ -184,18 +184,7 @@ impl Inner {
         };
         let find = on(|this| this.draw_list());
         self.search.connect_text_notify(move |_| find());
-        let named = on(|this| {
-            let typed = this.name.text();
-            let lower = typed.to_lowercase();
-            if lower == typed.as_str() {
-                this.draw_form();
-            } else {
-                let at = this.name.position();
-                this.name.set_text(&lower);
-                this.name.set_position(at);
-            }
-        });
-        self.name.connect_text_notify(move |_| named());
+        in_lowercase(&self.name, on(|this| this.draw_form()));
         let written = on(|this| this.draw_form());
         self.text.connect_text_notify(move |_| written());
         let add = on(Self::add);
@@ -358,40 +347,27 @@ impl Inner {
     }
 
     fn choose_picture(self: &Rc<Self>) {
-        let Some(window) = self.root.root().and_downcast::<gtk::Window>() else {
-            return;
-        };
         let this = Rc::downgrade(self);
-        let (context, emoji) = (self.context.clone(), self.name.text());
-        let chosen = move |files: Vec<gio::File>| {
-            let Some(file) = files.into_iter().next() else {
-                return;
-            };
-            if let Some(this) = this.upgrade() {
-                this.busy.set(true);
-                this.draw_form();
-            }
-            glib::spawn_future_local(async move {
-                let added = match read_picture(file).await {
-                    Ok(picture) => context.own_emoji.add_image(&emoji, picture).await,
-                    Err(why) => Err(why),
-                };
-                if let Some(this) = Weak::upgrade(&this) {
+        let begun = this.clone();
+        choose_picture(
+            &self.context,
+            &self.add,
+            &self.name.text(),
+            move || {
+                if let Some(this) = begun.upgrade() {
+                    this.busy.set(true);
+                    this.draw_form();
+                }
+            },
+            move |added| {
+                let this = this.upgrade();
+                if let Some(this) = &this {
                     this.busy.set(false);
-                    this.added(added);
-                    return;
+                    this.added(added.map_err(ToOwned::to_owned));
                 }
-                // The system's dialog can close the picker. What became of it is said all the same.
-                match added {
-                    Ok(()) => context.app.tell(
-                        ToastKind::Success,
-                        format!("Added :{emoji}: to your emoji."),
-                    ),
-                    Err(why) => context.app.tell(ToastKind::Error, why),
-                }
-            });
-        };
-        (self.context.choose_files)(&window, Wanted::Picture, Box::new(chosen));
+                this.is_some()
+            },
+        );
     }
 
     fn added(&self, added: Result<(), String>) {
@@ -463,6 +439,60 @@ impl Inner {
         self.root.set_visible_child(&question);
         cancel.grab_focus();
     }
+}
+
+/// Emoji have no capitals in their names: what is typed into `name` loses them.
+pub fn in_lowercase(name: &gtk::Text, changed: impl Fn() + 'static) {
+    name.connect_text_notify(move |name| {
+        let typed = name.text();
+        let lower = typed.to_lowercase();
+        if lower == typed.as_str() {
+            changed();
+        } else {
+            let at = name.position();
+            name.set_text(&lower);
+            name.set_position(at);
+        }
+    });
+}
+
+/// Has the user choose a picture and adds it as `emoji`. `begun` hears that there is one, and
+/// `added` what became of it, unless it says that nobody is there to hear: then a toast does.
+pub fn choose_picture(
+    context: &Context,
+    from: &impl IsA<gtk::Widget>,
+    emoji: &str,
+    begun: impl Fn() + 'static,
+    added: impl Fn(Result<(), &str>) -> bool + 'static,
+) {
+    let Some(window) = from.root().and_downcast::<gtk::Window>() else {
+        return;
+    };
+    let (with, emoji) = (context.clone(), emoji.to_owned());
+    let chosen = move |files: Vec<gio::File>| {
+        let Some(file) = files.into_iter().next() else {
+            return;
+        };
+        begun();
+        glib::spawn_future_local(async move {
+            let done = match read_picture(file).await {
+                Ok(picture) => with.own_emoji.add_image(&emoji, picture).await,
+                Err(why) => Err(why),
+            };
+            // The system's dialog can close what it was opened from.
+            if added(done.as_ref().copied().map_err(String::as_str)) {
+                return;
+            }
+            match done {
+                Ok(()) => {
+                    let toast = format!("Added :{emoji}: to your emoji.");
+                    with.app.tell(ToastKind::Success, toast);
+                }
+                Err(why) => with.app.tell(ToastKind::Error, why),
+            }
+        });
+    };
+    (context.choose_files)(&window, Wanted::Picture, Box::new(chosen));
 }
 
 /// The two of the picker. `picked` is told which one the user went to.

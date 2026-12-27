@@ -10,6 +10,7 @@ use snowdrop_core::Timer;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_domain::text::Utf16Text;
 use snowdrop_theme::custom::MAX_CSS;
+use snowdrop_theme::gtk_css::{Origin, Problem, translate};
 use snowdrop_theme::sanitize::{removed_summary, sanitize_user_css};
 
 use super::trial::Trial;
@@ -157,6 +158,29 @@ impl OwnCss {
             )
         })
     }
+}
+
+impl OwnCss {
+    /// What of it has no counterpart here, a line for each, once it is applied.
+    pub fn left_out(&self) -> Vec<String> {
+        if self.0.pending.borrow().is_some() {
+            return Vec::new();
+        }
+        left_out(&self.0.draft.borrow(), Origin::Custom)
+    }
+}
+
+/// What of a style sheet the window can't do, a line for each.
+pub(super) fn left_out(css: &str, origin: Origin) -> Vec<String> {
+    let safe = sanitize_user_css(css).css;
+    let problems = translate(&safe, origin, 1.0).problems;
+    let line = |problem: &Problem| {
+        let Problem {
+            line, what, why, ..
+        } = problem;
+        format!("Line {line}: {what} — {why}")
+    };
+    problems.iter().map(line).collect()
 }
 
 impl Drop for OwnCss {

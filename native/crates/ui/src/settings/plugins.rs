@@ -88,7 +88,7 @@ fn text(class: &str, says: &str) -> gtk::Label {
         .build()
 }
 
-fn wrapped(class: &str, says: &str) -> gtk::Label {
+pub fn wrapped(class: &str, says: &str) -> gtk::Label {
     let label = text(class, says);
     label.set_wrap(true);
     label.set_max_width_chars(1);

@@ -1,7 +1,7 @@
 //! What a page of the settings is made of: sections of rows, each row one setting.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -12,8 +12,9 @@ use snowdrop_view::settings::pages::label_of;
 
 use crate::arrange::{Beside, CONTROL, arranged};
 use crate::context::Context;
-use crate::controls::{Segments, Switch};
+use crate::controls::{Segments, Switch, Variant, button};
 use crate::icon::{Icon, Shape};
+use crate::parts::name;
 use crate::select::Select;
 use crate::style::Mark;
 
@@ -32,6 +33,9 @@ struct Inner {
     note: gtk::Box,
     note_icon: RefCell<Option<Icon>>,
     note_text: gtk::Label,
+    text: gtk::Box,
+    /// What a search says, and what the page says.
+    shows: Cell<[bool; 2]>,
 }
 
 /// How a note under a setting is meant.
@@ -40,6 +44,7 @@ pub enum Tone {
     Info,
     Success,
     Warning,
+    Danger,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +75,7 @@ impl Row {
         Self::called(context, id, label.unwrap_or_default(), way)
     }
 
-    pub fn called(context: &Context, id: &str, name: &str, way: Way) -> Self {
+    pub fn called(context: &Context, id: &str, label_text: &str, way: Way) -> Self {
         let with = context.clone();
         let root = arranged(
             "setting-row",
@@ -85,7 +90,7 @@ impl Row {
             .css_classes(["setting-text"])
             .build();
         let label = words("setting-label");
-        label.set_text(name);
+        label.set_text(label_text);
         let about = words("setting-about");
         about.set_visible(false);
         text.append(&label);
@@ -113,6 +118,8 @@ impl Row {
             note,
             note_icon: RefCell::default(),
             note_text,
+            text,
+            shows: Cell::new([true; 2]),
         }))
     }
 
@@ -177,6 +184,7 @@ impl Row {
         }
         let is_news = self.0.note_text.text() != text.unwrap_or_default();
         self.0.note_text.set_text(text.unwrap_or_default());
+        note.mark("danger", tone == Tone::Danger);
         note.mark("warning", tone == Tone::Warning);
         note.mark("success", tone == Tone::Success);
         note.set_visible(text.is_some());
@@ -202,13 +210,41 @@ impl Row {
 
     fn find(&self, found: Option<&HashSet<String>>) {
         let is_found = found.is_none_or(|found| found.contains(&self.0.id));
-        self.0.root.set_visible(is_found);
+        self.show([is_found, self.0.shows.get()[1]]);
     }
+
+    /// Whether there is a use for it as things are. It is not there without.
+    pub fn set_wanted(&self, wanted: bool) {
+        self.show([self.0.shows.get()[0], wanted]);
+    }
+
+    fn show(&self, shows: [bool; 2]) {
+        self.0.shows.set(shows);
+        self.0.root.set_visible(shows == [true; 2]);
+    }
+
+    /// Its section says what it is.
+    pub fn wordless(self) -> Self {
+        self.0.text.set_visible(false);
+        self
+    }
+}
+
+/// A button with a picture before its word.
+pub fn with_icon(shape: Shape, label: &str) -> gtk::Button {
+    let button = button("", Variant::Secondary);
+    let line = gtk::Box::builder().css_classes(["with-icon"]).build();
+    line.append(&Icon::new(shape, 16));
+    line.append(&gtk::Label::new(Some(label)));
+    button.set_child(Some(&line));
+    name(&button, label);
+    button
 }
 
 /// Rows that belong together. It shows as long as one of them does.
 pub struct Section {
     root: gtk::Box,
+    about: gtk::Label,
     lines: gtk::Box,
     rows: RefCell<Vec<Row>>,
 }
@@ -227,15 +263,25 @@ impl Section {
             root.append(&heading);
             root.update_property(&[Property::Label(title)]);
         }
+        let about = words("setting-about");
+        about.set_visible(false);
+        root.append(&about);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
         root.append(&lines);
         Self {
             root,
+            about,
             lines,
             rows: RefCell::default(),
         }
+    }
+
+    /// Something about all of it.
+    pub fn say(&self, text: &str) {
+        self.about.set_text(text);
+        self.about.set_visible(!text.is_empty());
     }
 
     pub fn add(&self, row: &Row) {

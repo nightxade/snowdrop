@@ -7,6 +7,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile};
 use snowdrop_core::stores::custom_emoji::CUSTOM_EMOJI_MAX_BYTES;
+use snowdrop_theme::custom::MAX_FILE_BYTES;
 use snowdrop_view::compose::Picked;
 use snowdrop_view::emoji::KINDS as EMOJI_KINDS;
 
@@ -26,24 +27,31 @@ pub enum Wanted {
     Picture,
     /// One picture that stands for a group.
     Photo,
+    /// One theme.
+    Theme,
 }
 
 /// Has the user choose files, in the dialog of their system.
 pub fn choose_files(window: &gtk::Window, wanted: Wanted, then: Box<dyn FnOnce(Vec<gio::File>)>) {
     let dialog = gtk::FileDialog::builder().title("Upload a file").build();
+    let kinds_of = match wanted {
+        Wanted::Theme => "Theme files",
+        _ => "Images",
+    };
     let one = match wanted {
         Wanted::Files => None,
         Wanted::Picture => Some(("Add image", &EMOJI_KINDS[..])),
         Wanted::Photo => Some(("Choose a group photo", &PHOTOS[..])),
+        Wanted::Theme => Some(("Choose a theme", &["application/json"][..])),
     };
     if let Some((title, kinds)) = one {
-        let pictures = gtk::FileFilter::new();
-        pictures.set_name(Some("Images"));
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(kinds_of));
         for kind in kinds {
-            pictures.add_mime_type(kind);
+            filter.add_mime_type(kind);
         }
         dialog.set_title(title);
-        dialog.set_default_filter(Some(&pictures));
+        dialog.set_default_filter(Some(&filter));
         dialog.open(
             Some(window),
             gio::Cancellable::NONE,
@@ -89,6 +97,24 @@ pub async fn read_picture(file: gio::File) -> Result<Media, String> {
     });
     let failed = |_| "Could not add this emoji.".to_owned();
     reading.await.map_err(failed)?
+}
+
+/// Reads a theme file, though no more of it than shows that it is too large. The error is for the
+/// user.
+pub async fn read_theme(file: gio::File) -> Result<Vec<u8>, String> {
+    let reading = gio::spawn_blocking(move || {
+        let path = file
+            .path()
+            .ok_or("Only a file on this computer can be a theme.")?;
+        look(&path).map_err(|_| "Couldn’t open that file.")?;
+        let mut bytes = Vec::new();
+        let file = std::fs::File::open(&path).ok();
+        let file = file.map(|file| file.take(MAX_FILE_BYTES as u64 + 1));
+        let read = file.and_then(|mut file| file.read_to_end(&mut bytes).ok());
+        read.map(|_| bytes).ok_or("Couldn’t open that file.")
+    });
+    let read = reading.await.unwrap_or(Err("Couldn’t open that file."));
+    read.map_err(ToOwned::to_owned)
 }
 
 /// Reads a picture and makes it a photo as Signal has them. The error is for the user.

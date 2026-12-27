@@ -10,12 +10,13 @@ use snowdrop_core::stores::settings::Settings;
 use snowdrop_theme::custom::CustomTheme;
 use snowdrop_theme::{Theme, builtin_themes, color, dusk, find_theme, group_by_family};
 use snowdrop_view::settings::look::kind_name;
+use snowdrop_view::settings::themes::delete;
 
 use crate::arrange::{Tiles, arranged};
 use crate::canvas::{Canvas, Pen, colour};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{name, set_expanded};
+use crate::parts::{icon_button, name, set_expanded};
 use crate::style::Mark;
 
 /// The colours of the two people in the picture of a theme, those of the palette's 7 and 1.
@@ -154,10 +155,23 @@ struct Shown {
     /// The user's own, as they are drawn.
     own: RefCell<Option<Vec<Theme>>>,
     cards: RefCell<Vec<(String, gtk::CheckButton)>>,
+    /// Set where themes are managed.
+    export: Option<Export>,
 }
+
+type Export = Rc<dyn Fn(&Theme)>;
 
 impl Cards {
     pub fn new(context: &Context, label: &str) -> Self {
+        Self::build(context, label, None)
+    }
+
+    /// The same, each with a button to export it. The user's own can be deleted too.
+    pub fn to_manage(context: &Context, label: &str, export: impl Fn(&Theme) + 'static) -> Self {
+        Self::build(context, label, Some(Rc::new(export)))
+    }
+
+    fn build(context: &Context, label: &str, export: Option<Export>) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["theme-groups"])
@@ -169,6 +183,7 @@ impl Cards {
             context: context.clone(),
             own: RefCell::default(),
             cards: RefCell::default(),
+            export,
         };
         let select = |settings: &Settings| {
             let own = own_themes(settings);
@@ -236,13 +251,53 @@ impl Shown {
             for theme in themes {
                 let card = self.card(theme, is_own);
                 card.set_group(Some(&first));
-                grid.append(&card);
+                match &self.export {
+                    Some(export) => grid.append(&self.managed(&card, theme, is_own, export)),
+                    None => grid.append(&card),
+                }
                 cards.push((theme.id.clone(), card));
             }
             group.append(&grid);
             self.root.append(&group);
         }
         self.cards.replace(cards);
+    }
+
+    /// A card with what can be done with it over its corner, once it is pointed at.
+    fn managed(
+        &self,
+        card: &gtk::CheckButton,
+        theme: &Theme,
+        is_own: bool,
+        export: &Export,
+    ) -> gtk::Overlay {
+        let actions = gtk::Box::builder()
+            .css_classes(["theme-actions"])
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
+            .build();
+        let action = |shape: Shape, label: &str| {
+            let button = icon_button(shape, &format!("{label} {}", theme.name), "small");
+            button.set_child(Some(&Icon::new(shape, 16)));
+            actions.append(&button);
+            button
+        };
+        let (export, exported) = (Rc::clone(export), theme.clone());
+        action(Shape::Download, "Export").connect_clicked(move |_| export(&exported));
+        if is_own {
+            let (app, id) = (Rc::clone(&self.context.app), theme.id.clone());
+            action(Shape::Trash, "Delete").connect_clicked(move |_| {
+                // Not while its own button is still being clicked.
+                let (app, id) = (Rc::clone(&app), id.clone());
+                gtk::glib::idle_add_local_once(move || delete(&app, &id));
+            });
+        }
+        let root = gtk::Overlay::builder()
+            .child(card)
+            .css_classes(["theme-managed"])
+            .build();
+        root.add_overlay(&actions);
+        root
     }
 
     fn card(&self, theme: &Theme, is_own: bool) -> gtk::CheckButton {

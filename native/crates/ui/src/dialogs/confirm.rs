@@ -18,8 +18,16 @@ pub struct Ask<'a> {
     pub confirm: &'static str,
     /// While it is being done.
     pub busy: &'static str,
-    /// Enter does no harm by accident.
-    pub danger: bool,
+    pub manner: Manner,
+}
+
+/// How much there is to lose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Manner {
+    /// Something, so Enter does no harm by accident.
+    Careful,
+    /// It is gone for good.
+    Danger,
 }
 
 type Run = Box<dyn Fn() -> LocalBoxFuture<'static, Result<(), String>>>;
@@ -31,7 +39,6 @@ pub struct Confirm {
     go_on: gtk::Button,
     error: Alert,
     labels: [&'static str; 2],
-    danger: bool,
     busy: Cell<bool>,
     run: Run,
 }
@@ -42,7 +49,7 @@ pub fn ask(
     ask: &Ask<'_>,
     run: impl Fn() -> LocalBoxFuture<'static, Result<(), String>> + 'static,
 ) {
-    let (role, variant) = if ask.danger {
+    let (role, variant) = if ask.manner == Manner::Danger {
         (gtk::AccessibleRole::AlertDialog, Variant::Danger)
     } else {
         (gtk::AccessibleRole::Dialog, Variant::Primary)
@@ -61,7 +68,6 @@ pub fn ask(
         go_on: confirm,
         error,
         labels: [ask.confirm, ask.busy],
-        danger: ask.danger,
         busy: Cell::default(),
         run: Box::new(run),
     });
@@ -111,12 +117,7 @@ impl Dialog for Confirm {
     }
 
     fn first(&self) -> gtk::Widget {
-        let first = if self.danger {
-            &self.cancel
-        } else {
-            &self.go_on
-        };
-        first.clone().upcast()
+        self.cancel.clone().upcast()
     }
 
     fn refresh(&self) -> bool {

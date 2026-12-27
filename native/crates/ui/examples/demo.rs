@@ -132,6 +132,18 @@ fn made_picture() -> gio::File {
     gio::File::for_path(path)
 }
 
+fn made_theme() -> gio::File {
+    let path = glib::user_runtime_dir().join("paper.json");
+    let theme = r##"{
+        "id": "paper", "name": "Paper", "kind": "light",
+        "tokens": { "bg-chat": "#fbf6ea", "bg-sidebar": "#f1e9d6", "bg-rail": "#e5dac0",
+            "text": "#3b352a", "text-strong": "#1f1b13", "text-muted": "#5d5545" },
+        "css": ".anything { float: left; }"
+    }"##;
+    std::fs::write(&path, theme).expect("the test's own folder can be written to");
+    gio::File::for_path(path)
+}
+
 /// The first widget that takes drops.
 fn drop_target(widget: &gtk::Widget) -> Option<gtk::DropTarget> {
     let controllers = widget.observe_controllers();
@@ -721,6 +733,7 @@ fn main() -> glib::ExitCode {
                 then(match wanted {
                     Wanted::Files => made_files(),
                     Wanted::Picture | Wanted::Photo => vec![made_picture()],
+                    Wanted::Theme => vec![made_theme()],
                 });
             }),
             // Nor write among their files.

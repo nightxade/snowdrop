@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, nth, picture, texts};
+use common::{demo, demo_with, nth, picture, scroll_until, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ITEM: &str = ".settings-item .";
@@ -228,4 +228,166 @@ fn a_test_notification_says_how_it_went() {
     app.click_on(&send, Button::Left).unwrap();
     app.wait_for(".setting-note");
     picture(&mut app, "settings-notifications.png");
+}
+
+/// The button of the bar that asks whether something on trial stays.
+fn trial(app: &mut App<'_>, answer: &str) {
+    app.wait_for(".trial");
+    app.click(&format!(".trial-{answer}")).unwrap();
+    app.wait_until(".trial", <[Node]>::is_empty);
+}
+
+#[test]
+fn a_theme_from_a_file_is_tried_and_kept() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Themes");
+    let cards = app.wait_until(".theme-card", |cards| cards.len() > 4);
+    app.hover_on(&cards[0]).unwrap();
+    picture(&mut app, "settings-manage-themes.png");
+    let choose = labelled(&mut app, "Choose file");
+    app.click_on(&choose, Button::Left).unwrap();
+    app.wait_for(".trial");
+    app.wait_until(".setting-note-text", |all| {
+        let says = texts(all);
+        says.first()
+            .is_some_and(|says| says.starts_with("Imported “Paper” and switched to it."))
+    });
+    picture(&mut app, "settings-trial.png");
+    trial(&mut app, "revert");
+    app.wait_until(".setting-note-text", |all| {
+        texts(all) == ["Reverted. The imported theme was not kept."]
+    });
+
+    // Leaving takes it back too.
+    let choose = labelled(&mut app, "Choose file");
+    app.click_on(&choose, Button::Left).unwrap();
+    app.wait_for(".trial");
+    key(&app, Key::ESCAPE);
+    app.wait_until(".settings", <[Node]>::is_empty);
+    app.wait_until(".trial", <[Node]>::is_empty);
+    settings(&mut app);
+    go(&mut app, "Themes");
+    let choose = labelled(&mut app, "Choose file");
+    app.click_on(&choose, Button::Left).unwrap();
+    trial(&mut app, "keep");
+    // Now one of that name is there, so it is asked first.
+    let choose = labelled(&mut app, "Choose file");
+    app.click_on(&choose, Button::Left).unwrap();
+    app.wait_until(".modal-header .title", |all| {
+        texts(all) == ["Replace “Paper”?"]
+    });
+    app.wait_until(".modal .button", is_focused);
+    key(&app, Key::ESCAPE);
+    app.wait_until(".modal", <[Node]>::is_empty);
+}
+
+/// A button by its word, brought into sight.
+fn labelled(app: &mut App<'_>, text: &str) -> Node {
+    // On what is in sight of the page, however far it is scrolled.
+    let mut page = app.wait_for(".settings-within");
+    (page.y, page.height) = (600.0, 0.0);
+    app.hover_on(&page).unwrap();
+    let is_it = |node: &&Node| {
+        node.text.as_deref() == Some(text) && node.y > 60.0 && node.y + node.height < 740.0
+    };
+    scroll_until(app, 5, ".button .", |all| {
+        all.iter().any(|node| is_it(&node))
+    });
+    // Until the page stands still, a click would go past it.
+    let before = std::cell::Cell::new(None);
+    let all = app.wait_until(".button .", |all| {
+        let now = all.iter().find(is_it).map(|node| node.y);
+        now.is_some() && before.replace(now) == now
+    });
+    all.into_iter().find(|node| is_it(&node)).unwrap()
+}
+
+#[test]
+fn css_is_written_tried_and_cleared() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Custom CSS");
+    app.wait_for(".code-example");
+    picture(&mut app, "settings-css-empty.png");
+    app.click(".code-text").unwrap();
+    app.wait_until(".code-text", is_focused);
+    display.type_text(".settings-page-title {").unwrap();
+    key(&app, Key::ENTER);
+    key(&app, Key::TAB);
+    display.type_text("color: red;").unwrap();
+    key(&app, Key::ENTER);
+    display.type_text("float: left; }").unwrap();
+    app.wait_until(
+        ".code-text",
+        nth(0, |one| {
+            one.text.as_deref() == Some(".settings-page-title {\n  color: red;\nfloat: left; }")
+        }),
+    );
+    app.wait_until(".css-state", |all| texts(all) == ["Applied · 3 lines"]);
+    app.wait_until(".css-left-out", |all| {
+        texts(all).iter().any(|text| text.contains("float"))
+    });
+    picture(&mut app, "settings-css.png");
+    trial(&mut app, "keep");
+    // The keyboard gets out with Escape and Tab, and the settings are still there.
+    app.click(".code-text").unwrap();
+    app.wait_until(".code-text", is_focused);
+    key(&app, Key::ESCAPE);
+    key(&app, Key::TAB);
+    app.wait_until(".css-foot .button", is_focused);
+    key(&app, Key::ENTER);
+    app.wait_until(".modal .button", is_focused);
+    let clear = button(&mut app, "Clear CSS");
+    app.click_on(&clear, Button::Left).unwrap();
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(".css-state", |all| texts(all) == ["Empty"]);
+    app.wait_until(".code-text", |all| texts(all) == [""]);
+    app.wait_until(".code-text", is_focused);
+    app.click(".css-help-head").unwrap();
+    app.wait_until(".css-hooks .", |all| all.len() > 10);
+    picture(&mut app, "settings-css-hooks.png");
+}
+
+#[test]
+fn an_emoji_is_added_and_removed() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo_with(&display, &["emoji"]);
+    settings(&mut app);
+    go(&mut app, "Custom emoji");
+    let names =
+        |all: &[Node]| -> Vec<String> { texts(all).iter().map(|&t| t.to_owned()).collect() };
+    let before = names(&app.find(".emoji-tile-name").unwrap());
+    app.click(".emoji-input").unwrap();
+    app.wait_until(".emoji-input .", is_focused);
+    display.type_text("Sunny2").unwrap();
+    let choose = button(&mut app, "Choose image");
+    app.click_on(&choose, Button::Left).unwrap();
+    app.wait_until(".emoji-tile-name", |all| {
+        names(all).contains(&":sunny2:".to_owned())
+    });
+    picture(&mut app, "settings-emoji.png");
+    let text = app.wait_until(".segment .", |all| texts(all).contains(&"Text"));
+    let text = text
+        .iter()
+        .find(|n| n.text.as_deref() == Some("Text"))
+        .unwrap();
+    app.click_on(text, Button::Left).unwrap();
+    app.wait_for(".emoji-written");
+    picture(&mut app, "settings-emoji-text.png");
+    let tiles = app.find(".emoji-tile-name").unwrap();
+    let at = names(&tiles)
+        .iter()
+        .position(|name| name == ":sunny2:")
+        .unwrap();
+    let remove = app.find(".emoji-tile-remove").unwrap().swap_remove(at);
+    app.click_on(&remove, Button::Left).unwrap();
+    app.wait_until(".modal-header .title", |all| {
+        texts(all) == ["Remove :sunny2:?"]
+    });
+    let remove = button(&mut app, "Remove");
+    app.click_on(&remove, Button::Left).unwrap();
+    app.wait_until(".emoji-tile-name", |all| names(all) == before);
 }

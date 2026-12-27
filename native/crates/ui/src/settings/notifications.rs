@@ -8,27 +8,15 @@ use snowdrop_core::stores::settings::NotificationMode;
 use snowdrop_view::settings::pages::Page;
 
 use super::page::Go;
-use super::rows::{Content, Row, Tone, Way};
+use super::rows::{Content, Row, Tone, Way, with_icon};
 use crate::context::Context;
 use crate::controls::{Variant, button};
-use crate::icon::{Icon, Shape};
-use crate::parts::name;
-
-/// A button with a picture before its word.
-fn send_button() -> gtk::Button {
-    let send = button("", Variant::Secondary);
-    let line = gtk::Box::builder().css_classes(["with-icon"]).build();
-    line.append(&Icon::new(Shape::Send, 16));
-    line.append(&gtk::Label::new(Some("Send a test")));
-    send.set_child(Some(&line));
-    name(&send, "Send a test");
-    send
-}
+use crate::icon::Shape;
 
 pub fn page(context: &Context, go: Go) -> Content {
     let mut page = Content::new();
     let section = page.section(None);
-    let send = send_button();
+    let send = with_icon(Shape::Send, "Send a test");
     let row = Row::new(context, "notifications.permission", Way::Beside)
         .about("Allowed. Snowdrop can show desktop notifications.")
         .with(&send);

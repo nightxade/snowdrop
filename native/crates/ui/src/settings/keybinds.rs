@@ -14,7 +14,7 @@ use super::keep_focus::ANCHOR;
 use super::rows::{Content, Row, Tone, Way};
 use crate::context::Context;
 use crate::controls::{Variant, button};
-use crate::dialogs::confirm::{Ask, ask};
+use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::icon::{Icon, Shape};
 use crate::keys::pressed;
 use crate::parts::{icon_button, key_caps, name};
@@ -101,7 +101,7 @@ impl Shortcuts {
             body: "Every shortcut you changed or removed goes back to its default.",
             confirm: "Reset all",
             busy: "Working…",
-            danger: true,
+            manner: Manner::Danger,
         };
         let this = Rc::downgrade(self);
         ask(&self.context, &question, move || {

@@ -70,6 +70,8 @@ pub struct Context {
     pub sound: Output,
     /// The dialogs over the settings.
     pub over: crate::front::Handle,
+    /// What lies over everything else.
+    pub top: crate::settings::trial::Top,
     /// Plugins, and the user's own CSS and themes, are left out.
     pub is_safe: bool,
     /// The desktop asks for less motion.

@@ -8,7 +8,9 @@ use snowdrop_app::Snowdrop;
 use snowdrop_core::stores::ui::{NewToast, ToastAction, ToastKind};
 use snowdrop_theme::Theme;
 use snowdrop_theme::custom::{CustomTheme, Imported, export_copy, export_theme, import_theme_file};
+use snowdrop_theme::gtk_css::Origin;
 
+use super::css::left_out;
 use super::trial::Trial;
 
 /// So many of the reasons a file was refused for are said.
@@ -106,6 +108,10 @@ impl ThemeImport {
 
     pub fn apply(&self, Imported { theme, warnings }: Imported) {
         let inner = &self.0;
+        let missing = left_out(&theme.css, Origin::Theme).len();
+        let things = if missing == 1 { "thing" } else { "things" };
+        let missing = (missing > 0)
+            .then(|| format!("Left out {missing} {things} in its CSS that this version can’t do."));
         // One that is still on trial ends first, so that this one goes back to what was there
         // before either.
         inner.restore();
@@ -115,7 +121,7 @@ impl ThemeImport {
         } else {
             "Imported"
         };
-        let outcome = if warnings.is_empty() {
+        let outcome = if warnings.is_empty() && missing.is_none() {
             Outcome::Done
         } else {
             Outcome::Partly
@@ -135,7 +141,10 @@ impl ThemeImport {
         inner.trial.begin();
         inner.say(Report {
             outcome,
-            lines: std::iter::once(first).chain(warnings).collect(),
+            lines: std::iter::once(first)
+                .chain(warnings)
+                .chain(missing)
+                .collect(),
         });
     }
 

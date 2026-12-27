@@ -1,0 +1,43 @@
+/* The bar that asks whether a theme or CSS on trial stays. GTK reads this as it is, above
+   everything else: nothing here follows the theme, which can be what hides the rest. */
+.trial,
+.trial * {
+  all: initial;
+}
+
+.trial {
+  margin: 20px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid #ffffff;
+  border-radius: 10px;
+  border-spacing: 12px;
+  background-color: #1d1d20;
+}
+
+.trial label {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.trial > button {
+  min-height: 26px;
+  padding: 0 12px;
+  border: 1px solid #ffffff;
+  border-radius: 6px;
+  background-color: #3a3a40;
+}
+
+.trial > .trial-keep {
+  border-color: #9cc4ff;
+  background-color: #1c5fc4;
+}
+
+.trial > button > label {
+  font-weight: 600;
+}
+
+.trial > button:focus-visible {
+  outline: 2px solid #9cc4ff;
+  outline-offset: 2px;
+}

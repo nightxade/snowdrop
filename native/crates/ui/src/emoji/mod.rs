@@ -1,7 +1,7 @@
 //! The emoji picker: all there are, by kind, to search with the keyboard or to point at.
 
 mod card;
-mod own;
+pub mod own;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};

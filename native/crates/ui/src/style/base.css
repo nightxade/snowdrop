@@ -13,6 +13,16 @@
   outline-offset: 2px;
 }
 
+/* The mark of GTK's own in these has no size, but would have a ring too. */
+.check-row :focus-visible,
+.switch-row :focus-visible,
+.poll-choice :focus-visible,
+.segment :focus-visible,
+.theme-card :focus-visible,
+.hue-choice :focus-visible {
+  outline: none;
+}
+
 /* A colour of the palette, for whatever is in it. */
 .hue-1 { --hue: var(--snowdrop-avatar-1); }
 .hue-2 { --hue: var(--snowdrop-avatar-2); }
