@@ -85,7 +85,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       TUI layout and the list of keys in the settings wait for those.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
-      member.
+      member. Safety numbers: comparing one, and what to do when some changed.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the crates.

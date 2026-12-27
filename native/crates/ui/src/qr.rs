@@ -13,7 +13,6 @@ const QUIET: i32 = 4;
 #[derive(Clone, Copy, Debug)]
 pub enum Said<'a> {
     Text(&'a str),
-    #[cfg_attr(not(test), expect(dead_code, reason = "for safety numbers"))]
     Bytes(&'a [u8]),
 }
 

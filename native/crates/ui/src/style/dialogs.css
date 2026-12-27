@@ -1128,3 +1128,69 @@
   background: var(--snowdrop-qr-paper);
   color: var(--snowdrop-qr-ink);
 }
+
+/* It has the focus only until there is something in it that can. */
+.modal:focus-visible {
+  outline: none;
+}
+
+/* Safety numbers. */
+
+.safety {
+  gap: var(--snowdrop-space-5);
+}
+
+.safety-says {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: 1.45;
+}
+
+.safety-card {
+  padding: var(--snowdrop-space-6);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-lg);
+  background: var(--snowdrop-bg-input);
+  gap: var(--snowdrop-space-5);
+}
+
+.safety-card[data-verified] {
+  border-color: var(--snowdrop-accent);
+}
+
+.safety-digits {
+  color: var(--snowdrop-text-strong);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.safety-block {
+  margin: calc(var(--snowdrop-space-3) / 2) calc(var(--snowdrop-space-5) / 2);
+  padding: 0;
+}
+
+.safety-shield {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent-soft);
+  color: var(--snowdrop-accent);
+}
+
+.safety-people {
+  gap: var(--snowdrop-space-3);
+}
+
+.safety-person {
+  gap: var(--snowdrop-space-4);
+}
+
+.safety-name {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.safety-about {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+}

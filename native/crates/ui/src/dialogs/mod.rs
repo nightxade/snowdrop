@@ -12,6 +12,7 @@ mod new_poll;
 mod people;
 mod poll;
 mod question;
+mod safety;
 mod search_all;
 mod shortcuts;
 mod space;
@@ -87,6 +88,15 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             GroupDialog::Permissions => Some(group::Permissions::new(context, chat)?),
             GroupDialog::Leave | GroupDialog::Member { .. } => None,
         },
+        Modal::SafetyNumber(who) => Some(safety::Verify::new(context, who)),
+        Modal::SafetyNumberChange {
+            chat,
+            nonce,
+            contacts,
+        } => {
+            let review = safety::Review::new(context, chat, nonce, contacts)?;
+            Some(Rc::new(safety::Reviewing(review)))
+        }
         // Not built yet.
         _ => None,
     }

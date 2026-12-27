@@ -150,6 +150,11 @@ impl Icon {
             .property("halign", gtk::Align::Center)
             .property("valign", gtk::Align::Center)
             .build();
+        // Without its rule it would have no size, and not be seen.
+        debug_assert!(
+            include_str!("../style/base.css").contains(&format!("\n.icon-{size} {{")),
+            "the look has no icon-{size}"
+        );
         icon.add_css_class(&format!("icon-{size}"));
         icon.set_shape(shape);
         icon

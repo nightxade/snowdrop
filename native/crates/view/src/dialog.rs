@@ -4,6 +4,7 @@
 pub mod group;
 mod message;
 mod poll;
+pub mod safety;
 mod sticker;
 
 use std::cmp::Reverse;
