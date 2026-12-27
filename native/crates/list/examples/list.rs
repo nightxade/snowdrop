@@ -1,5 +1,6 @@
 //! A chat-like list to try the widget on. Keys: `a` a row arrives, `p` 50 older ones, `g` a row
-//! above the view grows, `s` it shrinks, `m` go to row 200, `e` go to the end, `f` focus row 200.
+//! above the view grows, `s` it shrinks, `m` go to row 200, `e` go to the end, `f` focus row 200,
+//! `d` what arrives is not to be followed any more.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -75,6 +76,7 @@ fn main() -> glib::ExitCode {
                     }
                     gdk::Key::m => list.go_to(&key(200), Align::Center),
                     gdk::Key::e => list.go_to_end(),
+                    gdk::Key::d => list.set_follows(false),
                     gdk::Key::f => {
                         let row = list.row(&key(200)).expect("it is in view");
                         assert!(row.grab_focus());

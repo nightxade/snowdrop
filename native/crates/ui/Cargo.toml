@@ -16,6 +16,7 @@ pango = { version = "0.21", features = ["v1_56"] }
 snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
+snowdrop-list = { path = "../list" }
 snowdrop-theme = { path = "../theme" }
 snowdrop-view = { path = "../view" }
 tempfile = "3.27.0"

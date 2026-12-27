@@ -586,6 +586,10 @@ impl Ui {
         self.chat_mut(chat).anchor = anchor;
     }
 
+    pub fn window_focused(&self) -> bool {
+        self.window_focused
+    }
+
     pub fn set_window_focused(&mut self, focused: bool) {
         self.window_focused = focused;
     }

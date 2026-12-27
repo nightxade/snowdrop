@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 indexmap = "2"
+log = "0.4"
 snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true

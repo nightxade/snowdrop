@@ -256,6 +256,7 @@ impl Services {
             self.note_where_reading_starts(),
             self.review_changed_safety_numbers(Rc::clone(last_input)),
         ];
+        watching.extend(self.load_open_chat(stores));
         watching.extend(self.save_snapshots(stores));
         watching
     }
@@ -269,6 +270,31 @@ impl Services {
                 history.snapshot_unread_marker(chat);
             }
         })
+    }
+
+    /// Every way to open a chat ends in the store: from there it is loaded, and the mark the user
+    /// put on it as unread comes off. A chat that was open before the first sync waits for it.
+    fn load_open_chat(&self, stores: &Stores) -> [Subscription; 2] {
+        let loaded: Rc<RefCell<Option<ConversationId>>> = Rc::default();
+        let (now, runtime) = (stores.clone(), self.app.runtime.clone());
+        let history = self.history.clone();
+        let load = Rc::new(move || {
+            let synced = now.session.get().phase().is_synced();
+            let open = now.ui.get().selected().filter(|_| synced).cloned();
+            if *loaded.borrow() == open {
+                return;
+            }
+            loaded.replace(open.clone());
+            if let Some(chat) = open {
+                now.local.update(|l| l.set_marked_unread(&chat, false));
+                runtime.spawn(history.open(&chat)).detach();
+            }
+        });
+        let also = Rc::clone(&load);
+        [
+            stores.ui.subscribe(move || load()),
+            stores.session.subscribe(move || also()),
+        ]
     }
 
     /// The dialog opens only for the chat on screen, and only if the user has not pressed anything

@@ -25,6 +25,9 @@ pub enum Align {
 const FOLLOW_VIEWS: f64 = 0.5;
 const FOLLOW_AT_LEAST: f64 = 120.0;
 
+/// So much of the last row may be out of sight, in px, and it still counts as seen.
+const ALL_BUT: f64 = 4.0;
+
 /// Further than this many views in one go, and the rows in between are not even made.
 const FAR_VIEWS: f64 = 3.0;
 
@@ -47,9 +50,12 @@ impl List {
     /// unless they were at the end, or near enough: then what is new comes into view.
     pub fn set_rows(&self, keys: Vec<RowKey>) {
         let imp = self.imp();
-        let follows = imp.is_following();
+        let follows = imp.follows.get() && imp.is_near_end();
         let mut places = imp.places.borrow_mut();
         let grew = keys.last() != places.keys().last();
+        if grew && !imp.follows.get() && *places.anchor() == Anchor::End {
+            places.hold_reading_place();
+        }
         places.set_keys(keys);
         if follows && grew {
             places.set_anchor(Anchor::End);
@@ -89,9 +95,17 @@ impl List {
         self.imp().rows.borrow().get(key).cloned()
     }
 
-    /// Whether the end of the list is on screen.
+    /// Whether the reader is close enough to the end to be shown what arrives.
+    pub fn is_near_end(&self) -> bool {
+        self.imp().is_near_end()
+    }
+
+    /// Whether the last row is on screen, to its end or all but.
     pub fn is_at_end(&self) -> bool {
-        *self.imp().places.borrow().anchor() == Anchor::End
+        let places = self.imp().places.borrow();
+        let last = places.rows().last();
+        let end = f64::from(self.height()) + ALL_BUT;
+        last.is_some_and(|row| row.index + 1 == places.keys().len() && row.top + row.height <= end)
     }
 
     /// Whether the list was sent to a row and the reader has not moved since.
@@ -159,6 +173,9 @@ mod imp {
         vscroll_policy: Cell<gtk::ScrollablePolicy>,
         #[property(get, set, override_interface = gtk::Scrollable, builder(gtk::ScrollablePolicy::Minimum))]
         hscroll_policy: Cell<gtk::ScrollablePolicy>,
+        /// Whether rows that are new at the end are shown to a reader who is there.
+        #[property(get, set)]
+        pub(super) follows: Cell<bool>,
         /// Empty space above the first row.
         #[property(get, set)]
         space_before: Cell<f64>,
@@ -183,6 +200,7 @@ mod imp {
                 hadjustment: RefCell::default(),
                 vscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
                 hscroll_policy: Cell::new(gtk::ScrollablePolicy::Minimum),
+                follows: Cell::new(true),
                 space_before: Cell::default(),
                 space_after: Cell::default(),
             }
@@ -258,7 +276,7 @@ mod imp {
         }
 
         /// Close enough to the end to be shown what arrives.
-        pub(super) fn is_following(&self) -> bool {
+        pub(super) fn is_near_end(&self) -> bool {
             let places = self.places.borrow();
             if *places.anchor() == Anchor::End {
                 return true;
@@ -381,6 +399,13 @@ mod imp {
             self.obj().queue_allocate();
         }
 
+        fn is_as_far_as_it_goes(&self, value: f64) -> bool {
+            let adjustment = self.vadjustment.borrow();
+            adjustment
+                .as_ref()
+                .is_some_and(|a| value >= a.upper() - a.page_size() - 0.01)
+        }
+
         /// The reader moved: only they change the position.
         fn scrolled_to(&self, value: f64) {
             let distance = value - self.value.replace(value);
@@ -390,7 +415,11 @@ mod imp {
             self.held.set(false);
             let view = self.view(self.obj().height());
             let mut places = self.places.borrow_mut();
-            if distance.abs() > view.height * FAR_VIEWS {
+            // Where the end is is a guess until its rows are measured, but going as far as it goes
+            // means the end.
+            if distance > 0.0 && self.is_as_far_as_it_goes(value) {
+                places.set_anchor(Anchor::End);
+            } else if distance.abs() > view.height * FAR_VIEWS {
                 let above = places.extent(view).0;
                 places.go_to_distance(above + distance, view);
             } else {

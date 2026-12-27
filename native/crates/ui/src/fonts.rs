@@ -56,6 +56,18 @@ pub fn load(window: &gtk::Window) {
     });
 }
 
+/// Has letters drawn as they are measured. Left to itself GTK measures them unhinted and draws
+/// them hinted, which makes some a pixel taller, and then cuts off what is outside the measure:
+/// small digits lose their tops. How the user set their desktop to draw text stays.
+pub fn draw_as_measured(window: &gtk::Window) {
+    let settings = window.settings();
+    if settings.gtk_font_rendering() == gtk::FontRendering::Automatic {
+        settings.set_gtk_font_rendering(gtk::FontRendering::Manual);
+        settings.set_gtk_hint_font_metrics(false);
+        settings.set_gtk_xft_hinting(0);
+    }
+}
+
 /// A file that is in no folder and goes when the app does.
 fn nameless(content: &[u8]) -> io::Result<File> {
     let mut file = tempfile::tempfile()?;

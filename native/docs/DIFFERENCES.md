@@ -51,4 +51,8 @@ These are in both. Changing one is a decision of its own.
 - The title bar and the tooltips are GTK's.
 - In the list of chats a space can have, the headings scroll along with the rows.
 - A name can have 40 characters; on the web an emoji counts as two or more of them.
+- Text can be selected within one message, not across several: each message is a widget of its own. Copying leaves out
+  what a spoiler hides.
+- Letters are drawn without hinting, unless the desktop has font settings of its own: GTK cuts the tops off small
+  hinted ones.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.

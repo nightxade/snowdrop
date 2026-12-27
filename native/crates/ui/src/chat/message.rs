@@ -1,0 +1,347 @@
+//! One message.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gtk::prelude::*;
+use snowdrop_app::actions::Action;
+use snowdrop_core::stores::ui::Modal;
+use snowdrop_domain::message::MessageStatus;
+use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
+
+use super::Here;
+use super::lines::gutter;
+use super::text::{After, Text, edited_tag, pending_mark};
+use crate::icon::{Icon, Shape};
+use crate::parts::{Avatar, color_class, name};
+use crate::style::Mark;
+use crate::wrap::wrapping;
+
+pub struct Message {
+    pub root: gtk::Box,
+    pub text: Text,
+    here: Here,
+    row: gtk::Box,
+    gutter: gtk::Box,
+    content: gtk::Box,
+    shown: Rc<RefCell<Option<MessageRow>>>,
+}
+
+impl Message {
+    pub fn new(here: &Here) -> Self {
+        let gutter = gutter("gutter");
+        let content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .hexpand(true)
+            .build();
+        content.hook("message-content");
+        let row = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["message-row"])
+            .build();
+        row.hook("message");
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .accessible_role(gtk::AccessibleRole::Article)
+            .css_classes(["message-item"])
+            .build();
+        root.append(&row);
+        show_when_active(&row);
+        Self {
+            root,
+            text: Text::new(here),
+            here: here.clone(),
+            row,
+            gutter,
+            content,
+            shown: Rc::default(),
+        }
+    }
+
+    pub fn draw(&self, now: MessageRow) {
+        if self.shown.borrow().as_ref() == Some(&now) {
+            return;
+        }
+        name(&self.root, &now.label());
+        self.root.mark("group-start", now.opens);
+        self.row.mark("mention", now.mentions_me);
+        self.row.mark("pending", now.pending);
+        self.row.mark("failed", now.failed);
+        self.row.mark("continuation", !now.opens);
+
+        empty(&self.row);
+        empty(&self.gutter);
+        empty(&self.content);
+        if let Some(quote) = &now.quote {
+            self.row.append(&self.quote(quote));
+        }
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        line.append(&self.gutter);
+        line.append(&self.content);
+        self.row.append(&line);
+
+        if now.opens {
+            let face = Avatar::new(32);
+            face.draw(&now.face);
+            face.root.set_valign(gtk::Align::Start);
+            face.root.set_halign(gtk::Align::End);
+            face.root.set_hexpand(true);
+            self.gutter.append(&face.root);
+            self.content.append(&header(&now));
+        } else {
+            let time = time(&now.clock, &now.sent, "gutter");
+            time.set_halign(gtk::Align::End);
+            time.set_valign(gtk::Align::Start);
+            time.set_hexpand(true);
+            self.gutter.append(&time);
+            if let Some(mark) = status(&now) {
+                mark.set_valign(gtk::Align::Start);
+                self.gutter.append(&mark);
+            }
+        }
+        self.said(&now);
+        if let Some(notes) = self.notes(&now) {
+            self.content.append(&notes);
+        }
+        self.shown.replace(Some(now));
+    }
+
+    fn said(&self, now: &MessageRow) {
+        match &now.said {
+            Said::Text(body) => {
+                let after = After {
+                    edited: now.edited.clone(),
+                    pending: now.pending,
+                };
+                self.text.show(body, after);
+                self.content.append(&self.text.root);
+            }
+            Said::Deleted(says) => {
+                let deleted = gtk::Label::builder()
+                    .css_classes(["deleted"])
+                    .label(says)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .build();
+                self.content.append(&deleted);
+            }
+            Said::Nothing => {
+                if now.pending {
+                    let mark = pending_mark();
+                    mark.set_halign(gtk::Align::Start);
+                    self.content.append(&mark);
+                }
+            }
+        }
+    }
+
+    // The message it answers
+
+    fn quote(&self, quote: &Quoted) -> gtk::Box {
+        let dot = gtk::Box::builder()
+            .css_classes(["quote-dot", &color_class(&quote.dot)])
+            .valign(gtk::Align::Center)
+            .build();
+        let who = gtk::Label::builder()
+            .css_classes(["quote-name", &color_class(&quote.color)])
+            .label(&quote.name)
+            .build();
+        let words = gtk::Label::builder()
+            .css_classes(["quote-text"])
+            .label(quote.snippet.words())
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        words.mark("italic", !matches!(quote.snippet, Snippet::Text(_)));
+        let line = gtk::Box::builder().css_classes(["line"]).build();
+        line.append(&dot);
+        line.append(&who);
+        match &quote.snippet {
+            Snippet::Sticker(Some(emoji)) => line.append(&gtk::Label::new(Some(emoji))),
+            Snippet::Sticker(None) => line.append(&Icon::new(Shape::Sticker, 14)),
+            Snippet::File(_) => line.append(&Icon::new(Shape::Image, 14)),
+            Snippet::Text(_) | Snippet::Deleted(_) | Snippet::Other => {}
+        }
+        line.append(&words);
+        let button = gtk::Button::builder()
+            .css_classes(["quote-button"])
+            .child(&line)
+            .focusable(false)
+            .build();
+        name(&button, &quote.label());
+        let (reveal, target) = (Rc::clone(&self.here.reveal), quote.target.clone());
+        button.connect_clicked(move |_| reveal(&target));
+
+        let connector = gtk::Box::builder()
+            .css_classes(["quote-connector"])
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .hexpand(true)
+            .build();
+        let before = gutter("gutter");
+        before.append(&connector);
+        let root = gtk::Box::builder().css_classes(["quote"]).build();
+        root.hook("message-quote");
+        root.append(&before);
+        root.append(&button);
+        root
+    }
+
+    // What went wrong
+
+    fn notes(&self, now: &MessageRow) -> Option<gtk::Box> {
+        let edited = now.edited.as_ref().filter(|_| now.said == Said::Nothing);
+        let Problems {
+            unsent,
+            undelivered,
+        } = &now.problems;
+        if edited.is_none() && unsent.is_none() && undelivered.is_none() {
+            return None;
+        }
+        let notes = wrapping("notes");
+        if let Some(when) = edited {
+            notes.append(&edited_tag(when));
+        }
+        if let Some(unsent) = unsent {
+            self.unsent(&notes, unsent);
+        }
+        if let Some((says, who)) = undelivered {
+            let note = noted("partial", says);
+            note.set_tooltip_text(Some(who));
+            notes.append(&note);
+        }
+        Some(notes)
+    }
+
+    fn unsent(&self, notes: &gtk::Box, unsent: &Unsent) {
+        let failed = noted("failed", unsent.copy.status);
+        failed.set_tooltip_text(unsent.copy.warning);
+        notes.append(&failed);
+        let action = |label: &str, act: Action| {
+            let button = gtk::Button::builder()
+                .css_classes(["note-action"])
+                .label(label)
+                .focusable(false)
+                .build();
+            let app = Rc::clone(&self.here.context.app);
+            button.connect_clicked(move |_| app.act(act.clone()));
+            let dot = gtk::Label::builder()
+                .css_classes(["note-dot"])
+                .label("·")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build();
+            notes.append(&dot);
+            notes.append(&button);
+        };
+        let chat = self.here.chat.clone();
+        let Some(nonce) = unsent.nonce.clone() else {
+            return;
+        };
+        if let Some(contacts) = &unsent.review {
+            let review = Modal::SafetyNumberChange {
+                chat: chat.clone(),
+                nonce: nonce.clone(),
+                contacts: contacts.clone(),
+            };
+            action("Review safety number", Action::Open(review));
+        }
+        if unsent.can_retry {
+            action(unsent.copy.button, Action::Retry(nonce.clone()));
+        }
+        action("Delete", Action::Discard(chat, nonce));
+    }
+}
+
+/// What looks different while the pointer is on the message is named like that by themes.
+fn show_when_active(row: &gtk::Box) {
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_enter(|motion, _, _| {
+        if let Some(row) = motion.widget() {
+            row.mark("message-active", true);
+        }
+    });
+    motion.connect_leave(|motion| {
+        if let Some(row) = motion.widget() {
+            row.mark("message-active", false);
+        }
+    });
+    row.add_controller(motion);
+}
+
+fn empty(parent: &gtk::Box) {
+    while let Some(child) = parent.first_child() {
+        parent.remove(&child);
+    }
+}
+
+/// Who wrote it, and when.
+fn header(now: &MessageRow) -> gtk::Box {
+    let who = gtk::Label::builder()
+        .css_classes(["message-name", &color_class(&now.color)])
+        .label(&now.name)
+        .tooltip_text(&now.name)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .valign(gtk::Align::Baseline)
+        .build();
+    who.hook("message-author");
+    let header = gtk::Box::builder().css_classes(["message-header"]).build();
+    header.append(&who);
+    let when = time(&now.time, &now.sent, "header");
+    when.set_valign(gtk::Align::Baseline);
+    header.append(&when);
+    if let Some(mark) = status(now) {
+        header.append(&mark);
+    }
+    if let Some(when) = &now.disappears {
+        header.append(&mark(Shape::Timer, "Disappearing message", when));
+    }
+    if now.pinned {
+        let pin = mark(Shape::Pin, "Pinned", "Pinned");
+        pin.mark("pinned", true);
+        header.append(&pin);
+    }
+    header
+}
+
+fn time(says: &str, full: &str, variant: &str) -> gtk::Label {
+    let time = gtk::Label::builder()
+        .css_classes(["time"])
+        .label(says)
+        .tooltip_text(full)
+        .build();
+    time.hook("message-time");
+    time.mark_as("variant", variant);
+    time
+}
+
+fn mark(shape: Shape, label: &str, tooltip: &str) -> Icon {
+    let mark = Icon::new(shape, 12);
+    mark.set_accessible_role(gtk::AccessibleRole::Img);
+    mark.add_css_class("message-mark");
+    mark.set_tooltip_text(Some(tooltip));
+    name(&mark, label);
+    mark
+}
+
+/// How far an own message came.
+fn status(now: &MessageRow) -> Option<Icon> {
+    let (shape, state, label) = match now.status? {
+        MessageStatus::Pending => (Shape::Clock, "pending", "Sending"),
+        MessageStatus::Sent => (Shape::Check, "sent", "Sent"),
+        MessageStatus::Delivered => (Shape::CheckCheck, "delivered", "Delivered"),
+        MessageStatus::Read => (Shape::CheckCheck, "read", "Read"),
+        MessageStatus::Failed => return None,
+    };
+    let mark = mark(shape, label, label);
+    mark.hook("message-status");
+    mark.mark_as("status", state);
+    Some(mark)
+}
+
+fn noted(class: &str, says: &str) -> gtk::Box {
+    let note = gtk::Box::builder().css_classes(["note", class]).build();
+    note.append(&Icon::new(Shape::CircleAlert, 14));
+    note.append(&gtk::Label::new(Some(says)));
+    note
+}

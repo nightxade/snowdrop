@@ -184,12 +184,6 @@ impl<K: Clone + Eq + Hash> Places<K> {
         if self.anchor == Anchor::End {
             let height = self.measured(last, &mut measure);
             self.fill(view, last, view.height - view.after - height, &mut measure);
-            let first_row = self.ends().0;
-            // Everything fits: a short list starts at the top.
-            if first_row.index == 0 && first_row.top > view.before {
-                let shift = first_row.top - view.before;
-                self.rows.iter_mut().for_each(|row| row.top -= shift);
-            }
         }
         self.anchor_in_view(view);
         &self.rows

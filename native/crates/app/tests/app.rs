@@ -17,7 +17,7 @@ use snowdrop_core::records::{Records, load};
 use snowdrop_core::services::send::OutgoingDraft;
 use snowdrop_core::stores::conversations::Unread;
 use snowdrop_core::stores::identities::KnownTrust;
-use snowdrop_core::stores::session::Phase;
+use snowdrop_core::stores::session::{Phase, Session};
 use snowdrop_core::stores::settings::SettingsSchema;
 use snowdrop_core::stores::spaces::SpaceInput;
 use snowdrop_core::stores::ui::{Modal, Place};
@@ -661,6 +661,59 @@ fn reading_starts_where_it_ended_from_the_moment_a_chat_is_selected() {
     // Read further meanwhile, on another device.
     read_to(42);
     assert_eq!(select(&a), Some(Seq::from(42)));
+}
+
+#[test]
+fn opening_a_chat_loads_it_and_takes_off_its_unread_mark() {
+    let mut f = Fixture::new();
+    let (a, b) = (f.annika(), ConversationId::group("walks"));
+    let mark = |f: &Fixture, on| {
+        let local = &f.app.stores.local;
+        local.update(|l| l.set_marked_unread(&a, on));
+    };
+    let is_marked = |f: &Fixture| {
+        let local = f.app.stores.local.get();
+        local.conversation(&a).is_some_and(|c| c.marked_unread)
+    };
+    let select = |f: &mut Fixture, chat: &ConversationId| {
+        let ui = &f.app.stores.ui;
+        ui.update(|ui| ui.select_conversation(chat, None));
+        f.time.settle();
+    };
+    mark(&f, true);
+    select(&mut f, &a);
+    let shown = |f: &Fixture| {
+        let messages = f.app.stores.messages.get();
+        let window = messages.window(&a);
+        window.map_or(0, |w| w.messages().len())
+    };
+    assert!(shown(&f) > 1);
+    assert!(!is_marked(&f));
+    // One the user makes while it is open stays.
+    mark(&f, true);
+    f.app.stores.ui.update(|ui| ui.set_window_focused(true));
+    f.time.settle();
+    assert!(is_marked(&f));
+    select(&mut f, &b);
+    assert!(is_marked(&f));
+}
+
+#[test]
+fn a_chat_that_was_open_before_the_first_sync_loads_after_it() {
+    let mut f = Fixture::new();
+    let chat = f.annika();
+    f.app.stores.session.update(Session::mark_stopped);
+    let ui = &f.app.stores.ui;
+    ui.update(|ui| ui.select_conversation(&chat, None));
+    f.time.settle();
+    let is_loaded = |f: &Fixture| {
+        let messages = f.app.stores.messages.get();
+        messages.window(&chat).is_some_and(|w| w.loaded)
+    };
+    assert!(!is_loaded(&f));
+    f.app.stores.session.update(Session::mark_synced);
+    f.time.settle();
+    assert!(is_loaded(&f));
 }
 
 #[test]

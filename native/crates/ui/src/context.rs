@@ -8,6 +8,7 @@ use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_domain::ConversationId;
+use snowdrop_domain::time::DateFormat;
 use snowdrop_view::Overview;
 use snowdrop_view::menu::Choice;
 
@@ -16,6 +17,8 @@ use snowdrop_view::menu::Choice;
 pub struct Context {
     pub app: Rc<Snowdrop>,
     pub overview: Rc<Overview>,
+    pub dates: Rc<DateFormat>,
+    pub open_link: Rc<dyn Fn(&str)>,
 }
 
 impl fmt::Debug for Context {

@@ -1,4 +1,5 @@
 //! The changes the oracle's made-up runs are made of (`native/oracle/sidebar-play.ts`).
+#![allow(dead_code, reason = "each test uses its part")]
 
 pub mod app;
 

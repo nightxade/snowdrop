@@ -15,6 +15,7 @@ pub const LOOK: &str = concat!(
     include_str!("base.css"),
     include_str!("rail.css"),
     include_str!("sidebar.css"),
+    include_str!("chat.css"),
     include_str!("overlays.css"),
     include_str!("dialogs.css"),
 );

@@ -74,14 +74,12 @@ impl Fixture {
             last.index + 1 == count || bottom >= VIEW.height,
             "nor at the bottom"
         );
-        let fits = first.index == 0 && first.top >= VIEW.before - 1e-6;
         let ends = last.index + 1 == count;
+        let end = VIEW.height - VIEW.after;
+        assert!(!ends || bottom >= end - 1e-6, "no gap at the end");
+        let is_short = ends && (bottom - end).abs() < 1e-6;
         assert!(
-            !ends || fits || bottom >= VIEW.height - VIEW.after - 1e-6,
-            "no gap at the end"
-        );
-        assert!(
-            first.index != 0 || first.top <= VIEW.before + 1e-6,
+            first.index != 0 || is_short || first.top <= VIEW.before + 1e-6,
             "no gap at the start"
         );
     }
@@ -177,9 +175,9 @@ fn scrolling_down_to_the_end_follows_again() {
 }
 
 #[test]
-fn a_short_list_starts_at_the_top() {
+fn a_short_list_is_at_the_bottom() {
     let list = Fixture::uniform(3);
-    assert_eq!(list.row(1000).unwrap().top, VIEW.before);
+    assert_eq!(list.bottom(), VIEW.height - VIEW.after);
     assert_eq!(*list.places.anchor(), Anchor::End);
 }
 

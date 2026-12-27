@@ -76,6 +76,8 @@ pub struct Problems {
 /// A failed send, and what can be done about it. It can always be deleted.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Unsent {
+    /// What the app knows it by; one from before it had these can't be sent again.
+    pub nonce: Option<String>,
     pub copy: RetryCopy,
     /// Nothing goes into a chat that was blocked or left since.
     pub can_retry: bool,
@@ -250,6 +252,7 @@ impl Problems {
                 send_refusal(chat.map(AsRef::as_ref), &contact, look.session.self_id()).is_none();
             let review = message.blocked_by_identity.clone();
             Unsent {
+                nonce: message.nonce.clone(),
                 copy: retry_copy(message),
                 can_retry,
                 review: review.filter(|_| can_retry && message.nonce.is_some()),

@@ -3,13 +3,16 @@
 use std::fmt;
 use std::rc::Rc;
 
+use gtk::gdk;
 use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
 use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
+use snowdrop_domain::time::DateFormat;
 use snowdrop_view::Overview;
 
+use crate::chat::Chat;
 use crate::context::Context;
 use crate::modal::Modals;
 use crate::rail::Rail;
@@ -18,12 +21,21 @@ use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
 use crate::{fonts, keys, navigation};
 
-#[derive(Debug)]
 pub struct Options {
     /// How titles are sorted.
     pub order: TitleOrder,
+    /// How dates are written, and where the user is.
+    pub dates: DateFormat,
+    /// Opens a web address the user pressed, outside of the app.
+    pub open_link: Box<dyn Fn(&str)>,
     /// Leaves out the user's own CSS and themes.
     pub safe_mode: bool,
+}
+
+impl fmt::Debug for Options {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Options").finish_non_exhaustive()
+    }
 }
 
 /// The window and what keeps it up to date.
@@ -33,6 +45,7 @@ pub struct Window {
     _commands: Vec<Entry>,
     _rail: Rail,
     _sidebar: Sidebar,
+    _chat: Rc<Chat>,
     _modals: Modals,
     _toasts: Toasts,
 }
@@ -56,6 +69,8 @@ impl Window {
         let context = Context {
             app: Rc::clone(app),
             overview: Rc::new(overview),
+            dates: Rc::new(options.dates),
+            open_link: options.open_link.into(),
         };
         let commands = navigation::register(&context)?;
 
@@ -69,6 +84,7 @@ impl Window {
             .build();
         let window: &gtk::Window = root.upcast_ref();
         fonts::load(window);
+        fonts::draw_as_measured(window);
         let style = Style::follow(window, &app.stores.settings, options.safe_mode);
         keys::listen(window, &context);
         note_input(&root, app);
@@ -80,13 +96,13 @@ impl Window {
 
         let rail = Rail::new(&context);
         let sidebar = Sidebar::new(&context);
-        let chat = gtk::Box::builder().hexpand(true).build();
-        chat.hook("chat");
+        let chat = Rc::new(Chat::new(&context));
+        copy_messages(&root, &chat);
         let panes = gtk::Box::builder().vexpand(true).build();
         panes.hook("pane-area");
         panes.append(&rail.root);
         panes.append(&sidebar.root);
-        panes.append(&chat);
+        panes.append(&chat.root);
         let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
         shell.hook("app");
         let toasts = Toasts::new(&context);
@@ -102,10 +118,25 @@ impl Window {
             _commands: commands,
             _rail: rail,
             _sidebar: sidebar,
+            _chat: chat,
             _modals: modals,
             _toasts: toasts,
         })
     }
+}
+
+/// Ctrl+C copies what is selected in a message, unless what has the focus has a use for it: the
+/// text of a message can be selected without the keyboard going there.
+fn copy_messages(window: &gtk::ApplicationWindow, chat: &Rc<Chat>) {
+    let keys = gtk::EventControllerKey::new();
+    let chat = Rc::downgrade(chat);
+    keys.connect_key_pressed(move |_, key, _, state| {
+        let is_copy = state.contains(gdk::ModifierType::CONTROL_MASK)
+            && matches!(key, gdk::Key::c | gdk::Key::Insert);
+        let copied = is_copy && chat.upgrade().is_some_and(|chat| chat.copy());
+        copied.into()
+    });
+    window.add_controller(keys);
 }
 
 /// Tells the app that the user is busy: no dialog opens by itself then.

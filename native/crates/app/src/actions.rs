@@ -19,6 +19,7 @@ use snowdrop_domain::ids::Millis;
 
 use crate::Snowdrop;
 use crate::commands::mark_read_now;
+use crate::failures::of_sending;
 
 #[derive(Clone, PartialEq)]
 pub enum Action {
@@ -54,6 +55,11 @@ pub enum Action {
     DissolveFolder(FolderId),
     MoveCategory(SpaceId, CategoryId, usize),
     RemoveCategory(SpaceId, CategoryId),
+
+    /// Sends the failed message of this nonce once more.
+    Retry(String),
+    /// Drops the failed message of this nonce.
+    Discard(ConversationId, String),
 
     Open(Modal),
 }
@@ -124,6 +130,9 @@ impl Snowdrop {
                 spaces.update(|s| s.move_category(&space, &category, to));
             }
             Action::RemoveCategory(space, category) => self.remove_category(&space, &category),
+
+            Action::Retry(nonce) => self.retry(&nonce),
+            Action::Discard(chat, nonce) => self.discard(&chat, &nonce),
 
             Action::Open(modal) => self.stores.ui.update(|ui| ui.open_modal(modal)),
         }
@@ -224,6 +233,26 @@ impl Snowdrop {
             }
         };
         self.app.runtime.spawn(tell).detach();
+    }
+
+    fn retry(&self, nonce: &str) {
+        let (sent, ui) = (self.send.retry(nonce), self.stores.ui.clone());
+        let tell = async move {
+            let Err(error) = sent.await else { return };
+            let message = of_sending(&error, "Couldn't send that message");
+            ui.update(|ui| ui.push_toast(NewToast::new(ToastKind::Error, message)));
+        };
+        self.app.runtime.spawn(tell).detach();
+    }
+
+    fn discard(&self, chat: &ConversationId, nonce: &str) {
+        let discard = self.send.discard(chat, nonce);
+        let run = async move {
+            if let Err(error) = discard.await {
+                log::error!("dropping an unsent message failed: {error}");
+            }
+        };
+        self.app.runtime.spawn(run).detach();
     }
 
     fn dissolve(&self, folder: &FolderId) {

@@ -1,0 +1,343 @@
+/* One rhythm down the list: a row that starts something opens with a space above it. */
+.message-item[data-group-start],
+.day,
+.new,
+.system {
+  padding-top: var(--snowdrop-space-3);
+}
+
+.day {
+  min-height: var(--snowdrop-space-6);
+  padding-left: var(--snowdrop-space-5);
+  padding-right: var(--snowdrop-space-5);
+}
+
+.rule {
+  min-height: 1px;
+  background: var(--snowdrop-border-strong);
+}
+
+.day-label {
+  padding: 0 var(--snowdrop-space-3);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.new {
+  min-height: var(--snowdrop-space-6);
+  padding-left: var(--snowdrop-space-5);
+  padding-right: var(--snowdrop-space-5);
+}
+
+.new .rule {
+  margin-left: var(--snowdrop-space-3);
+  background: var(--snowdrop-accent);
+}
+
+.new-tag {
+  padding: 1px 8px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  line-height: 16px;
+}
+
+.system {
+  padding-right: var(--snowdrop-space-9);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.system-gutter {
+  min-width: 56px;
+  color: var(--snowdrop-text-faint);
+}
+
+.system-action {
+  margin-left: var(--snowdrop-space-4);
+  padding: 2px var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-full);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.system-action:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.system-action[data-disabled],
+.system-action[data-disabled]:hover {
+  background: transparent;
+  color: var(--snowdrop-text-faint);
+}
+
+.system-time {
+  margin-left: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.message-row {
+  padding-right: var(--snowdrop-space-9);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.message-row[data-message-active] {
+  background: var(--snowdrop-bg-hover);
+}
+
+/* Someone mentioned the user. */
+.message-row[data-mention] {
+  background: var(--snowdrop-mention-bg);
+  box-shadow: inset 2px 0 0 var(--snowdrop-mention-bar);
+}
+
+.message-row[data-mention][data-message-active] {
+  background: color-mix(in srgb, var(--snowdrop-mention-bg), var(--snowdrop-accent) 6%);
+}
+
+[data-flash] .message-row {
+  animation: flash 1.6s var(--snowdrop-ease);
+}
+
+@keyframes flash {
+  0%,
+  35% {
+    background-color: var(--snowdrop-highlight-bg);
+    box-shadow: inset 2px 0 0 var(--snowdrop-warning);
+  }
+}
+
+/* The gutter: as wide as a time fits in, at a larger text size too. */
+.gutter {
+  min-width: calc(56px * max(1, var(--snowdrop-font-scale)) - var(--snowdrop-space-3));
+  padding-right: var(--snowdrop-space-3);
+}
+
+.message-header {
+  line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
+}
+
+/* The colour of the person, but always legible. */
+.message-name {
+  color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
+  font-size: var(--snowdrop-font-size-message);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.time {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.time[data-variant='header'] {
+  margin-left: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-muted);
+}
+
+/* Shown while the pointer is on the message. */
+.time[data-variant='gutter'] {
+  font-size: var(--snowdrop-font-size-xs);
+  line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
+  opacity: 0;
+}
+
+[data-message-active] .time[data-variant='gutter'] {
+  opacity: 1;
+}
+
+.message-mark {
+  margin-left: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-faint);
+}
+
+.message-mark[data-status] {
+  margin-left: var(--snowdrop-space-1);
+}
+
+/* On the line of the time beside it. */
+.message-header .message-mark {
+  margin-top: 3px;
+}
+
+.message-mark[data-pinned],
+.message-mark[data-status='read'] {
+  color: var(--snowdrop-accent-text);
+}
+
+.body {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-message);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.body[data-jumbo] {
+  font-size: calc(40px * var(--snowdrop-font-scale));
+  line-height: 1.2;
+}
+
+.body .strong {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+/* Not sent yet. */
+[data-pending] .body,
+[data-pending] .body .strong {
+  color: var(--snowdrop-text-muted);
+}
+
+.body .link {
+  color: var(--snowdrop-text-link);
+}
+
+.body .code {
+  padding: 1px 4px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-code-bg);
+  font-family: var(--snowdrop-font-mono);
+  font-size: 0.86em;
+}
+
+.code-block {
+  margin: var(--snowdrop-space-2) 0;
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-code-bg);
+  font-family: var(--snowdrop-font-mono);
+  font-size: calc(13px * var(--snowdrop-font-scale));
+  line-height: 1.5;
+}
+
+.mention {
+  padding: 0 2px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-mention-pill-bg);
+  color: var(--snowdrop-mention-pill-text);
+  font-weight: var(--snowdrop-font-weight-medium);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.mention:hover {
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+}
+
+.spoiler {
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-spoiler-bg);
+  transition: background-color var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
+.spoiler:hover {
+  background: color-mix(in srgb, var(--snowdrop-spoiler-bg) 85%, var(--snowdrop-text));
+}
+
+.spoiler[data-revealed],
+.spoiler[data-revealed]:hover {
+  background: var(--snowdrop-bg-active);
+}
+
+.deleted {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-message);
+  font-style: italic;
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.edited {
+  margin-left: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.pending-mark {
+  margin-left: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+}
+
+.note {
+  margin-right: var(--snowdrop-space-2);
+  gap: var(--snowdrop-space-2);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.failed,
+.note-dot {
+  color: var(--snowdrop-danger);
+}
+
+.partial {
+  color: var(--snowdrop-warning);
+}
+
+.note-dot {
+  margin-right: var(--snowdrop-space-2);
+}
+
+.note-action {
+  margin-right: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-link);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.note-action:hover {
+  text-decoration: underline;
+}
+
+.quote {
+  min-height: 20px;
+  margin-bottom: var(--snowdrop-space-2);
+}
+
+/* A curve from the picture up to the quoted line. */
+.quote-connector {
+  min-width: 10px;
+  min-height: 10px;
+  margin-right: -8px;
+  border-top: 2px solid var(--snowdrop-border-strong);
+  border-left: 2px solid var(--snowdrop-border-strong);
+  border-top-left-radius: 6px;
+}
+
+.quote-button {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 20px;
+}
+
+.quote-button .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.quote-dot {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 99px;
+  background: var(--hue);
+  opacity: 0.85;
+}
+
+.quote-name {
+  color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
+  font-weight: var(--snowdrop-font-weight-semibold);
+  opacity: 0.9;
+}
+
+.quote-text[data-italic] {
+  font-style: italic;
+}
+
+.quote-button:hover .quote-text {
+  color: var(--snowdrop-text);
+}

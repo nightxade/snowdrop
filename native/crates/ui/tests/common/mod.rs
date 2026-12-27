@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use snowdrop_journey::{App, Display, Node};
+use snowdrop_journey::{App, Button, Display, Node};
 
 pub const ROW: &str = ".sd-conversation-row";
 pub const ITEM: &str = ".menu-item";
@@ -63,4 +63,11 @@ pub fn picture(app: &mut App<'_>, name: &str) {
         std::thread::sleep(std::time::Duration::from_millis(400));
         app.screenshot(&Path::new(&folder).join(name)).unwrap();
     }
+}
+
+/// Opens a chat from the list.
+pub fn open(app: &mut App<'_>, title: &str) {
+    let row = row(app, title);
+    app.click_on(&row, Button::Left).unwrap();
+    app.wait_until(OPEN_ROW, |open| texts(open) == [title]);
 }

@@ -5,6 +5,7 @@ pub mod actions;
 pub mod arrange;
 pub mod commands;
 pub mod connections;
+pub mod failures;
 pub mod scope;
 pub mod unread;
 

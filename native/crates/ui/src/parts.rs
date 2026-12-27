@@ -102,6 +102,11 @@ impl Avatar {
     }
 }
 
+/// The class that gives a widget the colour of a person as `--hue`.
+pub fn color_class(color: &str) -> String {
+    hue_of(color).map_or_else(|| "no-hue".to_owned(), hue_class)
+}
+
 /// The class that gives a widget the palette's colour as `--hue`.
 pub fn hue_class(hue: u8) -> String {
     format!("hue-{hue}")

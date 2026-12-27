@@ -27,6 +27,9 @@
 .hue-11 { --hue: var(--snowdrop-avatar-11); }
 .hue-12 { --hue: var(--snowdrop-avatar-12); }
 
+/* Someone who is not known. */
+.no-hue { --hue: var(--snowdrop-text-strong); }
+
 .icon-12 { min-width: 12px; min-height: 12px; }
 .icon-14 { min-width: 14px; min-height: 14px; }
 .icon-16 { min-width: 16px; min-height: 16px; }

@@ -128,6 +128,30 @@ fn a_reader_a_little_way_up_follows_and_one_further_up_is_left_alone() {
 }
 
 #[test]
+fn a_long_way_down_in_one_go_ends_at_the_end() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    // The rows below it have never been measured.
+    reader.press('m');
+    reader.scroll(400);
+    reader.assert_at_end(399);
+    // Being there means staying there.
+    reader.press('a');
+    reader.assert_at_end(1001);
+}
+
+#[test]
+fn a_list_that_does_not_go_on_to_the_present_stays_where_it_is() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('d');
+    let before = reader.seen();
+    reader.press('a');
+    // The new row begins in the space there is below the last one.
+    assert_eq!(reader.seen()[..before.len()], before);
+}
+
+#[test]
 fn a_row_gone_to_stays_put_whatever_happens_above() {
     let display = Display::start(900, 700).unwrap();
     let mut reader = Reader::start(&display);
