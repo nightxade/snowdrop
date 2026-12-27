@@ -1,9 +1,9 @@
 /** Records what `describeGroupChange` answers, for the Rust port of it. */
-import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import type { Conversation } from '@/core/domain';
 import { describeGroupChange } from '@/core/backend/groupLines';
+import { write } from './golden';
 
 const OUT = resolve(import.meta.dirname, '../crates/domain/tests/golden/group_lines.json');
 
@@ -73,5 +73,5 @@ it('records the group change lines', () => {
   });
 
   expect(cases.length).toBe(1200);
-  writeFileSync(OUT, `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`);
+  write(OUT, `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`);
 });

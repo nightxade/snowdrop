@@ -1,6 +1,6 @@
 /** Plays a story on the whole app over the demo, and notes after every step what changed. */
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vi } from 'vitest';
 import { createSnowdrop, type Snowdrop } from '@/app/createSnowdrop';
@@ -9,6 +9,7 @@ import type { BackendEvents, GroupChange, ProfileUpdate, SafetyNumber } from '@/
 import { type MockBackend, MockBackendError } from '@/core/backend/mock';
 import type { ConversationId, Message, MessageId } from '@/core/domain';
 import { uiSelectors } from '@/core/stores';
+import { write } from './golden';
 
 export const NOW = Date.UTC(2026, 8, 30, 15, 30);
 
@@ -512,9 +513,6 @@ export class Player {
     const folder = fileURLToPath(new URL('../crates/app/tests/golden/', import.meta.url));
     mkdirSync(folder, { recursive: true });
     const steps = this.steps.join(',\n');
-    writeFileSync(
-      `${folder}${name}.json`,
-      `{"latency":${String(this.latency)},"steps":[\n${steps}\n]}\n`,
-    );
+    write(`${folder}${name}.json`, `{"latency":${String(this.latency)},"steps":[\n${steps}\n]}\n`);
   }
 }

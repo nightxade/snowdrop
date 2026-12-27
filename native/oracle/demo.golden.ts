@@ -1,6 +1,5 @@
 /** The demo: its content, the worlds built from it, and what its backend answers and reports. */
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { ManualScheduler } from '@/core/lib';
@@ -14,7 +13,7 @@ import { MOCK_EMOJI_PNG } from '@/core/backend/mock/content/customEmoji';
 import { PEOPLE, SELF } from '@/core/backend/mock/content/people';
 import { MOCK_STICKER_PACKS } from '@/core/backend/mock/content/stickers';
 import { buildWorld, type MockWorld } from '@/core/backend/mock/world';
-import { golden } from './golden';
+import { golden, write } from './golden';
 
 const NOW = Date.UTC(2026, 8, 30, 15, 30);
 const DAY = 86_400_000;
@@ -77,7 +76,7 @@ test('the content', () => {
     stickerPacks: MOCK_STICKER_PACKS,
     customEmoji: MOCK_EMOJI_PNG,
   };
-  writeFileSync(file, `${JSON.stringify(content, null, 2)}\n`);
+  write(file, `${JSON.stringify(content, null, 2)}\n`);
 });
 
 test('a whole world', () => {

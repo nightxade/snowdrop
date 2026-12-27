@@ -3,12 +3,12 @@
  * The emoji there are, for the native app's own picker, and what the one here shows of them: for
  * a search and a skin tone, and as the keys go through them.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { EmojiPickerPanel } from '@/ui/primitives/EmojiPickerPanel';
-import { golden, Random } from './golden';
+import { golden, Random, write } from './golden';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 afterEach(cleanup);
@@ -60,7 +60,7 @@ test('the emoji there are', () => {
       lines.push(parts.join('\t').trimEnd());
     }
   }
-  writeFileSync(resolve('native/crates/view/src/emoji/list.tsv'), `${lines.join('\n')}\n`);
+  write(resolve('native/crates/view/src/emoji/list.tsv'), `${lines.join('\n')}\n`);
 });
 
 /** A key by its name, what is typed into the search in place of what was there, or the next tone. */

@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { write } from './golden';
 
 /** The icons the native app draws, by the names lucide-react gives them. */
 const NAMES = [
@@ -134,5 +135,5 @@ it('writes the icons down', async () => {
     const breaks = constant.length + 1 + value.length > 100 && 4 + value.length <= 100;
     lines.push(breaks ? `${constant}\n    ${value}` : `${constant} ${value}`);
   }
-  writeFileSync(resolve('native/crates/ui/src/icon/lucide.rs'), `${lines.join('\n')}\n`);
+  write(resolve('native/crates/ui/src/icon/lucide.rs'), `${lines.join('\n')}\n`);
 });

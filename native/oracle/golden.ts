@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 /** A repeatable random source (mulberry32): the golden files must not change from run to run. */
@@ -31,6 +31,12 @@ export class Random {
   }
 }
 
+/** Writes a file, unless it is that already: what is built from it is not built again then. */
+export function write(file: string, text: string): void {
+  if (existsSync(file) && readFileSync(file, 'utf8') === text) return;
+  writeFileSync(file, text);
+}
+
 /** Writes `crates/<crate>/tests/golden/<name>.json`: one `{ input, output }` per line. */
 export function golden<I>(
   crate: string,
@@ -47,5 +53,5 @@ export function golden<I>(
     const output = answer(input);
     return `{"input":${asked},"output":${JSON.stringify(output ?? null)}}`;
   });
-  writeFileSync(file, `[\n${rows.join(',\n')}\n]\n`);
+  write(file, `[\n${rows.join(',\n')}\n]\n`);
 }

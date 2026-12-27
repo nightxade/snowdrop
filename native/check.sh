@@ -4,10 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 cargo fmt --check
-(cd .. && npx vitest run --config native/oracle/vitest.config.ts)
-git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json crates/ui/src/icon/lucide.rs
+# It says what the TypeScript does, and writes only what is no longer so.
+(cd .. && npx vitest run --config native/oracle/vitest.config.ts) &
+oracle=$!
 cargo clippy --all-targets --quiet -- -D warnings
 cargo test --no-run --quiet
+wait "$oracle"
+git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json \
+  crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv
 
 # The journeys wait more than they work, so the other tests run beside them. A name that both have
 # runs with the journeys. Each part is started for the whole workspace: another choice of crates
