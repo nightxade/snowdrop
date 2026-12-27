@@ -26,7 +26,7 @@ use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::commands::{message_ids, navigation_ids};
-use snowdrop_core::records::MemoryRecords;
+use snowdrop_core::records::{Json, MemoryRecords};
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
@@ -39,6 +39,7 @@ use snowdrop_core::testing::MemoryConfig;
 use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
+use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
@@ -562,6 +563,27 @@ async fn receive_emoji(app: &Snowdrop) {
     app.send.send(draft).await.expect("it goes out");
 }
 
+/// Everything that shows is on, and Lucía said something that shows all of it.
+async fn switch_plugins_on(app: &Snowdrop) {
+    let (chat, from) = first_other(app, "Lucía");
+    app.stores.settings.update(|settings| {
+        for plugin in snowdrop_plugins::ALL {
+            settings.set_plugin_enabled(plugin.id, true);
+        }
+        let keywords = Json::String("lunch, crag".to_owned());
+        settings.set_plugin_setting("keyword-alerts", "keywords", keywords);
+    });
+    let note = "she/her\nmet at the crag";
+    app.stores.local.update(|local| local.set_note(&from, note));
+    app.history.ensure_loaded(&chat).await;
+    let texts = ["Lunch by the crag on Saturday?", "And a second lunch after"];
+    for (minute, body) in (1..).zip(texts) {
+        let mut message = Message::new(chat.clone(), from.clone(), START - 60_000 * (4 - minute));
+        body.clone_into(&mut message.body);
+        keep(app, message).await;
+    }
+}
+
 async fn prepare(app: &Snowdrop) {
     if is_asked_for("emoji") {
         receive_emoji(app).await;
@@ -590,6 +612,9 @@ async fn prepare(app: &Snowdrop) {
                 settings.set_keybind(command, Some(keys));
             }
         });
+    }
+    if is_asked_for("plugins") {
+        switch_plugins_on(app).await;
     }
     if is_asked_for("no-faces") {
         app.stores
@@ -658,6 +683,7 @@ fn main() -> glib::ExitCode {
         let told = Rc::downgrade(&app);
         let options = Options {
             dates: DateFormat::new(jiff::tz::TimeZone::UTC, "en-GB").expect("a locale"),
+            numbers: Numbers::new("en-GB").expect("a locale"),
             // A journey must not open the user's browser.
             open_link: Box::new(move |link| {
                 if let Some(app) = told.upgrade() {

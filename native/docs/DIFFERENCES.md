@@ -83,3 +83,6 @@ These are in both. Changing one is a decision of its own.
   below.
 - Vim mode: an empty line at the end of what `V` selected is deleted, changed or replaced with the rest; on the web it
   is left out.
+- Keyword Alerts: the word is underlined with a line, not dots, which Pango does not have; and in every message that has
+  it, not only in one with a name above it.
+- A slash command that sends text keeps the mentions in it also where a name has characters that Markdown uses.

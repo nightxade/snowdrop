@@ -8,7 +8,9 @@ use snowdrop_app::actions::Action;
 use snowdrop_core::stores::ui::Modal;
 use snowdrop_domain::ContactId;
 use snowdrop_domain::message::MessageStatus;
-use snowdrop_view::{Face, MessageRow, Problems, Quoted, Said, Snippet, Unsent};
+use snowdrop_view::{
+    Beside, BesideKind, Face, MessageRow, Problems, Quoted, Said, Snippet, Unsent,
+};
 
 use super::Here;
 use super::at_hand::AtHand;
@@ -470,9 +472,14 @@ fn empty(parent: &gtk::Box) {
 fn header(now: &MessageRow, who: &gtk::Button) -> gtk::Box {
     let header = gtk::Box::builder().css_classes(["message-header"]).build();
     header.append(who);
-    let when = time(&now.time, &now.sent, "header");
-    when.set_valign(gtk::Align::Baseline);
-    header.append(&when);
+    for badge in &now.badges {
+        header.append(&beside(badge));
+    }
+    if !now.hides_time {
+        let when = time(&now.time, &now.sent, "header");
+        when.set_valign(gtk::Align::Baseline);
+        header.append(&when);
+    }
     if let Some(mark) = status(now) {
         header.append(&mark);
     }
@@ -485,6 +492,36 @@ fn header(now: &MessageRow, who: &gtk::Button) -> gtk::Box {
         header.append(&pin);
     }
     header
+}
+
+/// What a plugin puts beside the name. It is no stop for the keyboard: there is one in each row.
+fn beside(badge: &Beside) -> gtk::Box {
+    let class = match badge.kind {
+        BesideKind::Ago => "ago",
+        BesideKind::NotePill | BesideKind::NoteText => "note-badge",
+        BesideKind::Keyword => "keyword",
+    };
+    let root = gtk::Box::builder()
+        .css_classes(["beside", class])
+        .accessible_role(gtk::AccessibleRole::Img)
+        .tooltip_text(&badge.tooltip)
+        .valign(gtk::Align::Center)
+        .build();
+    if badge.kind == BesideKind::Keyword {
+        root.append(&Icon::new(Shape::BellRing, 11));
+    }
+    if badge.kind == BesideKind::NotePill {
+        root.add_css_class("pill");
+    }
+    let text = gtk::Label::builder()
+        .label(&badge.text)
+        .css_classes(["beside-text"])
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(22)
+        .build();
+    root.append(&text);
+    name(&root, &badge.label());
+    root
 }
 
 fn time(says: &str, full: &str, variant: &str) -> gtk::Label {

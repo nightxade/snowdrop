@@ -186,6 +186,67 @@ fn someone_picked_from_the_list_is_mentioned_and_someone_typed_is_not() {
 }
 
 #[test]
+fn a_command_is_offered_at_the_start_and_keeps_what_follows_it() {
+    let here = Here::new();
+    let composer = here.composer();
+    let names = || {
+        let offered = composer.writing.offered();
+        let items = offered.into_iter().flat_map(|offered| offered.items);
+        let names = items.map(|item| match item {
+            Suggestion::Command { name, .. } => name,
+            _ => "",
+        });
+        names.collect::<Vec<_>>()
+    };
+    types(&composer, "/");
+    assert_eq!(composer.writing.offered().unwrap().title(), "Commands");
+    assert_eq!(names(), ["me", "shrug", "spoiler", "tableflip", "unflip"]);
+    types(&composer, "S");
+    assert_eq!(names(), ["shrug", "spoiler"]);
+    types(&composer, "hr oh well");
+    assert!(names().is_empty(), "the name is over");
+    composer.writing.caret_at(Some(3));
+    takes(&composer, 0);
+    assert_eq!(composer.writing.text(), "/shrug oh well");
+    let settings = &here.app.stores.settings;
+    settings.update(|settings| settings.set_plugin_enabled("slash-basics", false));
+    composer.writing.caret_at(Some(3));
+    assert!(names().is_empty(), "the plugin was switched off");
+}
+
+#[test]
+fn a_command_sends_what_it_says() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    types(&composer, "/me");
+    composer.send();
+    let error = composer.around.get().error.clone();
+    assert_eq!(error.as_deref(), Some("Usage: /me <action>"));
+    assert_eq!(composer.writing.text(), "/me", "it can be finished");
+
+    types(&composer, " waves at @Bo");
+    takes(&composer, 0);
+    composer.send();
+    here.time.settle();
+    let sent = here.shown().remove(0);
+    let me = here.app.stores.session.get().me.clone().unwrap().name;
+    assert_eq!(sent.body, format!("{me} waves at \u{fffc}"));
+    assert_eq!(sent.ranges.len(), 2, "in italics, and with whom");
+}
+
+#[test]
+fn a_command_nobody_knows_is_a_message() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    types(&composer, "/nothing of the kind");
+    composer.send();
+    here.time.settle();
+    assert_eq!(here.shown().remove(0).body, "/nothing of the kind");
+}
+
+#[test]
 fn two_people_of_one_name_can_be_told_apart() {
     let here = Here::new();
     let composer = here.composer();

@@ -190,6 +190,8 @@ impl OpenChat {
             inner.app.app().can(Feature::Stickers),
             opens,
         );
+        let badges = inner.app.plugins.slots.badges_of(message);
+        let row = row.with_badges(badges, &inner.dates.relative(message.sent_at, look.now));
         let ui = inner.app.stores.ui.get();
         let editing = ui.editing().filter(|editing| editing.message == *id);
         Some(match editing {

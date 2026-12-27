@@ -14,6 +14,7 @@ use snowdrop_view::Portraits;
 
 use crate::avatar::Avatar;
 use crate::context::Context;
+use crate::icon::{Icon, Shape};
 use crate::layout::hide;
 use crate::parts::line;
 use crate::picture::{Picture, SPARE};
@@ -298,6 +299,28 @@ fn row(portraits: &Portraits, item: &Suggestion) -> (gtk::Box, Option<Picture>) 
             row.append(&shown);
             row.append(&text("owner", &format!(":{name}:")));
             format!(":{name}:")
+        }
+        Suggestion::Command {
+            name,
+            usage,
+            description,
+            from,
+        } => {
+            let sign = Icon::new(Shape::Slash, 14);
+            sign.set_halign(gtk::Align::Center);
+            sign.set_hexpand(true);
+            let around = gtk::Box::builder().css_classes(["slash-icon"]).build();
+            around.append(&sign);
+            around.set_hexpand(false);
+            row.append(&around);
+            row.append(&text("primary", &format!("/{name}")));
+            row.append(&text("usage", usage));
+            let secondary = line("secondary");
+            secondary.set_text(description);
+            secondary.set_hexpand(true);
+            row.append(&secondary);
+            row.append(&text("owner", from));
+            format!("/{name} {usage} {description} {from}")
         }
     };
     row.update_property(&[Property::Label(&name)]);

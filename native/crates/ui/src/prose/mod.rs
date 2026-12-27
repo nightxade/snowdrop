@@ -83,6 +83,11 @@ impl Prose {
         self.imp().show(pieces, open, after);
     }
 
+    /// Marks a word wherever it is in the text that is there now, in any case.
+    pub fn underline(&self, word: &str) {
+        self.imp().underline(word);
+    }
+
     /// The selected part of the text, as a copy has it.
     pub fn selected(&self) -> Option<String> {
         self.imp().selected()
@@ -102,6 +107,7 @@ mod imp {
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
     use gtk::{gdk, glib, pango};
+    use snowdrop_plugins::keyword_spans;
     use snowdrop_view::body::{Code, Look, Piece};
 
     use super::shown::{Run, Shown, StandIn, Width};
@@ -117,12 +123,15 @@ mod imp {
         pub(super) pressed: RefCell<Option<Tell>>,
         pub(super) draw_emoji: RefCell<Option<Draw>>,
         shown: RefCell<Shown>,
+        underlined: RefCell<Vec<Range<usize>>>,
         backs: RefCell<Vec<Back>>,
         /// Those in the text, and those after it.
         widgets: RefCell<Vec<gtk::Widget>>,
         /// Never seen: what bold text looks like, and code outside of a run.
         strong: gtk::Label,
         code: gtk::Label,
+        /// And the line under a word that was looked for.
+        accent: gtk::Label,
         /// What the attributes of the text were made from, to see when the stylesheet changed it.
         drawn: RefCell<Option<Drawn>>,
         hovered: Cell<Option<usize>>,
@@ -159,6 +168,7 @@ mod imp {
         text: Style,
         strong: Style,
         code: Style,
+        accent: Style,
         backs: Vec<(Style, i32)>,
         widgets: Vec<(i32, i32, i32)>,
         hovered: Option<usize>,
@@ -192,7 +202,8 @@ mod imp {
             self.label.set_parent(&*prose);
             self.strong.add_css_class("strong");
             self.code.add_css_class("code");
-            for sample in [&self.strong, &self.code] {
+            self.accent.add_css_class("accent");
+            for sample in [&self.strong, &self.code, &self.accent] {
                 sample.set_child_visible(false);
                 sample.set_parent(&*prose);
             }
@@ -290,8 +301,18 @@ mod imp {
             self.label.set_attributes(None);
             self.label.set_text(&shown.text);
             self.shown.replace(shown);
+            self.underlined.take();
             self.drawn.replace(None);
             if prose.root().is_some() {
+                self.redraw();
+            }
+        }
+
+        pub(super) fn underline(&self, word: &str) {
+            let found = keyword_spans(&self.shown.borrow().text, word);
+            self.underlined.replace(found);
+            self.drawn.replace(None);
+            if self.obj().root().is_some() {
                 self.redraw();
             }
         }
@@ -341,6 +362,7 @@ mod imp {
                 text: Style::of(&self.label),
                 strong: Style::of(&self.strong),
                 code: Style::of(&self.code),
+                accent: Style::of(&self.accent),
                 backs: backs
                     .iter()
                     .map(|back| {
@@ -394,6 +416,13 @@ mod imp {
                     insert(&list, line.into(), at);
                 }
             }
+            for at in &*self.underlined.borrow() {
+                let line = pango::AttrInt::new_underline(pango::Underline::Single);
+                insert(&list, line.into(), at);
+                let [red, green, blue] = parts(drawn.accent.color);
+                let color = pango::AttrColor::new_underline_color(red, green, blue);
+                insert(&list, color.into(), at);
+            }
             let context = self.label.pango_context();
             let metrics = context.metrics(None, None);
             let (above, below) = (metrics.ascent(), metrics.descent());
@@ -446,14 +475,21 @@ mod imp {
         list.insert(attribute);
     }
 
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a part of 1 in 16 bits"
+    )]
+    fn part(part: f32) -> u16 {
+        (part.clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16
+    }
+
+    fn parts(color: gdk::RGBA) -> [u16; 3] {
+        [color.red(), color.green(), color.blue()].map(part)
+    }
+
     fn color(list: &pango::AttrList, color: gdk::RGBA, at: &Range<usize>) {
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a part of 1 in 16 bits"
-        )]
-        let part = |part: f32| (part.clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16;
-        let [red, green, blue] = [color.red(), color.green(), color.blue()].map(part);
+        let [red, green, blue] = parts(color);
         insert(
             list,
             pango::AttrColor::new_foreground(red, green, blue).into(),

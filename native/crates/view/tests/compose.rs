@@ -73,11 +73,12 @@ fn mentions_stay_with_their_text() {
 #[test]
 fn what_is_typed_at_the_caret() {
     for Case { input, output } in golden::<String>("triggers") {
-        let found = trigger_at(&input).map(|trigger| {
+        let found = trigger_at(&input, true).map(|trigger| {
             json!({
                 "kind": match trigger.kind {
                     Kind::Mention => "mention",
                     Kind::Emoji => "emoji",
+                    Kind::Command => "slash",
                 },
                 "query": trigger.query,
                 "start": utf16_len(&input[..trigger.start]),

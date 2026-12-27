@@ -194,6 +194,40 @@
   line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
 }
 
+.beside {
+  margin-left: 6px;
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.beside.ago {
+  color: var(--snowdrop-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.beside.note-badge {
+  color: var(--snowdrop-text-muted);
+  font-style: italic;
+}
+
+.beside.pill {
+  min-height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-xs);
+  font-style: normal;
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.beside.keyword {
+  gap: 3px;
+  min-height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--snowdrop-accent-text);
+  border-radius: var(--snowdrop-radius-full);
+  color: var(--snowdrop-accent-text);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
 /* The colour of the person, but always legible. */
 .message-name:hover {
   text-decoration: underline;
@@ -256,6 +290,10 @@
 .body[data-jumbo] {
   font-size: calc(40px * var(--snowdrop-font-scale));
   line-height: 1.2;
+}
+
+.body .accent {
+  color: var(--snowdrop-accent-text);
 }
 
 .body .strong {
@@ -1570,6 +1608,18 @@ button.link-card:hover {
 .suggestion .own-text {
   color: var(--snowdrop-text-strong);
   font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.suggestion .usage {
+  color: var(--snowdrop-text-faint);
+}
+
+.suggestion .slash-icon {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
 }
 
 .suggestion .owner {

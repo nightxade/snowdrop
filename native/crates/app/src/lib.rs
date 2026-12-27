@@ -33,9 +33,9 @@ use snowdrop_core::services::history_import::HistoryImportService;
 use snowdrop_core::services::identities::IdentityService;
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::message_requests::MessageRequestService;
-use snowdrop_core::services::notifications::{Boost, Desktop, NotificationService};
+use snowdrop_core::services::notifications::{Desktop, NotificationService};
 use snowdrop_core::services::profile::ProfileService;
-use snowdrop_core::services::send::{DraftPipeline, SendService, Unchanged};
+use snowdrop_core::services::send::SendService;
 use snowdrop_core::services::sync::Sync;
 use snowdrop_core::services::{App, Stores};
 use snowdrop_core::stores::settings::SettingsSchema;
@@ -45,6 +45,7 @@ use snowdrop_core::stores::ui::{NewToast, ToastKind};
 use snowdrop_core::{Closing, Runtime, Store, Subscription};
 use snowdrop_domain::ids::Millis;
 use snowdrop_history::{Dropped, History, Scan, Usage};
+use snowdrop_plugins::{Plugins, Slots};
 
 use actions::LastArchived;
 use commands::add_core_commands;
@@ -71,10 +72,8 @@ pub struct Parts {
     pub desktop: Rc<dyn Desktop>,
     /// Previews of the links the user writes, where they can be made.
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
-    /// What plugins do to messages on their way out.
-    pub pipeline: Rc<dyn DraftPipeline>,
-    /// Why a plugin finds a message important.
-    pub boost: Boost,
+    /// No plugin starts, so that one that breaks the app can be switched off.
+    pub is_safe: bool,
     /// Where the history does its work.
     pub archive: fn(History) -> Result<Archive>,
 }
@@ -86,7 +85,7 @@ impl fmt::Debug for Parts {
 }
 
 impl Parts {
-    /// Without plugins and link previews, and the history on a thread of its own.
+    /// Without link previews, and the history on a thread of its own.
     pub fn new(
         runtime: Runtime,
         records: Rc<dyn Records>,
@@ -101,8 +100,7 @@ impl Parts {
             connections,
             desktop,
             link_previews: None,
-            pipeline: Rc::new(Unchanged),
-            boost: Box::new(|_| None),
+            is_safe: false,
             archive: Archive::on_a_thread,
         }
     }
@@ -127,6 +125,7 @@ pub struct Snowdrop {
     pub profile: ProfileService,
     pub notifications: Rc<NotificationService>,
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
+    pub plugins: Plugins,
 
     app: Rc<App>,
     records: Rc<dyn Records>,
@@ -165,8 +164,7 @@ impl Snowdrop {
             connections,
             desktop,
             link_previews,
-            pipeline,
-            boost,
+            is_safe,
             archive,
         } = parts;
         let kinds: Vec<_> = connections.iter().map(|c| c.kind()).collect();
@@ -214,6 +212,7 @@ impl Snowdrop {
             stores: stores.clone(),
             closing: Closing::default(),
         });
+        let slots = Slots::default();
         let services = Wiring {
             app: &app,
             records: &records,
@@ -221,7 +220,8 @@ impl Snowdrop {
             saved: &saved,
             kind,
         }
-        .services(pipeline, desktop, boost);
+        .services(&slots, desktop);
+        let plugins = Plugins::start(slots, &stores, services.sync.news(), is_safe);
         services.add_steps(after_connect);
         let last_input = Rc::default();
         let watching = services.watch(&last_input);
@@ -243,6 +243,7 @@ impl Snowdrop {
             profile: ProfileService::new(Rc::clone(&app)),
             notifications: services.notifications,
             link_previews,
+            plugins,
             beside: services.beside,
             app,
             records,

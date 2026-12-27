@@ -16,10 +16,10 @@ use snowdrop_core::services::history::{HistoryService, Limits};
 use snowdrop_core::services::history_import::{HistoryImportService, ImportParts, Pace};
 use snowdrop_core::services::identities::IdentityService;
 use snowdrop_core::services::message_requests::{MessageRequestService, RequestHooks};
-use snowdrop_core::services::notifications::{Boost, Desktop, NotificationService};
+use snowdrop_core::services::notifications::{Desktop, NotificationService};
 use snowdrop_core::services::post_connect::{PostConnect, Stage};
 use snowdrop_core::services::read_state::ReadState;
-use snowdrop_core::services::send::{DraftPipeline, IdentityBlocked, SendService};
+use snowdrop_core::services::send::{IdentityBlocked, SendService};
 use snowdrop_core::services::sent_markers::SentMarkers;
 use snowdrop_core::services::sync::{self, Sync};
 use snowdrop_core::services::{App, Stores};
@@ -28,6 +28,7 @@ use snowdrop_core::stores::ui::{Modal, Ui};
 use snowdrop_core::{Store, Subscription, Timer};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::ids::Millis;
+use snowdrop_plugins::Slots;
 
 use crate::connections::AfterConnect;
 use crate::follow::open_chat_follows_its_space;
@@ -95,14 +96,10 @@ impl Wiring<'_> {
         move || scope_of(kind, &settings.get().connection).to_string()
     }
 
-    pub fn services(
-        &self,
-        pipeline: Rc<dyn DraftPipeline>,
-        desktop: Rc<dyn Desktop>,
-        boost: Boost,
-    ) -> Services {
+    pub fn services(&self, slots: &Slots, desktop: Rc<dyn Desktop>) -> Services {
         let app = self.app;
         let records = || Rc::clone(self.records);
+        let boosts = slots.clone();
         let early: Rc<Early> = Rc::default();
         let deleted = DeletedMessages::new(records(), self.scope(), app.runtime.clone());
         let cleanup = AttachmentCleanup::new(Rc::clone(app));
@@ -122,7 +119,7 @@ impl Wiring<'_> {
             Rc::clone(app),
             sync.clone(),
             SentMarkers::new(records(), self.scope()),
-            pipeline,
+            Rc::new(slots.clone()),
             || unique("msg"),
         ));
         let requests = MessageRequestService::new(
@@ -165,7 +162,7 @@ impl Wiring<'_> {
             self.spaces.clone(),
             sync.news().clone(),
             desktop,
-            boost,
+            Box::new(move |message| boosts.boost(message)),
         );
         Services {
             app: Rc::clone(app),

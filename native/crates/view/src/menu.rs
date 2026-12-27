@@ -19,7 +19,7 @@ use snowdrop_domain::groups::can_edit_group_info;
 use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::{ContactId, ConversationId, MessageId};
 
-pub use message::{copy_markdown, copy_text, message_menu};
+pub use message::{copy_markdown, copy_text, count_words, message_menu};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(60 * 60);
@@ -83,6 +83,8 @@ pub enum Choice {
         text: String,
         what: &'static str,
     },
+    /// Says how long this text is.
+    CountWords(String),
     /// Has the user pick an emoji to react to a message with.
     PickReaction(MessageId),
     /// Has the user choose files for the message they write.
@@ -138,6 +140,7 @@ pub enum Glyph {
     Rows,
     ShieldCheck,
     ShieldOff,
+    Sigma,
     Smile,
     SmilePlus,
     Sticker,

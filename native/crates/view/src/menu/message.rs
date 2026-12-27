@@ -9,6 +9,7 @@ use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::message_actions::{MessagePermissions, retry_copy};
 use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId, markdown_writer};
+use snowdrop_plugins::ToolKind;
 
 use super::{Choice, Entry, Glyph, Item, submenu};
 
@@ -27,6 +28,7 @@ pub fn message_menu(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Ve
     entries.extend(of.doing(&may));
     entries.extend(of.received(&may));
     entries.extend(of.copying(&may));
+    entries.extend(tools(app, &message));
     let id = Choice::Copy {
         text: message.id.to_string(),
         what: "message ID",
@@ -228,6 +230,26 @@ impl Of<'_> {
         entries.push(delete("Delete for me", DeleteFor::Me));
         entries
     }
+}
+
+/// What plugins add to the menu.
+fn tools(app: &Snowdrop, message: &Message) -> Vec<Entry> {
+    let tools = app.plugins.slots.tools_for(message).into_iter();
+    let tools = tools.filter(|tool| tool.in_menu);
+    let items = tools.map(|tool| match tool.kind {
+        ToolKind::CopyMarkdown => {
+            let copy = copy_markdown(app, message);
+            Item::new("Copy as Markdown", copy).icon(Glyph::FileCode)
+        }
+        ToolKind::CountWords => Item::new("Word count", count_words(message)).icon(Glyph::Sigma),
+    });
+    std::iter::once(Entry::Separator)
+        .chain(items.map(Entry::from))
+        .collect()
+}
+
+pub fn count_words(message: &Message) -> Choice {
+    Choice::CountWords(message.body.clone())
 }
 
 pub fn copy_text(app: &Snowdrop, message: &Message) -> Choice {

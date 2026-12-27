@@ -14,6 +14,7 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
 use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
+use snowdrop_plugins::Badge;
 
 use crate::face::Face;
 use crate::files::{Attached, Sticker, Written};
@@ -66,6 +67,44 @@ pub struct MessageRow {
     pub poll: Option<Poll>,
     pub problems: Problems,
     pub reactions: Vec<Reacted>,
+    /// What plugins put beside the name.
+    pub badges: Vec<Beside>,
+    /// One of those says when it was.
+    pub hides_time: bool,
+}
+
+/// Beside the name of who wrote it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Beside {
+    pub kind: BesideKind,
+    pub text: String,
+    pub tooltip: String,
+}
+
+impl Beside {
+    /// What a screen reader says for it.
+    pub fn label(&self) -> String {
+        match self.kind {
+            BesideKind::Ago => self.text.clone(),
+            BesideKind::NotePill | BesideKind::NoteText => format!("Your note: {}", self.tooltip),
+            BesideKind::Keyword => format!("Matches your keyword {}", self.text),
+        }
+    }
+}
+
+/// Quiet about what the user wrote.
+impl fmt::Debug for Beside {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Beside").field(&self.kind).finish()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BesideKind {
+    Ago,
+    NotePill,
+    NoteText,
+    Keyword,
 }
 
 /// The text of a message.
@@ -166,6 +205,8 @@ impl MessageRow {
             poll: Poll::of(look, message, may),
             problems: Problems::of(look, message),
             reactions: Reacted::all(look, message),
+            badges: Vec::new(),
+            hides_time: false,
         }
     }
 
@@ -177,6 +218,50 @@ impl MessageRow {
             ""
         };
         format!("{}, {}{edited}", self.name, self.clock)
+    }
+
+    /// With what plugins put beside the name, if there is one. `ago` is how long ago it was.
+    pub(crate) fn with_badges(mut self, badges: Vec<Badge>, ago: &str) -> Self {
+        for badge in badges {
+            if let (Badge::Keyword(word), Said::Text(written)) = (&badge, &mut self.said) {
+                written.found = Some(word.as_str().into());
+            }
+            if !self.opens {
+                continue;
+            }
+            self.hides_time |= matches!(
+                badge,
+                Badge::Ago {
+                    replaces_time: true
+                }
+            );
+            self.badges.push(match badge {
+                Badge::Ago { .. } => Beside {
+                    kind: BesideKind::Ago,
+                    text: ago.to_owned(),
+                    tooltip: self.sent.clone(),
+                },
+                Badge::Note {
+                    text,
+                    whole,
+                    is_pill,
+                } => Beside {
+                    kind: if is_pill {
+                        BesideKind::NotePill
+                    } else {
+                        BesideKind::NoteText
+                    },
+                    text,
+                    tooltip: whole,
+                },
+                Badge::Keyword(word) => Beside {
+                    kind: BesideKind::Keyword,
+                    tooltip: format!("Matches your keyword “{word}”"),
+                    text: word,
+                },
+            });
+        }
+        self
     }
 
     /// The editor takes the place of what the message says, and of all about that.

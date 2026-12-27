@@ -58,7 +58,7 @@ pub use gallery::{
 };
 pub use header::{Details, Header, Setting, Timer, ask_for_trust};
 pub use members::{Line as MemberLine, Member, Members, Pending, Spot, after_gone, member_menu};
-pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
+pub use message::{Beside, BesideKind, MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};
 pub use playing::{player_time, spoken_time};

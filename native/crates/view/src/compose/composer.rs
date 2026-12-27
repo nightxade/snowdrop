@@ -9,7 +9,7 @@ use snowdrop_app::failures::of_sending;
 use snowdrop_app::messages::OnMessage;
 use snowdrop_core::backend::OutgoingPoll;
 use snowdrop_core::error::{Error, Result};
-use snowdrop_core::services::send::OutgoingDraft;
+use snowdrop_core::services::send::{DraftFormat, OutgoingDraft};
 use snowdrop_core::stores::local::RecentSticker;
 use snowdrop_core::stores::typing::describe_typers;
 use snowdrop_core::stores::views::TitleOrder;
@@ -18,6 +18,7 @@ use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::message::StickerContent;
 use snowdrop_domain::text::trim;
 use snowdrop_domain::{ConversationId, Message, MessageId};
+use snowdrop_plugins::{Said, parse_slash};
 
 use super::link::Link;
 use super::mentions::Written;
@@ -126,7 +127,7 @@ impl Composer {
             let text = local.draft(&chat).to_owned();
             Written::of(text, local.draft_mentions(&chat))
         };
-        let writing = Rc::new(Writing::new(app, chat.clone(), order, written));
+        let writing = Rc::new(Writing::new(app, chat.clone(), order, written, true));
         let inner = Rc::new(Inner {
             app: Rc::clone(app),
             chat,
@@ -364,6 +365,16 @@ impl Inner {
         if text.is_empty() && files.is_empty() {
             return;
         }
+        let said = parse_slash(text).filter(|_| files.is_empty());
+        let said = said.and_then(|(name, rest)| {
+            let command = self.app.plugins.slots.find_slash(&name)?;
+            Some((command.run)(rest))
+        });
+        let (text, format) = match said {
+            Some(Said::Send(text)) => (text, Some(DraftFormat::Markdown)),
+            Some(Said::Wrong(why)) => return self.say(why),
+            None => (text.to_owned(), None),
+        };
         let Ok(answers) = self.take_answer() else {
             // One that was just recorded is nowhere else.
             self.staging.put_back(&self.chat, &files);
@@ -377,6 +388,7 @@ impl Inner {
             quote: answers.as_deref().map(quote_of),
             // Before the text goes, and the preview with it.
             preview: self.link.found(),
+            format,
             ..OutgoingDraft::text(self.chat.clone(), text)
         };
         let before = self.writing.replace(Written::default());

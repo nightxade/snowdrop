@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+snowdrop-plugins = { path = "../plugins" }
 futures-util = "0.3.34"
 indexmap = "2"
 icu_properties = "~2.2"

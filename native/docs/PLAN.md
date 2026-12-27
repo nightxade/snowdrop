@@ -64,7 +64,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
       key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
       folders, categories and blocking. In a narrow window the panels open over the
-      chat (`crates/ui/src/{layout,sheet,room}.rs`). Left in the sidebar: plugin entries in menus. Then the chat and the composer. Of the chat, the rows are drawn
+      chat (`crates/ui/src/{layout,sheet,room}.rs`). Then the chat and the composer. Of the chat, the rows are drawn
       (`crates/ui/src/chat`): text with links, mentions, code and spoilers, times, marks, quotes, system lines, failed
       messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker
@@ -80,7 +80,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
       Missing: a video over the whole screen, gliding to where a jump goes.
-- [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
+- [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
+      Done: the plugins but Vim mode (`crates/plugins`), and the keys of Vim on a text (`crates/vim`).
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the crates.

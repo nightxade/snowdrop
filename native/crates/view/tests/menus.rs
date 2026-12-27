@@ -140,6 +140,7 @@ fn choose(app: &Snowdrop, pick: &Pick, asked: &mut Vec<Value>) -> Option<String>
                     | Choice::RecordVoice
                     | Choice::ShowGallery
                     | Choice::Own(_)
+                    | Choice::CountWords(_)
                     | Choice::ShowProfile(_) => {
                         panic!("no chat has this")
                     }

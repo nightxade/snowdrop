@@ -7,6 +7,7 @@ use snowdrop_core::stores::ui::{DeleteFor, MessageDialog, Modal};
 use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::message_actions::{MessagePermissions, retry_copy};
 use snowdrop_domain::{ConversationId, MessageId};
+use snowdrop_plugins::ToolKind;
 
 use crate::menu::{Choice, copy_markdown, copy_text};
 
@@ -20,6 +21,8 @@ pub struct HoverBar {
     pub reactions: Option<Vec<String>>,
     pub reply: bool,
     pub edit: bool,
+    /// Of plugins.
+    pub tools: Vec<ToolKind>,
     pub delete: Option<DeleteFor>,
 }
 
@@ -49,6 +52,14 @@ impl HoverBar {
             reactions,
             reply: may.can_reply,
             edit: may.can_edit,
+            tools: app
+                .plugins
+                .slots
+                .tools_for(&message)
+                .iter()
+                .filter(|tool| (tool.in_bar)())
+                .map(|tool| tool.kind)
+                .collect(),
             delete: delete_for(&may),
         })
     }

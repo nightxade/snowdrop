@@ -599,6 +599,7 @@ pub const fn shape_of(glyph: Glyph) -> Shape {
         Glyph::IdCard => Shape::IdCard,
         Glyph::MessageSquare => Shape::MessageSquare,
         Glyph::ShieldOff => Shape::ShieldOff,
+        Glyph::Sigma => Shape::Sigma,
         Glyph::UserMinus => Shape::UserMinus,
         Glyph::X => Shape::X,
         Glyph::MessageSquareDot => Shape::MessageSquareDot,

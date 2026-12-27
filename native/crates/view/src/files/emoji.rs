@@ -24,6 +24,8 @@ use crate::look::Look;
 pub struct Written {
     pub plain: Body,
     pub emoji: Option<EmojiText>,
+    /// A word to underline wherever it is, in any case.
+    pub found: Option<Rc<str>>,
 }
 
 /// A text with names of emoji that have a picture.
@@ -70,6 +72,7 @@ impl Written {
                 links,
                 sources,
             }),
+            found: None,
         }
     }
 }

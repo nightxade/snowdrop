@@ -9,8 +9,9 @@ use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
 use snowdrop_core::stores::ui::DeleteFor;
 use snowdrop_domain::{ConversationId, MessageId};
+use snowdrop_plugins::ToolKind;
 use snowdrop_view::HoverBar;
-use snowdrop_view::menu::Choice;
+use snowdrop_view::menu::{Choice, copy_markdown, count_words};
 
 use super::Here;
 use crate::icon::Shape;
@@ -94,6 +95,20 @@ impl Bar {
         }
         if shows.edit {
             button(Shape::Pencil, "Edit", on(OnMessage::Edit));
+        }
+        for tool in &shows.tools {
+            let Some(message) = here.context.app.message(&here.chat, id) else {
+                break;
+            };
+            match tool {
+                ToolKind::CopyMarkdown => {
+                    let copy = copy_markdown(&here.context.app, &message);
+                    button(Shape::ClipboardCopy, "Copy as Markdown", copy);
+                }
+                ToolKind::CountWords => {
+                    button(Shape::Sigma, "Word count", count_words(&message));
+                }
+            }
         }
         let more = icon_button(Shape::Ellipsis, "More", "");
         menu::on_click(&more, &here.context, Side::BottomEnd, move |_| {

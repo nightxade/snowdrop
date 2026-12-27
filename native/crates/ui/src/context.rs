@@ -14,6 +14,7 @@ use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::ConversationId;
+use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
@@ -33,6 +34,7 @@ pub struct Context {
     pub app: Rc<Snowdrop>,
     pub overview: Rc<Overview>,
     pub dates: Rc<DateFormat>,
+    pub numbers: Rc<Numbers>,
     /// How names are sorted.
     pub order: Rc<TitleOrder>,
     pub open_link: Rc<dyn Fn(&str)>,
@@ -112,6 +114,13 @@ impl Context {
                     Some(()) => self.app.tell(ToastKind::Success, format!("Copied {what}")),
                     None => log::error!("there is no display to copy to"),
                 }
+            }
+            Choice::CountWords(text) => {
+                let (words, characters) = snowdrop_plugins::count(text);
+                let words = self.numbers.count(words, "word");
+                let characters = self.numbers.count(characters, "character");
+                let toast = format!("{words} · {characters}");
+                self.app.tell(ToastKind::Info, toast);
             }
             Choice::PickFiles => {
                 self.on_composer(Composer::pick_files);

@@ -3244,6 +3244,7 @@ dependencies = [
  "snowdrop-demo",
  "snowdrop-domain",
  "snowdrop-history",
+ "snowdrop-plugins",
  "snowdrop-signal-cli",
  "snowdrop-theme",
 ]
@@ -3327,6 +3328,7 @@ dependencies = [
  "icu_casemap",
  "icu_collator",
  "icu_datetime",
+ "icu_decimal",
  "icu_locale_core",
  "icu_normalizer",
  "icu_properties",
@@ -3404,6 +3406,18 @@ dependencies = [
  "gtk4",
  "log",
  "thiserror",
+]
+
+[[package]]
+name = "snowdrop-plugins"
+version = "0.1.0"
+dependencies = [
+ "icu_properties",
+ "serde",
+ "serde_json",
+ "snowdrop-core",
+ "snowdrop-domain",
+ "url",
 ]
 
 [[package]]
@@ -3493,6 +3507,7 @@ dependencies = [
  "snowdrop-list",
  "snowdrop-pictures",
  "snowdrop-player",
+ "snowdrop-plugins",
  "snowdrop-theme",
  "snowdrop-view",
  "tempfile",
@@ -3514,6 +3529,7 @@ dependencies = [
  "snowdrop-core",
  "snowdrop-domain",
  "snowdrop-history",
+ "snowdrop-plugins",
  "snowdrop-theme",
 ]
 

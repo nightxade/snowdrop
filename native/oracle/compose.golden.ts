@@ -140,6 +140,22 @@ test('what is typed at the caret', () => {
     '@ab:cd',
     ':ab@cd',
     '…@ab',
+    ...[
+      '/',
+      '/s',
+      '/Shr',
+      '/me ',
+      ' /me',
+      '/1a',
+      '/a1',
+      '/a-b_c',
+      '/a+',
+      '/-a',
+      '/é',
+      '/me:so',
+      '/a/b',
+      'x/a',
+    ],
   ];
   golden('view', 'triggers', texts, (text) => findTrigger(text, text.length));
 });

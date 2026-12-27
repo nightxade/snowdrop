@@ -24,6 +24,8 @@ pub struct Writing {
     chat: ConversationId,
     order: Rc<TitleOrder>,
     written: RefCell<Written>,
+    /// "/me" and the like can be written here.
+    has_commands: bool,
     suggestions: RefCell<Suggestions>,
 }
 
@@ -39,6 +41,7 @@ impl Writing {
         chat: ConversationId,
         order: Rc<TitleOrder>,
         written: Written,
+        has_commands: bool,
     ) -> Self {
         Self {
             changed: Emitter::default(),
@@ -47,6 +50,7 @@ impl Writing {
             chat,
             order,
             written: RefCell::new(written),
+            has_commands,
             suggestions: RefCell::default(),
         }
     }
@@ -87,7 +91,14 @@ impl Writing {
     pub fn caret_at(&self, caret: Option<usize>) {
         let written = self.written.borrow();
         let mut suggestions = self.suggestions.borrow_mut();
-        suggestions.follow(&self.app, &self.chat, &self.order, written.text(), caret);
+        suggestions.follow(
+            &self.app,
+            &self.chat,
+            &self.order,
+            written.text(),
+            caret,
+            self.has_commands,
+        );
     }
 
     pub fn offered(&self) -> Option<Offered> {

@@ -13,14 +13,16 @@ pub enum Kind {
     Mention,
     /// ":so", from two characters on.
     Emoji,
+    /// "/sh" at the very start, for the commands.
+    Command,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Trigger<'a> {
     pub kind: Kind,
-    /// Without the "@" or ":".
+    /// Without the "@", ":" or "/".
     pub query: &'a str,
-    /// The byte of the "@" or ":".
+    /// The byte of the "@", ":" or "/".
     pub start: usize,
 }
 
@@ -32,8 +34,22 @@ impl std::fmt::Debug for Trigger<'_> {
 }
 
 /// `before` is the text up to the caret.
-pub fn find(before: &str) -> Option<Trigger<'_>> {
-    mention(before).or_else(|| emoji(before))
+pub fn find(before: &str, has_commands: bool) -> Option<Trigger<'_>> {
+    command(before)
+        .filter(|_| has_commands)
+        .or_else(|| mention(before))
+        .or_else(|| emoji(before))
+}
+
+fn command(before: &str) -> Option<Trigger<'_>> {
+    let query = before.strip_prefix('/')?;
+    let is_name = query.chars().all(|c| is_name_char(c) && c != '+');
+    let begins = !query.starts_with(|c: char| !c.is_ascii_alphabetic());
+    (is_name && begins).then_some(Trigger {
+        kind: Kind::Command,
+        query,
+        start: 0,
+    })
 }
 
 fn mention(before: &str) -> Option<Trigger<'_>> {

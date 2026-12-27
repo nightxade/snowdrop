@@ -95,6 +95,11 @@ pub fn is_word_char(c: char) -> bool {
 }
 
 /// A letter or a number of any script, also outside the basic plane.
+/// An accent and the like, which belongs to the letter before it.
+pub fn is_mark(c: char) -> bool {
+    c.general_category_group() == GeneralCategoryGroup::Mark
+}
+
 pub fn is_letter_or_number(c: char) -> bool {
     matches!(
         c.general_category_group(),

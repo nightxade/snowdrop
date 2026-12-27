@@ -11,6 +11,7 @@ use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::{Store, Subscription};
+use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
@@ -40,6 +41,8 @@ pub struct Options {
     pub order: TitleOrder,
     /// How dates are written, and where the user is.
     pub dates: DateFormat,
+    /// How numbers are.
+    pub numbers: Numbers,
     /// Opens a web address the user pressed, outside of the app.
     pub open_link: Box<dyn Fn(&str)>,
     /// Has the user choose files. [`crate::choose_files`] opens the system's dialog.
@@ -96,6 +99,7 @@ impl Window {
             app: Rc::clone(app),
             overview: Rc::new(overview),
             dates: Rc::new(options.dates),
+            numbers: Rc::new(options.numbers),
             order,
             open_link: options.open_link.into(),
             rail: rail::Handle::default(),

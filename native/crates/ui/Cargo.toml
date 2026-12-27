@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+snowdrop-plugins = { path = "../plugins" }
 futures-channel = { version = "0.3.34", features = ["sink"] }
 futures-executor = "0.3.34"
 futures-util = { version = "0.3.34", features = ["sink"] }

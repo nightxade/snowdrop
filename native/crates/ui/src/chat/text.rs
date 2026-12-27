@@ -193,6 +193,9 @@ impl Inner {
                 Vec::new()
             };
             prose.show(&pieces, &self.open.borrow(), after);
+            if let Some(word) = &written.found {
+                prose.underline(word);
+            }
             if is_block {
                 let block = gtk::ScrolledWindow::builder()
                     .child(&prose)

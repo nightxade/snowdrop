@@ -27,6 +27,7 @@ pub mod message;
 pub mod message_actions;
 pub mod message_ops;
 pub mod message_requests;
+pub mod numbers;
 pub mod poll;
 pub mod profile;
 pub mod reaction_emoji;

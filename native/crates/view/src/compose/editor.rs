@@ -71,7 +71,7 @@ impl Editor {
             let text = editing.and_then(|editing| editing.draft.clone());
             Written::of(text.unwrap_or(typed.text), mentions)
         };
-        let writing = Rc::new(Writing::new(app, chat.clone(), order, written));
+        let writing = Rc::new(Writing::new(app, chat.clone(), order, written, false));
         let link = Rc::new(Link::of_edit(app, &writing, message));
         let inner = Rc::new(Inner {
             app: Rc::clone(app),

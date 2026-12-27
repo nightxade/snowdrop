@@ -1,4 +1,4 @@
-//! What is offered for what is typed at the caret: people in the chat, and emoji.
+//! What is offered for what is typed at the caret: people in the chat, emoji and commands.
 
 use std::fmt;
 use std::ops::Range;
@@ -9,6 +9,7 @@ use snowdrop_core::stores::custom_emoji::{CustomEmoji, EmojiBody};
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::fuzzy::fuzzy_filter;
+use snowdrop_domain::text::is_space;
 use snowdrop_domain::{ContactId, ConversationId};
 
 use super::names;
@@ -38,6 +39,14 @@ pub enum Suggestion {
     Picture { name: String, url: Rc<str> },
     /// One of the user's own that is text.
     Text { name: String, text: Rc<str> },
+    /// Of a plugin, such as "/shrug".
+    Command {
+        name: &'static str,
+        usage: &'static str,
+        description: &'static str,
+        /// The name of the plugin.
+        from: &'static str,
+    },
 }
 
 /// Quiet about who.
@@ -48,6 +57,7 @@ impl fmt::Debug for Suggestion {
             Self::Emoji { .. } => "Emoji",
             Self::Picture { .. } => "Picture",
             Self::Text { .. } => "Text",
+            Self::Command { .. } => "Command",
         })
     }
 }
@@ -60,6 +70,7 @@ impl Suggestion {
             Self::Emoji { emoji, .. } => (*emoji).to_owned(),
             Self::Picture { name, .. } => format!(":{name}:"),
             Self::Text { text, .. } => text.to_string(),
+            Self::Command { name, .. } => format!("/{name} "),
         }
     }
 }
@@ -91,6 +102,7 @@ impl Offered {
         match self.kind {
             Kind::Mention => "Members",
             Kind::Emoji => "Emoji matching",
+            Kind::Command => "Commands",
         }
     }
 }
@@ -117,10 +129,11 @@ impl Suggestions {
         order: &TitleOrder,
         text: &str,
         caret: Option<usize>,
+        has_commands: bool,
     ) {
         let before = self.offered.take();
         let Some(caret) = caret else { return };
-        let Some(trigger) = trigger::find(&text[..caret]) else {
+        let Some(trigger) = trigger::find(&text[..caret], has_commands) else {
             self.dismissed = None;
             return;
         };
@@ -130,10 +143,19 @@ impl Suggestions {
         let items = match trigger.kind {
             Kind::Mention => people(app, chat, order, trigger.query),
             Kind::Emoji => emoji(app, order, trigger.query),
+            Kind::Command => commands(app, trigger.query),
         };
         if items.is_empty() {
             return;
         }
+        let end = match trigger.kind {
+            // What was written after the name stays.
+            Kind::Command => text
+                .char_indices()
+                .find(|(_, c)| is_space(*c))
+                .map_or(text.len(), |(at, c)| at + c.len_utf8()),
+            Kind::Mention | Kind::Emoji => caret,
+        };
         // The arrows chose one of these, unless what is looked for is another by now.
         let same = before.filter(|before| {
             before.kind == trigger.kind
@@ -145,7 +167,7 @@ impl Suggestions {
             query: trigger.query.to_owned(),
             active: same.map_or(0, |same| same.active.min(items.len() - 1)),
             items,
-            place: trigger.start..caret,
+            place: trigger.start..end,
         });
     }
 
@@ -221,6 +243,20 @@ fn told_apart_by(who: &Contact) -> &str {
         let last = id.char_indices().rev().nth(3).map_or(0, |(at, _)| at);
         &id[last..]
     })
+}
+
+fn commands(app: &Snowdrop, query: &str) -> Vec<Suggestion> {
+    let query = query.to_ascii_lowercase();
+    let mut all = app.plugins.slots.slash.all();
+    all.retain(|command| command.name.starts_with(&query));
+    all.sort_by_key(|command| command.name);
+    let shown = all.iter().take(MOST).map(|command| Suggestion::Command {
+        name: command.name,
+        usage: command.usage,
+        description: command.description,
+        from: command.from,
+    });
+    shown.collect()
 }
 
 /// The user's own come first.
