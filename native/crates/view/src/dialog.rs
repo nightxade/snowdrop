@@ -1,6 +1,7 @@
 //! The dialogs about spaces, folders and categories, and the ones that only ask. Each is a value
 //! that the window draws and changes as the user does, until they are done.
 
+pub mod group;
 mod message;
 mod poll;
 mod sticker;
@@ -401,6 +402,10 @@ impl CategoryDialog {
 
 /// Asks before something is done.
 #[derive(Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "none of them follows from the others"
+)]
 pub struct Question {
     pub title: String,
     pub body: String,
@@ -415,6 +420,8 @@ pub struct Question {
     pub refused: bool,
     /// The message it is about.
     pub about: Option<About>,
+    /// Someone has to be picked first who takes the user's place.
+    pub needs_admin: bool,
 }
 
 /// What is shown of the message a question is about.
@@ -450,6 +457,7 @@ impl Question {
                 message,
                 dialog,
             } => Self::of_message(app, chat, message, dialog),
+            Modal::Group { chat, dialog } => group::of_group(app, chat, dialog),
             _ => None,
         }
     }
@@ -475,6 +483,7 @@ impl Question {
             careful: true,
             refused: false,
             about: None,
+            needs_admin: false,
         })
     }
 
@@ -499,6 +508,7 @@ impl Question {
             careful: false,
             refused: false,
             about: None,
+            needs_admin: false,
         })
     }
 
@@ -560,12 +570,14 @@ impl Question {
             careful: !unblock,
             refused,
             about: None,
+            needs_admin: false,
         })
     }
 }
 
-/// Does what a question asked for. The answer says why it could not be done.
-pub async fn answer(app: Rc<Snowdrop>, modal: Modal) -> Result<(), String> {
+/// Does what a question asked for. The answer says why it could not be done. `admins` are those
+/// who were picked to take the user's place.
+pub async fn answer(app: Rc<Snowdrop>, modal: Modal, admins: Vec<ContactId>) -> Result<(), String> {
     let (chat, unblock) = match modal {
         Modal::DeleteSpace(space) => {
             app.delete_space(&space);
@@ -586,6 +598,9 @@ pub async fn answer(app: Rc<Snowdrop>, modal: Modal) -> Result<(), String> {
                 app.act(Action::Message(chat, message, what));
             }
             return Ok(());
+        }
+        Modal::Group { chat, dialog } => {
+            return group::answer(&app, &chat, dialog, admins).await;
         }
         _ => return Ok(()),
     };

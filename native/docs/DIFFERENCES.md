@@ -89,3 +89,7 @@ These are in both. Changing one is a decision of its own.
 - Vim mode: in Normal mode a key never reaches an input method, so it can't begin a word there by itself; only what it
   puts together from dead keys begins Insert mode.
 - In the quick switcher a space can be typed after `>`, `@`, `#` or `*`. In the current app the field drops it.
+- Asking whether to reset a group's link takes the place of the link in the same dialog. On the web it is a dialog of its
+  own, a little narrower.
+- The choices of a group's permissions open as a list of GTK's. With the keyboard on one the arrows don't change it
+  without opening it.

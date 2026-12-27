@@ -122,6 +122,18 @@ impl Avatar {
         Self { root, inner }
     }
 
+    /// Whether there is a picture to see, and not only initials.
+    pub fn has_picture(&self) -> bool {
+        !self.inner.initials.get_visible()
+    }
+
+    /// Calls `changed` when that changes.
+    pub fn on_picture(&self, changed: impl Fn() + 'static) {
+        self.inner
+            .initials
+            .connect_visible_notify(move |_| changed());
+    }
+
     pub fn draw(&self, face: &Face) {
         let Inner { size, initials, .. } = &*self.inner;
         initials.set_text(&face.initials);

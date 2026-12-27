@@ -11,7 +11,7 @@ use snowdrop_view::forward::{ForwardView, Forwarding, Listed, Step};
 
 use super::forwarded::Messages;
 use crate::context::Context;
-use crate::controls::{Variant, button, heading};
+use crate::controls::{Area, Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::palette::{About, Item, Line, Nothing, Palette, Picture};
@@ -268,28 +268,9 @@ impl Forward {
         pick.append(&above_scroller);
         pick.append(&palette.root);
 
-        let text = gtk::TextView::builder()
-            .css_classes(["area-text"])
-            .wrap_mode(gtk::WrapMode::WordChar)
-            .accepts_tab(false)
-            .build();
-        name(&text, "Message");
-        let field = gtk::ScrolledWindow::builder()
-            .css_classes(["area"])
-            .child(&text)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .build();
-        // It takes the height its text had when it did not know its width yet: ask it again.
-        let of = text.downgrade();
-        field.vadjustment().connect_upper_notify(move |_| {
-            let of = of.clone();
-            glib::idle_add_local_once(move || {
-                if let Some(text) = of.upgrade() {
-                    text.queue_resize();
-                }
-            });
-        });
+        let Area {
+            root: field, text, ..
+        } = Area::new("Message");
         let form = column(&["forward-edit"]);
         form.append(&heading("Message"));
         form.append(&field);

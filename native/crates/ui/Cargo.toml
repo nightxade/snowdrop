@@ -17,6 +17,7 @@ gtk.workspace = true
 log = "0.4"
 # As gtk has it, for fonts that come from a file.
 pango = { version = "0.21", features = ["v1_56"] }
+qrcodegen = "1.8"
 snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
@@ -29,6 +30,8 @@ tempfile = "3.27.0"
 
 [dev-dependencies]
 jiff = "1.1.1"
+serde.workspace = true
+serde_json.workspace = true
 snowdrop-core = { path = "../core", features = ["testing"] }
 snowdrop-demo = { path = "../demo" }
 snowdrop-inspector = { path = "../inspector" }

@@ -362,7 +362,7 @@ impl Chat {
         assert!(Question::of(&self.app, &modal).is_some());
         self.app.stores.ui.update(Ui::close_modal);
         let app = Rc::clone(&self.app);
-        self.time.block_on(answer(app, modal)).unwrap();
+        self.time.block_on(answer(app, modal, Vec::new())).unwrap();
         self.time.settle();
     }
 

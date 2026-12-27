@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gtk::accessible::{Property, State};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::stores::spaces::Hue;
@@ -32,6 +33,42 @@ pub fn button(label: &str, variant: Variant) -> gtk::Button {
         .label(label)
         .css_classes(["button", class])
         .build()
+}
+
+/// It is doing what it was asked. It is not disabled: what has the focus keeps it.
+pub fn set_busy(widget: &impl IsA<gtk::Widget>, busy: bool) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    widget.mark("busy", busy);
+    widget.update_state(&[State::Busy(busy)]);
+}
+
+/// Why something did not work. It is read out, and takes no room while there is nothing to say.
+#[derive(Clone, Debug)]
+pub struct Alert(pub gtk::Label);
+
+impl Alert {
+    pub fn new() -> Self {
+        let label = gtk::Label::builder()
+            .css_classes(["error"])
+            .wrap(true)
+            .xalign(0.0)
+            .accessible_role(gtk::AccessibleRole::Alert)
+            .visible(false)
+            .build();
+        Self(label)
+    }
+
+    pub fn say(&self, why: Option<&str>) {
+        let why = why.unwrap_or_default();
+        self.0.set_visible(!why.is_empty());
+        if self.0.text() != why {
+            self.0.set_text(why);
+            if !why.is_empty() {
+                let priority = gtk::AccessibleAnnouncementPriority::High;
+                self.0.announce(why, priority);
+            }
+        }
+    }
 }
 
 /// Says what the group of controls below it is for.
@@ -279,9 +316,83 @@ impl Line {
     }
 }
 
+/// Room for more than one line of text. It grows with what is in it.
+pub struct Area {
+    pub root: gtk::ScrolledWindow,
+    pub text: gtk::TextView,
+    /// It is being drawn: that is not the user.
+    drawing: Rc<Cell<bool>>,
+}
+
+impl Area {
+    pub fn new(label: &str) -> Self {
+        let text = gtk::TextView::builder()
+            .css_classes(["area-text"])
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .accepts_tab(false)
+            .build();
+        name(&text, label);
+        let root = gtk::ScrolledWindow::builder()
+            .css_classes(["area"])
+            .child(&text)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .build();
+        // It takes the height its text had when it did not know its width yet: ask it again.
+        let of = text.downgrade();
+        root.vadjustment().connect_upper_notify(move |_| {
+            let of = of.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(text) = of.upgrade() {
+                    text.queue_resize();
+                }
+            });
+        });
+        Self {
+            root,
+            text,
+            drawing: Rc::default(),
+        }
+    }
+
+    pub fn on_change(&self, changed: impl Fn(&str) + 'static) {
+        let drawing = Rc::clone(&self.drawing);
+        self.text.buffer().connect_changed(move |buffer| {
+            if !drawing.get() {
+                let (start, end) = buffer.bounds();
+                changed(&buffer.text(&start, &end, false));
+            }
+        });
+    }
+
+    pub fn set_text(&self, now: &str) {
+        let buffer = self.text.buffer();
+        let (start, end) = buffer.bounds();
+        if buffer.text(&start, &end, false) == now {
+            return;
+        }
+        let at = buffer.cursor_position();
+        self.drawing.set(true);
+        // There is no undoing into what it was before.
+        buffer.begin_irreversible_action();
+        buffer.set_text(now);
+        buffer.end_irreversible_action();
+        self.drawing.set(false);
+        buffer.place_cursor(&buffer.iter_at_offset(at));
+    }
+
+    pub fn set_busy(&self, busy: bool) {
+        self.text.set_editable(!busy);
+        set_busy(&self.root, busy);
+    }
+}
+
 /// Something that is on or off, with its name before it. All of the row is the switch.
 pub struct Switch {
     pub root: gtk::CheckButton,
+    about: gtk::Label,
+    /// It is being drawn: that is not the user.
+    drawing: Rc<Cell<bool>>,
 }
 
 impl Switch {
@@ -303,21 +414,55 @@ impl Switch {
             .xalign(0.0)
             .hexpand(true)
             .build();
+        let about = gtk::Label::builder()
+            .css_classes(["switch-about"])
+            .xalign(0.0)
+            .visible(false)
+            .build();
+        let words = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        words.append(&text);
+        words.append(&about);
         let root = gtk::CheckButton::builder()
-            .child(&crate::parts::row(&[text.upcast_ref(), track.upcast_ref()]))
+            .child(&crate::parts::row(&[
+                words.upcast_ref(),
+                track.upcast_ref(),
+            ]))
             .css_classes(["switch-row"])
             .accessible_role(gtk::AccessibleRole::Switch)
             .active(on)
             .build();
         name(&root, label);
         root.mark("checked", on);
-        Self { root }
+        Self {
+            root,
+            about,
+            drawing: Rc::default(),
+        }
+    }
+
+    /// A word on how it is now, below its name.
+    pub fn describe(&self, about: &str) {
+        self.about.set_text(about);
+        self.about.set_visible(true);
+        self.root.update_property(&[Property::Description(about)]);
+    }
+
+    pub fn set(&self, on: bool) {
+        self.drawing.set(true);
+        self.root.set_active(on);
+        self.drawing.set(false);
     }
 
     pub fn on_change(&self, changed: impl Fn(bool) + 'static) {
+        let drawing = Rc::clone(&self.drawing);
         self.root.connect_toggled(move |root| {
             root.mark("checked", root.is_active());
-            changed(root.is_active());
+            if !drawing.get() {
+                changed(root.is_active());
+            }
         });
     }
 }

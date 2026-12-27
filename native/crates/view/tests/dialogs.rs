@@ -115,7 +115,7 @@ impl Dialog {
             Self::Folder(dialog) => dialog.save(app),
             Self::Category(dialog) => dialog.save(app),
             Self::Question(modal, error) => {
-                if let Err(why) = time.block_on(answer(Rc::clone(app), modal.clone())) {
+                if let Err(why) = time.block_on(answer(Rc::clone(app), modal.clone(), Vec::new())) {
                     *error = why;
                     return false;
                 }

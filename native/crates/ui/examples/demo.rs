@@ -12,6 +12,7 @@
 //! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
+//! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
@@ -158,6 +159,27 @@ fn drag(window: &gtk::Widget) {
             }
             _ => return glib::Propagation::Proceed,
         }
+        glib::Propagation::Stop
+    });
+    window.add_controller(keys);
+}
+
+/// With F7 someone else takes the user's role in the open group away.
+fn demote(window: &gtk::Widget, app: &Rc<Snowdrop>) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let app = Rc::clone(app);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key != gdk::Key::F7 {
+            return glib::Propagation::Proceed;
+        }
+        let open = app.stores.ui.get().selected().cloned();
+        app.stores.conversations.update(|chats| {
+            let group = open.and_then(|open| chats.get(&open).cloned());
+            let mut group = (*group.expect("a chat is open")).clone();
+            group.admin_ids.clear();
+            chats.upsert(group);
+        });
         glib::Propagation::Stop
     });
     window.add_controller(keys);
@@ -698,7 +720,7 @@ fn main() -> glib::ExitCode {
             choose_files: Box::new(|_, wanted, then| {
                 then(match wanted {
                     Wanted::Files => made_files(),
-                    Wanted::Picture => vec![made_picture()],
+                    Wanted::Picture | Wanted::Photo => vec![made_picture()],
                 });
             }),
             // Nor write among their files.
@@ -716,6 +738,9 @@ fn main() -> glib::ExitCode {
         }
         if is_asked_for("dragged-files") {
             drag(opened.root.upcast_ref());
+        }
+        if is_asked_for("demoted") {
+            demote(opened.root.upcast_ref(), &app);
         }
         let root = opened.root.downgrade();
         assert!(window.set(opened).is_ok(), "it is activated once");

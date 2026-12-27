@@ -11,7 +11,7 @@ use snowdrop_core::{Emitter, Subscription, Task};
 use snowdrop_domain::color::color_for_id;
 use snowdrop_domain::contact::{Contact, format_phone};
 use snowdrop_domain::contacts::composable_contacts;
-use snowdrop_domain::fuzzy::fuzzy_match;
+use snowdrop_domain::fuzzy::{FuzzyMatch, fuzzy_match};
 use snowdrop_domain::recipient::{RecipientQuery, classify_recipient_input};
 use snowdrop_domain::text::{is_space, trim};
 use snowdrop_domain::{ContactId, ConversationId};
@@ -108,33 +108,38 @@ pub fn matches<'a>(
     }
 }
 
-/// By name, or by a part of the number.
+/// Whether a contact has `text` in their name, or it is a part of their number.
+pub(crate) fn found_by(text: &str, contact: &Contact) -> Option<FuzzyMatch> {
+    fuzzy_match(text, &contact.name).or_else(|| {
+        let digits = digits_of(text);
+        let mut all = text.chars();
+        let is_number = digits.len() >= 3
+            && all.all(|c| c.is_ascii_digit() || is_space(c) || "+().-".contains(c));
+        let number = contact.number.as_deref().filter(|_| is_number)?;
+        digits_of(number).contains(&digits).then(|| FuzzyMatch {
+            score: 0.0,
+            indices: Vec::new(),
+        })
+    })
+}
+
 fn by_name<'a>(
     text: &str,
     contacts: Vec<&'a Contact>,
     order: &TitleOrder,
 ) -> Vec<(&'a Contact, Vec<usize>)> {
-    let digits = digits_of(text);
-    let is_number = digits.len() >= 3
-        && text
-            .chars()
-            .all(|c| c.is_ascii_digit() || is_space(c) || "+().-".contains(c));
-    let has_digits = |c: &Contact| {
-        let number = c.number.as_deref().map(digits_of);
-        is_number && number.is_some_and(|number| number.contains(&digits))
-    };
-    let mut found: Vec<(f64, &Contact, Vec<usize>)> = contacts
-        .into_iter()
-        .filter_map(|c| match fuzzy_match(text, &c.name) {
-            Some(by_name) => Some((by_name.score, c, by_name.indices)),
-            None => has_digits(c).then(|| (0.0, c, Vec::new())),
-        })
+    let found = contacts.into_iter();
+    let mut found: Vec<_> = found
+        .filter_map(|c| Some((c, found_by(text, c)?)))
         .collect();
-    found.sort_by(|(a, one, _), (b, other, _)| {
-        let by_score = b.total_cmp(a);
+    found.sort_by(|(one, a), (other, b)| {
+        let by_score = b.score.total_cmp(&a.score);
         by_score.then_with(|| order.compare(&one.name, &other.name))
     });
-    found.into_iter().map(|(_, c, marks)| (c, marks)).collect()
+    found
+        .into_iter()
+        .map(|(c, found)| (c, found.indices))
+        .collect()
 }
 
 fn digits_of(text: &str) -> String {

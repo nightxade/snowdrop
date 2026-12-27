@@ -7,7 +7,8 @@ use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::Subscription;
-use snowdrop_core::stores::ui::{Modal, Ui};
+use snowdrop_core::stores::ui::{Modal, ToastKind, Ui};
+use snowdrop_view::dialog::group::{Usable, why_not};
 
 use crate::behind::Behind;
 use crate::context::Context;
@@ -44,6 +45,10 @@ pub trait Dialog {
     fn refresh(&self) -> bool;
     /// It is doing what it was asked, and stays until that is done.
     fn is_busy(&self) -> bool {
+        false
+    }
+    /// The user turned away. True if that only took them a step back.
+    fn turn_back(&self) -> bool {
         false
     }
 }
@@ -194,6 +199,7 @@ struct Layer {
     behind: Behind,
     open: RefCell<Option<Rc<dyn Dialog>>>,
     due: Cell<bool>,
+    usable: Usable,
 }
 
 impl Modals {
@@ -211,6 +217,7 @@ impl Modals {
             behind: Behind::new(context, behind),
             open: RefCell::default(),
             due: Cell::default(),
+            usable: Usable::default(),
         });
         layer.listen();
         let stores = &context.app.stores;
@@ -268,6 +275,8 @@ impl Layer {
             }
             return;
         };
+        let possible = modal.is_none_or(|modal| why_not(&self.context.app, modal).is_none());
+        self.usable.has_ended(possible);
         // The first of the dialogs that replace each other.
         if !was_open {
             self.behind.note_opener();
@@ -313,16 +322,31 @@ impl Layer {
             let Some(this) = this.upgrade() else { return };
             this.due.set(false);
             let open = this.open.borrow().clone();
-            if open.is_some_and(|dialog| !dialog.refresh()) {
+            if open.is_some_and(|dialog| this.has_ended(&*dialog) || !dialog.refresh()) {
                 dismiss(&this.context);
             }
         });
     }
 
+    /// Whether what the dialog is for can no longer be done, and says so. Not while it is doing it:
+    /// that can be the very reason.
+    fn has_ended(&self, dialog: &dyn Dialog) -> bool {
+        let app = &self.context.app;
+        let modal = app.stores.ui.get().modal().cloned();
+        let why = modal.and_then(|modal| why_not(app, &modal));
+        if dialog.is_busy() || !self.usable.has_ended(why.is_none()) {
+            return false;
+        }
+        if let Some(why) = why {
+            app.tell(ToastKind::Info, why.to_owned());
+        }
+        true
+    }
+
     /// The user turns away from the dialog, which goes unless it is busy.
     fn turn_away(&self) {
-        let is_busy = self.open.borrow().as_ref().is_some_and(|d| d.is_busy());
-        if !is_busy {
+        let open = self.open.borrow().clone();
+        if !open.is_some_and(|dialog| dialog.is_busy() || dialog.turn_back()) {
             dismiss(&self.context);
         }
     }

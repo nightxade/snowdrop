@@ -85,6 +85,7 @@ impl Question {
             careful: false,
             refused: false,
             about: Some(about(app, &message, dialog)),
+            needs_admin: false,
         })
     }
 }

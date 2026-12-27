@@ -1,19 +1,19 @@
 //! Asks, then does what it asked about: the dialog stays until that went through, and says so if
 //! it did not.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
-use gtk::accessible::State;
 use gtk::prelude::*;
-use snowdrop_core::stores::ui::{MessageDialog, Modal};
+use snowdrop_core::stores::ui::{GroupDialog, MemberAction, MessageDialog, Modal};
+use snowdrop_view::dialog::group::People;
 use snowdrop_view::dialog::{About, Question, answer};
 
 use crate::context::Context;
-use crate::controls::{Variant, button};
+use crate::controls::{Alert, Variant, button, set_busy};
+use crate::dialogs::people::Picker;
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::parts::key_caps;
-use crate::style::Mark;
 
 pub struct Asking {
     context: Context,
@@ -21,7 +21,11 @@ pub struct Asking {
     frame: Frame,
     cancel: gtk::Button,
     confirm: gtk::Button,
-    error: gtk::Label,
+    error: Alert,
+    /// Who takes the user's place, if someone has to.
+    successors: Option<Rc<Picker>>,
+    /// As it was before it was answered: what is done can take away what it was about.
+    question: RefCell<Question>,
     /// The button that takes nothing away has the focus.
     careful: bool,
     about: Option<Excerpt>,
@@ -89,13 +93,7 @@ impl Asking {
             Variant::Primary
         };
         let frame = Frame::new(Size::Small, role);
-        let error = gtk::Label::builder()
-            .css_classes(["error"])
-            .wrap(true)
-            .xalign(0.0)
-            .accessible_role(gtk::AccessibleRole::Alert)
-            .visible(false)
-            .build();
+        let error = Alert::new();
         let about = question.about.as_ref().map(|about| {
             let excerpt = Excerpt::new(&frame.body);
             if about.can_skip {
@@ -103,22 +101,30 @@ impl Asking {
             }
             excerpt
         });
-        frame.body.append(&error);
         let cancel = button("Cancel", Variant::Ghost);
         let confirm = button(question.confirm, variant);
         frame.end_with(&[&cancel, &confirm]);
-        let this = Rc::new(Self {
-            context: context.clone(),
-            modal,
-            frame,
-            cancel,
-            confirm,
-            error,
-            careful: question.careful,
-            about,
-            busy: Cell::new(false),
+        let this = Rc::new_cyclic(|this: &Weak<Self>| {
+            let successors = Self::successors(context, &modal, this);
+            if let Some(successors) = &successors {
+                frame.body.append(&successors.root);
+            }
+            frame.body.append(&error.0);
+            Self {
+                context: context.clone(),
+                modal,
+                frame,
+                cancel,
+                confirm,
+                error,
+                successors,
+                careful: question.careful,
+                question: RefCell::new(question),
+                about,
+                busy: Cell::new(false),
+            }
         });
-        this.draw(&question);
+        this.draw();
         let with = Rc::downgrade(&this);
         this.cancel.connect_clicked(move |_| {
             if let Some(this) = with.upgrade().filter(|this| !this.busy.get()) {
@@ -134,7 +140,24 @@ impl Asking {
         Some(this)
     }
 
-    fn draw(&self, question: &Question) {
+    fn successors(context: &Context, modal: &Modal, this: &Weak<Self>) -> Option<Rc<Picker>> {
+        let Modal::Group {
+            chat,
+            dialog: GroupDialog::Leave,
+        } = modal
+        else {
+            return None;
+        };
+        let with = this.clone();
+        Some(Picker::new(context, People::successors(chat), move || {
+            if let Some(this) = with.upgrade() {
+                this.draw();
+            }
+        }))
+    }
+
+    fn draw(&self) {
+        let question = &*self.question.borrow();
         self.frame.say(&question.title, Some(&question.body));
         if let (Some(excerpt), Some(about)) = (&self.about, &question.about) {
             excerpt.draw(about);
@@ -145,25 +168,33 @@ impl Asking {
         } else {
             question.confirm
         });
-        self.confirm.set_sensitive(!question.refused);
+        let mut is_ready = !question.refused;
+        if let Some(successors) = &self.successors {
+            successors.root.set_visible(question.needs_admin);
+            successors.set_busy(busy);
+            is_ready &= !question.needs_admin || successors.count() > 0;
+        }
+        self.confirm.set_sensitive(is_ready);
         for button in [&self.cancel, &self.confirm] {
-            // Not disabled: the one with the focus keeps it.
-            button.mark("busy", busy);
-            button.update_state(&[State::Busy(busy)]);
+            set_busy(button, busy);
         }
     }
 
-    fn fail(&self, why: &str) {
-        self.error.set_text(why);
-        self.error.set_visible(!why.is_empty());
-        if !why.is_empty() {
-            let priority = gtk::AccessibleAnnouncementPriority::High;
-            self.error.announce(why, priority);
+    /// Where the focus goes when what opened this goes with the answer.
+    fn settling(&self) -> Option<Box<dyn FnOnce()>> {
+        if let Modal::Group {
+            dialog: GroupDialog::Member { member, action },
+            ..
+        } = &self.modal
+        {
+            let answers = matches!(
+                action,
+                MemberAction::Approve | MemberAction::Deny | MemberAction::Revoke
+            );
+            return answers
+                .then(|| self.context.members.after_answering(member))
+                .flatten();
         }
-    }
-
-    /// Where the focus goes after a message is deleted.
-    fn after_deleting(&self) -> Option<Box<dyn FnOnce()>> {
         let Modal::Message {
             message,
             dialog: MessageDialog::Delete(_),
@@ -178,12 +209,16 @@ impl Asking {
 
     fn go(self: &Rc<Self>) {
         self.busy.set(true);
-        self.fail("");
-        self.refresh();
+        self.error.say(None);
+        self.draw();
         let this = Rc::clone(self);
-        let settle = self.after_deleting();
+        let settle = self.settling();
+        let app = Rc::clone(&self.context.app);
+        let question = self.question.borrow().clone();
+        let picker = self.successors.as_ref().filter(|_| question.needs_admin);
+        let admins = picker.map(|picker| picker.picked()).unwrap_or_default();
         let work = async move {
-            let answered = answer(Rc::clone(&this.context.app), this.modal.clone()).await;
+            let answered = answer(app, this.modal.clone(), admins).await;
             this.busy.set(false);
             // Not a dialog that has taken its place.
             let is_open = this.context.app.stores.ui.get().modal() == Some(&this.modal);
@@ -196,7 +231,7 @@ impl Asking {
                 }
                 Ok(()) => {}
                 Err(why) => {
-                    this.fail(&why);
+                    this.error.say(Some(&why));
                     this.refresh();
                 }
             }
@@ -220,12 +255,19 @@ impl Dialog for Asking {
     }
 
     fn refresh(&self) -> bool {
-        let question = Question::of(&self.context.app, &self.modal);
-        if let Some(question) = &question {
-            self.draw(question);
+        if self.busy.get() {
+            return true;
         }
-        // While it is being done, what it was about may go.
-        question.is_some() || self.busy.get()
+        if let Some(successors) = &self.successors {
+            successors.refresh();
+        }
+        let question = Question::of(&self.context.app, &self.modal);
+        let is_there = question.is_some();
+        if let Some(question) = question {
+            self.question.replace(question);
+            self.draw();
+        }
+        is_there
     }
 
     fn is_busy(&self) -> bool {

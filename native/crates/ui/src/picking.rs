@@ -12,6 +12,8 @@ use snowdrop_view::emoji::KINDS as EMOJI_KINDS;
 
 /// What a file is gets decided by its name and this much of it.
 const LOOKED_AT: usize = 4096;
+/// What Signal takes a photo from.
+const PHOTOS: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 const FOLDER: &str = "Folders can't be attached. Choose files instead.";
 const NOT_LOCAL: &str = "Only files on this computer can be attached.";
 
@@ -22,18 +24,25 @@ pub enum Wanted {
     Files,
     /// One picture, for a custom emoji.
     Picture,
+    /// One picture that stands for a group.
+    Photo,
 }
 
 /// Has the user choose files, in the dialog of their system.
 pub fn choose_files(window: &gtk::Window, wanted: Wanted, then: Box<dyn FnOnce(Vec<gio::File>)>) {
     let dialog = gtk::FileDialog::builder().title("Upload a file").build();
-    if wanted == Wanted::Picture {
+    let one = match wanted {
+        Wanted::Files => None,
+        Wanted::Picture => Some(("Add image", &EMOJI_KINDS[..])),
+        Wanted::Photo => Some(("Choose a group photo", &PHOTOS[..])),
+    };
+    if let Some((title, kinds)) = one {
         let pictures = gtk::FileFilter::new();
         pictures.set_name(Some("Images"));
-        for kind in EMOJI_KINDS {
+        for kind in kinds {
             pictures.add_mime_type(kind);
         }
-        dialog.set_title("Add image");
+        dialog.set_title(title);
         dialog.set_default_filter(Some(&pictures));
         dialog.open(
             Some(window),
@@ -80,6 +89,22 @@ pub async fn read_picture(file: gio::File) -> Result<Media, String> {
     });
     let failed = |_| "Could not add this emoji.".to_owned();
     reading.await.map_err(failed)?
+}
+
+/// Reads a picture and makes it a photo as Signal has them. The error is for the user.
+pub async fn read_photo(file: gio::File) -> Result<Media, String> {
+    let reading = gio::spawn_blocking(move || {
+        let path = file.path()?;
+        look(&path).ok()?;
+        let bytes = std::fs::read(&path).ok()?;
+        let photo = snowdrop_pictures::portrait(&bytes).ok()?;
+        Some(Media {
+            content_type: "image/jpeg".to_owned(),
+            bytes: photo.into(),
+        })
+    });
+    let photo = reading.await.ok().flatten();
+    photo.ok_or_else(|| "Couldn't read that image. Pick a JPEG, PNG, GIF or WebP file.".to_owned())
 }
 
 /// The files that can be attached, and why the others can't. They stay where they are, and are

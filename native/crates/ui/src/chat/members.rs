@@ -38,6 +38,33 @@ impl Handle {
             inner.show_profile(who);
         }
     }
+
+    /// Where the focus goes once the request or invite of `who` was answered: to the one after it,
+    /// or to them if they are a member now, or to the list. To be called before it is answered,
+    /// and what it gives after.
+    pub fn after_answering(&self, who: &ContactId) -> Option<Box<dyn FnOnce()>> {
+        let inner = self.0.borrow().upgrade()?;
+        let gone = Spot::Pending(who.clone());
+        let after: Vec<Spot> = {
+            let shown = inner.shown.borrow();
+            let spots = shown.as_ref()?.1.spots();
+            let at = spots.iter().position(|spot| *spot == gone)?;
+            spots[at + 1..].to_vec()
+        };
+        let member = Spot::Member(who.clone());
+        Some(Box::new(move || {
+            inner.draw();
+            let shown = inner.shown.borrow().as_ref().map(|(_, m)| m.spots());
+            // Still there: the button that asked has the focus again.
+            if shown.is_none_or(|spots| spots.contains(&gone)) {
+                return;
+            }
+            let mut next = after.iter().chain([&member]);
+            if !next.any(|spot| inner.focus(spot)) {
+                inner.roving.focus_tab_stop();
+            }
+        }))
+    }
 }
 
 pub struct Panel {
@@ -297,7 +324,10 @@ impl Inner {
                 let pending = self.pending.borrow();
                 let mut lines = pending.shown().iter();
                 let line = lines.find(|(key, _)| *key == Key::Person(who.clone()));
-                line.is_some_and(|(_, line)| line.root.child_focus(gtk::DirectionType::TabForward))
+                line.is_some_and(|(_, line)| {
+                    // Asked again it would go to the button after.
+                    holds_focus(&line.root) || line.root.child_focus(gtk::DirectionType::TabForward)
+                })
             }
         }
     }

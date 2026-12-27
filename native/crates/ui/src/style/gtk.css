@@ -156,3 +156,63 @@ text > placeholder {
 .theatre scale slider {
   background: #fff;
 }
+
+/* The rows have their own look, and their own box to put the focus on. */
+.people > row {
+  padding: 0;
+  background: none;
+}
+
+dropdown.select {
+  min-width: 180px;
+}
+
+dropdown.select > button {
+  min-height: 34px;
+  padding: 0 var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+dropdown.select > button arrow {
+  min-width: 16px;
+  min-height: 16px;
+  color: var(--snowdrop-text-muted);
+  -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+}
+
+dropdown.select > button:hover {
+  border-color: var(--snowdrop-text-faint);
+}
+
+dropdown.select.data-busy,
+dropdown.select:disabled {
+  opacity: 0.5;
+}
+
+dropdown.select > popover > contents {
+  padding: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  color: var(--snowdrop-text);
+}
+
+dropdown.select > popover listview {
+  background: none;
+}
+
+dropdown.select > popover listview > row {
+  min-height: 32px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-xs);
+  color: var(--snowdrop-text);
+}
+
+dropdown.select > popover listview > row:hover,
+dropdown.select > popover listview > row:focus {
+  background: var(--snowdrop-bg-selected);
+  color: var(--snowdrop-text-strong);
+}

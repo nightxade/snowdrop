@@ -1026,3 +1026,105 @@
 .shortcut-or {
   color: var(--snowdrop-text-faint);
 }
+
+/* An icon and a word. */
+.button.small .line {
+  gap: var(--snowdrop-space-3);
+}
+
+/* The dialogs about a group. */
+
+.people {
+  background: transparent;
+}
+
+.people-none {
+  padding: var(--snowdrop-space-5) 0;
+  color: var(--snowdrop-text-muted);
+}
+
+.people-row {
+  min-height: 44px;
+}
+
+.group-form,
+.group-link {
+  gap: var(--snowdrop-space-6);
+}
+
+.group-link {
+  gap: var(--snowdrop-space-5);
+}
+
+.group-photo {
+  gap: var(--snowdrop-space-6);
+}
+
+.group-about {
+  min-height: 96px;
+}
+
+.group-about .area-text {
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: 1.45;
+}
+
+.field[data-busy] {
+  opacity: 0.6;
+}
+
+.counter {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.counter[data-warn] {
+  color: var(--snowdrop-danger);
+}
+
+.switch-about {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.switch-row[data-busy] .switch {
+  opacity: 0.5;
+}
+
+.permission {
+  gap: var(--snowdrop-space-6);
+}
+
+.permission-text {
+  gap: var(--snowdrop-space-2);
+}
+
+.permission-label {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.link-card {
+  padding: var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  gap: var(--snowdrop-space-4);
+}
+
+.link-text {
+  color: var(--snowdrop-text);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.link-modes .button {
+  margin: 0 var(--snowdrop-space-3) var(--snowdrop-space-3) 0;
+}
+
+.qr {
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-qr-paper);
+  color: var(--snowdrop-qr-ink);
+}

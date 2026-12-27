@@ -5,9 +5,11 @@ mod details;
 mod emoji;
 mod forward;
 mod forwarded;
+mod group;
 mod naming;
 mod new_message;
 mod new_poll;
+mod people;
 mod poll;
 mod question;
 mod search_all;
@@ -18,7 +20,7 @@ mod switcher;
 
 use std::rc::Rc;
 
-use snowdrop_core::stores::ui::{MessageDialog, Modal};
+use snowdrop_core::stores::ui::{GroupDialog, MessageDialog, Modal};
 use snowdrop_view::dialog::{CategoryDialog, FolderDialog, SpaceDialog};
 
 use crate::context::Context;
@@ -65,7 +67,11 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
         Modal::DeleteSpace(_)
         | Modal::Block { .. }
         | Modal::DeleteRequest { .. }
-        | Modal::Message { .. } => Some(question::Asking::new(context, modal.clone())?),
+        | Modal::Message { .. }
+        | Modal::Group {
+            dialog: GroupDialog::Leave | GroupDialog::Member { .. },
+            ..
+        } => Some(question::Asking::new(context, modal.clone())?),
         Modal::Switcher { query } => {
             let query = query.as_deref().unwrap_or_default();
             Some(switcher::Switcher::new(context, query))
@@ -73,6 +79,14 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
         Modal::NewMessage => Some(new_message::NewMessage::new(context)),
         Modal::Shortcuts => Some(shortcuts::Shortcuts::new(context)),
         Modal::SearchAll => Some(search_all::SearchAll::new(context)),
+        Modal::NewGroup => Some(group::NewGroup::new(context)),
+        Modal::Group { chat, dialog } => match dialog {
+            GroupDialog::Edit => Some(group::EditGroup::new(context, chat)?),
+            GroupDialog::AddMembers => Some(group::AddMembers::new(context, chat)?),
+            GroupDialog::Link => Some(group::GroupLinkDialog::new(context, chat)?),
+            GroupDialog::Permissions => Some(group::Permissions::new(context, chat)?),
+            GroupDialog::Leave | GroupDialog::Member { .. } => None,
+        },
         // Not built yet.
         _ => None,
     }

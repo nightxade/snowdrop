@@ -4,6 +4,7 @@
 //! What a picture claims to be does not matter here. Its first bytes say what it is.
 
 mod color;
+mod portrait;
 
 use std::fmt;
 use std::io::Cursor;
@@ -19,6 +20,8 @@ use image::{
     AnimationDecoder, DynamicImage, Frames, ImageDecoder, ImageFormat, ImageResult, Limits,
     RgbaImage,
 };
+
+pub use portrait::portrait;
 
 /// The most memory one picture may take: more than a hundred million pixels.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
