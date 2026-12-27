@@ -8,18 +8,24 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_app::actions::Action;
+use snowdrop_app::messages::OnMessage;
 use snowdrop_domain::MessageId;
 use snowdrop_view::menu::message_menu;
 use snowdrop_view::{HoverBar, Stroke, quick_delete};
 
 use super::Here;
-use super::bar::{Bar, is_quick_delete};
+use super::bar::{Bar, Opens, is_quick_delete};
+use crate::emoji;
 use crate::menu::{self, Menu};
+use crate::popover::At;
 use crate::style::Mark;
 
 /// How far the bar stands out above the message, and stays away from its end, in px at 100%.
 const ABOVE: f64 = 16.0;
 const FROM_END: f64 = 16.0;
+/// Between the emoji picker and its button.
+const BESIDE_PICKER: i32 = 8;
 
 pub struct AtHand(Rc<Inner>);
 
@@ -34,7 +40,18 @@ struct Inner {
     entered: Cell<bool>,
     /// Its menu is open, from a right click or a key.
     menu_open: Cell<bool>,
+    /// The user is picking an emoji to react with, or will be once the bar is there to show it at.
+    picking: Cell<bool>,
+    picker: RefCell<Option<gtk::Popover>>,
     bar: RefCell<Option<Bar>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Some(picker) = self.picker.take() {
+            picker.popdown();
+        }
+    }
 }
 
 impl AtHand {
@@ -46,6 +63,8 @@ impl AtHand {
             hovered: Cell::default(),
             entered: Cell::default(),
             menu_open: Cell::default(),
+            picking: Cell::default(),
+            picker: RefCell::default(),
             bar: RefCell::default(),
         });
         inner.place_bar();
@@ -69,6 +88,10 @@ impl AtHand {
     /// What can be done may have changed, or what there is to go to in the message.
     pub fn refresh(&self) {
         self.0.refresh();
+    }
+
+    pub fn pick_reaction(&self) {
+        self.0.pick_reaction();
     }
 }
 
@@ -115,13 +138,82 @@ impl Inner {
         })
     }
 
+    // The emoji picker
+
+    fn pick_reaction(self: &Rc<Self>) {
+        self.picking.set(true);
+        self.refresh();
+        let button = self.react_button();
+        let Some(button) = button else {
+            self.picking.set(false);
+            return;
+        };
+        // A bar that was not there has no place before the window is laid out.
+        let this = Rc::downgrade(self);
+        button.add_tick_callback(move |button, _| {
+            let Some(this) = this.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if button.width() == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            this.open_picker(button);
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn react_button(&self) -> Option<gtk::Button> {
+        self.bar.borrow().as_ref().and_then(Bar::react).cloned()
+    }
+
+    fn open_picker(self: &Rc<Self>, button: &gtk::Button) {
+        if !self.picking.get() || self.picker.borrow().is_some() {
+            return;
+        }
+        let (picking, closing) = (Rc::downgrade(self), Rc::downgrade(self));
+        let react = move |emoji: &str| {
+            let Some(this) = picking.upgrade() else {
+                return;
+            };
+            if let Some(id) = this.id() {
+                let react = OnMessage::React(emoji.to_owned());
+                let react = Action::Message(this.here.chat.clone(), id, react);
+                this.here.context.app.act(react);
+            }
+        };
+        let closed = move || {
+            if let Some(this) = closing.upgrade() {
+                this.picker_closed();
+            }
+        };
+        let at = At::Before(BESIDE_PICKER);
+        let context = &self.here.context;
+        let picker = emoji::open(context, button.upcast_ref(), at, react, closed);
+        self.picking.set(picker.is_some());
+        self.picker.replace(picker);
+        self.refresh();
+    }
+
+    fn picker_closed(self: &Rc<Self>) {
+        self.picker.take();
+        self.picking.set(false);
+        self.refresh();
+        // The button it came from may have gone with the bar.
+        let is_lost = self
+            .focus()
+            .is_none_or(|focus| focus.ancestor(gtk::Popover::static_type()).is_some());
+        if is_lost {
+            self.leave();
+        }
+    }
+
     fn place_bar(self: &Rc<Self>) {
         let this = Rc::downgrade(self);
         self.row.connect_get_child_position(move |row, bar| {
             let this = this.upgrade()?;
-            let zoom = this.here.context.app.stores.settings.get().appearance.zoom;
+            let scale = this.here.context.scale();
             #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
-            let px = |at_100: f64| (at_100 * zoom).round() as i32;
+            let px = |at_100: f64| (at_100 * scale).round() as i32;
             let (_, size) = bar.preferred_size();
             let x = row.width() - px(FROM_END) - size.width();
             Some(gdk::Rectangle::new(
@@ -160,12 +252,13 @@ impl Inner {
         let active = self.hovered.get()
             || self.menu_open.get()
             || more_open
+            || self.picking.get()
             || inside
             || self.row.is_focus();
         self.row.mark("message-active", active);
         self.row.mark("reply-target", self.is_answered());
         // Not for a message the keyboard is only passing: the bar covers the one above.
-        let wanted = self.hovered.get() || entered || more_open || inside;
+        let wanted = self.hovered.get() || entered || more_open || self.picking.get() || inside;
         let here = &self.here;
         let id = self.id().filter(|_| wanted && !self.menu_open.get());
         let shows = id
@@ -179,6 +272,17 @@ impl Inner {
             }
         }
         self.set_reachable(self.entered.get());
+        let react = self.react_button();
+        if let Some(button) = &react {
+            button.mark("active", self.picking.get());
+        }
+        // There is nothing to react to any more.
+        if react.is_none() && self.picking.replace(false) {
+            let picker = self.picker.take();
+            if let Some(picker) = picker {
+                picker.popdown();
+            }
+        }
     }
 
     fn replace_bar(self: &Rc<Self>, shows: Option<(MessageId, HoverBar)>) {
@@ -190,11 +294,21 @@ impl Inner {
             return;
         };
         let this = Rc::downgrade(self);
-        let more = move || match this.upgrade() {
+        let menu = move || match this.upgrade() {
             Some(this) => this.more_menu(),
             None => Menu::new("", Vec::new()),
         };
-        let bar = Bar::new(&self.here, &id, shows, more, &window);
+        let this = Rc::downgrade(self);
+        let picker = move || {
+            if let Some(this) = this.upgrade() {
+                this.pick_reaction();
+            }
+        };
+        let opens = Opens {
+            menu: Box::new(menu),
+            picker: Box::new(picker),
+        };
+        let bar = Bar::new(&self.here, &id, shows, opens, &window);
         self.row.add_overlay(&bar.root);
         self.bar.replace(Some(bar));
     }
@@ -290,8 +404,8 @@ impl Inner {
         focus.connect_contains_focus_notify(move |focus| {
             let Some(this) = this.upgrade() else { return };
             let more_open = this.bar.borrow().as_ref().is_some_and(Bar::is_more_open);
-            // A menu opened from it gives the focus back.
-            if !focus.contains_focus() && !more_open {
+            // What opened from it gives the focus back.
+            if !focus.contains_focus() && !more_open && !this.picking.get() {
                 this.entered.set(false);
             }
             this.refresh_soon();

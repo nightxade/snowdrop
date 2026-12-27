@@ -81,7 +81,9 @@ impl Stroke {
         let act = |what| Action::Message(chat.clone(), message.id.clone(), what);
         let open = |modal| Choice::Act(Action::Open(modal));
         match self {
-            Self::React => may.can_react.then_some(Choice::PickReaction),
+            Self::React => may
+                .can_react
+                .then(|| Choice::PickReaction(message.id.clone())),
             Self::Reply => may.can_reply.then(|| Choice::Act(act(OnMessage::Reply))),
             // Where it cannot be edited any more, it says why.
             Self::Edit => may.own.then(|| Choice::Act(act(OnMessage::Edit))),

@@ -48,7 +48,8 @@ fn a_chat_shows_its_messages_from_the_newest() {
     let pane = app.wait_for(".sd-message-pane");
     let last = rows.last().unwrap();
     let end = pane.y + pane.height;
-    assert!((end - last.y - last.height - 24.0).abs() <= 1.0, "{last:?}");
+    // 24 px at nine tenths, which is what 100% is drawn at.
+    assert!((end - last.y - last.height - 21.6).abs() <= 1.0, "{last:?}");
     // All text begins at the same place, below a name or not.
     let names = app.find(".message-name").unwrap();
     let words = app.find(".sd-message-body .words").unwrap();

@@ -97,6 +97,12 @@ impl Row {
         }
     }
 
+    pub fn pick_reaction(&self) {
+        if let Self::Message(row) = self {
+            row.at_hand.pick_reaction();
+        }
+    }
+
     pub fn selected(&self) -> Option<String> {
         match self {
             Self::Message(row) => row.text.selected(),

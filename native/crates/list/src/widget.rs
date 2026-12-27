@@ -203,6 +203,13 @@ mod imp {
         /// Empty space below the last row.
         #[property(get, set)]
         space_after: Cell<f64>,
+        /// So much of the top is covered by something else. A row that is brought into view is
+        /// brought out from under it.
+        #[property(get, set)]
+        covered: Cell<f64>,
+        /// Whether fewer rows than fit stand at the top, not at the bottom like a chat.
+        #[property(get, set)]
+        short_on_top: Cell<bool>,
     }
 
     impl Default for List {
@@ -224,6 +231,8 @@ mod imp {
                 follows: Cell::new(true),
                 space_before: Cell::default(),
                 space_after: Cell::default(),
+                covered: Cell::default(),
+                short_on_top: Cell::default(),
             }
         }
     }
@@ -299,6 +308,7 @@ mod imp {
                 margin: height / 2.0,
                 before: self.space_before.get(),
                 after: self.space_after.get(),
+                short_on_top: self.short_on_top.get(),
             }
         }
 
@@ -349,13 +359,16 @@ mod imp {
                 };
                 places.top_of(index)
             };
-            let (above, below) = (top < 0.0, top + height > view.height);
+            let covered = self.covered.get();
+            // The last row has room below it, and so has any other.
+            let bottom = view.height - view.after;
+            let (above, below) = (top < covered, top + height > bottom);
             // One that fills the view is as much in it as it can be.
             if above == below {
                 return false;
             }
-            let end = (view.height - height).max(0.0);
-            self.anchor_at(key, if above { 0.0 } else { end });
+            let end = (bottom - height).max(covered);
+            self.anchor_at(key, if above { covered } else { end });
             true
         }
 

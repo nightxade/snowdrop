@@ -5,7 +5,7 @@ use gtk::{gdk, glib};
 use snowdrop_core::commands::{Focus, KeyPress};
 
 use crate::context::Context;
-use crate::menu;
+use crate::popover;
 
 /// Runs the command a key press is for, when nothing that has the focus took the key.
 pub fn listen(window: &gtk::Window, context: &Context) {
@@ -40,7 +40,7 @@ fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKe
             };
             match command {
                 Some(command) => {
-                    menu::close(&window);
+                    popover::close_all(&window);
                     context.execute(&command.id);
                     glib::Propagation::Stop
                 }

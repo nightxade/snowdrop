@@ -21,7 +21,15 @@ use crate::style::Mark;
 pub struct Bar {
     pub root: gtk::Box,
     pub shows: HoverBar,
+    /// Opens the emoji picker.
+    react: Option<gtk::Button>,
     held: Held,
+}
+
+/// What its buttons open.
+pub struct Opens {
+    pub menu: Box<dyn Fn() -> Menu>,
+    pub picker: Box<dyn Fn()>,
 }
 
 /// Follows whether Ctrl and Shift are held, for which the bar has a button of its own.
@@ -34,12 +42,11 @@ struct Held {
 }
 
 impl Bar {
-    /// `menu` is what the last button opens.
     pub fn new(
         here: &Here,
         id: &MessageId,
         shows: HoverBar,
-        menu: impl Fn() -> Menu + 'static,
+        opens: Opens,
         window: &gtk::Window,
     ) -> Self {
         let root = gtk::Box::builder()
@@ -60,6 +67,7 @@ impl Bar {
                 button(Shape::RotateCw, label, Choice::Act(Action::Retry(nonce)));
             }
         }
+        let mut react = None;
         if let Some(reactions) = &shows.reactions {
             for emoji in reactions {
                 let quick = gtk::Button::builder()
@@ -71,7 +79,10 @@ impl Bar {
                 does(&quick, here, on(OnMessage::React(emoji.clone())));
                 root.append(&quick);
             }
-            button(Shape::SmilePlus, "Add reaction", Choice::PickReaction);
+            let add = icon_button(Shape::SmilePlus, "Add reaction", "");
+            add.connect_clicked(move |_| (opens.picker)());
+            root.append(&add);
+            react = Some(add);
             let divider = gtk::Box::builder()
                 .css_classes(["bar-divider"])
                 .valign(gtk::Align::Center)
@@ -85,7 +96,9 @@ impl Bar {
             button(Shape::Pencil, "Edit", on(OnMessage::Edit));
         }
         let more = icon_button(Shape::Ellipsis, "More", "");
-        menu::on_click(&more, &here.context, Side::BottomEnd, move |_| menu());
+        menu::on_click(&more, &here.context, Side::BottomEnd, move |_| {
+            (opens.menu)()
+        });
         root.append(&more);
         let delete = shows.delete.map(|whom| {
             let delete = quick_delete(here, id, whom);
@@ -93,7 +106,12 @@ impl Bar {
             delete
         });
         let held = Held::new(more, delete, window);
-        Self { root, shows, held }
+        Self {
+            root,
+            shows,
+            react,
+            held,
+        }
     }
 
     /// The keyboard goes through its buttons, once it is in the message.
@@ -107,6 +125,11 @@ impl Bar {
 
     pub fn keys_held(&self, held: gdk::ModifierType) {
         self.held.set(held);
+    }
+
+    /// Where the emoji picker opens, if there are reactions.
+    pub fn react(&self) -> Option<&gtk::Button> {
+        self.react.as_ref()
     }
 
     pub fn is_more_open(&self) -> bool {

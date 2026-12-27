@@ -241,6 +241,17 @@ impl Rows for Weak<Inner> {
             this.focus_list();
         }
     }
+
+    fn pick_reaction(&self, id: &MessageId) {
+        let Some(this) = self.upgrade() else { return };
+        let row = this
+            .key_of(id)
+            .and_then(|key| this.rows.borrow().get(&key).cloned());
+        if let Some(row) = row {
+            Rows::focus(self, id);
+            row.pick_reaction();
+        }
+    }
 }
 
 impl Inner {

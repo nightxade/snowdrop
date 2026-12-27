@@ -40,8 +40,8 @@ impl Stage {
     }
 
     /// The size of things on screen, 1 for as they are drawn.
-    pub fn set_zoom(&self, zoom: f64) {
-        self.imp().zoom.set(zoom);
+    pub fn set_scale(&self, scale: f64) {
+        self.imp().scale.set(scale);
         self.queue_resize();
     }
 }
@@ -65,7 +65,7 @@ mod imp {
     pub struct Stage {
         pub(super) child: RefCell<Option<gtk::Box>>,
         pub(super) width: Cell<i32>,
-        pub(super) zoom: Cell<f64>,
+        pub(super) scale: Cell<f64>,
     }
 
     impl Default for Stage {
@@ -73,7 +73,7 @@ mod imp {
             Self {
                 child: RefCell::default(),
                 width: Cell::default(),
-                zoom: Cell::new(1.0),
+                scale: Cell::new(1.0),
             }
         }
     }
@@ -103,11 +103,11 @@ mod imp {
             let child = self.child.borrow();
             let Some(child) = &*child else { return };
             #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
-            let zoomed = |px: i32| (f64::from(px) * self.zoom.get()).round() as i32;
-            let (left, wide) = across(width, zoomed(self.width.get()), zoomed(BESIDE));
+            let scaled = |px: i32| (f64::from(px) * self.scale.get()).round() as i32;
+            let (left, wide) = across(width, scaled(self.width.get()), scaled(BESIDE));
             let wide = wide.max(child.measure(gtk::Orientation::Horizontal, -1).0);
             let (least, natural, ..) = child.measure(gtk::Orientation::Vertical, wide);
-            let room = zoomed(TALLEST).min(height - zoomed(ABOVE));
+            let room = scaled(TALLEST).min(height - scaled(ABOVE));
             let tall = natural.min(room).max(least);
             #[allow(clippy::cast_precision_loss, reason = "a place on a screen")]
             let at = graphene::Point::new(left as f32, ((height - tall) / 2) as f32);

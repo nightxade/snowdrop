@@ -1,0 +1,100 @@
+//! What opens over the window and closes by itself: menus and the emoji picker.
+
+use std::cell::Cell;
+
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+
+use crate::context::Context;
+use crate::keys;
+
+/// Between a menu and its button, in px.
+pub const GAP: i32 = 6;
+
+/// Where it opens.
+#[derive(Clone, Copy)]
+pub enum At {
+    /// At a point in what it belongs to.
+    Point(f64, f64),
+    Below,
+    /// Below, and ending where it ends.
+    BelowEnd,
+    Beside,
+    /// On the other side of it, so far away.
+    Before(i32),
+}
+
+/// Opens `popover` at `from`. `closed` is called when it closed, whatever closed it, with the
+/// focus back where it was; what the popover is made of may live in there. Says whether it opened.
+pub fn open(
+    popover: &gtk::Popover,
+    context: &Context,
+    from: &gtk::Widget,
+    at: At,
+    closed: impl FnOnce() + 'static,
+) -> bool {
+    let Some(window) = from.root().and_downcast::<gtk::Window>() else {
+        return false;
+    };
+    // Not on what it belongs to, which may go while it is open.
+    let Some(shell) = window.child() else {
+        return false;
+    };
+    let Some(place) = from.compute_bounds(&shell) else {
+        return false;
+    };
+    #[allow(clippy::cast_possible_truncation, reason = "a place in a window")]
+    let px = |at: f64| at.round() as i32;
+    let (x, y) = (f64::from(place.x()), f64::from(place.y()));
+    let around = match at {
+        At::Point(in_x, in_y) => gdk::Rectangle::new(px(x + in_x), px(y + in_y), 1, 1),
+        At::Below | At::BelowEnd | At::Beside | At::Before(_) => gdk::Rectangle::new(
+            px(x),
+            px(y),
+            px(place.width().into()),
+            px(place.height().into()),
+        ),
+    };
+    keys::listen_in(popover, &window, context);
+    popover.set_parent(&shell);
+    popover.set_pointing_to(Some(&around));
+    let (side, offset) = match at {
+        At::Point(..) => (gtk::PositionType::Bottom, (0, 0)),
+        At::Below | At::BelowEnd => (gtk::PositionType::Bottom, (0, GAP)),
+        At::Beside => (gtk::PositionType::Right, (GAP, 0)),
+        At::Before(gap) => (gtk::PositionType::Left, (-gap, 0)),
+    };
+    popover.set_position(side);
+    popover.set_offset(offset.0, offset.1);
+    match at {
+        At::Beside | At::Before(_) => popover.set_valign(gtk::Align::Start),
+        At::BelowEnd => popover.set_halign(gtk::Align::End),
+        At::Point(..) | At::Below => popover.set_halign(gtk::Align::Start),
+    }
+
+    let before = gtk::prelude::GtkWindowExt::focus(&window).unwrap_or_else(|| from.clone());
+    let (before, closed) = (before.downgrade(), Cell::new(Some(closed)));
+    popover.connect_closed(move |popover| {
+        let Some(closed) = closed.take() else { return };
+        if let Some(before) = before.upgrade() {
+            before.grab_focus();
+        }
+        closed();
+        let popover = popover.clone();
+        // Not while it is still closing.
+        glib::idle_add_local_once(move || popover.unparent());
+    });
+    popover.popup();
+    true
+}
+
+/// Closes what is open in `window`, so that a shortcut does not act behind it.
+pub fn close_all(window: &gtk::Window) {
+    let mut child = window.child().and_then(|shell| shell.first_child());
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if let Some(open) = widget.downcast_ref::<gtk::Popover>() {
+            open.popdown();
+        }
+    }
+}

@@ -49,6 +49,8 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    /// Has the user pick an emoji to react to a message with, which gets the focus.
+    fn pick_reaction(&self, id: &MessageId);
 }
 
 /// How the rest of the window gets at the open chat.

@@ -22,6 +22,8 @@ pub struct View {
     /// Empty space above the first row and below the last.
     pub before: f64,
     pub after: f64,
+    /// Where fewer rows than fit stand: at the top, or at the bottom like a chat.
+    pub short_on_top: bool,
 }
 
 /// A row that should exist, and where.
@@ -184,6 +186,10 @@ impl<K: Clone + Eq + Hash> Places<K> {
         if self.anchor == Anchor::End {
             let height = self.measured(last, &mut measure);
             self.fill(view, last, view.height - view.after - height, &mut measure);
+        }
+        let first = self.ends().0;
+        if view.short_on_top && first.index == 0 && first.top > view.before {
+            self.fill(view, 0, view.before, &mut measure);
         }
         self.anchor_in_view(view);
         &self.rows

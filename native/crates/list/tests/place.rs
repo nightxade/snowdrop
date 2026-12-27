@@ -13,6 +13,7 @@ const VIEW: View = View {
     margin: 200.0,
     before: 10.0,
     after: 20.0,
+    short_on_top: false,
 };
 
 /// A list with its true heights beside it.
@@ -352,4 +353,24 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn a_list_with_room_to_spare_stands_where_it_is_told() {
+    let mut fixture = Fixture::uniform(3);
+    let top_of_first = |fixture: &Fixture| fixture.places.rows()[0].top;
+    assert_eq!(top_of_first(&fixture), VIEW.height - VIEW.after - 150.0);
+    let view = View {
+        short_on_top: true,
+        ..VIEW
+    };
+    fixture.places.place(view, |_| 50.0);
+    assert_eq!(top_of_first(&fixture), VIEW.before);
+    // There is nothing to scroll.
+    assert_eq!(fixture.places.extent(view), (0.0, VIEW.height));
+    // One without room to spare is no different.
+    let mut fixture = Fixture::uniform(30);
+    let before = fixture.places.rows().to_vec();
+    fixture.places.place(view, |_| 50.0);
+    assert_eq!(fixture.places.rows(), before);
 }

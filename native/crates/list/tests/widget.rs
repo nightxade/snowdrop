@@ -186,7 +186,12 @@ fn a_row_is_brought_just_into_view() {
     reader.scroll(-30);
     reader.press('n');
     let row = reader.row(200);
-    assert!((row.y + row.height - bottom).abs() <= 1.0, "{row:?}");
+    // As far from the end as the last row is.
+    let after = 20.0;
+    assert!(
+        (row.y + row.height + after - bottom).abs() <= 1.0,
+        "{row:?}"
+    );
 }
 
 #[test]

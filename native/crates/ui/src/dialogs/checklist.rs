@@ -281,15 +281,15 @@ impl Picker {
     }
 
     fn fit(&self) {
-        let zoom = self.context.app.stores.settings.get().appearance.zoom;
+        let scale = self.context.scale();
         let window = self.root.root().map(|window| window.height());
         let part = window.map_or(f64::INFINITY, |height| f64::from(height) * PART);
         #[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
         let px = |height: f64| height.round() as i32;
         self.list
-            .set_max_content_height(px((TALLEST * zoom).min(part)));
+            .set_max_content_height(px((TALLEST * scale).min(part)));
         self.picked
-            .set_max_content_height(px(TALLEST_PICKED * zoom));
+            .set_max_content_height(px(TALLEST_PICKED * scale));
     }
 }
 

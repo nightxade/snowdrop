@@ -23,10 +23,11 @@ use super::lines::Row;
 use super::pills::{Floating, Presses};
 use super::start::Top;
 use super::{Here, Rows};
-use crate::context::Context;
+use crate::context::{Context, scale};
 use crate::style::Mark;
 
-/// How far below the top the new messages begin in a chat that opens there, in px at 100%.
+/// How far below the top the new messages begin in a chat that opens there, in px at any
+/// zoom.
 const ABOVE_NEW: f64 = 48.0;
 /// How long the message that was gone to stands out.
 const FLASH: Duration = Duration::from_millis(1600);
@@ -149,10 +150,9 @@ impl Pane {
             }
         });
         let this = Rc::downgrade(&inner);
-        let zoom = |s: &snowdrop_core::stores::settings::Settings| s.appearance.zoom;
-        let zoomed = app.stores.settings.watch(zoom, move |zoom| {
+        let scaled = app.stores.settings.watch(scale, move |scale| {
             if let Some(this) = this.upgrade() {
-                this.list.set_space_after(BELOW_LAST * zoom);
+                this.list.set_space_after(BELOW_LAST * scale);
             }
         });
         let this = Rc::downgrade(&inner);
@@ -176,7 +176,7 @@ impl Pane {
             root,
             inner,
             _announcer: announcer,
-            _watching: vec![changed, zoomed, pills, writing],
+            _watching: vec![changed, scaled, pills, writing],
         }
     }
 
@@ -283,10 +283,6 @@ impl Inner {
         })
     }
 
-    fn zoom(&self) -> f64 {
-        self.here.context.app.stores.settings.get().appearance.zoom
-    }
-
     /// Not while the list is being laid out: what follows changes other parts of the window.
     fn moved_soon(self: &Rc<Self>) {
         if !self.moved.replace(true) {
@@ -384,8 +380,7 @@ impl Inner {
 
     /// To just above a line that something begins with.
     fn go_to_line(&self, key: &str) {
-        let above = ABOVE_NEW * self.zoom();
-        self.list.go_to(&key.into(), Align::Start(above));
+        self.list.go_to(&key.into(), Align::Start(ABOVE_NEW));
     }
 
     fn go_to_latest(self: &Rc<Self>) {

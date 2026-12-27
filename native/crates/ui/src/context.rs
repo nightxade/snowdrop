@@ -6,9 +6,11 @@ use std::rc::Rc;
 use gtk::gdk;
 use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
+use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
+use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::Overview;
 use snowdrop_view::menu::Choice;
 
@@ -48,9 +50,18 @@ impl Context {
                     None => log::error!("there is no display to copy to"),
                 }
             }
-            // Not built yet.
-            Choice::PickReaction => {}
+            Choice::PickReaction(message) => {
+                if let Some(rows) = self.chat.rows() {
+                    rows.pick_reaction(message);
+                }
+            }
         }
+    }
+
+    /// What a px of the design comes to on the screen. The look is scaled by itself; this is for
+    /// what is placed or measured here.
+    pub fn scale(&self) -> f64 {
+        scale(&self.app.stores.settings.get())
     }
 
     pub fn title(&self, chat: &ConversationId) -> String {
@@ -80,4 +91,9 @@ impl Context {
         };
         self.app.app().runtime.spawn(retry).detach();
     }
+}
+
+/// See [`Context::scale`].
+pub fn scale(settings: &Settings) -> f64 {
+    effective_zoom(settings.appearance.zoom)
 }

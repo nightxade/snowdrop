@@ -115,3 +115,89 @@
 .toast .action:hover {
   background: var(--snowdrop-bg-hover);
 }
+
+.emoji-header {
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-4) var(--snowdrop-space-3);
+  gap: var(--snowdrop-space-3);
+}
+
+.emoji-search {
+  min-height: 32px;
+  padding: 0 var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.emoji-search:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--snowdrop-focus-ring);
+}
+
+.emoji-tone {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  font-size: var(--snowdrop-font-size-emoji-sm);
+  line-height: 1;
+}
+
+.emoji-tone:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.emoji-nothing {
+  padding: 0 var(--snowdrop-space-4);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.emoji-heading {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4) var(--snowdrop-space-2);
+  background: var(--snowdrop-bg-floating);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.emoji-row {
+  padding: 0 var(--snowdrop-space-3);
+}
+
+.emoji-choice {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--snowdrop-radius-sm);
+  font-size: var(--snowdrop-font-size-emoji);
+  line-height: 1;
+}
+
+.emoji-choice[data-active] {
+  background: var(--snowdrop-bg-active);
+}
+
+.emoji-preview {
+  min-height: 44px;
+  padding: 0 var(--snowdrop-space-4);
+  border-top: 1px solid var(--snowdrop-border);
+  border-radius: 0 0 var(--snowdrop-radius-md) var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-elevated);
+  gap: var(--snowdrop-space-3);
+}
+
+.emoji-preview-emoji {
+  font-size: var(--snowdrop-font-size-emoji);
+  line-height: 1;
+}
+
+.emoji-preview-label {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.emoji-preview-hint {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-ui);
+}

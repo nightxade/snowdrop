@@ -16,7 +16,7 @@ use snowdrop_core::stores::views::Organisation;
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::groups::can_edit_group_info;
 use snowdrop_domain::ids::ConversationKind;
-use snowdrop_domain::{ContactId, ConversationId};
+use snowdrop_domain::{ContactId, ConversationId, MessageId};
 
 pub use message::{copy_markdown, copy_text, message_menu};
 
@@ -80,8 +80,8 @@ pub enum Choice {
         text: String,
         what: &'static str,
     },
-    /// Has the user pick an emoji to react with, where the menu belongs to a message.
-    PickReaction,
+    /// Has the user pick an emoji to react to a message with.
+    PickReaction(MessageId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -254,8 +254,7 @@ impl Layer {
             self.opener.set(opener.as_ref());
         }
         self.since.set(Some(Instant::now()));
-        let zoom = self.context.app.stores.settings.get().appearance.zoom;
-        self.stage.set_zoom(zoom);
+        self.stage.set_scale(self.context.scale());
         let frame = dialog.frame();
         let this = Rc::downgrade(self);
         frame.close.connect_clicked(move |_| {

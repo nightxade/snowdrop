@@ -11,19 +11,15 @@ use snowdrop_view::menu::{Choice, Entry, Glyph};
 
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::keys;
 use crate::parts::{name, row, set_checked};
+use crate::popover::{self, At, GAP};
 use crate::style::Mark;
 
-/// The class of every popover here.
-const MENU: &str = "menu";
 /// How long the pointer rests on an entry before its submenu opens, or another one closes. Long
 /// enough to cross other entries on the way into a submenu.
 const REST: Duration = Duration::from_millis(100);
 /// After this the next letter starts a new word.
 const WORD: Duration = Duration::from_secs(1);
-/// Between a button and its menu, in px.
-const GAP: i32 = 6;
 /// How much of the window's height a menu takes at most.
 const TALLEST: f64 = 0.7;
 
@@ -50,17 +46,6 @@ impl Menu {
             ..self
         }
     }
-}
-
-/// Where a menu opens.
-#[derive(Clone, Copy)]
-enum At {
-    /// At a point in what it belongs to.
-    Point(f64, f64),
-    Below,
-    /// Below, and ending where it ends.
-    BelowEnd,
-    Beside,
 }
 
 /// Which side of its button a menu opens on.
@@ -150,83 +135,25 @@ fn on_menu_keys(widget: &impl IsA<gtk::Widget>, open: impl Fn(&gtk::Widget) + 's
     widget.add_controller(keys);
 }
 
-/// Closes the menu that is open in `window`, so that a shortcut does not act behind it.
-pub fn close(window: &gtk::Window) {
-    let mut child = window.child().and_then(|shell| shell.first_child());
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        if let Some(menu) = widget.downcast_ref::<gtk::Popover>()
-            && menu.has_css_class(MENU)
-        {
-            menu.popdown();
-        }
-    }
-}
-
 fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu) {
     let Some(window) = from.root().and_downcast::<gtk::Window>() else {
-        return;
-    };
-    // Not on what it belongs to, which may go while it is open.
-    let Some(shell) = window.child() else { return };
-    let Some(place) = from.compute_bounds(&shell) else {
         return;
     };
     if menu.entries.is_empty() {
         return;
     }
     let level = Level::new(context, &window, &menu.label, menu.entries, None);
-    let popover = &level.popover;
-    #[allow(clippy::cast_possible_truncation, reason = "a place in a window")]
-    let px = |at: f64| at.round() as i32;
-    let (x, y) = (f64::from(place.x()), f64::from(place.y()));
-    let around = match at {
-        At::Point(in_x, in_y) => gdk::Rectangle::new(px(x + in_x), px(y + in_y), 1, 1),
-        At::Below | At::BelowEnd | At::Beside => gdk::Rectangle::new(
-            px(x),
-            px(y),
-            px(place.width().into()),
-            px(place.height().into()),
-        ),
-    };
-    keys::listen_in(popover, &window, context);
-    popover.set_parent(&shell);
-    popover.set_pointing_to(Some(&around));
-    match at {
-        At::Point(..) => popover.set_position(gtk::PositionType::Bottom),
-        At::Below | At::BelowEnd => {
-            popover.set_position(gtk::PositionType::Bottom);
-            popover.set_offset(0, GAP);
-        }
-        At::Beside => {
-            popover.set_position(gtk::PositionType::Right);
-            popover.set_offset(GAP, 0);
-        }
-    }
-    match at {
-        At::Beside => popover.set_valign(gtk::Align::Start),
-        At::BelowEnd => popover.set_halign(gtk::Align::End),
-        At::Point(..) | At::Below => popover.set_halign(gtk::Align::Start),
-    }
-
-    let before = gtk::prelude::GtkWindowExt::focus(&window).unwrap_or_else(|| from.clone());
-    let (before, keep) = (before.downgrade(), Cell::new(Some(Rc::clone(&level))));
-    popover.connect_closed(move |popover| {
-        // Once: what the menu is made of lives until here.
-        if keep.take().is_none() {
-            return;
-        }
-        if let Some(before) = before.upgrade() {
-            before.grab_focus();
-        }
-        if let Some(closed) = &menu.closed {
+    let (closed, keep) = (menu.closed, Rc::clone(&level));
+    let is_open = popover::open(&level.popover, context, from, at, move || {
+        if let Some(closed) = closed {
             closed();
         }
-        let popover = popover.clone();
-        // Not while it is still closing.
-        glib::idle_add_local_once(move || popover.unparent());
+        // What the menu is made of lives until here.
+        drop(keep);
     });
-    popover.popup();
+    if !is_open {
+        return;
+    }
     if by_key {
         level.step(Step::First);
     } else {
@@ -285,7 +212,7 @@ impl Level {
         scroller.set_max_content_height((f64::from(window.height()) * TALLEST) as i32);
         let popover = gtk::Popover::builder()
             .accessible_role(gtk::AccessibleRole::Menu)
-            .css_classes([MENU])
+            .css_classes(["menu"])
             .has_arrow(false)
             // A submenu closes with its menu.
             .autohide(parent.is_none())

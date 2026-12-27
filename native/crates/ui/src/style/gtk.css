@@ -16,6 +16,13 @@ popover.menu > contents {
   animation: menu-in var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
+popover.emoji-picker > contents {
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-popout);
+  animation: menu-in var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
 @keyframes menu-in {
   from {
     opacity: 0;

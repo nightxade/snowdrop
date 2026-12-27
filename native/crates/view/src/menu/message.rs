@@ -105,7 +105,7 @@ impl Of<'_> {
             })
             .collect();
         entries.push(Entry::Separator);
-        entries.push(Item::new("More reactions…", Choice::PickReaction).into());
+        entries.push(Item::new("More reactions…", Choice::PickReaction(id.clone())).into());
         let reactions = submenu("Add reaction", Glyph::SmilePlus, entries);
         Some(Entry::Submenu(reactions))
     }

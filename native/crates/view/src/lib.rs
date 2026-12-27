@@ -6,6 +6,7 @@ mod announcer;
 mod at_hand;
 pub mod body;
 pub mod dialog;
+pub mod emoji;
 mod face;
 mod hold;
 mod look;

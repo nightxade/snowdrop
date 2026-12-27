@@ -59,6 +59,10 @@ fn a_deletion_shows_the_message_and_asks() {
     let shown = app.wait_for(".modal .excerpt-text");
     assert_eq!(shown.text.as_deref(), Some(last.as_str()));
     picture(&mut app, "delete-message.png");
+    // One of the widths a dialog has, at nine tenths: that is what 100% is drawn at.
+    let width = app.wait_for(".modal").width;
+    let fits = |of: f64| (width - of * 0.9).abs() <= 1.0;
+    assert!([360.0, 440.0].into_iter().any(fits), "{width}");
     // Turned away from, nothing happens.
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
