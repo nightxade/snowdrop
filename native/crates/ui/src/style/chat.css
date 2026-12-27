@@ -1691,3 +1691,248 @@ button.link-card:hover {
 .request-actions .button.takes-away:hover {
   color: var(--snowdrop-danger);
 }
+
+/* The top of the chat. */
+.chat-header {
+  min-height: calc(var(--snowdrop-header-height) - 2 * var(--snowdrop-space-2) - 1px);
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-3) var(--snowdrop-space-2)
+    var(--snowdrop-space-4);
+  border-bottom: 1px solid var(--snowdrop-border);
+  background: var(--snowdrop-bg-chat);
+  gap: var(--snowdrop-space-3);
+}
+
+.chat-header[data-expanded] {
+  padding-top: var(--snowdrop-space-3);
+  padding-bottom: var(--snowdrop-space-3);
+}
+
+.chat-heading {
+  gap: var(--snowdrop-space-3);
+}
+
+.chat-title {
+  min-height: 32px;
+  padding: 0 var(--snowdrop-space-3) 0 var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.chat-title:hover,
+.chat-title[data-open] {
+  background: var(--snowdrop-bg-hover);
+}
+
+.chat-title .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.chat-title .icon-20 {
+  color: var(--snowdrop-text-faint);
+}
+
+.chat-title-text {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.verified {
+  color: var(--snowdrop-accent);
+}
+
+.header-divider {
+  min-width: 1px;
+  min-height: 24px;
+  margin: 0 var(--snowdrop-space-2);
+  background: var(--snowdrop-border);
+}
+
+.topic {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.topic:hover {
+  color: var(--snowdrop-text);
+}
+
+.topic-text {
+  line-height: 20px;
+}
+
+.chat-header[data-expanded] .topic-text {
+  padding-top: 6px;
+}
+
+.chat-header[data-expanded] .header-divider,
+.chat-header[data-expanded] .verified {
+  margin-top: 4px;
+}
+
+.header-actions {
+  gap: var(--snowdrop-space-2);
+}
+
+.timer-chip {
+  min-height: 24px;
+  margin-right: var(--snowdrop-space-2);
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  gap: var(--snowdrop-space-2);
+}
+
+/* What is told about a chat. */
+.about-chat {
+  padding: var(--snowdrop-space-5);
+  gap: var(--snowdrop-space-5);
+}
+
+.about-top {
+  gap: var(--snowdrop-space-4);
+}
+
+.about-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.about-names .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.about-meta {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.about-text {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: 1.45;
+}
+
+.about-facts {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.about-facts .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.about-value {
+  color: var(--snowdrop-text);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.about-list {
+  gap: 1px;
+}
+
+.about-list .line,
+.about-buttons .line,
+.found-nothing .button .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.about-setting {
+  color: var(--snowdrop-text-muted);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+.about-buttons > .button {
+  margin: 0 var(--snowdrop-space-3) var(--snowdrop-space-3) 0;
+}
+
+.about-buttons {
+  margin: 0 calc(-1 * var(--snowdrop-space-3)) calc(-1 * var(--snowdrop-space-3)) 0;
+}
+
+/* Messages listed on their own. */
+.found-head {
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
+  border-bottom: 1px solid var(--snowdrop-border);
+  color: var(--snowdrop-text-muted);
+  gap: var(--snowdrop-space-3);
+}
+
+.found-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.found-list {
+  padding: var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-3);
+}
+
+.found-coming {
+  min-height: 64px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-active);
+}
+
+.found-nothing {
+  padding: calc(var(--snowdrop-space-4) + var(--snowdrop-space-7))
+    calc(var(--snowdrop-space-4) + var(--snowdrop-space-5));
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+  gap: var(--snowdrop-space-2);
+}
+
+.found-nothing-title {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.found-message {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-chat);
+  transition:
+    border-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.found-message:hover {
+  border-color: var(--snowdrop-border-strong);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.found-inside {
+  gap: var(--snowdrop-space-2);
+}
+
+.found-inside .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.found-context {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.found-name {
+  color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.found-time {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.found-body {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+}

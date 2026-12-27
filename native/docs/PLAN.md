@@ -73,11 +73,12 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       play in the viewer (`crates/player`). Voice notes play one after the other, with a bar over the chat. Polls, stickers with their packs, and the cards of links are there.
       Messages are written, with mentions, emoji, answers and drafts, edited in their place, forwarded, sent with a preview of their link, and requests are answered (`crates/view/src/compose`,
       `crates/ui/src/chat/foot`).
+      The header tells about the chat and lists its pins and the user's mentions (`crates/view/src/{header,found}.rs`).
       Files are chosen, pasted or dropped, and wait above the text.
       Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
-      Missing: a video over the whole screen, pictures of custom emoji, the card of a mentioned person, the header, gliding to where a jump goes.
+      Missing: a video over the whole screen, pictures of custom emoji, the card of a mentioned person, the header's buttons for the member list, the gallery and the search (they come with those), gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the

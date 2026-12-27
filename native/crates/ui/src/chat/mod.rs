@@ -1,5 +1,6 @@
 //! The open chat.
 
+mod about;
 mod at_hand;
 mod bar;
 mod dropping;
@@ -7,6 +8,8 @@ mod editor;
 mod empty;
 mod files;
 mod foot;
+mod found;
+mod header;
 mod lines;
 mod message;
 mod now_playing;
@@ -40,6 +43,7 @@ use crate::style::Mark;
 use empty::Empty;
 pub use foot::Composer;
 use foot::{Below, Foot};
+use header::Header;
 use now_playing::NowPlaying;
 use pane::Pane;
 
@@ -102,6 +106,7 @@ pub struct Chat {
     pub root: gtk::Box,
     open: Rc<RefCell<Option<Open>>>,
     _empty: Empty,
+    _header: Header,
     _playing: NowPlaying,
     _watching: Subscription,
 }
@@ -125,6 +130,8 @@ impl Chat {
             .build();
         root.hook("chat");
         let open: Rc<RefCell<Option<Open>>> = Rc::default();
+        let header = Header::new(context);
+        root.append(&header.root);
         let playing = NowPlaying::new(context);
         root.append(&playing.root);
         let empty = Empty::new(context);
@@ -163,6 +170,7 @@ impl Chat {
             root,
             open,
             _empty: empty,
+            _header: header,
             _playing: playing,
             _watching: watching,
         }

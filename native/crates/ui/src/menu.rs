@@ -509,7 +509,7 @@ fn button(of: &Item) -> gtk::Button {
         let hint = gtk::Label::builder().label(hint).css_classes(["hint"]);
         hint.build().upcast()
     }));
-    parts.extend(of.icon.map(|glyph| picture(shape(glyph), "icon")));
+    parts.extend(of.icon.map(|glyph| picture(shape_of(glyph), "icon")));
     if let Some(checked) = of.checked {
         let check = picture(Shape::Check, "check");
         // It keeps its room.
@@ -530,7 +530,7 @@ fn button(of: &Item) -> gtk::Button {
 fn submenu_button(label: &str, icon: Glyph) -> gtk::Button {
     let parts = [
         text(label).upcast(),
-        picture(shape(icon), "icon"),
+        picture(shape_of(icon), "icon"),
         picture(Shape::ChevronRight, "chevron"),
     ];
     let button = item(gtk::AccessibleRole::MenuItem, &parts);
@@ -546,7 +546,7 @@ fn item(role: gtk::AccessibleRole, parts: &[gtk::Widget]) -> gtk::Button {
         .build()
 }
 
-fn shape(glyph: Glyph) -> Shape {
+pub const fn shape_of(glyph: Glyph) -> Shape {
     match glyph {
         Glyph::Archive => Shape::Archive,
         Glyph::ArchiveRestore => Shape::ArchiveRestore,
@@ -571,6 +571,8 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::Forward => Shape::Forward,
         Glyph::Hash => Shape::Hash,
         Glyph::Info => Shape::Info,
+        Glyph::Key => Shape::Key,
+        Glyph::Link => Shape::Links,
         Glyph::ListPlus => Shape::ListPlus,
         Glyph::LogOut => Shape::LogOut,
         Glyph::MessageSquareDot => Shape::MessageSquareDot,
@@ -580,10 +582,12 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::Reply => Shape::Reply,
         Glyph::RotateCw => Shape::RotateCw,
         Glyph::Rows => Shape::Rows,
+        Glyph::ShieldCheck => Shape::ShieldCheck,
         Glyph::Smile => Shape::Smile,
         Glyph::SmilePlus => Shape::SmilePlus,
         Glyph::Sticker => Shape::Sticker,
         Glyph::Timer => Shape::Timer,
         Glyph::Trash => Shape::Trash,
+        Glyph::UserPlus => Shape::UserPlus,
     }
 }

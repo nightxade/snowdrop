@@ -61,6 +61,13 @@ impl Prose {
         prose
     }
 
+    /// Shows no more than so many lines.
+    pub fn cut_after(&self, lines: i32) {
+        let label = &self.imp().label;
+        label.set_lines(lines);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    }
+
     /// Shows this text with these widgets after it. `open` are the uncovered spoilers.
     pub fn show(&self, pieces: &[Piece], open: &BTreeSet<usize>, after: Vec<gtk::Widget>) {
         self.imp().show(pieces, open, after);

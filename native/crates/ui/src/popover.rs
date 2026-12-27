@@ -7,7 +7,7 @@ use gtk::{gdk, glib};
 
 use crate::context::Context;
 use crate::keys;
-use crate::parts::name;
+use crate::parts::{holds_focus, name};
 
 /// Between a menu and its button, in px.
 pub const GAP: i32 = 6;
@@ -58,6 +58,26 @@ pub fn picker(
         px((size.1 * scale).min(height * TALLEST)),
     );
     Some(popover)
+}
+
+/// A popover to read something in and choose from, as large as what is in it.
+pub fn sheet(label: &str, child: &impl IsA<gtk::Widget>) -> gtk::Popover {
+    let popover = gtk::Popover::builder()
+        .css_classes(["picker"])
+        .accessible_role(gtk::AccessibleRole::Dialog)
+        .has_arrow(false)
+        .child(child)
+        .build();
+    name(&popover, label);
+    popover
+}
+
+/// Gives the first thing in an open popover the focus, unless GTK did. Says whether one has it.
+pub fn begin(popover: &gtk::Popover) -> bool {
+    let Some(child) = popover.child().filter(|_| popover.is_mapped()) else {
+        return false;
+    };
+    holds_focus(&child) || child.child_focus(gtk::DirectionType::TabForward)
 }
 
 /// Opens `popover` at `from`. `closed` is called when it closed, whatever closed it, with the

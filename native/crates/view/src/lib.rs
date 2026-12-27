@@ -12,6 +12,8 @@ mod face;
 mod files;
 mod foot;
 pub mod forward;
+mod found;
+mod header;
 mod hold;
 mod look;
 pub mod menu;
@@ -40,6 +42,8 @@ pub use files::{
     StickerPicture, StickerState, Viewer, Viewing, file_title, fitted, is_media, sticker_label,
 };
 pub use foot::{Foot, Request};
+pub use found::{Found, Listing, Results, What};
+pub use header::{Details, Header, Setting, Timer, ask_for_trust};
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};

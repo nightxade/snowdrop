@@ -115,6 +115,8 @@ pub enum Glyph {
     Forward,
     Hash,
     Info,
+    Key,
+    Link,
     ListPlus,
     LogOut,
     MessageSquareDot,
@@ -125,15 +127,17 @@ pub enum Glyph {
     Reply,
     RotateCw,
     Rows,
+    ShieldCheck,
     Smile,
     SmilePlus,
     Sticker,
     Timer,
     Trash,
+    UserPlus,
 }
 
 impl Item {
-    fn new(label: impl Into<String>, choice: Choice) -> Self {
+    pub(crate) fn new(label: impl Into<String>, choice: Choice) -> Self {
         Self {
             label: label.into(),
             icon: None,
@@ -149,11 +153,11 @@ impl Item {
         Self::new(label, Choice::Act(action))
     }
 
-    fn open(label: &str, modal: Modal) -> Self {
+    pub(crate) fn open(label: &str, modal: Modal) -> Self {
         Self::act(label, Action::Open(modal))
     }
 
-    fn icon(mut self, icon: Glyph) -> Self {
+    pub(crate) fn icon(mut self, icon: Glyph) -> Self {
         self.icon = Some(icon);
         self
     }
@@ -163,7 +167,7 @@ impl Item {
         self
     }
 
-    fn danger(mut self) -> Self {
+    pub(crate) fn danger(mut self) -> Self {
         self.danger = true;
         self
     }
