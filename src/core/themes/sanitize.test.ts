@@ -35,6 +35,22 @@ describe('Custom CSS sanitiser (B1)', () => {
     ],
     ['escaped url function name', 'a{background:\\75rl(https://evil.example/e.png)}'],
     ['uppercase', '@IMPORT URL(HTTPS://evil.example/u.css);'],
+    [
+      'a string broken by a carriage return',
+      'a{content:"\r;background:url(https://evil.example/r.png);x:"}',
+    ],
+    [
+      'a string broken by a form feed',
+      'a{content:"\f;background:url(https://evil.example/f.png);x:"}',
+    ],
+    [
+      'a string that goes on after an escaped CRLF',
+      'a{content:"\\\r\n";background:url(https://evil.example/c.png);x:"y"}',
+    ],
+    [
+      'an unclosed string after an escaped CRLF',
+      'a{content:"\\\r\n\n;background:url(https://evil.example/d.png);x:"}',
+    ],
   ])('removes %s', (_label, css) => {
     expect(leaks(css)).toBe(false);
     expect(sanitizeUserCss(css).removed.length).toBeGreaterThan(0);
@@ -145,6 +161,14 @@ describe('Custom CSS sanitiser (B1)', () => {
     expect(cssUnescape('https\\3a //x')).toBe('https://x');
     expect(cssUnescape('a\\:b\\\nc')).toBe('a:bc');
   });
+
+  // Seen on every keystroke in the editor: this once ran out of memory.
+  it.each(['\\', '.sm\\', 'a{color:red}\\', '@\\', 'a{content:"\\'])(
+    'ends on CSS whose last character is a backslash: %s',
+    (css) => {
+      expect(sanitizeUserCss(css)).toEqual({ css, removed: [] });
+    },
+  );
 });
 
 describe('theme token values (B1)', () => {
@@ -154,6 +178,9 @@ describe('theme token values (B1)', () => {
     expect(tokenKind('radius-md')).toBe('length');
     expect(tokenKind('sidebar-width')).toBe('length');
     expect(tokenKind('font-size-ui')).toBe('length');
+    for (const name of ['pane-radius', 'tui-gap', 'tui-pad-x', 'tui-pad-y', 'tui-row'] as const)
+      expect(tokenKind(name), name).toBe('length');
+    expect(tokenKind('pane-title-color')).toBe('color');
     expect(tokenKind('font-scale')).toBe('number');
     expect(tokenKind('font-sans')).toBe('font-family');
     expect(tokenKind('shadow-menu')).toBe('shadow');

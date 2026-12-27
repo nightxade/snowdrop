@@ -77,10 +77,14 @@ const isIdentChar = (ch: string) => /^[\w-]$/u.test(ch) || ch.charCodeAt(0) >= 0
 const isSpace = (ch: string) =>
   ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
 
+const isNewline = (ch: string) => ch === '\n' || ch === '\r' || ch === '\f';
+/** Does the backslash at `i` start an escape? Not before a newline, nor at the very end. */
+const startsEscape = (css: string, i: number) =>
+  css.charAt(i) === '\\' && css.charAt(i + 1) !== '' && !isNewline(css.charAt(i + 1));
+
 /** End (exclusive) of the escape starting at the backslash at `i`. */
 function escapeEnd(css: string, i: number): number {
   const next = css.charAt(i + 1);
-  if (next === '' || next === '\n') return i + 1;
   if (!HEX.test(next)) return i + 2;
   let j = i + 1;
   while (j < css.length && j - i - 1 < 6 && HEX.test(css.charAt(j))) j++;
@@ -92,8 +96,7 @@ function identEnd(css: string, i: number): number {
   let j = i;
   while (j < css.length) {
     const ch = css.charAt(j);
-    if (ch === '\\' && css.charAt(j + 1) !== '\n' && css.charAt(j + 1) !== '')
-      j = escapeEnd(css, j);
+    if (startsEscape(css, j)) j = escapeEnd(css, j);
     else if (isIdentChar(ch)) j++;
     else break;
   }
@@ -114,8 +117,10 @@ function tokenise(css: string): Token[] {
       out.push({ kind: 'comment', text: '', start, end: i });
     } else if (ch === '"' || ch === "'") {
       i++;
-      while (i < css.length && css.charAt(i) !== ch && css.charAt(i) !== '\n') {
-        i += css.charAt(i) === '\\' ? 2 : 1;
+      while (i < css.length && css.charAt(i) !== ch && !isNewline(css.charAt(i))) {
+        // An escaped CRLF is one newline.
+        if (css.startsWith('\\\r\n', i)) i += 3;
+        else i += css.charAt(i) === '\\' ? 2 : 1;
       }
       const raw = css.slice(start + 1, Math.min(i, css.length));
       // The closing quote belongs to the token; an unescaped newline does not.
@@ -130,7 +135,7 @@ function tokenise(css: string): Token[] {
         start,
         end: i,
       });
-    } else if (isIdentChar(ch) || (ch === '\\' && css.charAt(i + 1) !== '\n')) {
+    } else if (isIdentChar(ch) || startsEscape(css, i)) {
       i = identEnd(css, i);
       const name = cssUnescape(css.slice(start, i)).toLowerCase();
       if (css.charAt(i) !== '(') {

@@ -11,7 +11,9 @@ export type TokenKind =
   'color' | 'length' | 'number' | 'font-family' | 'shadow' | 'easing' | 'duration';
 
 export function tokenKind(name: TokenName): TokenKind {
-  if (/^(space-|radius-)|-(width|height|size)$|^font-size-|^tracking-/u.test(name)) return 'length';
+  if (/^(space-|radius-)|-(width|height|size|radius)$|^font-size-|^tracking-/u.test(name))
+    return 'length';
+  if (/^tui-(gap|pad-|row)/u.test(name)) return 'length';
   if (/^(font-scale|tui-type-scale|saturation|zoom|line-height-|font-weight-)/u.test(name))
     return 'number';
   if (name.startsWith('font-')) return 'font-family';
