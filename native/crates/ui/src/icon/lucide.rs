@@ -7,6 +7,7 @@ pub(super) const ARROW_LEFT: &str = "M12 19l-7-7 7-7M19 12H5";
 pub(super) const ARROW_UP: &str = "M5 12l7-7 7 7M12 19V5";
 pub(super) const AT_SIGN: &str =
     "M8 12a4 4 0 0 1 8 0a4 4 0 0 1 -8 0zM16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8";
+pub(super) const AUDIO_LINES: &str = "M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3";
 pub(super) const BADGE_CHECK: &str = "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76ZM16 9l-5.5 5.5L8 12";
 pub(super) const BAN: &str = "M2 12a10 10 0 0 1 20 0a10 10 0 0 1 -20 0zM4.929 4.929 19.07 19.071";
 pub(super) const BELL: &str = "M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326";
@@ -57,6 +58,8 @@ pub(super) const MESSAGE_SQUARE: &str = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.
 pub(super) const MESSAGE_SQUARE_DOT: &str = "M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7M16 6a3 3 0 0 1 6 0a3 3 0 0 1 -6 0z";
 pub(super) const MESSAGE_SQUARE_TEXT: &str = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM7 11h10M7 15h6M7 7h8";
 pub(super) const MIC: &str = "M12 19v3M19 10v2a7 7 0 0 1-14 0v-2M12 2h0a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z";
+pub(super) const MUSIC: &str =
+    "M9 18V5l12-2v13M3 18a3 3 0 0 1 6 0a3 3 0 0 1 -6 0zM15 16a3 3 0 0 1 6 0a3 3 0 0 1 -6 0z";
 pub(super) const PAUSE: &str = "M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1zM6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z";
 pub(super) const PEN_LINE: &str = "M13 21h8M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z";
 pub(super) const PENCIL: &str = "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4";

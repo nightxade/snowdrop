@@ -272,8 +272,16 @@ async fn receive(app: &Snowdrop, title: &str, messages: impl IntoIterator<Item =
         let at = START - 60_000 * (10 - minute);
         let mut message = Message::new(chat.clone(), from.clone(), at);
         message.attachments = files;
-        app.stores.messages.update(|m| m.append_live(message));
+        keep(app, message).await;
     }
+}
+
+/// Has a message in the history and in the chat.
+async fn keep(app: &Snowdrop, message: Message) {
+    let archive = &app.app().archive;
+    let kept = archive.run(move |history| history.upsert(message, |_, new| new));
+    let message = kept.await.expect("it is stored").message;
+    app.stores.messages.update(|m| m.append_live(message));
 }
 
 /// A sticker of a pack the user does not have, one that can't be had, and two links with cards.
@@ -316,7 +324,7 @@ async fn receive_cards(app: &Snowdrop, title: &str) {
     ];
     app.history.ensure_loaded(&chat).await;
     for message in messages {
-        app.stores.messages.update(|m| m.append_live(message));
+        keep(app, message).await;
     }
 }
 
@@ -468,6 +476,10 @@ async fn prepare(app: &Snowdrop) {
     }
     if is_asked_for("voice") {
         receive_voice(app).await;
+    }
+    if is_asked_for("album") {
+        let shades = (0..90_u8).map(|at| vec![picture(&format!("album{at}"), (60, 60), at * 2)]);
+        receive(app, "Lucía", shades).await;
     }
     if is_asked_for("poll") {
         ask(app).await;

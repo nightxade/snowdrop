@@ -75,11 +75,12 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       `crates/ui/src/chat/foot`).
       The header tells about the chat and lists its pins and the user's mentions (`crates/view/src/{header,found}.rs`).
       The members of a group and the card of a person are `crates/view/src/{members,profile}.rs`.
+      What was shared in a chat is `crates/view/src/gallery.rs` and `crates/ui/src/chat/gallery/`.
       Files are chosen, pasted or dropped, and wait above the text.
       Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
-      Missing: a video over the whole screen, pictures of custom emoji, the header's button for the gallery (they come with those), gliding to where a jump goes.
+      Missing: a video over the whole screen, pictures of custom emoji, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the

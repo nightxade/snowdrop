@@ -110,6 +110,8 @@ impl Context {
             Choice::RecordVoice => {
                 self.on_composer(Composer::record);
             }
+            Choice::ShowGallery => self.side.update(|side| *side = chat::Side::Gallery),
+            Choice::Own(_) => log::error!("an entry of a menu was left undone"),
             Choice::ShowProfile(who) => self.members.show_profile(who),
             Choice::PickReaction(message) => {
                 if let Some(rows) = self.chat.rows() {

@@ -22,7 +22,7 @@ use snowdrop_domain::{ConversationId, Message, MessageId};
 
 pub use snowdrop_domain::gallery::GalleryKind;
 
-use crate::files::{Attached, is_held};
+use crate::files::{Attached, Frame, is_held, is_media};
 use crate::look::Look;
 use crate::message::clock_of;
 use crate::preview::shown_host;
@@ -186,6 +186,23 @@ impl Shared {
         ];
         let words: Vec<String> = words.into_iter().flatten().collect();
         words.join(" · ")
+    }
+}
+
+impl SharedThen {
+    /// Those of `all` that the viewer can show, in their order.
+    pub fn frames(all: &[Self]) -> Vec<Frame> {
+        let items = all.iter().flat_map(|then| &then.items);
+        let frame = |shared: &Shared| match &shared.what {
+            SharedWhat::File { all, file } if is_media(file) => Some(Frame {
+                key: shared.key.clone(),
+                all: Rc::clone(all),
+                file: file.clone(),
+                caption: format!("{} · {}", shared.author, shared.when),
+            }),
+            _ => None,
+        };
+        items.filter_map(frame).collect()
     }
 }
 

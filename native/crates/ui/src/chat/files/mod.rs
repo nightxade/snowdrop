@@ -54,14 +54,14 @@ impl Settled {
 }
 
 /// Whether something in there has the focus.
-fn has_focus(root: &gtk::Box) -> bool {
+pub fn has_focus(root: &gtk::Box) -> bool {
     let window = root.root().and_downcast::<gtk::Window>();
     let focus = window.and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
     // One that is hidden may still have it for now.
     focus.is_some_and(|focus| focus.is_ancestor(root) && focus.is_mapped())
 }
 
-const fn offer_icon(offer: Offer) -> Shape {
+pub const fn offer_icon(offer: Offer) -> Shape {
     match offer {
         Offer::Download => Shape::Download,
         Offer::Retry => Shape::RotateCw,

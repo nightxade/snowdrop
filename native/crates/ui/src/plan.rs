@@ -10,6 +10,9 @@ const WIDTH: f64 = 400.0;
 const TWO: f64 = 200.0;
 const MORE: f64 = 300.0;
 const GAP: f64 = 4.0;
+/// The least a square is wide, and what is between two.
+const SQUARE: f64 = 96.0;
+const BETWEEN: f64 = 2.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Plan {
@@ -23,6 +26,8 @@ pub enum Plan {
     Alone(u32, u32),
     /// Up to four pictures.
     Grid(usize),
+    /// This many small squares, as many beside each other as there is room for.
+    Squares(usize),
     /// A picture of this size in the middle of whatever place there is.
     Within(u32, u32),
 }
@@ -32,8 +37,24 @@ impl Plan {
         match self {
             Self::Alone(width, _) | Self::Card(width) => f64::from(width),
             Self::Grid(_) => WIDTH,
+            Self::Squares(_) => SQUARE,
             Self::Nothing | Self::Own | Self::Within(..) => 0.0,
         }
+    }
+
+    /// How many squares are beside each other, and how wide each is.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a few"
+    )]
+    fn squares(width: f64, scale: f64) -> (usize, f64) {
+        let gap = BETWEEN * scale;
+        let beside = ((width + gap) / (SQUARE * scale + gap)).floor().max(1.0);
+        (
+            beside as usize,
+            ((width - gap * (beside - 1.0)) / beside).max(0.0),
+        )
     }
 
     /// The height at this width, where the plan decides it.
@@ -42,6 +63,12 @@ impl Plan {
             Self::Nothing | Self::Own | Self::Card(_) => None,
             Self::Alone(wide, high) => Some(width * f64::from(high) / f64::from(wide)),
             Self::Within(..) => Some(0.0),
+            Self::Squares(count) => {
+                let (beside, side) = Self::squares(width, scale);
+                #[allow(clippy::cast_precision_loss, reason = "a few rows")]
+                let rows = count.div_ceil(beside) as f64;
+                Some((rows * (side + BETWEEN * scale) - BETWEEN * scale).max(0.0))
+            }
             Self::Grid(2) => Some(TWO * scale),
             Self::Grid(_) => Some(MORE * scale),
         }
@@ -67,6 +94,14 @@ impl Plan {
             }
             Self::Nothing | Self::Own | Self::Card(_) | Self::Alone(..) | Self::Grid(0 | 1) => {
                 vec![place(0.0, 0.0, width, height)]
+            }
+            Self::Squares(count) => {
+                let (beside, side) = Self::squares(width, scale);
+                let step = side + BETWEEN * scale;
+                #[allow(clippy::cast_precision_loss, reason = "a few rows")]
+                let at = |at: usize| (step * (at % beside) as f64, step * (at / beside) as f64);
+                let places = (0..count).map(at);
+                places.map(|(x, y)| place(x, y, side, side)).collect()
             }
             Self::Grid(2) => [0.0, w + gap].map(|x| place(x, 0.0, w, height)).to_vec(),
             Self::Grid(3) => {
@@ -170,13 +205,15 @@ mod imp {
                         children(parent).map(|c| c.measure(orientation, -1).0).max()
                     }
                     // A picture gets by with any place.
-                    Plan::Nothing | Plan::Alone(..) | Plan::Grid(_) | Plan::Within(..) => None,
+                    _ => None,
                 };
                 let least = least.unwrap_or(0);
                 return (least, natural.max(least), -1, -1);
             }
             // There may be more room than it takes.
-            let width = if for_size < 0 {
+            let width = if matches!(plan, Plan::Squares(_)) && for_size >= 0 {
+                for_size
+            } else if for_size < 0 {
                 natural
             } else {
                 for_size.min(natural)
@@ -189,7 +226,7 @@ mod imp {
             });
             let height = height.unwrap_or(0);
             // A picture is as low as its place is narrow, and that is not said here.
-            let any = for_size < 0 && matches!(plan, Plan::Alone(..));
+            let any = for_size < 0 && matches!(plan, Plan::Alone(..) | Plan::Squares(_));
             (if any { 0 } else { height }, height, -1, -1)
         }
 
@@ -231,6 +268,16 @@ mod tests {
             [(0, 0, 400, 200)]
         );
         assert_eq!(placed(Plan::Alone(400, 200), 100.0, 1.0), [(0, 0, 100, 50)]);
+    }
+
+    #[test]
+    fn squares_fill_the_width() {
+        let shown = placed(Plan::Squares(5), 340.0, 1.0);
+        assert_eq!(shown[..2], [(0, 0, 112, 112), (114, 0, 112, 112)]);
+        assert_eq!(shown[3], (0, 114, 112, 112));
+        assert_eq!(Plan::Squares(5).height(340.0, 1.0), Some(226.0));
+        assert_eq!(Plan::Squares(0).height(340.0, 1.0), Some(0.0));
+        assert_eq!(placed(Plan::Squares(2), 50.0, 1.0)[1], (0, 52, 50, 50));
     }
 
     #[test]

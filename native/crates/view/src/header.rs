@@ -50,6 +50,7 @@ pub struct Details {
     pub timer: String,
     /// What is special about it, and what of it.
     pub note: Option<(&'static str, &'static str)>,
+    pub shared: Item,
     pub safety: Option<Item>,
     /// Only what the user may change.
     pub settings: Vec<Setting>,
@@ -155,6 +156,7 @@ impl Details {
             } else {
                 only_admins.then_some(("Who can send messages", "Only admins"))
             },
+            shared: Item::new("Media, files & links", Choice::ShowGallery).icon(Glyph::Images),
             safety: other.filter(|_| app.identities.available()).map(|peer| {
                 Item::open("View safety number", Modal::SafetyNumber(peer.clone()))
                     .icon(Glyph::ShieldCheck)

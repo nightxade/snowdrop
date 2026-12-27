@@ -28,7 +28,11 @@ pub struct Menu {
     label: String,
     pub entries: Vec<Entry>,
     closed: Option<Box<dyn Fn()>>,
+    own: Own,
 }
+
+/// Does what the entries stand for that are known only to what the menu was opened on.
+type Own = Option<Rc<dyn Fn(usize)>>;
 
 impl Menu {
     pub fn new(label: impl Into<String>, entries: Vec<Entry>) -> Self {
@@ -36,6 +40,15 @@ impl Menu {
             label: label.into(),
             entries,
             closed: None,
+            own: None,
+        }
+    }
+
+    /// Has `f` do the entries that are [`Choice::Own`].
+    pub fn doing(self, f: impl Fn(usize) + 'static) -> Self {
+        Self {
+            own: Some(Rc::new(f)),
+            ..self
         }
     }
 
@@ -144,7 +157,7 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
     if menu.entries.is_empty() {
         return;
     }
-    let level = Level::new(context, &window, &menu.label, menu.entries, None);
+    let level = Level::new(context, &window, &menu.label, menu.entries, &menu.own, None);
     let (closed, keep) = (menu.closed, Rc::clone(&level));
     let is_open = popover::open(&level.popover, context, from, at, move || {
         if let Some(closed) = closed {
@@ -176,6 +189,7 @@ struct Level {
     popover: gtk::Popover,
     list: gtk::Box,
     lines: Vec<Line>,
+    own: Own,
     parent: Option<Weak<Level>>,
     /// The entry whose submenu is open.
     opened: Cell<Option<usize>>,
@@ -197,6 +211,7 @@ impl Level {
         window: &gtk::Window,
         label: &str,
         entries: Vec<Entry>,
+        does: &Own,
         parent: Option<Weak<Self>>,
     ) -> Rc<Self> {
         let list = gtk::Box::builder()
@@ -250,7 +265,7 @@ impl Level {
                         button.set_sensitive(!menu.disabled);
                         let own = Weak::clone(this);
                         let submenu =
-                            Self::new(context, window, menu.label, menu.entries, Some(own));
+                            Self::new(context, window, menu.label, menu.entries, does, Some(own));
                         submenu.hang_on(&button);
                         let (this, at) = (Weak::clone(this), lines.len());
                         button.connect_clicked(move |_| {
@@ -275,6 +290,7 @@ impl Level {
                 popover,
                 list,
                 lines,
+                own: does.clone(),
                 parent,
                 opened: Cell::new(None),
                 resting: RefCell::default(),
@@ -455,8 +471,12 @@ fn choose(level: &Weak<Level>, choice: &Choice) {
     let Some(level) = level.upgrade() else { return };
     let context = level.context.clone();
     // First: the focus goes back to where it was, and what is done may take it on from there.
+    let own = level.own.clone();
     level.close_all();
-    context.choose(choice);
+    match (choice, own) {
+        (Choice::Own(at), Some(own)) => own(*at),
+        _ => context.choose(choice),
+    }
 }
 
 fn follow_pointer(button: &gtk::Button, level: &Weak<Level>, at: usize) {
@@ -558,6 +578,7 @@ pub const fn shape_of(glyph: Glyph) -> Shape {
         Glyph::ChartBar => Shape::ChartBar,
         Glyph::Mic => Shape::Mic,
         Glyph::Check => Shape::Check,
+        Glyph::Images => Shape::Images,
         Glyph::ChevronsDownUp => Shape::ChevronsDownUp,
         Glyph::ChevronsUpDown => Shape::ChevronsUpDown,
         Glyph::CircleSlash => Shape::CircleSlash,

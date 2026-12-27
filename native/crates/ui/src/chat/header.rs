@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
-use snowdrop_core::commands::core_ids as ids;
+use snowdrop_core::commands::{core_ids as ids, navigation_ids as navigation};
 use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust};
@@ -40,6 +40,7 @@ struct Inner {
     timer_text: gtk::Label,
     pins: gtk::Button,
     members: gtk::Button,
+    gallery: gtk::Button,
     search: gtk::Button,
     actions: gtk::Box,
     root: gtk::Box,
@@ -77,6 +78,10 @@ fn timer_chip() -> (gtk::Box, gtk::Label) {
 }
 
 impl Header {
+    pub fn gallery(&self) -> &gtk::Button {
+        &self.inner.gallery
+    }
+
     /// The button that shows the members and hides them.
     pub fn members(&self) -> &gtk::Button {
         &self.inner.members
@@ -118,6 +123,22 @@ impl Header {
             members.set_tooltip_text(Some(&tooltip));
             members.mark("active", *open);
         });
+        let gallery = inner.gallery.clone();
+        let with = context.clone();
+        let media = context.side.watch(
+            |side| *side == Side::Gallery,
+            move |open| {
+                let label = if *open {
+                    "Hide media, files & links"
+                } else {
+                    "Media, files & links"
+                };
+                name(&gallery, label);
+                let tooltip = with_keys(&with, label, navigation::TOGGLE_GALLERY);
+                gallery.set_tooltip_text(Some(&tooltip));
+                gallery.mark("active", *open);
+            },
+        );
         let search = inner.search.clone();
         let with = context.clone();
         let side = context.side.watch(
@@ -137,6 +158,7 @@ impl Header {
         let watching = vec![
             selected,
             list,
+            media,
             side,
             stores.conversations.subscribe(soon()),
             stores.contacts.subscribe(soon()),
@@ -206,6 +228,10 @@ impl Inner {
         members.hook("member-toggle");
         let with = context.clone();
         members.connect_clicked(move |_| with.execute(ids::TOGGLE_MEMBER_LIST));
+        let gallery = icon_button(Shape::Images, "", "");
+        gallery.hook("gallery-toggle");
+        let with = context.clone();
+        gallery.connect_clicked(move |_| with.execute(navigation::TOGGLE_GALLERY));
         let search = icon_button(Shape::Search, "", "");
         search.hook("search-toggle");
         let with = context.clone();
@@ -218,6 +244,7 @@ impl Inner {
             timer.upcast_ref::<gtk::Widget>(),
             pins.upcast_ref(),
             members.upcast_ref(),
+            gallery.upcast_ref(),
             search.upcast_ref(),
             mentions.upcast_ref(),
         ] {
@@ -241,6 +268,7 @@ impl Inner {
             timer_text,
             pins,
             members,
+            gallery,
             search,
             actions,
             root,

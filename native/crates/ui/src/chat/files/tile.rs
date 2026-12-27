@@ -1,23 +1,21 @@
 //! A picture or a video in a message, or what stands in its place.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use gtk::glib;
 use gtk::prelude::*;
-use snowdrop_core::backend::Media;
 use snowdrop_domain::attachments::{AttachmentKind, attachment_kind};
 use snowdrop_domain::message::Attachment;
 use snowdrop_pictures::Room;
-use snowdrop_player::first_picture;
 use snowdrop_view::{Attached, File, FileState, Offer, fitted};
 
+use super::super::still::Still;
 use super::{Settled, offer_icon};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
 use crate::parts::name;
-use crate::picture::{Picture, SPARE};
+use crate::picture::SPARE;
 use crate::style::Mark;
 
 /// One place in the grid.
@@ -40,14 +38,10 @@ struct Inner {
     says: gtk::Label,
     offer: gtk::Button,
     open: gtk::Button,
-    picture: Picture,
-    /// Until there is a picture of the video.
-    still: RefCell<Option<glib::JoinHandle<()>>>,
+    still: Still,
     more: gtk::Label,
     is_video: bool,
     place: RefCell<Place>,
-    /// What the picture was made from, so that it is not made again.
-    shows: Cell<Option<*const u8>>,
     file: RefCell<Option<File>>,
     settled: Settled,
 }
@@ -88,9 +82,9 @@ impl Tile {
         } else {
             gtk::ContentFit::Cover
         };
-        let picture = Picture::new(fit);
+        let still = Still::new(fit, is_video);
         let more = gtk::Label::builder().css_classes(["media-more"]).build();
-        let layers = gtk::Overlay::builder().child(&picture.root).build();
+        let layers = gtk::Overlay::builder().child(still.root()).build();
         if is_video {
             let play = gtk::Box::builder()
                 .css_classes(["media-play"])
@@ -121,12 +115,10 @@ impl Tile {
             says,
             offer,
             open,
-            picture,
-            still: RefCell::default(),
+            still,
             more,
             is_video,
             place: RefCell::new(place.clone()),
-            shows: Cell::default(),
             file: RefCell::default(),
             settled,
         });
@@ -182,25 +174,21 @@ impl Inner {
                 more => format!(", and {more} more"),
             };
             name(&self.open, &format!("Open {title}{and_more}"));
-            let shows = Some(media.bytes.as_ptr());
-            if self.shows.replace(shows) != shows {
-                if self.is_video {
-                    self.look_into(media);
-                } else {
-                    let this = Rc::downgrade(self);
-                    self.picture.show(media, self.room(&place), move |size| {
-                        if let (None, Some(this)) = (size, this.upgrade()) {
-                            this.is_unreadable();
-                        }
-                    });
+            let this = Rc::downgrade(self);
+            let is_new = self.still.show(media, self.room(&place), move |is_seen| {
+                let Some(this) = this.upgrade() else { return };
+                this.root.mark("blank", false);
+                if let (false, Some(file)) = (is_seen, &*this.file.borrow()) {
+                    file.is_unreadable();
                 }
+            });
+            if is_new {
+                self.root.mark("blank", self.is_video);
             }
             return;
         }
-        self.shows.take();
-        self.stop_looking();
         self.root.mark("blank", false);
-        self.picture.clear();
+        self.still.clear();
         let offer = file.offer();
         let says = file.tile(pending);
         let look = match state {
@@ -235,42 +223,6 @@ impl Inner {
         }
     }
 
-    /// Shows the first picture of a video.
-    fn look_into(self: &Rc<Self>, media: Media) {
-        self.root.mark("blank", true);
-        let this = Rc::downgrade(self);
-        let work = async move {
-            let found = match first_picture(media.bytes).await {
-                Ok(found) => found,
-                Err(error) => {
-                    log::error!("{error}");
-                    None
-                }
-            };
-            let Some(this) = this.upgrade() else { return };
-            this.root.mark("blank", false);
-            match found {
-                Some(picture) => this.picture.root.set_paintable(Some(&picture)),
-                None => this.is_unreadable(),
-            }
-        };
-        self.stop_looking();
-        self.still.replace(Some(glib::spawn_future_local(work)));
-    }
-
-    fn stop_looking(&self) {
-        if let Some(work) = self.still.take() {
-            work.abort();
-        }
-    }
-
-    fn is_unreadable(&self) {
-        self.shows.take();
-        if let Some(file) = &*self.file.borrow() {
-            file.is_unreadable();
-        }
-    }
-
     fn room(&self, place: &Place) -> Room {
         let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
         if place.alone {
@@ -280,12 +232,6 @@ impl Inner {
             // The largest place there is, the first of three.
             Room::Over(267 * screen, 300 * screen)
         }
-    }
-}
-
-impl Drop for Inner {
-    fn drop(&mut self) {
-        self.stop_looking();
     }
 }
 

@@ -1,6 +1,6 @@
 //! The card of a link in a message. It opens what the text already shows, and nothing else.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -9,10 +9,11 @@ use snowdrop_view::{Attached, File, FileState, MessageRow, Preview, PreviewPictu
 
 use super::Here;
 use super::files::Settled;
+use super::still::Still;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::parts::name;
-use crate::picture::{Picture, SPARE};
+use crate::picture::SPARE;
 use crate::plan::{Plan, Planned};
 use crate::style::Mark;
 
@@ -154,10 +155,8 @@ pub struct Banner(Rc<Inner>);
 
 struct Inner {
     root: gtk::Box,
-    picture: Picture,
+    still: Still,
     size: (u32, u32),
-    /// What the picture was made from, so that it is not made again.
-    shows: Cell<Option<*const u8>>,
     file: RefCell<Option<File>>,
 }
 
@@ -166,13 +165,12 @@ impl Banner {
         let (root, plan) = Planned::parent(class);
         root.set_overflow(gtk::Overflow::Hidden);
         plan.set_plan(Plan::Alone(size.0, size.1), context.scale());
-        let picture = Picture::new(gtk::ContentFit::Cover);
-        root.append(&picture.root);
+        let still = Still::new(gtk::ContentFit::Cover, false);
+        root.append(still.root());
         let inner = Rc::new(Inner {
             root,
-            picture,
+            still,
             size,
-            shows: Cell::default(),
             file: RefCell::default(),
         });
         let changed = Rc::downgrade(&inner);
@@ -195,19 +193,14 @@ impl Inner {
     fn draw(self: &Rc<Self>) {
         let media = self.file.borrow().as_ref().map(File::state);
         let Some(FileState::Ready(media)) = media else {
-            self.shows.take();
-            self.picture.clear();
+            self.still.clear();
             return;
         };
-        let shows = Some(media.bytes.as_ptr());
-        if self.shows.replace(shows) == shows {
-            return;
-        }
         let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
         let room = Room::Over(self.size.0 * screen, self.size.1 * screen);
         let this = Rc::downgrade(self);
-        self.picture.show(media, room, move |size| {
-            if let (None, Some(this)) = (size, this.upgrade())
+        self.still.show(media, room, move |is_seen| {
+            if let (false, Some(this)) = (is_seen, this.upgrade())
                 && let Some(file) = &*this.file.borrow()
             {
                 file.is_unreadable();

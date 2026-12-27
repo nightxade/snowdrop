@@ -27,6 +27,7 @@ pub enum Side {
     #[default]
     Nothing,
     Search,
+    Gallery,
 }
 
 impl Side {
@@ -432,7 +433,7 @@ impl Panel {
 }
 
 /// A paragraph as wide as the panel.
-fn says(text: &str, class: &str) -> gtk::Label {
+pub fn says(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder()
         .css_classes([class])
         .label(text)

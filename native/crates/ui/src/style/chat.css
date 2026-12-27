@@ -2213,3 +2213,201 @@ button.link-card:hover {
   color: var(--snowdrop-text-faint);
   font-size: var(--snowdrop-font-size-sm);
 }
+
+/* What was shared in the chat. */
+
+.gallery {
+  min-width: 360px;
+  border-left: 1px solid var(--snowdrop-border);
+  background: var(--snowdrop-bg-sidebar);
+}
+
+.gallery-head {
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-3) var(--snowdrop-space-3)
+    var(--snowdrop-space-4);
+  gap: var(--snowdrop-space-2);
+}
+
+.gallery-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.gallery-tabs {
+  padding: 0 var(--snowdrop-space-3) var(--snowdrop-space-3);
+  border-bottom: 1px solid var(--snowdrop-border);
+  gap: var(--snowdrop-space-1);
+}
+
+.gallery-tab {
+  padding: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.gallery-tab:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text);
+}
+
+.gallery-tab[data-active] {
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+}
+
+.gallery-body,
+.gallery-coming {
+  padding: var(--snowdrop-space-4);
+}
+
+.gallery-coming {
+  gap: var(--snowdrop-space-3);
+}
+
+.gallery-blank {
+  min-height: 48px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-active);
+}
+
+.gallery-sections {
+  gap: var(--snowdrop-space-5);
+}
+
+.gallery-section {
+  gap: var(--snowdrop-space-2);
+}
+
+.gallery-heading {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.gallery-square {
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+}
+
+.gallery-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.gallery-status {
+  padding: var(--snowdrop-space-2);
+  font-size: var(--snowdrop-font-size-xs);
+  gap: var(--snowdrop-space-1);
+}
+
+.gallery-status [data-spinning],
+.gallery-pending [data-spinning] {
+  animation: spin 1s linear infinite;
+}
+
+.gallery-play {
+  min-width: 24px;
+  min-height: 24px;
+  margin: var(--snowdrop-space-1);
+  border-radius: var(--snowdrop-radius-full);
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+}
+
+.gallery-jump {
+  margin: var(--snowdrop-space-1);
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.gallery-jump:hover:not(:disabled) {
+  background: rgb(0 0 0 / 80%);
+  color: #fff;
+}
+
+.gallery-square:hover .gallery-jump,
+.gallery-square:focus-within .gallery-jump {
+  opacity: 1;
+}
+
+.gallery-row {
+  padding: var(--snowdrop-space-2) 0;
+  border-bottom: 1px solid var(--snowdrop-border);
+  gap: var(--snowdrop-space-1);
+}
+
+.gallery-row:last-child {
+  border-bottom: 0;
+}
+
+.gallery-line {
+  gap: var(--snowdrop-space-3);
+}
+
+.gallery-leading {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+}
+
+.gallery-name {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.gallery-url,
+.gallery-meta {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.gallery-url {
+  text-decoration: underline;
+}
+
+.gallery-url:hover {
+  color: var(--snowdrop-accent-text);
+}
+
+.gallery-below {
+  margin-left: calc(40px + var(--snowdrop-space-3));
+}
+
+.gallery-pending {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+  gap: var(--snowdrop-space-1);
+}
+
+.gallery-offer {
+  padding: var(--snowdrop-space-1) var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-accent-text);
+}
+
+.gallery-offer .line {
+  gap: var(--snowdrop-space-1);
+}
+
+.gallery-offer:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.gallery-more {
+  min-height: 48px;
+  margin-top: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  gap: var(--snowdrop-space-3);
+}

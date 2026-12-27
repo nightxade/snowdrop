@@ -724,3 +724,18 @@ fn the_viewer_goes_from_message_to_message() {
     // Nothing takes the place of the one that is deleted.
     assert!(!viewer.follow(run(&[c])));
 }
+
+#[test]
+fn in_the_gallery_nothing_else_is_taken_for_one_that_is_deleted() {
+    let mut here = Here::new();
+    here.backend.attachment.always(Ok(Some(some_bytes())));
+    let sending = Attached {
+        pending: true,
+        ..attached(6, [picture("mine")])
+    };
+    let other = attached(5, [picture("other")]);
+    let all = run(&[sending, other.clone()]);
+    let viewer = Viewer::new(&here.files, all, "m6", OnceGone::Nothing, || {});
+    here.time.settle();
+    assert!(!viewer.follow(run(&[other])));
+}

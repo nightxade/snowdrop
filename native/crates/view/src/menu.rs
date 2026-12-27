@@ -89,6 +89,10 @@ pub enum Choice {
     PickFiles,
     WritePoll,
     RecordVoice,
+    /// Shows what was shared in the open chat.
+    ShowGallery,
+    /// Known only to what the menu was opened on, which has it done by its number.
+    Own(usize),
     /// Shows the card of someone in the open group.
     ShowProfile(ContactId),
 }
@@ -117,6 +121,7 @@ pub enum Glyph {
     Forward,
     Hash,
     IdCard,
+    Images,
     Info,
     Key,
     Link,
@@ -198,6 +203,12 @@ fn submenu(label: &'static str, icon: Glyph, entries: Vec<Entry>) -> Submenu {
         disabled: false,
         entries,
     }
+}
+
+/// For a picture in the gallery: what a press on it does, and then the way to its message.
+pub fn shared_menu(press: String) -> Vec<Entry> {
+    let there = Item::new("Go to message", Choice::Own(1)).icon(Glyph::MessageSquare);
+    vec![Item::new(press, Choice::Own(0)).into(), there.into()]
 }
 
 /// Everything that goes with a message and isn't its text.

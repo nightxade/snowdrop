@@ -9,6 +9,7 @@ mod empty;
 mod files;
 mod foot;
 mod found;
+mod gallery;
 mod header;
 mod lines;
 mod members;
@@ -22,6 +23,7 @@ mod reactions;
 mod search;
 mod start;
 mod sticker;
+mod still;
 mod text;
 mod writing;
 
@@ -117,6 +119,7 @@ pub struct Chat {
     _header: Header,
     _members: Panel,
     _search: search::Slot,
+    _gallery: gallery::Slot,
     _playing: NowPlaying,
     _watching: Subscription,
 }
@@ -155,9 +158,11 @@ impl Chat {
         dropping::take_files(&area, context);
         let members = Panel::new(context, header.members());
         let search = search::Slot::new(context);
+        let gallery = gallery::Slot::new(context, header.gallery());
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&area);
         body.append(&search.root);
+        body.append(&gallery.root);
         body.append(&members.root);
         root.append(&body);
         let (with, inside, shown) = (context.clone(), column, Rc::clone(&open));
@@ -193,6 +198,7 @@ impl Chat {
             _header: header,
             _members: members,
             _search: search,
+            _gallery: gallery,
             _playing: playing,
             _watching: watching,
         }
@@ -267,6 +273,7 @@ impl Chat {
             commands.register(mark, "core")?,
             commands.register(search_command(context), "core")?,
             commands.register(open_search_command(context), "core")?,
+            commands.register(gallery_command(context), "core")?,
         ])
     }
 
@@ -293,6 +300,21 @@ fn search_command(context: &Context) -> Command {
         ..Command::new(id, "Search in conversation", move || {
             side.update(|side| *side = side.or_nothing(Side::Search));
         })
+    };
+    command.when(move || stores.ui.get().selected().is_some())
+}
+
+fn gallery_command(context: &Context) -> Command {
+    let (side, stores) = (context.side.clone(), context.app.stores.clone());
+    let command = Command {
+        category: Some("Conversation"),
+        ..Command::new(
+            navigation::TOGGLE_GALLERY,
+            "Media, files & links",
+            move || {
+                side.update(|side| *side = side.or_nothing(Side::Gallery));
+            },
+        )
     };
     command.when(move || stores.ui.get().selected().is_some())
 }

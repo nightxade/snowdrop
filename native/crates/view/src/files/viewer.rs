@@ -44,7 +44,7 @@ impl Frame {
         all.media().enumerate().map(frame).collect()
     }
 
-    /// Whether `now` is this one once its message went out.
+    /// Whether `now`, of the same message, is this one once that went out.
     fn is_sent_as(&self, now: &Self) -> bool {
         let place = |frame: &Self| {
             let mut files = frame.all.files.iter();
@@ -184,6 +184,9 @@ impl Viewer {
             }
             return true;
         }
+        if self.once_gone == OnceGone::Nothing {
+            return false;
+        }
         if let Some((at, frame)) = find(&|frame| was.is_sent_as(frame)) {
             self.at.set(at);
             if let Some(file) = &*self.file.borrow() {
@@ -194,9 +197,6 @@ impl Viewer {
         let Some(last) = self.count().checked_sub(1) else {
             return false;
         };
-        if self.once_gone == OnceGone::Nothing {
-            return false;
-        }
         self.at.set(self.at.get().min(last));
         self.fetch();
         true

@@ -28,3 +28,16 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
+
+# Without it, encrypting one picture takes a test half a second.
+[profile.dev.package.snowdrop-crypto]
+opt-level = 3
+
+[profile.dev.package."chacha20@0.9.1"]
+opt-level = 3
+
+[profile.dev.package.poly1305]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3

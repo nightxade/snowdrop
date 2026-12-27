@@ -164,11 +164,14 @@ impl About {
         }
         self.root.append(&facts);
 
+        let shared = column("about-list");
+        shared.set_accessible_role(gtk::AccessibleRole::Group);
+        name(&shared, "Shared in this conversation");
+        shared.append(&self.entry(&now.shared, None));
         if let Some(safety) = &now.safety {
-            let shared = column("about-list");
             shared.append(&self.entry(safety, None));
-            self.root.append(&shared);
         }
+        self.root.append(&shared);
         if !now.settings.is_empty() {
             let settings = column("about-list");
             settings.set_accessible_role(gtk::AccessibleRole::Group);

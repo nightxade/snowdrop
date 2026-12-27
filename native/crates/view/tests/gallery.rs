@@ -146,6 +146,15 @@ fn pictures_are_together_by_when_they_came_newest_first() {
     );
     assert_eq!(more, More::None);
     assert_eq!(items(&gallery)[0].message, photo(5, 0).id);
+    // The viewer goes the same way.
+    let frames = SharedThen::frames(&then);
+    let steps: Vec<_> = frames.iter().map(|frame| &frame.key).collect();
+    let shown = items(&gallery);
+    assert_eq!(
+        steps,
+        shown.iter().map(|item| &item.key).collect::<Vec<_>>()
+    );
+    assert!(frames[2].caption.starts_with("Bo Lind · Yesterday"));
 }
 
 #[test]
