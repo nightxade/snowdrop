@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, picture, texts};
+use common::{demo, demo_with, nth, picture, texts};
 use snowdrop_journey::{Display, Key, Modifiers, Node};
 
 const HEADING: &str = ".shortcut-heading";
@@ -19,7 +19,7 @@ fn it_opens_by_its_keys_and_is_scrolled_with_the_keyboard() {
     assert!(texts(&before).ends_with(&["Lists"]));
     picture(&mut app, "shortcuts.png");
     display.key(Key::DOWN, Modifiers::NONE).unwrap();
-    app.wait_until(HEADING, |now| now[0].y < before[0].y);
+    app.wait_until(HEADING, nth(0, |one| one.y < before[0].y));
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
 }

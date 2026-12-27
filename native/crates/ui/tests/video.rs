@@ -7,7 +7,7 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{demo_with, open, picture, texts};
+use common::{demo_with, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const PLAYER: &str = ".theatre";
@@ -38,7 +38,7 @@ fn size(node: &Node) -> (i32, i32) {
 }
 
 fn time_is(app: &mut App<'_>, what: impl Fn(&str) -> bool) {
-    app.wait_until(TIME, |times| what(texts(times)[0]));
+    app.wait_until(TIME, nth(0, |one| one.text.as_deref().is_some_and(&what)));
 }
 
 #[test]

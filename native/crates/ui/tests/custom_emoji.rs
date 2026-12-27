@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{demo_with, enter_message, item, open, picture, tab_to, texts};
+use common::{demo_with, enter_message, item, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{Button, Display, Key, Modifiers};
 
 const EMOJI: &str = ".message-row .body .custom-emoji .image";
@@ -115,13 +115,13 @@ fn an_emoji_in_a_message_is_reached_with_the_keys() {
         rows.iter().any(|row| row.focused)
     });
     enter_message(&mut app);
-    tab_to(&mut app, TAKE, |all| all[2].focused);
+    tab_to(&mut app, TAKE, nth(2, |one| one.focused));
     app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".emoji-card .button", |all| {
         all.len() == 1 && all[0].focused
     });
     app.display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
-    app.wait_until(TAKE, |all| all[2].focused);
+    app.wait_until(TAKE, nth(2, |one| one.focused));
 }
 
 const FIELD: &str = ".composer-text";
@@ -175,7 +175,7 @@ fn an_emoji_is_added_and_removed_in_the_picker() {
     // A name that is there is refused.
     app.click(".sd-own-emoji-name").unwrap();
     app.display.type_text("sun").unwrap();
-    app.wait_until(add, |add| add[0].enabled);
+    app.wait_until(add, nth(0, |one| one.enabled));
     app.click(add).unwrap();
     let taken = "That name is already in your collection. Choose another.";
     app.wait_until(".own-emoji-error", |error| texts(error) == [taken]);
@@ -183,13 +183,13 @@ fn an_emoji_is_added_and_removed_in_the_picker() {
     let kinds = app.find(".segment").unwrap();
     app.click_on(&kinds[1], Button::Left).unwrap();
     app.wait_until(".own-emoji-error", <[_]>::is_empty);
-    app.wait_until(add, |add| !add[0].enabled);
+    app.wait_until(add, nth(0, |one| !one.enabled));
     app.click(".sd-own-emoji-name").unwrap();
     app.display.type_text("ny").unwrap();
     let text = ".sd-own-emoji-text";
     app.click(text).unwrap();
     app.display.type_text("(:").unwrap();
-    app.wait_until(add, |add| add[0].enabled);
+    app.wait_until(add, nth(0, |one| one.enabled));
     picture(&mut app, "own-emoji-text.png");
     app.click(add).unwrap();
     app.wait_until(OWN, |all| all.len() == 4);
@@ -208,7 +208,7 @@ fn an_emoji_is_added_and_removed_in_the_picker() {
     let answers = app.wait_until(answers, |answers| answers.len() == 2 && answers[0].focused);
     app.click_on(&answers[1], Button::Left).unwrap();
     app.wait_until(remove, |all| all.len() == 3);
-    app.wait_until(".sd-own-emoji-search", |search| search[0].focused);
+    app.wait_until(".sd-own-emoji-search", nth(0, |one| one.focused));
 }
 
 #[test]

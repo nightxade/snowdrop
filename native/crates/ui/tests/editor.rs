@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, open, picture, scroll_until, texts};
+use common::{demo, demo_with, item, nth, open, picture, scroll_until, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -19,6 +19,7 @@ fn press(app: &App<'_>, key: Key) {
 }
 
 /// Waits until this is in the field, and the field has the focus.
+#[track_caller]
 fn says(app: &mut App<'_>, field: &str, wanted: &str) {
     app.wait_until(field, |fields| {
         fields.len() == 1 && fields[0].focused && fields[0].text.as_deref() == Some(wanted)
@@ -26,6 +27,7 @@ fn says(app: &mut App<'_>, field: &str, wanted: &str) {
 }
 
 /// Writes a message, which is then the last one of the chat.
+#[track_caller]
 fn send(app: &mut App<'_>, text: &str) {
     app.display.type_text(text).unwrap();
     says(app, COMPOSER, text);
@@ -69,7 +71,7 @@ fn up_edits_the_last_message_and_enter_saves_it() {
     // Another line makes room for itself.
     let low = app.wait_for(EDITOR).height;
     display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
-    app.wait_until(EDITOR, |field| field[0].height > 1.5 * low);
+    app.wait_until(EDITOR, nth(0, |one| one.height > 1.5 * low));
     display.type_text("or nine").unwrap();
     press(&app, Key::ENTER);
     is_closed(&mut app);
@@ -85,6 +87,21 @@ fn up_edits_the_last_message_and_enter_saves_it() {
     is_closed(&mut app);
     message(&mut app, "see you at eight\nor nine");
     says(&mut app, COMPOSER, "");
+}
+
+#[test]
+fn keys_that_come_at_once_leave_the_focus_where_the_last_one_put_it() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    send(&mut app, "one");
+    // The first has the message come into view, which takes a moment.
+    for _ in 0..5 {
+        press(&app, Key::UP);
+        press(&app, Key::ESCAPE);
+    }
+    display.type_text("two").unwrap();
+    says(&mut app, COMPOSER, "two");
 }
 
 #[test]

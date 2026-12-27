@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, enter_message, item, open, picture, tab_to, texts};
+use common::{demo, enter_message, item, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -155,7 +155,7 @@ fn the_arrows_go_from_message_to_message() {
     app.wait_until(BAR, <[Node]>::is_empty);
     picture(&mut app, "keyboard.png");
     display.key(Key::DOWN, Modifiers::NONE).unwrap();
-    app.wait_until(CURRENT, |rows| rows[0].focused);
+    app.wait_until(CURRENT, nth(0, |one| one.focused));
     assert_eq!(focused(&mut app).as_ref(), Some(&said[count - 3]));
     // Far enough up it scrolls along.
     let pane = app.wait_for(".sd-message-pane");
@@ -258,7 +258,7 @@ fn a_dialog_closes_over_a_bar_that_the_pointer_is_on() {
     open(&mut app, "Rafferty Obi");
     // A letter goes to the composer, and Escape leaves that for the messages.
     display.type_text("x").unwrap();
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     press(Key::BACKSPACE);
     let last = app.wait_until(WORDS, |all| all.len() > 5).pop().unwrap();
     app.hover_on(&last).unwrap();
@@ -285,7 +285,7 @@ fn tab_goes_past_the_messages() {
     app.click_on(words.last().unwrap(), Button::Left).unwrap();
     app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
     display.key(Key::TAB, Modifiers::NONE).unwrap();
-    app.wait_until(".composer-text", |field| field[0].focused);
+    app.wait_until(".composer-text", nth(0, |one| one.focused));
 }
 
 #[test]

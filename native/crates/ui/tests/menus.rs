@@ -7,7 +7,7 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{ITEM, OPEN_ROW, ROW, demo, item, picture, row, texts};
+use common::{ITEM, OPEN_ROW, ROW, demo, item, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TITLE: &str = ".sd-conversation-row .title";
@@ -65,7 +65,7 @@ fn a_menu_is_walked_with_the_keys() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     app.click(".sd-conversation-row.data-pinned").unwrap();
-    app.wait_until(".chat-row", |rows| rows[0].focused);
+    app.wait_until(".chat-row", nth(0, |one| one.focused));
     display.key(Key::F10, Modifiers::SHIFT).unwrap();
     wait_for_focus(&mut app, "Mark as unread");
     // A letter goes to the next entry that starts with it.
@@ -82,7 +82,7 @@ fn a_menu_is_walked_with_the_keys() {
     wait_for_focus(&mut app, "Unpin");
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     gone(&mut app);
-    app.wait_until(".chat-row", |rows| rows[0].focused);
+    app.wait_until(".chat-row", nth(0, |one| one.focused));
     // Ctrl+Enter opens it too, and Enter chooses.
     display.key(Key::ENTER, Modifiers::CTRL).unwrap();
     display.key('u', Modifiers::NONE).unwrap();
@@ -143,7 +143,7 @@ fn a_toast_goes_by_itself_but_not_while_the_user_is_on_it() {
     app.wait_for(".toast");
     let started = Instant::now();
     display.key('t', Modifiers::ALT).unwrap();
-    app.wait_until(".toast", |toasts| toasts[0].focused);
+    app.wait_until(".toast", nth(0, |one| one.focused));
     sleep(Duration::from_millis(1500));
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".chat-row", focused);
@@ -180,7 +180,8 @@ fn a_space_and_its_categories_have_menus() {
     app.click_on(&more, Button::Left).unwrap();
     let down = item(&mut app, "Move down");
     app.click_on(&down, Button::Left).unwrap();
-    app.wait_until(".section-toggle .title", |now| {
-        now[0].text == titles[1].text
-    });
+    app.wait_until(
+        ".section-toggle .title",
+        nth(0, |one| one.text == titles[1].text),
+    );
 }

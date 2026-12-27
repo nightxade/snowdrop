@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, ROW, demo, demo_with, first_space, picture, row, texts};
+use common::{OPEN_ROW, ROW, demo, demo_with, first_space, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const SPACES: &str = ".rail-item.space .tile";
@@ -126,16 +126,22 @@ fn a_tile_goes_between_others_or_into_one() {
     let step = middle(&tiles[1]).1 - top;
     // To the edge of the next: they change places at once.
     drag(&display, (x, top), (x + 30, top + step * 5 / 8));
-    app.wait_until(".rail-item.space", |now| {
-        now[1].classes.iter().any(|class| class == "data-dragging")
-    });
+    app.wait_until(
+        ".rail-item.space",
+        nth(1, |one| {
+            one.classes.iter().any(|class| class == "data-dragging")
+        }),
+    );
     picture(&mut app, "drag-tile.png");
     // Onto its middle: it stays, and has a ring.
     display.move_pointer(x, top + step).unwrap();
     app.wait_for(".tile.data-drop");
-    app.wait_until(".rail-item.space", |now| {
-        now[0].classes.iter().any(|class| class == "data-dragging")
-    });
+    app.wait_until(
+        ".rail-item.space",
+        nth(0, |one| {
+            one.classes.iter().any(|class| class == "data-dragging")
+        }),
+    );
     picture(&mut app, "drag-into.png");
     // Back, and let go between them.
     display.move_pointer(x, top + step * 5 / 8).unwrap();
@@ -168,14 +174,17 @@ fn a_folder_goes_along_with_what_is_in_it() {
     assert!(app.find(".tile.data-drop").unwrap().is_empty());
     display.release(Button::Left).unwrap();
     let was_below = from.1 > space.1;
-    app.wait_until(".mini", |minis| {
-        let mini = middle(&minis[0]).1;
-        if was_below {
-            mini < from.1 - 20
-        } else {
-            mini > from.1 + 20
-        }
-    });
+    app.wait_until(
+        ".mini",
+        nth(0, |one| {
+            let mini = middle(one).1;
+            if was_below {
+                mini < from.1 - 20
+            } else {
+                mini > from.1 + 20
+            }
+        }),
+    );
 }
 
 #[test]
@@ -188,10 +197,10 @@ fn a_list_scrolls_while_something_is_held_at_its_end() {
     #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
     let bottom = (list.y + list.height) as i32;
     drag(&display, (x, y), (x, bottom - 8));
-    app.wait_until(ROW, |rows| rows[0].y < list.y - rows[0].height);
+    app.wait_until(ROW, nth(0, |one| one.y < list.y - one.height));
     #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
     let top = list.y as i32 + 8;
     display.move_pointer(x, top).unwrap();
-    app.wait_until(ROW, |rows| rows[0].y >= list.y);
+    app.wait_until(ROW, nth(0, |one| one.y >= list.y));
     display.release(Button::Left).unwrap();
 }

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, item, open, picture, row, texts};
+use common::{demo, item, nth, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXT: &str = ".composer-text";
@@ -69,7 +69,7 @@ fn a_letter_goes_to_the_composer_and_enter_sends_what_is_there() {
     display.type_text("lines").unwrap();
     says(&mut app, "two\nlines");
     // It is as high as both lines, and shows both.
-    app.wait_until(TEXT, |field| field[0].height > 1.5 * low);
+    app.wait_until(TEXT, nth(0, |one| one.height > 1.5 * low));
     let room = app.wait_for(".composer-scroller");
     let field = app.wait_for(TEXT);
     assert!(field.y >= room.y - 0.5, "{field:?} in {room:?}");
@@ -77,7 +77,7 @@ fn a_letter_goes_to_the_composer_and_enter_sends_what_is_there() {
     press(&app, Key::ENTER);
     last_is(&mut app, "two\nlines");
     says(&mut app, "");
-    app.wait_until(TEXT, |field| (field[0].height - low).abs() < 1.0);
+    app.wait_until(TEXT, nth(0, |one| (one.height - low).abs() < 1.0));
 }
 
 #[test]
@@ -107,9 +107,12 @@ fn someone_is_mentioned_with_the_arrows_and_with_the_mouse() {
     assert!(rows[0].classes.iter().any(|class| class == "data-selected"));
     picture(&mut app, "suggestions.png");
     press(&app, Key::DOWN);
-    app.wait_until(OFFERED, |rows| {
-        rows[1].classes.iter().any(|class| class == "data-selected")
-    });
+    app.wait_until(
+        OFFERED,
+        nth(1, |one| {
+            one.classes.iter().any(|class| class == "data-selected")
+        }),
+    );
     press(&app, Key::TAB);
     says(&mut app, &format!("@{} ", names[1]));
     app.wait_until(OFFERED, <[Node]>::is_empty);

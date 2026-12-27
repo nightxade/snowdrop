@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{ROW, demo, demo_with, item, open, picture, texts, without_members};
+use common::{ROW, demo, demo_with, item, nth, open, picture, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MESSAGE: &str = ".message-row";
@@ -106,11 +106,14 @@ fn a_selection_is_copied_without_what_is_hidden() {
     app.click_on(tiles.last().unwrap(), Button::Left).unwrap();
     app.wait_until(NAME, |name| name.iter().any(|name| name.focused));
     display.key('v', Modifiers::CTRL).unwrap();
-    app.wait_until(NAME, |fields| {
-        fields[0].text.as_deref().is_some_and(|text| {
-            text.contains("done ") && !text.contains("snacks") && !text.contains('\u{fffc}')
-        })
-    });
+    app.wait_until(
+        NAME,
+        nth(0, |one| {
+            one.text.as_deref().is_some_and(|text| {
+                text.contains("done ") && !text.contains("snacks") && !text.contains('\u{fffc}')
+            })
+        }),
+    );
 }
 
 #[test]
@@ -149,11 +152,8 @@ fn a_quote_leads_to_the_message_it_is_of() {
 fn a_chat_that_was_read_long_ago_opens_where_the_new_messages_begin() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo_with(&display, &["behind"]);
-    let unread = |rows: &[Node]| {
-        let is_unread = |row: &Node| row.classes.iter().any(|c| c == "data-unread");
-        is_unread(&rows[0])
-    };
-    app.wait_until(ROW, unread);
+    let is_unread = |row: &Node| row.classes.iter().any(|c| c == "data-unread");
+    app.wait_until(ROW, nth(0, is_unread));
     open(&mut app, "Lucía Fenwick");
     // Its own space above it belongs to it.
     let divider = app.wait_for(".sd-new-divider");
@@ -163,11 +163,11 @@ fn a_chat_that_was_read_long_ago_opens_where_the_new_messages_begin() {
         "{divider:?}"
     );
     // The end was not seen, so nothing is read until it is.
-    assert!(unread(&app.find(ROW).unwrap()));
+    assert!(is_unread(&app.find(ROW).unwrap()[0]));
     app.hover_on(&pane).unwrap();
     display.scroll(200).unwrap();
     picture(&mut app, "behind.png");
-    app.wait_until(ROW, |rows| !unread(rows));
+    app.wait_until(ROW, nth(0, |row| !is_unread(row)));
 }
 
 #[test]

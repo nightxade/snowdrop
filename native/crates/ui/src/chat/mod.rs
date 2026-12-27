@@ -76,6 +76,8 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    /// The focus went elsewhere: a row that was to get it, once it is there, no longer does.
+    fn let_go(&self);
     /// Shows a message, unless it is in view already. The focus stays where it is.
     fn show(&self, id: &MessageId);
     /// Has older ones loaded, if there are any.
@@ -134,6 +136,9 @@ impl Handle {
 
     /// Has the user go on writing.
     pub fn focus_below(&self) {
+        if let Some(rows) = self.rows() {
+            rows.let_go();
+        }
         if let Some(below) = self.below() {
             below.focus();
         }

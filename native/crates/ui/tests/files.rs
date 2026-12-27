@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, enter_message, open, picture, tab_to, texts};
+use common::{demo, demo_with, enter_message, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TILE: &str = ".media-tile";
@@ -76,7 +76,10 @@ fn a_strangers_files_wait_for_the_user() {
     // The document lets itself be had alone.
     let buttons = app.find(".file-button").unwrap();
     app.click_on(&buttons[0], Button::Left).unwrap();
-    app.wait_until(".file-meta", |says| texts(says)[0] == "117 KB");
+    app.wait_until(
+        ".file-meta",
+        nth(0, |one| one.text.as_deref() == Some("117 KB")),
+    );
     assert_eq!(app.find(held).unwrap().len(), before);
 }
 
@@ -110,14 +113,20 @@ fn the_keyboard_reaches_a_file_and_is_not_lost_with_its_button() {
     picture(&mut app, "file-focus.png");
     // A file that is here now has a button in the same place: the focus stays.
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
-    app.wait_until(".file-meta", |says| texts(says)[0] == "117 KB");
+    app.wait_until(
+        ".file-meta",
+        nth(0, |one| one.text.as_deref() == Some("117 KB")),
+    );
     assert!(app.find(".file-button").unwrap()[0].focused);
     // One that is on its way has none.
     display.key(Key::TAB, Modifiers::NONE).unwrap();
-    app.wait_until(".file-button", |buttons| buttons[1].focused);
+    app.wait_until(".file-button", nth(1, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(row, |rows| rows.iter().any(|row| row.focused));
-    app.wait_until(".file-meta", |says| texts(says)[1] == "Couldn't download");
+    app.wait_until(
+        ".file-meta",
+        nth(1, |one| one.text.as_deref() == Some("Couldn't download")),
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, enter_message, open, picture, tab_to, texts};
+use common::{demo_with, enter_message, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers};
 
 const CHOICE: &str = ".poll-choice";
@@ -21,7 +21,7 @@ fn stands(app: &mut App<'_>, counts: [&str; 3], own: Option<usize>) {
     app.wait_until(".poll-count", |now| texts(now) == counts);
     app.wait_until(CHOICE, |choices| {
         let is_chosen = |at: usize| choices[at].classes.iter().any(|c| c == "data-checked");
-        (0..3).all(|at| is_chosen(at) == (own == Some(at)))
+        choices.len() == 3 && (0..3).all(|at| is_chosen(at) == (own == Some(at)))
     });
 }
 
@@ -99,5 +99,5 @@ fn tab_goes_past_a_poll() {
         rows.iter().any(|row| row.focused)
     });
     display.key(Key::TAB, Modifiers::NONE).unwrap();
-    app.wait_until(".sd-composer .composer-text", |field| field[0].focused);
+    app.wait_until(".sd-composer .composer-text", nth(0, |one| one.focused));
 }

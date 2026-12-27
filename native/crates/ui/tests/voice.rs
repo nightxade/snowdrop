@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, open, picture, texts};
+use common::{demo_with, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TOGGLE: &str = ".voice-toggle";
@@ -48,12 +48,12 @@ fn notes_follow_each_other_and_are_played_then() {
     let title = app.find(".playing-title").unwrap();
     assert_eq!(texts(&title), ["Rafferty Obi"]);
     app.wait_until(DOT, |dots| dots.len() == 2);
-    app.wait_until(TIME, |times| texts(times)[FIRST] == "0:01");
+    app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:01")));
     picture(&mut app, "voice-playing.png");
     // The other one begins by itself, past the song.
     app.wait_until(DOT, |dots| dots.len() == 1);
     app.wait_until(TIME, |times| {
-        texts(times)[FIRST] == "0:03" && texts(times)[SECOND] != "0:02"
+        times.len() > SECOND && texts(times)[FIRST] == "0:03" && texts(times)[SECOND] != "0:02"
     });
     app.wait_until(PLAYING, <[Node]>::is_empty);
 }
@@ -65,18 +65,25 @@ fn a_place_is_gone_to_by_pointer_and_by_key() {
     // The middle of the first one: it plays from there.
     press(&mut app, ".voice-scrubber", FIRST);
     app.wait_for(PLAYING);
-    app.wait_until(TIME, |times| texts(times)[FIRST].starts_with("0:01"));
+    app.wait_until(
+        TIME,
+        nth(FIRST, |one| {
+            one.text
+                .as_deref()
+                .is_some_and(|text| text.starts_with("0:01"))
+        }),
+    );
     press(&mut app, TOGGLE, FIRST);
     app.wait_until(".voice-rate", |rates| rates.len() == 1);
     // The bars have the focus still.
     key(&display, Key::HOME);
-    app.wait_until(TIME, |times| texts(times)[FIRST] == "0:03");
+    app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:03")));
     key(&display, Key::RIGHT);
-    app.wait_until(TIME, |times| texts(times)[FIRST] == "0:02");
+    app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:02")));
     key(&display, Key::UP);
-    app.wait_until(TIME, |times| texts(times)[FIRST] == "0:01");
+    app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:01")));
     key(&display, Key::LEFT);
-    app.wait_until(TIME, |times| texts(times)[FIRST] == "0:02");
+    app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:02")));
     picture(&mut app, "voice-paused.png");
 }
 
@@ -119,12 +126,18 @@ fn a_song_plays_in_its_card() {
         texts(times) == ["0:00", "0:30"]
     });
     press(&mut app, ".file-card .play-button", 0);
-    app.wait_until(".file-card .play-time", |times| texts(times)[0] == "0:01");
+    app.wait_until(
+        ".file-card .play-time",
+        nth(0, |one| one.text.as_deref() == Some("0:01")),
+    );
     // To its middle.
     press(&mut app, ".file-card .play-place", 0);
-    app.wait_until(".file-card .play-time", |times| {
-        ["0:15", "0:16"].contains(&texts(times)[0])
-    });
+    app.wait_until(
+        ".file-card .play-time",
+        nth(0, |one| {
+            matches!(one.text.as_deref(), Some("0:15" | "0:16"))
+        }),
+    );
     picture(&mut app, "song.png");
     // It is no voice note: nothing shows it elsewhere.
     assert!(app.find(PLAYING).unwrap().is_empty());

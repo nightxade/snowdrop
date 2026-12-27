@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, first_space, item, open, picture, texts};
+use common::{demo, first_space, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TITLE: &str = ".chat-title-text";
@@ -41,7 +41,7 @@ fn a_chat_is_told_about() {
     app.click(".chat-title").unwrap();
     says(&mut app, ".about-title", &["Book Nook"]);
     // The keyboard begins with the first of them.
-    app.wait_until(".about-chat .button", |all| all[0].focused);
+    app.wait_until(".about-chat .button", nth(0, |one| one.focused));
     picture(&mut app, "about-group.png");
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     gone(&mut app, ABOUT);
@@ -94,7 +94,7 @@ fn a_mention_opens_its_chat_where_that_lives() {
     open(&mut app, "Lucía Fenwick");
     app.click(".sd-mentions").unwrap();
     let contexts = app.wait_until(".found-context", |all| !all.is_empty());
-    app.wait_until(FOUND, |found| found[0].focused);
+    app.wait_until(FOUND, nth(0, |one| one.focused));
     picture(&mut app, "mentions.png");
     let context = contexts[0].text.clone().unwrap();
     let found = app.find(FOUND).unwrap();
@@ -122,5 +122,5 @@ fn a_long_topic_opens() {
     });
     picture(&mut app, "topic-open.png");
     app.click(".topic").unwrap();
-    app.wait_until(".chat-header", |all| all[0].height <= short);
+    app.wait_until(".chat-header", nth(0, |one| one.height <= short));
 }

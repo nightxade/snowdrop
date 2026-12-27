@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, enter_message, first_space, item, open, picture, tab_to, texts};
+use common::{demo, enter_message, first_space, item, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MEMBER: &str = ".members .member";
@@ -31,7 +31,7 @@ fn press(app: &mut App<'_>, at: usize, button: Button) {
 }
 
 fn focused(app: &mut App<'_>, at: usize) {
-    app.wait_until(MEMBER, |rows| rows[at].focused);
+    app.wait_until(MEMBER, nth(at, |one| one.focused));
 }
 
 /// A member who is not the user, and where they are.
@@ -62,7 +62,7 @@ fn the_list_goes_and_comes_back() {
     focused(&mut app, 0);
     display.key('m', held).unwrap();
     gone(&mut app, ".members");
-    app.wait_until(".sd-member-toggle", |toggle| toggle[0].focused);
+    app.wait_until(".sd-member-toggle", nth(0, |one| one.focused));
     // It stays closed for the next group, and a person has none.
     open(&mut app, "Lucía Fenwick");
     gone(&mut app, ".sd-member-toggle");
@@ -94,7 +94,7 @@ fn a_message_goes_to_the_chat_with_them() {
     let (at, name) = someone(&mut app);
     press(&mut app, at, Button::Left);
     // Its first button has the focus.
-    app.wait_until(".profile .button", |all| all[0].focused);
+    app.wait_until(".profile .button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     gone(&mut app, CARD);
     app.wait_until(TITLE, |title| texts(title) == [name.as_str()]);
@@ -111,9 +111,9 @@ fn a_note_is_kept_on_someone() {
     let profile = item(&mut app, "Profile");
     picture(&mut app, "member-menu.png");
     app.click_on(&profile, Button::Left).unwrap();
-    app.wait_until(".profile .button", |all| all[0].focused);
+    app.wait_until(".profile .button", nth(0, |one| one.focused));
     app.click(".profile-note").unwrap();
-    app.wait_until(".profile-note", |note| note[0].focused);
+    app.wait_until(".profile-note", nth(0, |one| one.focused));
     display.type_text("owes me a book").unwrap();
     gone(&mut app, ".profile-note-empty");
     picture(&mut app, "profile-note.png");
@@ -159,7 +159,7 @@ fn a_mention_shows_who_it_is() {
     app.wait_until(NAME, |all| texts(all) == ["Juniper Hale"]);
     // Nobody writes to themselves or blocks themselves: there is only the note.
     assert!(app.find(".profile .button").unwrap().is_empty());
-    app.wait_until(".profile-note", |note| note[0].focused);
+    app.wait_until(".profile-note", nth(0, |one| one.focused));
     picture(&mut app, "profile-self.png");
 }
 

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo, demo_with, open, picture, row, texts};
+use common::{OPEN_ROW, demo, demo_with, nth, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELD: &str = ".palette-input";
@@ -33,7 +33,7 @@ fn chosen(app: &mut App<'_>, title: &str) {
 }
 
 fn says(app: &mut App<'_>, wanted: &str) {
-    app.wait_until(FIELD, |fields| fields[0].text.as_deref() == Some(wanted));
+    app.wait_until(FIELD, nth(0, |one| one.text.as_deref() == Some(wanted)));
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn the_first_character_narrows_it() {
     app.click_on(&scopes[1], Button::Left).unwrap();
     app.wait_until(SCOPE, |scope| texts(scope) == ["People"]);
     says(&mut app, "r");
-    app.wait_until(FIELD, |fields| fields[0].focused);
+    app.wait_until(FIELD, nth(0, |one| one.focused));
     // The arrows go round.
     app.wait_until(FOUND, |found| texts(found).first() == Some(&"Rafferty Obi"));
     let first = "Rafferty Obi";

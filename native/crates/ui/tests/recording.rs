@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, open, picture, texts};
+use common::{demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -60,7 +60,7 @@ fn escape_throws_it_away() {
     has_a_second(&mut app);
     // From a button of it too.
     press(Key::TAB);
-    app.wait_until(".recorder .ghost", |cancel| cancel[0].focused);
+    app.wait_until(".recorder .ghost", nth(0, |one| one.focused));
     press(Key::ESCAPE);
     app.wait_until(RECORDER, <[Node]>::is_empty);
     app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
@@ -91,7 +91,7 @@ fn whoever_goes_to_another_app_finds_the_recording_there() {
     // The keys go where the keyboard is, and that comes back a moment later.
     app.wait_until(".demo-active", |window| window.len() == 1);
     // It can be listened to, and has no name to say whose it is.
-    app.wait_until(".voice-toggle", |toggle| toggle[0].focused);
+    app.wait_until(".voice-toggle", nth(0, |one| one.focused));
     press(Key::ENTER);
     app.wait_until(".playing-title", |title| texts(title) == ["Voice message"]);
     picture(&mut app, "voice-draft.png");

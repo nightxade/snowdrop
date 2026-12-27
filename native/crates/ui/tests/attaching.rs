@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, open, picture, texts};
+use common::{demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -26,7 +26,7 @@ fn make_files(display: &Display) {
 
 fn is_ready(app: &mut App<'_>, names: &[&str]) {
     app.wait_until(NAMES, |shown| texts(shown) == names);
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
 }
 
 fn paste(display: &Display) {
@@ -46,7 +46,7 @@ fn files_are_chosen_taken_out_and_sent() {
     app.click_on(&upload, Button::Left).unwrap();
     is_ready(&mut app, &["notes.txt", "drawing.bmp"]);
     // Both have the same place, whatever is in it.
-    let places = app.wait_until(".tray-place", |places| places[1].height > 0.0);
+    let places = app.wait_until(".tray-place", nth(1, |one| one.height > 0.0));
     assert!((places[0].height - places[1].height).abs() < 0.5);
     assert!(places[0].height > 80.0, "{places:?}");
     let below = app.find(".tray-size").unwrap().remove(0);
@@ -78,7 +78,7 @@ fn copied_files_are_attached_and_copied_text_is_written() {
     let mut app = demo_with(&display, &["copied-files"]);
     open(&mut app, "Rafferty Obi");
     app.click(COMPOSER).unwrap();
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     paste(&display);
     is_ready(&mut app, &["notes.txt", "drawing.bmp"]);
     assert_eq!(app.wait_for(COMPOSER).text.as_deref(), Some(""));
@@ -89,7 +89,7 @@ fn copied_files_are_attached_and_copied_text_is_written() {
     display.hold(Modifiers::NONE).unwrap();
     paste(&display);
     paste(&display);
-    app.wait_until(COMPOSER, |field| field[0].text.as_deref() == Some("haha"));
+    app.wait_until(COMPOSER, nth(0, |one| one.text.as_deref() == Some("haha")));
     is_ready(&mut app, &["notes.txt", "drawing.bmp"]);
 }
 
@@ -99,7 +99,7 @@ fn a_copied_picture_is_attached() {
     let mut app = demo_with(&display, &["copied-picture"]);
     open(&mut app, "Rafferty Obi");
     app.click(COMPOSER).unwrap();
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     paste(&display);
     is_ready(&mut app, &["pasted-image.png"]);
     picture(&mut app, "tray-pasted.png");

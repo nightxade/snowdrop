@@ -43,6 +43,11 @@ pub fn texts(nodes: &[Node]) -> Vec<&str> {
         .collect()
 }
 
+/// Takes the widgets once the one at `at` is there and is like that. Until then a wait goes on.
+pub fn nth(at: usize, is: impl Fn(&Node) -> bool) -> impl Fn(&[Node]) -> bool {
+    move |nodes| nodes.get(at).is_some_and(&is)
+}
+
 /// The row of a chat.
 pub fn row(app: &mut App<'_>, title: &str) -> Node {
     let titles = app.find(".sd-conversation-row .title").unwrap();

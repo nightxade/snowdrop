@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo, open, picture, texts};
+use common::{OPEN_ROW, demo, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELD: &str = ".palette-input";
@@ -37,9 +37,11 @@ fn a_message_is_found_and_gone_to() {
     let mut app = demo(&display);
     open(&mut app, "Annika Moreau");
     search(&mut app);
-    app.wait_until(NOTHING, |all| {
-        texts(all)[0].starts_with("Type to search every conversation.")
-    });
+    let begins = |text: &str| text.starts_with("Type to search every conversation.");
+    app.wait_until(
+        NOTHING,
+        nth(0, |one| one.text.as_deref().is_some_and(begins)),
+    );
     picture(&mut app, "search-all.png");
     display.type_text("copy").unwrap();
     let found = app.wait_until(EXCERPT, |all| !all.is_empty());

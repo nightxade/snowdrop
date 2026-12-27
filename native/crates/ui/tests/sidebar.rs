@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, ROW, demo, demo_with, open, picture, scroll_until, start, texts};
+use common::{OPEN_ROW, ROW, demo, demo_with, nth, open, picture, scroll_until, start, texts};
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 #[test]
@@ -59,7 +59,7 @@ fn tab_enters_the_list_once_and_the_arrows_walk_it() {
     let mut app = demo(&display);
     let titles = app.find(".chat-row .title").unwrap();
     app.click(".sd-conversation-row.data-pinned").unwrap();
-    app.wait_until(".chat-row", |rows| rows[0].focused);
+    app.wait_until(".chat-row", nth(0, |one| one.focused));
     for (key, at) in [
         (Key::DOWN, 1),
         (Key::DOWN, 2),
@@ -70,19 +70,19 @@ fn tab_enters_the_list_once_and_the_arrows_walk_it() {
     ] {
         display.key(key, Modifiers::NONE).unwrap();
         if at == titles.len() {
-            app.wait_until(".archive-entry", |entry| entry[0].focused);
+            app.wait_until(".archive-entry", nth(0, |one| one.focused));
         } else {
-            app.wait_until(".chat-row", |rows| rows[at].focused);
+            app.wait_until(".chat-row", nth(at, |one| one.focused));
             assert_eq!(focused_title(&mut app), titles[at].text);
         }
     }
     // The arrows moved the focus only, and Tab leaves for what comes after the list.
-    app.wait_until(OPEN_ROW, |open| open[0].text == titles[0].text);
+    app.wait_until(OPEN_ROW, nth(0, |one| one.text == titles[0].text));
     display.key(Key::TAB, Modifiers::NONE).unwrap();
-    app.wait_until(".notifications", |button| button[0].focused);
+    app.wait_until(".notifications", nth(0, |one| one.focused));
     display.key(Key::TAB, Modifiers::SHIFT).unwrap();
     // Back in it is the open chat that Tab goes to.
-    app.wait_until(".chat-row", |rows| rows[0].focused);
+    app.wait_until(".chat-row", nth(0, |one| one.focused));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn a_space_shows_its_own_chats() {
     app.click(".rail-item.accent .tile").unwrap();
     // To the first space and back.
     display.key(Key::DOWN, Modifiers::NONE).unwrap();
-    app.wait_until(".rail-item.hue .tile", |tiles| tiles[0].focused);
+    app.wait_until(".rail-item.hue .tile", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".rail-item.hue.data-selected", |tiles| tiles.len() == 1);
     app.wait_until(ROW, |rows| {
@@ -135,10 +135,10 @@ fn the_archive_opens_in_place_and_takes_the_keyboard_along() {
     let all = app.find(ROW).unwrap().len();
     app.click(".archive-entry").unwrap();
     app.wait_until(ROW, |rows| rows.len() == 1);
-    app.wait_until(".archive-header .icon-button", |back| back[0].focused);
+    app.wait_until(".archive-header .icon-button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(ROW, |rows| rows.len() == all);
-    app.wait_until(".archive-entry", |entry| entry[0].focused);
+    app.wait_until(".archive-entry", nth(0, |one| one.focused));
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn a_folder_opens_and_closes_under_the_focus() {
     app.wait_until(".folder-open .rail-item.hue", |tiles| tiles.len() == 2);
     picture(&mut app, "folder-open.png");
     // The tile is another one now, and still has the keyboard.
-    app.wait_until(".folder-head .tile", |head| head[0].focused);
+    app.wait_until(".folder-head .tile", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".mini", |minis| minis.len() == 2);
 }
@@ -171,9 +171,9 @@ fn the_window_zooms_and_says_whether_it_notifies() {
     let mut app = demo(&display);
     let height = app.find(ROW).unwrap()[0].height;
     display.key('=', Modifiers::CTRL).unwrap();
-    app.wait_until(ROW, |rows| rows[0].height > height);
+    app.wait_until(ROW, nth(0, |one| one.height > height));
     display.key('0', Modifiers::CTRL).unwrap();
-    app.wait_until(ROW, |rows| (rows[0].height - height).abs() < 0.1);
+    app.wait_until(ROW, nth(0, |one| (one.height - height).abs() < 0.1));
     app.click(".notifications").unwrap();
     app.wait_for(".notifications.notifications-off");
 }
@@ -205,10 +205,15 @@ fn a_scrolled_list_stays_where_it_is_when_a_chat_goes_to_the_top() {
     let first = rows[0].clone();
     app.hover_on(&rows[3]).unwrap();
     // A row is above what is shown, and there is more below.
-    scroll_until(&mut app, 1, ROW, |rows| rows[0].y < first.y - first.height);
+    scroll_until(
+        &mut app,
+        1,
+        ROW,
+        nth(0, |one| one.y < first.y - first.height),
+    );
     open(&mut app, "Ines Okafor");
     app.click(".composer-text").unwrap();
-    app.wait_until(".composer-text", |field| field[0].focused);
+    app.wait_until(".composer-text", nth(0, |one| one.focused));
     let before = places(&app.find(TITLE).unwrap());
     display.type_text("hello").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
@@ -238,7 +243,7 @@ fn ctrl_and_the_wheel_zoom_and_the_level_shows_for_a_moment() {
     display.scroll(-1).unwrap();
     app.wait_until(".zoom-level", |level| texts(level) == ["110%"]);
     picture(&mut app, "zoom-level.png");
-    app.wait_until(ROW, |now| now[0].height > rows[0].height);
+    app.wait_until(ROW, nth(0, |one| one.height > rows[0].height));
     display.scroll(1).unwrap();
     app.wait_until(".zoom-level", |level| texts(level) == ["100%"]);
     display.hold(Modifiers::NONE).unwrap();

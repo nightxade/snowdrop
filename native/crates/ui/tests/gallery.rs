@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, open, picture, scroll_until, texts};
+use common::{demo, demo_with, item, nth, open, picture, scroll_until, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const PANEL: &str = ".gallery";
@@ -101,9 +101,12 @@ fn only_what_is_near_is_fetched_and_the_end_brings_more() {
     scroll_until(&mut app, 5, SQUARE, |all| all.len() >= 90);
     scroll_until(&mut app, 5, ".gallery-more", <[Node]>::is_empty);
     // The first ones are let go of.
-    app.wait_until(".gallery-square", |all| {
-        all[0].classes.iter().any(|class| class == "data-state-far")
-    });
+    app.wait_until(
+        ".gallery-square",
+        nth(0, |one| {
+            one.classes.iter().any(|class| class == "data-state-far")
+        }),
+    );
 }
 
 #[test]

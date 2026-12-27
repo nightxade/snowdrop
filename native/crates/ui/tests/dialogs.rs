@@ -8,7 +8,7 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{ROW, demo, demo_with, item, picture, row, texts};
+use common::{ROW, demo, demo_with, item, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MODAL: &str = ".modal";
@@ -66,7 +66,7 @@ fn a_space_is_made_from_a_chat() {
     let create = app.find(".button.primary").unwrap().swap_remove(0);
     assert!(!create.enabled);
     display.type_text("Night walks").unwrap();
-    app.wait_until(".button.primary", |buttons| buttons[0].enabled);
+    app.wait_until(".button.primary", nth(0, |one| one.enabled));
     let hiking = app.find(".picture-choice").unwrap().swap_remove(3);
     click(&mut app, &hiking);
     app.wait_until(".picture-choice.data-checked", |on| on.len() == 1);
@@ -252,16 +252,20 @@ fn a_folder_is_renamed_and_loses_its_colour() {
     // On two lines: the dialog is narrow.
     assert!(hues[12].y > hues[0].y);
     click(&mut app, &hues[3]);
-    app.wait_until(".hue-choice", |hues| {
-        hues[3].classes.contains(&"data-checked".into())
-    });
+    app.wait_until(
+        ".hue-choice",
+        nth(3, |one| one.classes.contains(&"data-checked".into())),
+    );
     // As any radio buttons, the arrows choose among them.
     for _ in 0..3 {
         display.key(Key::LEFT, Modifiers::NONE).unwrap();
     }
-    app.wait_until(".hue-choice", |hues| {
-        hues[0].focused && hues[0].classes.contains(&"data-checked".into())
-    });
+    app.wait_until(
+        ".hue-choice",
+        nth(0, |one| {
+            one.focused && one.classes.contains(&"data-checked".into())
+        }),
+    );
     picture(&mut app, "folder.png");
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     closed(&mut app);

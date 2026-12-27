@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, item, open, picture, texts};
+use common::{demo, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -47,12 +47,12 @@ fn a_sticker_is_picked_with_the_keys_and_then_offered_first() {
     // Escape sends nothing.
     press(Key::ESCAPE);
     app.wait_until(PICKER, <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     app.click(".composer-stickers").unwrap();
     is_on(&mut app, CELLS, 0);
     press(Key::ENTER);
     app.wait_until(PICKER, <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     picture(&mut app, "sticker-sent.png");
     app.wait_until(".sticker-open", |stickers| !stickers.is_empty());
     app.click(".composer-stickers").unwrap();
@@ -64,7 +64,7 @@ fn begin(app: &mut App<'_>) {
     app.click(".composer-more").unwrap();
     let poll = item(app, "Poll");
     app.click_on(&poll, Button::Left).unwrap();
-    app.wait_until(".poll-ask .input", |question| question[0].focused);
+    app.wait_until(".poll-ask .input", nth(0, |one| one.focused));
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn a_poll_is_written_put_right_and_sent() {
     assert!(!app.wait_for(SEND).enabled);
     assert_eq!(app.find(OPTIONS).unwrap().len(), 2);
     display.type_text("Which one next?").unwrap();
-    app.wait_until(SEND, |send| send[0].enabled);
+    app.wait_until(SEND, nth(0, |one| one.enabled));
     // From line to line, and the lines grow.
     press(Key::ENTER);
     is_on(&mut app, OPTIONS, 0);
@@ -108,13 +108,13 @@ fn a_poll_is_written_put_right_and_sent() {
     // It waits for the user to come back.
     press(Key::ESCAPE);
     app.wait_until(".modal", <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     begin(&mut app);
     app.wait_until(OPTIONS, shown);
     app.click(".switch-row").unwrap();
     app.click(SEND).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field[0].focused);
+    app.wait_until(COMPOSER, nth(0, |one| one.focused));
     app.wait_until(".poll-choice", |choices| choices.len() == 2);
     picture(&mut app, "poll-sent.png");
 }
@@ -128,7 +128,7 @@ fn a_question_is_cut_where_it_gets_too_long() {
     display.type_text(&"ab".repeat(52)).unwrap();
     let question = ".poll-ask .input";
     let whole = "ab".repeat(50);
-    app.wait_until(question, |q| q[0].text.as_deref() == Some(&*whole));
+    app.wait_until(question, nth(0, |one| one.text.as_deref() == Some(&*whole)));
     app.wait_until(".poll-ask .hint", |hint| {
         texts(hint) == ["0 characters left"]
     });

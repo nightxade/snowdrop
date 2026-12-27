@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{demo, demo_with, first_space, open, picture, tab_to, texts};
+use common::{demo, demo_with, first_space, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TITLE: &str = ".modal-header .title";
@@ -89,7 +89,7 @@ fn make(app: &mut App<'_>, name: &str) {
     titled(app, "Name this group");
     app.wait_until(FIELD, focused);
     app.display.type_text(name).unwrap();
-    app.wait_until(MAIN, |main| main[0].enabled);
+    app.wait_until(MAIN, nth(0, |one| one.enabled));
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_group_is_made_and_left_to_someone_else() {
     let people = app.wait_until(PERSON, |all| all.len() == 2);
     picture(&mut app, "leave-group.png");
     press(&mut app, &people[0]);
-    let leave = app.wait_until(".modal-footer .button.danger", |all| all[0].enabled);
+    let leave = app.wait_until(".modal-footer .button.danger", nth(0, |one| one.enabled));
     press(&mut app, &leave[0]);
     closed(&mut app);
     app.wait_until(".composer-text", <[Node]>::is_empty);
@@ -167,7 +167,7 @@ fn a_group_gets_another_name_and_description() {
     assert!(!app.find(MAIN).unwrap()[0].enabled);
     display.key('a', Modifiers::CTRL).unwrap();
     display.type_text("Orchard Builders").unwrap();
-    app.wait_until(MAIN, |main| main[0].enabled);
+    app.wait_until(MAIN, nth(0, |one| one.enabled));
     app.click(".group-about").unwrap();
     app.wait_until(".group-about .area-text", focused);
     display.type_text("We build. ").unwrap();
@@ -201,12 +201,12 @@ fn the_link_is_shown_changed_and_replaced() {
     // Only one step back.
     key(&app, Key::ESCAPE);
     titled(&mut app, "Group link");
-    let reset = app.wait_until(".group-link .button.small", |all| all[3].focused);
+    let reset = app.wait_until(".group-link .button.small", nth(3, |one| one.focused));
     press(&mut app, &reset[3]);
     let confirm = labelled(&mut app, ".modal-footer .button.danger", "Reset link");
     press(&mut app, &confirm);
     titled(&mut app, "Group link");
-    app.wait_until(link, |now| now[0].text != before);
+    app.wait_until(link, nth(0, |one| one.text != before));
     // Off, there is none.
     app.click(".modal .switch-row").unwrap();
     app.wait_until(link, <[Node]>::is_empty);

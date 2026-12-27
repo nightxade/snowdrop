@@ -263,6 +263,12 @@ impl Rows for Weak<Inner> {
         }
     }
 
+    fn let_go(&self) {
+        if let Some(this) = self.upgrade() {
+            this.wanted.take();
+        }
+    }
+
     fn has_focus(&self) -> bool {
         self.upgrade().is_some_and(|this| this.has_focus())
     }
