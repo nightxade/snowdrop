@@ -20,7 +20,7 @@ use crate::rail::Rail;
 use crate::sidebar::Sidebar;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{fonts, keys, navigation};
+use crate::{fonts, keys, navigation, viewer};
 
 pub struct Options {
     /// How titles are sorted.
@@ -50,6 +50,7 @@ pub struct Window {
     _sidebar: Sidebar,
     _chat: Rc<Chat>,
     _modals: Modals,
+    _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
 }
 
@@ -75,6 +76,7 @@ impl Window {
             dates: Rc::new(options.dates),
             open_link: options.open_link.into(),
             chat: Handle::default(),
+            viewer: viewer::Handle::default(),
             files: Files::new(Rc::clone(app)),
             downloads: options.downloads.into(),
         };
@@ -116,6 +118,8 @@ impl Window {
         let above = gtk::Overlay::builder().child(&panes).build();
         let modals = Modals::new(&context, &panes);
         above.add_overlay(&modals.root);
+        let viewer = viewer::Layer::new(&context, &panes);
+        above.add_overlay(&viewer.root);
         above.add_overlay(&toasts.root);
         shell.append(&above);
         root.set_child(Some(&shell));
@@ -127,6 +131,7 @@ impl Window {
             _sidebar: sidebar,
             _chat: chat,
             _modals: modals,
+            _viewer: viewer,
             _toasts: toasts,
         })
     }

@@ -54,6 +54,8 @@ These are in both. Changing one is a decision of its own.
   among them yet: such a picture says that it can't be displayed.
 - A file is saved to the downloads folder under its own name, without what would lead out of the folder or hide the
   file, and with a number if the name is taken. If that fails, a toast says so.
+- In the viewer, a stranger's picture that was not let in yet says so and offers the download. On the web it says that
+  it is loading, for ever.
 - A picture just sent stays on show as it is; on the web it is read back from the copy that was kept.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
 - The title bar and the tooltips are GTK's.

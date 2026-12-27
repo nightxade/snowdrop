@@ -65,7 +65,9 @@ fn every_kind_is_read_whatever_it_is_called() {
 fn it_is_no_larger_than_its_place_needs() {
     let bytes = written(&halves(400, 200), ImageFormat::Png);
     let size = |room| {
-        let frame = first(&bytes, room).expect("a picture").frame;
+        let First { frame, size, .. } = first(&bytes, room).expect("a picture");
+        // What it was is known still.
+        assert_eq!(size, (400, 200));
         (frame.width, frame.height)
     };
     assert_eq!(size(Room::Within(100, 100)), (100, 50));

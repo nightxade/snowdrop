@@ -1,22 +1,22 @@
 //! The files of a message: pictures and videos in a grid, a card for each of the others.
 
 mod card;
-mod plan;
 mod tile;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use snowdrop_view::{Attached, Offer, fitted};
+use snowdrop_domain::MessageId;
+use snowdrop_view::{Attached, MessageRow, Offer, fitted};
 
 use super::Here;
 use crate::context::Context;
 use crate::icon::Shape;
 use crate::keyed::Keyed;
+use crate::plan::{Plan, Planned};
 use card::{Card, Entry};
-use plan::{Plan, Planned};
-use tile::{Place, Tile};
+use tile::{Opens, Place, Tile};
 
 pub struct FileList {
     pub root: gtk::Box,
@@ -26,7 +26,15 @@ pub struct FileList {
     tiles: RefCell<Keyed<String, Tile>>,
     cards: RefCell<Keyed<String, Card>>,
     settled: Settled,
-    shown: RefCell<Option<Rc<Attached>>>,
+    shown: Rc<RefCell<Option<Shown>>>,
+    opens: Opens,
+}
+
+struct Shown {
+    all: Rc<Attached>,
+    /// Whose they are.
+    by: String,
+    message: MessageId,
 }
 
 /// Hears when the buttons of a file are others than before, and whether the one with the focus is
@@ -36,16 +44,18 @@ pub struct Settled(pub Rc<dyn Fn(bool)>);
 
 impl Settled {
     fn around(&self, root: &gtk::Box, change: impl FnOnce()) {
-        let has_focus = || {
-            let window = root.root().and_downcast::<gtk::Window>();
-            let focus = window.and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
-            // One that is hidden may still have it for now.
-            focus.is_some_and(|focus| focus.is_ancestor(root) && focus.is_mapped())
-        };
-        let had = has_focus();
+        let had = has_focus(root);
         change();
-        (self.0)(had && !has_focus());
+        (self.0)(had && !has_focus(root));
     }
+}
+
+/// Whether something in there has the focus.
+fn has_focus(root: &gtk::Box) -> bool {
+    let window = root.root().and_downcast::<gtk::Window>();
+    let focus = window.and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
+    // One that is hidden may still have it for now.
+    focus.is_some_and(|focus| focus.is_ancestor(root) && focus.is_mapped())
 }
 
 const fn offer_icon(offer: Offer) -> Shape {
@@ -71,6 +81,22 @@ impl FileList {
         root.append(&grid);
         root.append(&cards);
         root.set_visible(false);
+        let shown = Rc::<RefCell<Option<Shown>>>::default();
+        let (what, viewer) = (Rc::downgrade(&shown), here.context.viewer.clone());
+        let (from, rows) = (root.downgrade(), Rc::clone(&here.rows));
+        let opens = Rc::new(move |id: &str| {
+            let (Some(what), Some(from)) = (what.upgrade(), from.upgrade()) else {
+                return;
+            };
+            let what = what.borrow();
+            if let Some(Shown { all, by, message }) = &*what {
+                // That is where it comes back to.
+                if !has_focus(&from) {
+                    rows.focus(message);
+                }
+                viewer.open(&from, Rc::clone(all), id, by.clone());
+            }
+        });
         Self {
             root,
             context: here.context.clone(),
@@ -79,17 +105,29 @@ impl FileList {
             grid,
             cards: RefCell::new(Keyed::new(cards)),
             settled,
-            shown: RefCell::default(),
+            shown,
+            opens,
         }
     }
 
-    pub fn draw(&self, now: Option<&Attached>) {
-        let now = now.map(|now| Rc::new(now.clone()));
-        let before = self.shown.replace(now.clone());
+    pub fn draw(&self, of: &MessageRow) {
+        let now = of.files.clone().map(Rc::new);
+        let shown = now.clone().map(|all| Shown {
+            all,
+            by: of.name.clone(),
+            message: of.id.clone(),
+        });
+        let before = self.shown.replace(shown).map(|before| before.all);
+        self.context.viewer.follow(&self.root, now.as_ref());
         self.root.set_visible(now.is_some());
         let Some(now) = now else {
             self.tiles.borrow_mut().show(std::iter::empty(), |place| {
-                Tile::new(&self.context, place, self.settled.clone())
+                Tile::new(
+                    &self.context,
+                    place,
+                    self.settled.clone(),
+                    Rc::clone(&self.opens),
+                )
             });
             self.cards.borrow_mut().show(std::iter::empty(), |entry| {
                 Card::new(&self.context, entry, self.settled.clone())
@@ -125,7 +163,12 @@ impl FileList {
             .collect();
         let models = places.iter().map(|place| (place.file.id.clone(), place));
         self.tiles.borrow_mut().show(models, |place| {
-            Tile::new(&self.context, place, self.settled.clone())
+            Tile::new(
+                &self.context,
+                place,
+                self.settled.clone(),
+                Rc::clone(&self.opens),
+            )
         });
         let entries: Vec<_> = now
             .cards()
@@ -143,11 +186,11 @@ impl FileList {
     /// Once a message is sent its files have other names, and are what they were: they stay on
     /// show, and are not fetched back.
     fn follow_sent(&self, before: &Attached, now: &Attached) {
-        if !before.pending || now.pending || before.files.len() != now.files.len() {
+        if !before.is_sent_as(now) {
             return;
         }
         for (old, new) in before.files.iter().zip(&*now.files) {
-            if old.id == new.id || old.content_type != new.content_type {
+            if old.id == new.id {
                 continue;
             }
             let mut tiles = self.tiles.borrow_mut();
@@ -161,5 +204,11 @@ impl FileList {
             }
             cards.rename(&old.id, new.id.clone());
         }
+    }
+}
+
+impl Drop for FileList {
+    fn drop(&mut self) {
+        self.context.viewer.follow(&self.root, None);
     }
 }

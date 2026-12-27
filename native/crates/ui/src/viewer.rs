@@ -1,0 +1,414 @@
+//! A picture over the whole window. Left and Right go to the others of its message.
+
+use std::cell::{Cell, RefCell};
+use std::fmt;
+use std::rc::{Rc, Weak};
+
+use gtk::accessible::Property;
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use snowdrop_core::stores::ui::ChatCover;
+use snowdrop_pictures::Room;
+use snowdrop_view::{Attached, FileState, Viewer, Viewing};
+
+use crate::behind::Behind;
+use crate::context::Context;
+use crate::downloads;
+use crate::icon::{Icon, Shape};
+use crate::parts::{icon_button, name};
+use crate::picture::Picture;
+use crate::plan::{Plan, Planned};
+
+/// How the rest of the window opens the viewer.
+#[derive(Clone, Default)]
+pub struct Handle(Rc<RefCell<Weak<Layer>>>);
+
+impl Handle {
+    fn layer(&self) -> Option<Rc<Layer>> {
+        self.0.borrow().upgrade()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.layer()
+            .is_some_and(|layer| layer.open.borrow().is_some())
+    }
+
+    /// Shows the pictures of a message, `id` first, for as long as `from` stands for them.
+    pub fn open(&self, from: &gtk::Box, all: Rc<Attached>, id: &str, by: String) {
+        if let Some(layer) = self.layer() {
+            layer.show(from, all, id, by);
+        }
+    }
+
+    /// What `from` shows is another now, or gone.
+    pub fn follow(&self, from: &gtk::Box, now: Option<&Rc<Attached>>) {
+        let layer = self.layer().filter(|layer| layer.is_from(from));
+        let Some(layer) = layer else { return };
+        let open = layer.open.borrow().clone();
+        let stays = open.is_some_and(|open| now.is_some_and(|now| open.viewer.follow(now)));
+        if stays {
+            layer.draw();
+            return;
+        }
+        // Not while the rows are being laid out.
+        let from = from.downgrade();
+        glib::idle_add_local_once(move || {
+            if from.upgrade().is_none_or(|from| layer.is_from(&from)) {
+                layer.close();
+            }
+        });
+    }
+}
+
+pub struct Layer {
+    pub root: gtk::Overlay,
+    context: Context,
+    behind: Behind,
+    title: gtk::Label,
+    caption: gtk::Label,
+    save: gtk::Button,
+    /// The picture in its place, or `status` instead.
+    stage: gtk::Box,
+    place: gtk::Box,
+    plan: Planned,
+    status: gtk::Box,
+    says: gtk::Label,
+    offer: gtk::Button,
+    around: [gtk::Button; 2],
+    open: RefCell<Option<Rc<Open>>>,
+}
+
+struct Open {
+    from: glib::WeakRef<gtk::Box>,
+    viewer: Viewer,
+    /// What is in the place now, and the bytes it was made from.
+    picture: RefCell<Option<(Picture, *const u8)>>,
+    size: Cell<(u32, u32)>,
+    _cover: ChatCover,
+}
+
+impl fmt::Debug for Layer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Layer").finish_non_exhaustive()
+    }
+}
+
+fn line(class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes([class])
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build()
+}
+
+fn to_side(shape: Shape, label: &str, side: gtk::Align) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .css_classes(["viewer-nav"])
+        .child(&Icon::new(shape, 28))
+        .halign(side)
+        .valign(gtk::Align::Center)
+        .build();
+    name(&button, label);
+    button
+}
+
+impl Layer {
+    pub fn new(context: &Context, behind: &impl IsA<gtk::Widget>) -> Rc<Self> {
+        let (title, caption) = (line("viewer-title"), line("viewer-caption"));
+        let words = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["viewer-words"])
+            .hexpand(true)
+            .build();
+        words.append(&title);
+        words.append(&caption);
+        let save = icon_button(Shape::Download, "Download", "viewer-button");
+        let close = icon_button(Shape::X, "Close", "viewer-button");
+        let bar = gtk::Box::builder().css_classes(["viewer-bar"]).build();
+        for part in [words.upcast_ref::<gtk::Widget>(), save.as_ref()] {
+            bar.append(part);
+        }
+        bar.append(&close);
+
+        let (place, plan) = Planned::parent("viewer-place");
+        place.set_halign(gtk::Align::Fill);
+        place.set_hexpand(true);
+        let says = gtk::Label::builder().wrap(true).build();
+        let offer = gtk::Button::builder()
+            .css_classes(["button", "secondary"])
+            .halign(gtk::Align::Center)
+            .build();
+        let status = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["viewer-status"])
+            .accessible_role(gtk::AccessibleRole::Status)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        status.append(&says);
+        status.append(&offer);
+        let stage = gtk::Box::builder()
+            .css_classes(["viewer-stage"])
+            .vexpand(true)
+            .build();
+        stage.append(&place);
+        stage.append(&status);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        column.append(&bar);
+        column.append(&stage);
+
+        let around = [
+            to_side(Shape::ChevronLeft, "Previous", gtk::Align::Start),
+            to_side(Shape::ChevronRight, "Next", gtk::Align::End),
+        ];
+        let root = gtk::Overlay::builder()
+            .child(&column)
+            .css_classes(["viewer"])
+            .accessible_role(gtk::AccessibleRole::Dialog)
+            .focusable(true)
+            .visible(false)
+            .build();
+        root.update_property(&[Property::Modal(true)]);
+        for button in &around {
+            root.add_overlay(button);
+        }
+        let this = Rc::new(Self {
+            root,
+            context: context.clone(),
+            behind: Behind::new(context, behind),
+            title,
+            caption,
+            save,
+            stage,
+            place,
+            plan,
+            status,
+            says,
+            offer,
+            around,
+            open: RefCell::default(),
+        });
+        this.listen(&close);
+        context.viewer.0.replace(Rc::downgrade(&this));
+        this
+    }
+
+    fn is_from(&self, from: &gtk::Box) -> bool {
+        let open = self.open.borrow();
+        open.as_ref()
+            .is_some_and(|open| open.from.upgrade().as_ref() == Some(from))
+    }
+
+    fn show(self: &Rc<Self>, from: &gtk::Box, all: Rc<Attached>, id: &str, by: String) {
+        if self.open.borrow().is_some() {
+            return;
+        }
+        let this = Rc::downgrade(self);
+        let changed = move || {
+            if let Some(this) = this.upgrade() {
+                this.draw();
+            }
+        };
+        let viewer = Viewer::new(&self.context.files, all, id, by, changed);
+        self.open.replace(Some(Rc::new(Open {
+            from: from.downgrade(),
+            viewer,
+            picture: RefCell::default(),
+            size: Cell::default(),
+            _cover: ChatCover::new(&self.context.app.stores.ui),
+        })));
+        self.behind.note_opener();
+        self.draw();
+        self.root.set_visible(true);
+        // Not a button of it: that would show its tooltip.
+        self.root.grab_focus();
+        self.behind.cut_off();
+        self.behind.blur(true);
+    }
+
+    fn close(&self) {
+        let Some(open) = self.open.take() else { return };
+        drop(open);
+        self.clear();
+        self.behind.blur(false);
+        self.behind.give_back();
+        self.root.set_visible(false);
+    }
+
+    fn clear(&self) {
+        while let Some(child) = self.place.first_child() {
+            self.place.remove(&child);
+        }
+    }
+
+    fn draw(self: &Rc<Self>) {
+        let Some(open) = self.open.borrow().clone() else {
+            return;
+        };
+        let Viewing {
+            title,
+            caption,
+            is_one_of_many,
+            is_video,
+            missing,
+        } = open.viewer.says();
+        self.root
+            .update_property(&[Property::Label(&title), Property::Description(&caption)]);
+        self.title.set_text(&title);
+        self.caption.set_text(&caption);
+        for button in &self.around {
+            button.set_visible(is_one_of_many);
+        }
+        // Before what has the focus goes.
+        let lost = |widget: &gtk::Button, stays: bool| {
+            if !stays && widget.is_focus() {
+                self.root.grab_focus();
+            }
+            widget.set_visible(stays);
+        };
+        lost(&self.save, missing.is_none());
+        let offer = missing.and_then(|(_, offer)| offer);
+        lost(&self.offer, offer.is_some());
+        if let Some(offer) = offer {
+            self.offer.set_label(offer.label());
+        }
+        let says = missing.map(|(says, _)| says);
+        // Until there is a player.
+        let says = says.or_else(|| is_video.then_some("Videos can’t be played here yet"));
+        self.says.set_text(says.unwrap_or_default());
+        self.status.set_visible(says.is_some());
+        self.place.set_visible(says.is_none());
+        match open.viewer.state() {
+            FileState::Ready(media) if says.is_none() => {
+                let made_from = media.bytes.as_ptr();
+                let is_shown = |(_, shown): &(Picture, *const u8)| *shown == made_from;
+                if open.picture.borrow().as_ref().is_some_and(is_shown) {
+                    self.set_size(&open);
+                    return;
+                }
+                self.clear();
+                let picture = Picture::new(gtk::ContentFit::Contain);
+                picture.root.add_css_class("viewer-picture");
+                picture.root.set_visible(false);
+                self.place.append(&picture.root);
+                let (this, root) = (Rc::downgrade(self), picture.root.downgrade());
+                let of = Rc::downgrade(&open);
+                picture.show(media, self.room(), move |size| {
+                    let Some((this, open)) = this.upgrade().zip(of.upgrade()) else {
+                        return;
+                    };
+                    match (size, root.upgrade()) {
+                        (Some(size), Some(root)) => {
+                            open.size.set(size);
+                            this.set_size(&open);
+                            root.set_visible(true);
+                        }
+                        _ => open.viewer.is_unreadable(),
+                    }
+                });
+                open.picture.replace(Some((picture, made_from)));
+            }
+            _ => {
+                open.picture.take();
+                self.clear();
+            }
+        }
+    }
+
+    fn set_size(&self, open: &Open) {
+        let (width, height) = open.size.get();
+        self.plan
+            .set_plan(Plan::Within(width, height), self.context.scale());
+    }
+
+    /// No picture has to be larger than the screens are.
+    fn room(&self) -> Room {
+        let monitors = self.root.display().monitors();
+        let monitors = monitors.iter::<gdk::Monitor>().flatten();
+        let sides = monitors.map(|monitor| {
+            let (place, scale) = (monitor.geometry(), monitor.scale_factor());
+            (place.width() * scale, place.height() * scale)
+        });
+        let (width, height) = sides.fold((0, 0), |most, side| {
+            (most.0.max(side.0), most.1.max(side.1))
+        });
+        match (u32::try_from(width), u32::try_from(height)) {
+            (Ok(width @ 1..), Ok(height @ 1..)) => Room::Within(width, height),
+            _ => Room::Any,
+        }
+    }
+
+    fn go(self: &Rc<Self>, on: bool) {
+        let Some(open) = self.open.borrow().clone() else {
+            return;
+        };
+        if on {
+            open.viewer.next();
+        } else {
+            open.viewer.previous();
+        }
+        self.draw();
+    }
+
+    fn listen(self: &Rc<Self>, close: &gtk::Button) {
+        let with = |act: fn(&Rc<Self>)| {
+            let this = Rc::downgrade(self);
+            move |_: &gtk::Button| {
+                if let Some(this) = this.upgrade() {
+                    act(&this);
+                }
+            }
+        };
+        close.connect_clicked(with(|this| this.close()));
+        self.save.connect_clicked(with(|this| this.save()));
+        self.offer.connect_clicked(with(|this| {
+            let open = this.open.borrow().clone();
+            if let Some(open) = open {
+                open.viewer.accept();
+            }
+        }));
+        let [previous, next] = &self.around;
+        previous.connect_clicked(with(|this| this.go(false)));
+        next.connect_clicked(with(|this| this.go(true)));
+
+        let keys = gtk::EventControllerKey::new();
+        let this = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let Some(this) = this.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            match key {
+                gdk::Key::Escape => this.close(),
+                gdk::Key::Left | gdk::Key::KP_Left => this.go(false),
+                gdk::Key::Right | gdk::Key::KP_Right => this.go(true),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        self.root.add_controller(keys);
+
+        let click = gtk::GestureClick::new();
+        let this = Rc::downgrade(self);
+        click.connect_released(move |_, _, x, y| {
+            let Some(this) = this.upgrade() else { return };
+            let on = this.root.pick(x, y, gtk::PickFlags::DEFAULT);
+            let beside = on.is_some_and(|on| on == this.stage || on == this.place);
+            if beside && !this.behind.is_stray() {
+                this.close();
+            }
+        });
+        self.root.add_controller(click);
+    }
+
+    fn save(&self) {
+        let Some(open) = self.open.borrow().clone() else {
+            return;
+        };
+        if let FileState::Ready(media) = open.viewer.state() {
+            downloads::keep(&self.context, open.viewer.file_name(), media);
+        }
+    }
+}

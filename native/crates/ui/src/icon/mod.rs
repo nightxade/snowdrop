@@ -42,6 +42,7 @@ icons! {
     ChevronsDownUp = CHEVRONS_DOWN_UP,
     ChevronsUpDown = CHEVRONS_UP_DOWN,
     ChevronDown = CHEVRON_DOWN,
+    ChevronLeft = CHEVRON_LEFT,
     ChevronRight = CHEVRON_RIGHT,
     CircleAlert = CIRCLE_ALERT,
     CircleCheck = CIRCLE_CHECK,

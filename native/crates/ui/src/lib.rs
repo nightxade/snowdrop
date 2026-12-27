@@ -1,6 +1,7 @@
 //! The window. What it shows is worked out in `snowdrop-view`; here it is drawn, and what the
 //! user does is passed on.
 
+mod behind;
 mod chat;
 mod context;
 mod controls;
@@ -16,6 +17,7 @@ mod modal;
 mod navigation;
 mod parts;
 mod picture;
+mod plan;
 mod platform;
 mod popover;
 mod prose;
@@ -25,6 +27,7 @@ mod sidebar;
 mod stage;
 mod style;
 mod toasts;
+mod viewer;
 mod window;
 mod wrap;
 

@@ -16,6 +16,7 @@ const NAMES = [
   'check',
   'check-check',
   'chevron-down',
+  'chevron-left',
   'chevron-right',
   'chevrons-down-up',
   'chevrons-up-down',

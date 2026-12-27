@@ -134,7 +134,7 @@ impl Message {
         if let Some(notes) = self.notes(&now) {
             self.body.append(&notes);
         }
-        self.files.draw(now.files.as_ref());
+        self.files.draw(&now);
         self.reactions
             .draw(&now.id, &now.reactions, || self.at_hand.leave());
         self.at_hand.is_about(&now.id);

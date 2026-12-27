@@ -76,6 +76,9 @@ struct Inner {
     asking: RefCell<Option<Asking>>,
     /// Bytes that are no picture were fetched again by themselves once.
     tried_again: Cell<bool>,
+    /// The original is wanted, not a smaller one.
+    whole: bool,
+    shows_original: Cell<bool>,
     changed: Box<dyn Fn()>,
 }
 
@@ -103,6 +106,27 @@ impl Files {
 
     /// Starts to show one of `all`'s files. `changed` is called whenever its state is another.
     pub fn show(&self, all: &Attached, file: &Attachment, changed: impl Fn() + 'static) -> File {
+        self.begin(all, file, false, changed)
+    }
+
+    /// The same for a file that is looked at by itself. An own picture is shown as it was sent,
+    /// once that is read; until then, and if it can't be, the smaller one that is in the chat.
+    pub fn show_whole(
+        &self,
+        all: &Attached,
+        file: &Attachment,
+        changed: impl Fn() + 'static,
+    ) -> File {
+        self.begin(all, file, true, changed)
+    }
+
+    fn begin(
+        &self,
+        all: &Attached,
+        file: &Attachment,
+        whole: bool,
+        changed: impl Fn() + 'static,
+    ) -> File {
         let inner = Rc::new(Inner {
             files: self.clone(),
             chat: all.chat.clone(),
@@ -114,6 +138,8 @@ impl Files {
             loading: RefCell::default(),
             asking: RefCell::default(),
             tried_again: Cell::new(false),
+            whole,
+            shows_original: Cell::new(false),
             changed: Box::new(changed),
         });
         let state = inner.begin();
@@ -179,6 +205,12 @@ impl File {
     /// The bytes that are here can't be shown.
     pub fn is_unreadable(&self) {
         let this = &self.0;
+        if this.shows_original.replace(false)
+            && let Some(media) = this.enclosed()
+        {
+            this.set(FileState::Ready(media));
+            return;
+        }
         // Perhaps only this copy is bad. Once: another bad one is what there is.
         let again = this.enclosed().is_none() && !this.tried_again.replace(true);
         if again {
@@ -256,6 +288,9 @@ impl Inner {
             return FileState::Held;
         }
         if let Some(media) = self.enclosed() {
+            if self.whole && self.file.borrow().original {
+                self.start_original();
+            }
             return FileState::Ready(media);
         }
         let app = self.app();
@@ -285,6 +320,23 @@ impl Inner {
                     Ok(media) => this.set(FileState::Ready(media)),
                     Err(error) => this.fail(Failure::of(&error)),
                 }
+            }
+        };
+        let task = self.app().app().runtime.spawn(work);
+        self.loading.replace(Some(task));
+    }
+
+    /// Puts the original in the place of the smaller one that came with the message.
+    fn start_original(self: &Rc<Self>) {
+        let this = Rc::downgrade(self);
+        let app = Rc::clone(&self.files.0.app);
+        let file = self.file.borrow().clone();
+        let work = async move {
+            if let Some(media) = original(&app, &file).await
+                && let Some(this) = this.upgrade()
+            {
+                this.shows_original.set(true);
+                this.set(FileState::Ready(media));
             }
         };
         let task = self.app().app().runtime.spawn(work);
@@ -402,16 +454,29 @@ async fn fetch(
             Err(error) => log::warn!("a file being sent can't be read: {}", error.kind()),
         }
     }
-    if file.original {
-        let id = file.id.clone();
-        match app.app().archive.run(move |h| h.read_sent_media(&id)).await {
-            Ok(Some(bytes)) => return Ok(own(bytes.into())),
-            Ok(None) => {}
-            Err(error) => log::warn!("the kept copy of a sent file can't be read: {error}"),
-        }
+    if let Some(media) = original(app, file).await {
+        return Ok(media);
     }
     if !app.app().can(Feature::Attachments) {
         return Err(Error::new(ErrorKind::Unsupported, "no copy"));
     }
     app.app().remote_file(chat, file, fresh).await
+}
+
+/// The copy that was kept of an own file when it was sent.
+async fn original(app: &Snowdrop, file: &Attachment) -> Option<Media> {
+    if !file.original {
+        return None;
+    }
+    let id = file.id.clone();
+    match app.app().archive.run(move |h| h.read_sent_media(&id)).await {
+        Ok(kept) => kept.map(|bytes| Media {
+            content_type: file.content_type.clone(),
+            bytes: bytes.into(),
+        }),
+        Err(error) => {
+            log::warn!("the kept copy of a sent file can't be read: {error}");
+            None
+        }
+    }
 }

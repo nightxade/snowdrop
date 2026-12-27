@@ -61,6 +61,8 @@ impl fmt::Debug for Frame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct First {
     pub frame: Frame,
+    /// Its width and height before it was made to fit.
+    pub size: (u32, u32),
     /// There is more of it, for [`play`].
     pub moves: bool,
 }
@@ -140,7 +142,7 @@ fn frames(bytes: &[u8]) -> ImageResult<Option<(Frames<'_>, LoopCount)>> {
     })
 }
 
-fn still(bytes: &[u8], room: Room) -> ImageResult<Frame> {
+fn still(bytes: &[u8], room: Room) -> ImageResult<First> {
     let mut reader = image::ImageReader::new(Bytes::new(bytes)).with_guessed_format()?;
     reader.limits(limits());
     let mut decoder = reader.into_decoder()?;
@@ -148,11 +150,16 @@ fn still(bytes: &[u8], room: Room) -> ImageResult<Frame> {
     let profile = decoder.icc_profile()?;
     let mut picture = DynamicImage::from_decoder(decoder)?;
     picture.apply_orientation(orientation);
+    let size = (picture.width(), picture.height());
     let mut frame = room.fit(picture.into_rgba8());
     if let Some(profile) = profile {
         color::to_srgb(&mut frame.rgba, &profile);
     }
-    Ok(frame)
+    Ok(First {
+        frame,
+        size,
+        moves: false,
+    })
 }
 
 /// The picture, or the first of its frames.
@@ -161,16 +168,14 @@ pub fn first(bytes: &[u8], room: Room) -> Result<First, Unreadable> {
     if let Some((mut frames, _)) = moving
         && let Some(Ok(frame)) = frames.next()
     {
+        let frame = frame.into_buffer();
         return Ok(First {
-            frame: room.fit(frame.into_buffer()),
+            size: frame.dimensions(),
+            frame: room.fit(frame),
             moves: true,
         });
     }
-    let frame = still(bytes, room).map_err(|_| Unreadable)?;
-    Ok(First {
-        frame,
-        moves: false,
-    })
+    still(bytes, room).map_err(|_| Unreadable)
 }
 
 /// Hands every frame to `show`, with how long it stays, as often as the picture says. It ends when

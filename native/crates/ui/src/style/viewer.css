@@ -1,0 +1,75 @@
+/* What is behind it. */
+[data-blurred] {
+  filter: blur(6px);
+}
+
+.viewer {
+  background: var(--snowdrop-bg-overlay);
+  animation: fade var(--snowdrop-duration-slow) var(--snowdrop-ease);
+  outline: none;
+}
+
+.viewer-bar {
+  gap: var(--snowdrop-space-2);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5) var(--snowdrop-space-4)
+    var(--snowdrop-space-6);
+}
+
+.viewer-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.viewer-caption {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.viewer-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.viewer-button:hover {
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+}
+
+.viewer-stage {
+  padding: 0 var(--snowdrop-space-9) var(--snowdrop-space-9);
+}
+
+.viewer-status {
+  gap: var(--snowdrop-space-4);
+  color: var(--snowdrop-text);
+}
+
+.viewer-picture {
+  border-radius: var(--snowdrop-radius-sm);
+  box-shadow: var(--snowdrop-shadow-modal);
+  animation: zoom var(--snowdrop-duration-slow) var(--snowdrop-ease);
+}
+
+@keyframes zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.viewer-nav {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-menu);
+  color: var(--snowdrop-text);
+  opacity: 0.85;
+  transition: opacity var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.viewer-nav:hover {
+  opacity: 1;
+}

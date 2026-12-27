@@ -4,18 +4,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use gtk::{gio, glib};
-use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_domain::message::Attachment;
 use snowdrop_view::{Attached, File, FileState, Offer};
 
-use super::plan::{Plan, Planned};
 use super::{Settled, offer_icon};
 use crate::context::Context;
 use crate::downloads;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
 use crate::parts::set_label;
+use crate::plan::{Plan, Planned};
 
 #[derive(Clone)]
 pub struct Entry {
@@ -144,20 +142,7 @@ impl Inner {
             return;
         };
         let name = self.entry.borrow().file.file_name.clone();
-        let (app, folder) = (
-            Rc::clone(&self.context.app),
-            self.context.downloads.to_path_buf(),
-        );
-        glib::spawn_future_local(async move {
-            let save = move || downloads::save(&folder, name.as_deref(), &media.bytes);
-            let failed = match gio::spawn_blocking(save).await {
-                Ok(Ok(_)) => return,
-                Ok(Err(error)) => error.kind().to_string(),
-                Err(_) => "it stopped".to_owned(),
-            };
-            log::warn!("a file was not saved: {failed}");
-            app.tell(ToastKind::Error, "Couldn’t save the file".to_owned());
-        });
+        downloads::keep(&self.context, name, media);
     }
 }
 

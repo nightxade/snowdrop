@@ -13,6 +13,7 @@ pub(super) const BELL_OFF: &str = "M10.268 21a2 2 0 0 0 3.464 0M17 17H4a1 1 0 0 
 pub(super) const CHECK: &str = "M20 6 9 17l-5-5";
 pub(super) const CHECK_CHECK: &str = "M18 6 7 17l-5-5M22 10l-7.5 7.5L13 16";
 pub(super) const CHEVRON_DOWN: &str = "M6 9l6 6 6-6";
+pub(super) const CHEVRON_LEFT: &str = "M15 18l-6-6 6-6";
 pub(super) const CHEVRON_RIGHT: &str = "M9 18l6-6-6-6";
 pub(super) const CHEVRONS_DOWN_UP: &str = "M7 20l5-5 5 5M7 4l5 5 5-5";
 pub(super) const CHEVRONS_UP_DOWN: &str = "M7 15l5 5 5-5M7 9l5-5 5 5";

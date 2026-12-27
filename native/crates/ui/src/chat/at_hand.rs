@@ -425,6 +425,9 @@ impl Inner {
             let Some(this) = this.upgrade() else { return };
             let more_open = this.bar.borrow().as_ref().is_some_and(Bar::is_more_open);
             // What opened from it gives the focus back.
+            if this.has_focus_inside() {
+                this.entered.set(true);
+            }
             if !focus.contains_focus() && !more_open && !this.picking.get() {
                 this.entered.set(false);
             }

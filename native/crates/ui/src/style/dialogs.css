@@ -76,6 +76,15 @@
   background: var(--snowdrop-accent-hover);
 }
 
+.button.secondary {
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+}
+
+.button.secondary:hover:not(:disabled):not([data-busy]) {
+  background: var(--snowdrop-bg-selected);
+}
+
 .button.ghost {
   color: var(--snowdrop-text);
 }

@@ -24,7 +24,8 @@ use snowdrop_domain::message::Attachment;
 use snowdrop_domain::{ContactId, ConversationId, Message};
 use snowdrop_history::SentMedia;
 use snowdrop_view::{
-    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, fitted, is_media,
+    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Viewer, fitted,
+    is_media,
 };
 
 #[derive(Deserialize)]
@@ -216,6 +217,27 @@ impl Here {
         self.files.show(all, &all.files[0], changed)
     }
 
+    fn view(&self, all: &Rc<Attached>, id: &str) -> Viewer {
+        let count = Rc::clone(&self.changes);
+        let changed = move || count.set(count.get() + 1);
+        Viewer::new(&self.files, Rc::clone(all), id, "Ana".to_owned(), changed)
+    }
+
+    /// Keeps a copy of the user's own file.
+    fn keep(&mut self, id: &str, data: Vec<u8>) {
+        let media = [SentMedia {
+            id: id.to_owned(),
+            data,
+        }];
+        let sent = Message::new(ConversationId::group("g1"), ContactId::from("me"), 5);
+        let kept = self
+            .app
+            .app()
+            .archive
+            .run(move |h| h.commit_outgoing("n", &sent, |_, sent| sent.clone(), &media));
+        self.time.block_on(kept).unwrap();
+    }
+
     /// Shows a file that is gone from here.
     fn gone(&mut self, sent_at: Millis) -> File {
         let gone = Error::new(ErrorKind::User, "Could not find attachment with ID: p");
@@ -345,17 +367,7 @@ fn bytes_that_are_no_picture_are_fetched_again_once() {
 #[test]
 fn the_users_own_file_comes_from_the_copy_kept_here() {
     let mut here = Here::new();
-    let media = [SentMedia {
-        id: "p".to_owned(),
-        data: vec![1, 2, 3],
-    }];
-    let sent = Message::new(ConversationId::group("g1"), ContactId::from("me"), 5);
-    let kept = here
-        .app
-        .app()
-        .archive
-        .run(move |h| h.commit_outgoing("n", &sent, |_, sent| sent.clone(), &media));
-    here.time.block_on(kept).unwrap();
+    here.keep("p", vec![1, 2, 3]);
     let own = |id: &str| Attachment {
         original: true,
         ..picture(id)
@@ -540,4 +552,138 @@ fn the_phone_gets_three_questions_at_once() {
     next.accept();
     here.time.settle();
     assert_eq!(here.asked(), ["ask phone group:g1 ana:6 p"]);
+}
+
+// Looked at one by one
+
+fn three() -> Rc<Attached> {
+    let document = Attachment {
+        content_type: "application/pdf".to_owned(),
+        ..picture("doc")
+    };
+    let named = Attachment {
+        file_name: Some("b.png".to_owned()),
+        ..picture("b")
+    };
+    let clip = Attachment {
+        content_type: "video/mp4".to_owned(),
+        ..picture("c")
+    };
+    Rc::new(attached(5, [picture("a"), document, named, clip]))
+}
+
+#[test]
+fn the_viewer_goes_round_the_pictures_and_fetches_only_the_one_on_show() {
+    let mut here = Here::new();
+    here.backend.attachment.always(Ok(Some(some_bytes())));
+    let viewer = here.view(&three(), "b");
+    let says = viewer.says();
+    assert_eq!((&*says.title, &*says.caption), ("b.png", "Ana · 2 of 3"));
+    assert_eq!(says.missing, Some(("Loading attachment…", None)));
+    here.time.settle();
+    assert_eq!(viewer.state(), FileState::Ready(some_bytes()));
+    assert_eq!(viewer.says().missing, None);
+    assert_eq!(here.asked(), ["attachment b"]);
+
+    viewer.next();
+    assert!(viewer.says().is_video);
+    // On to the next before that one is here.
+    viewer.next();
+    here.time.settle();
+    let says = viewer.says();
+    assert_eq!(
+        (&*says.title, &*says.caption),
+        ("Attachment", "Ana · 1 of 3")
+    );
+    viewer.previous();
+    assert_eq!(viewer.says().caption, "Ana · 3 of 3");
+}
+
+#[test]
+fn one_alone_has_nowhere_to_go() {
+    let mut here = Here::new();
+    here.backend.attachment.always(Ok(Some(some_bytes())));
+    let viewer = here.view(&Rc::new(attached(5, [picture("p")])), "p");
+    here.time.settle();
+    viewer.next();
+    viewer.previous();
+    here.time.settle();
+    let says = viewer.says();
+    assert_eq!((&*says.caption, says.is_one_of_many), ("Ana", false));
+    assert_eq!(here.asked(), ["attachment p"]);
+}
+
+#[test]
+fn the_viewer_shows_an_own_picture_as_it_was_sent() {
+    let mut here = Here::with([]);
+    here.keep("p", vec![9, 9]);
+    let own = Attachment {
+        original: true,
+        url: Some("data:image/png;base64,AQID".to_owned()),
+        ..picture("p")
+    };
+    let all = Rc::new(attached(5, [own]));
+    let viewer = here.view(&all, "p");
+    // The small one until then.
+    assert_eq!(viewer.state(), FileState::Ready(some_bytes()));
+    here.time.settle();
+    let original = Media {
+        bytes: vec![9, 9].into(),
+        ..some_bytes()
+    };
+    assert_eq!(viewer.state(), FileState::Ready(original));
+    // And again if the original can't be shown.
+    viewer.is_unreadable();
+    assert_eq!(viewer.state(), FileState::Ready(some_bytes()));
+    // The chat makes do with the small one.
+    let tile = here.show(&all);
+    here.time.settle();
+    assert_eq!(tile.media(), Some(some_bytes()));
+}
+
+#[test]
+fn the_viewer_says_what_is_missing_and_what_to_do() {
+    let mut here = Here::new();
+    let request = Rc::new(Attached {
+        held: true,
+        ..attached(5, [picture("p")])
+    });
+    let gone = Error::new(ErrorKind::User, "Could not find attachment with ID: p");
+    here.backend.attachment.always(Err(gone));
+    let viewer = here.view(&request, "p");
+    let missing = |viewer: &Viewer| viewer.says().missing.unwrap();
+    let held = ("Not downloaded yet", Some(Offer::Download));
+    assert_eq!(missing(&viewer), held);
+    viewer.accept();
+    here.time.settle();
+    let gone = ("Not on this device", Some(Offer::FromPhone));
+    assert_eq!(missing(&viewer), gone);
+    viewer.accept();
+    assert_eq!(missing(&viewer), ("Getting it from your phone…", None));
+}
+
+#[test]
+fn the_viewer_follows_its_message() {
+    let mut here = Here::new();
+    here.backend.attachment.always(Ok(Some(some_bytes())));
+    let sending = Rc::new(Attached {
+        pending: true,
+        ..attached(5, [picture("a"), picture("b")])
+    });
+    let viewer = here.view(&sending, "b");
+    here.time.settle();
+    here.asked();
+    // It went out: the same picture has another name.
+    let sent = attached(6, [picture("a1"), picture("b1")]);
+    assert!(viewer.follow(&Rc::new(sent)));
+    here.time.settle();
+    assert!(here.asked().is_empty());
+    assert_eq!(viewer.says().caption, "Ana · 2 of 2");
+    // The one on show went.
+    assert!(viewer.follow(&Rc::new(attached(6, [picture("a1")]))));
+    here.time.settle();
+    assert_eq!(viewer.says().caption, "Ana");
+    assert_eq!(here.asked(), ["attachment a1"]);
+    // So did the last.
+    assert!(!viewer.follow(&Rc::new(attached(6, []))));
 }

@@ -2,24 +2,19 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::{Modal, Ui};
-use snowdrop_list::List;
 
+use crate::behind::Behind;
 use crate::context::Context;
 use crate::dialogs;
 use crate::icon::Shape;
 use crate::parts::icon_button;
 use crate::stage::Stage;
-
-/// As long as desktops allow between the two clicks of a double-click: a click that soon after
-/// was not meant for what is behind the dialog.
-const STRAY: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Size {
@@ -159,14 +154,8 @@ struct Layer {
     context: Context,
     root: gtk::Box,
     stage: Stage,
-    /// Everything a dialog is in front of.
-    behind: gtk::Widget,
+    behind: Behind,
     open: RefCell<Option<Rc<dyn Dialog>>>,
-    since: Cell<Option<Instant>>,
-    /// What had the focus before the first of the dialogs that replaced each other.
-    opener: glib::WeakRef<gtk::Widget>,
-    /// It was in the messages of a chat, where it may go while the dialog is open.
-    from_chat: Cell<bool>,
     due: Cell<bool>,
 }
 
@@ -182,11 +171,8 @@ impl Modals {
             context: context.clone(),
             root: root.clone(),
             stage,
-            behind: behind.clone().upcast(),
+            behind: Behind::new(context, behind),
             open: RefCell::default(),
-            since: Cell::default(),
-            opener: glib::WeakRef::new(),
-            from_chat: Cell::default(),
             due: Cell::default(),
         });
         layer.listen();
@@ -245,15 +231,10 @@ impl Layer {
             }
             return;
         };
+        // The first of the dialogs that replace each other.
         if !was_open {
-            let opener = self.focus();
-            let messages = opener
-                .as_ref()
-                .and_then(|o| o.ancestor(List::static_type()));
-            self.from_chat.set(messages.is_some());
-            self.opener.set(opener.as_ref());
+            self.behind.note_opener();
         }
-        self.since.set(Some(Instant::now()));
         self.stage.set_scale(self.context.scale());
         let frame = dialog.frame();
         let this = Rc::downgrade(self);
@@ -274,27 +255,14 @@ impl Layer {
             None => drop(first.grab_focus()),
         }
         // Tab stays in the dialog.
-        self.behind.set_can_focus(false);
+        self.behind.cut_off();
         self.open.replace(Some(dialog));
     }
 
     fn leave(&self) {
-        self.behind.set_can_focus(true);
-        let opener = self.opener.upgrade();
-        let back = opener.is_some_and(|opener| opener.is_mapped() && opener.grab_focus());
-        let rows = self.context.chat.rows().filter(|_| self.from_chat.get());
-        if let (false, Some(rows)) = (back, rows) {
-            rows.focus_list();
-        } else if !back {
-            self.behind.child_focus(gtk::DirectionType::TabForward);
-        }
+        self.behind.give_back();
         self.root.set_visible(false);
         self.stage.show(None, 0);
-    }
-
-    fn focus(&self) -> Option<gtk::Widget> {
-        let window = self.root.root().and_downcast::<gtk::Window>()?;
-        gtk::prelude::GtkWindowExt::focus(&window)
     }
 
     /// Once for a burst of changes.
@@ -339,11 +307,7 @@ impl Layer {
             let Some(this) = this.upgrade() else { return };
             let on = this.root.pick(x, y, gtk::PickFlags::DEFAULT);
             let beside = on.is_none_or(|on| on == this.root || on == this.stage);
-            let is_stray = this
-                .since
-                .get()
-                .is_some_and(|since| since.elapsed() < STRAY);
-            if beside && !is_stray {
+            if beside && !this.behind.is_stray() {
                 this.turn_away();
             }
         });

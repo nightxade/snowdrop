@@ -1,5 +1,5 @@
-//! Where the files of a message go: pictures in a grid whose size is known before they are there,
-//! and cards that are as wide as they may be.
+//! Where files go: the pictures of a message in a grid whose size is known before they are there,
+//! cards that are as wide as they may be, and a picture in the middle of a place of its own.
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::ObjectSubclassIsExt;
@@ -20,6 +20,8 @@ pub enum Plan {
     Alone(u32, u32),
     /// Up to four pictures.
     Grid(usize),
+    /// A picture of this size in the middle of whatever place there is.
+    Within(u32, u32),
 }
 
 impl Plan {
@@ -27,6 +29,7 @@ impl Plan {
         match self {
             Self::Alone(width, _) => f64::from(width),
             Self::Card | Self::Grid(_) => WIDTH,
+            Self::Within(..) => 0.0,
         }
     }
 
@@ -35,6 +38,7 @@ impl Plan {
         match self {
             Self::Card => None,
             Self::Alone(wide, high) => Some(width * f64::from(high) / f64::from(wide)),
+            Self::Within(..) => Some(0.0),
             Self::Grid(2) => Some(TWO * scale),
             Self::Grid(_) => Some(MORE * scale),
         }
@@ -52,6 +56,12 @@ impl Plan {
         let half = |all: f64| (all - gap) / 2.0;
         let (w, h) = (half(width), half(height));
         match self {
+            Self::Within(wide, high) => {
+                let (wide, high) = (f64::from(wide.max(1)), f64::from(high.max(1)));
+                let scale = scale.min(width / wide).min(height / high);
+                let (w, h) = (wide * scale, high * scale);
+                vec![place((width - w) / 2.0, (height - h) / 2.0, w, h)]
+            }
             Self::Card | Self::Alone(..) | Self::Grid(0 | 1) => {
                 vec![place(0.0, 0.0, width, height)]
             }
@@ -147,7 +157,7 @@ mod imp {
                 let least = match plan {
                     Plan::Card => children(parent).map(|c| c.measure(orientation, -1).0).max(),
                     // A picture gets by with any place.
-                    Plan::Alone(..) | Plan::Grid(_) => None,
+                    Plan::Alone(..) | Plan::Grid(_) | Plan::Within(..) => None,
                 };
                 let least = least.unwrap_or(0);
                 return (least, natural.max(least), -1, -1);
@@ -206,6 +216,19 @@ mod tests {
             [(0, 0, 400, 200)]
         );
         assert_eq!(placed(Plan::Alone(400, 200), 100.0, 1.0), [(0, 0, 100, 50)]);
+    }
+
+    #[test]
+    fn one_in_the_middle_is_made_smaller_but_never_larger() {
+        let placed = |width, height, scale| {
+            let places = Plan::Within(400, 200).places(width, height, scale);
+            let place = &places[0];
+            (place.x(), place.y(), place.width(), place.height())
+        };
+        assert_eq!(placed(1000.0, 800.0, 1.0), (300, 300, 400, 200));
+        assert_eq!(placed(1000.0, 800.0, 0.5), (400, 350, 200, 100));
+        assert_eq!(placed(200.0, 800.0, 1.0), (0, 350, 200, 100));
+        assert_eq!(placed(1000.0, 100.0, 1.0), (400, 0, 200, 100));
     }
 
     #[test]

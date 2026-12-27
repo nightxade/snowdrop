@@ -1,6 +1,7 @@
 //! The files of a message: what is there of each, and what it says meanwhile.
 
 mod fetch;
+mod viewer;
 mod words;
 
 use std::fmt;
@@ -16,6 +17,7 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use crate::look::Look;
 
 pub use fetch::{ANSWER_WITHIN, File, FileState, Files};
+pub use viewer::{Viewer, Viewing};
 pub use words::{Failure, FileSays, Offer, title as file_title};
 
 /// The most pictures of one message that are shown in the chat.
@@ -69,6 +71,15 @@ impl Attached {
         let more = shown.len().saturating_sub(GRID);
         shown.truncate(GRID);
         (shown, more)
+    }
+
+    /// Whether `now` is this message once it went out: the same files, known by other names.
+    pub fn is_sent_as(&self, now: &Self) -> bool {
+        let kinds = |all: &Self| -> Vec<String> {
+            let kinds = all.files.iter().map(|file| file.content_type.clone());
+            kinds.collect()
+        };
+        self.pending && !now.pending && kinds(self) == kinds(now)
     }
 
     /// The files that get a line of their own.

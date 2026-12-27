@@ -15,7 +15,7 @@ use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview};
 
-use crate::chat;
+use crate::{chat, viewer};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -25,6 +25,7 @@ pub struct Context {
     pub dates: Rc<DateFormat>,
     pub open_link: Rc<dyn Fn(&str)>,
     pub chat: chat::Handle,
+    pub viewer: viewer::Handle,
     pub files: Files,
     pub downloads: Rc<Path>,
 }

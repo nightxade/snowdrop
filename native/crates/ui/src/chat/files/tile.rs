@@ -51,8 +51,11 @@ struct Inner {
     settled: Settled,
 }
 
+/// Shows the file known by this name over the whole window.
+pub type Opens = Rc<dyn Fn(&str)>;
+
 impl Tile {
-    pub fn new(context: &Context, place: &Place, settled: Settled) -> Self {
+    pub fn new(context: &Context, place: &Place, settled: Settled, opens: Opens) -> Self {
         let is_video = attachment_kind(&place.file) == AttachmentKind::Video;
         let root = gtk::Box::builder()
             .css_classes(["media-tile"])
@@ -140,6 +143,13 @@ impl Tile {
                 file.accept();
             }
         });
+        let pressed = Rc::downgrade(&this);
+        this.open.connect_clicked(move |_| {
+            if let Some(this) = pressed.upgrade() {
+                let id = this.place.borrow().file.id.clone();
+                opens(&id);
+            }
+        });
         Self(this)
     }
 
@@ -173,9 +183,9 @@ impl Inner {
             let shows = Some(media.bytes.as_ptr());
             if self.shows.replace(shows) != shows && !self.is_video {
                 let this = Rc::downgrade(self);
-                self.picture.show(media, self.room(&place), move || {
+                self.picture.show(media, self.room(&place), move |size| {
                     // Not from within the drawing of it.
-                    if let Some(this) = this.upgrade() {
+                    if let (None, Some(this)) = (size, this.upgrade()) {
                         this.shows.take();
                         if let Some(file) = &*this.file.borrow() {
                             file.is_unreadable();

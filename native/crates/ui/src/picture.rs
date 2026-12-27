@@ -13,6 +13,9 @@ use snowdrop_pictures::{Frame, Room, Unreadable, first, play};
 /// The app's own drawings (the demo's). Nobody can send one: see `attachment_kind`.
 const DRAWING: &str = "image/svg+xml";
 
+/// Its width and height in pixels.
+pub type Size = (u32, u32);
+
 pub struct Picture {
     pub root: gtk::Picture,
     work: RefCell<Option<glib::JoinHandle<()>>>,
@@ -35,19 +38,20 @@ impl Picture {
         }
     }
 
-    /// Shows a picture once it is decoded; until then what was there stays. `unreadable` is called
-    /// for one that can't be.
-    pub fn show(&self, media: Media, room: Room, unreadable: impl FnOnce() + 'static) {
+    /// Shows a picture once it is decoded; until then what was there stays. `shown` then gets its
+    /// size, which can be more than there was room for, or nothing if it can't be decoded.
+    pub fn show(&self, media: Media, room: Room, shown: impl FnOnce(Option<Size>) + 'static) {
         let picture = self.root.clone();
         let work = async move {
             let source = media.clone();
             // One that makes the decoder panic is no better than one it refuses.
             let opened = gio::spawn_blocking(move || open(&source, room)).await;
-            let Ok(Ok((texture, moves))) = opened else {
-                unreadable();
+            let Ok(Ok((texture, size, moves))) = opened else {
+                shown(None);
                 return;
             };
             picture.set_paintable(Some(&texture));
+            shown(Some(size));
             if moves {
                 follow(&picture, media, room).await;
             }
@@ -83,15 +87,16 @@ fn texture(frame: Frame) -> Option<gdk::Texture> {
     Some(gdk::MemoryTexture::new(width, height, format, &bytes, stride).upcast())
 }
 
-fn open(media: &Media, room: Room) -> Result<(gdk::Texture, bool), Unreadable> {
+fn open(media: &Media, room: Room) -> Result<(gdk::Texture, Size, bool), Unreadable> {
     if media.content_type == DRAWING {
         let bytes = glib::Bytes::from(&media.bytes);
         let drawn = gdk::Texture::from_bytes(&bytes).map_err(|_| Unreadable)?;
-        return Ok((drawn, false));
+        let size = [drawn.width(), drawn.height()].map(|side| u32::try_from(side).unwrap_or(1));
+        return Ok((drawn, size.into(), false));
     }
     let first = first(&media.bytes, room)?;
-    let moves = first.moves;
-    Ok((texture(first.frame).ok_or(Unreadable)?, moves))
+    let (size, moves) = (first.size, first.moves);
+    Ok((texture(first.frame).ok_or(Unreadable)?, size, moves))
 }
 
 /// Shows one frame after the other, for as long as the picture is there. While nobody can see it,

@@ -4,6 +4,13 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use gtk::{gio, glib};
+use snowdrop_core::backend::Media;
+use snowdrop_core::stores::ui::ToastKind;
+
+use crate::context::Context;
 
 /// The longest name, in bytes, with room left for a number: most disks take 255.
 const LONGEST: usize = 200;
@@ -13,7 +20,7 @@ const NAMELESS: &str = "Untitled file";
 const COPIES: usize = 10_000;
 
 /// Writes a new file, and never over one that is there.
-pub fn save(folder: &Path, name: Option<&str>, bytes: &[u8]) -> io::Result<PathBuf> {
+fn save(folder: &Path, name: Option<&str>, bytes: &[u8]) -> io::Result<PathBuf> {
     fs::create_dir_all(folder)?;
     let name = plain(name.unwrap_or_default());
     let (stem, ending) = parts(&name);
@@ -63,6 +70,21 @@ fn plain(name: &str) -> String {
         end -= 1;
     }
     format!("{}{ending}", &stem[..end])
+}
+
+/// Saves a file that the user asked to keep. Only a failure is told.
+pub fn keep(context: &Context, name: Option<String>, media: Media) {
+    let (app, folder) = (Rc::clone(&context.app), context.downloads.to_path_buf());
+    glib::spawn_future_local(async move {
+        let save = move || save(&folder, name.as_deref(), &media.bytes);
+        let failed = match gio::spawn_blocking(save).await {
+            Ok(Ok(_)) => return,
+            Ok(Err(error)) => error.kind().to_string(),
+            Err(_) => "it stopped".to_owned(),
+        };
+        log::warn!("a file was not saved: {failed}");
+        app.tell(ToastKind::Error, "Couldn’t save the file".to_owned());
+    });
 }
 
 #[cfg(test)]
