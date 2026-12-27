@@ -24,6 +24,8 @@ pub struct Shown {
     pub runs: Vec<(Range<usize>, Run)>,
     /// In the order of the text.
     pub standing: Vec<StandIn>,
+    /// The emoji that are pictures, and whether each can be seen. Their widgets are the first ones.
+    pub pictures: Vec<(String, bool)>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub struct StandIn {
     /// The one character it is.
     pub at: Range<usize>,
     pub width: Width,
+    /// What a copy of the text has there.
+    copied: String,
 }
 
 /// How wide a stand-in is.
@@ -47,7 +51,7 @@ pub enum Width {
     Pad(usize),
     /// As a hidden word would be. It is only here to be measured.
     Word(String, Look),
-    /// As one of the widgets that follow the text.
+    /// As one of the widgets: those of the pictures, and then what follows the text.
     Widget(usize),
 }
 
@@ -61,18 +65,24 @@ impl Shown {
         writer.end_code();
         writer.end_spoiler();
         for widget in 0..after {
+            let widget = writer.shown.pictures.len() + widget;
             writer.stand_in(STAND_IN, Width::Widget(widget));
         }
         writer.shown
     }
 
-    /// What a copy of a part of the text has in it: nothing hidden, and nothing that is not text.
+    /// What a copy of a part of the text has in it: nothing hidden, and the name of an emoji that
+    /// is a picture.
     pub fn copied(&self, part: Range<usize>) -> String {
         let mut copied = String::with_capacity(part.len());
         let mut from = part.start;
-        for StandIn { at, .. } in &self.standing {
+        for StandIn {
+            at, copied: word, ..
+        } in &self.standing
+        {
             if at.start >= from && at.end <= part.end {
                 copied.push_str(&self.text[from..at.start]);
+                copied.push_str(word);
                 from = at.end;
             }
         }
@@ -101,7 +111,10 @@ impl Writer {
             });
         }
         if spoiler.is_some_and(|which| !open.contains(&which)) {
-            self.hidden(&piece.text, piece.look);
+            match &piece.kind {
+                Kind::Emoji(name) => self.picture(name, String::new(), false),
+                _ => self.hidden(&piece.text, piece.look),
+            }
             return;
         }
         if (code == Code::Inline) != self.code.is_some() {
@@ -113,7 +126,8 @@ impl Writer {
             }
         }
         match &piece.kind {
-            Kind::Text | Kind::Emoji(_) => self.text(&piece.text, piece.look),
+            Kind::Text => self.text(&piece.text, piece.look),
+            Kind::Emoji(name) => self.picture(name, piece.text.clone(), true),
             Kind::Link(href) => {
                 let run = self.begin(Run::Link(href.clone()));
                 self.text(&piece.text, piece.look);
@@ -192,11 +206,24 @@ impl Writer {
         }
     }
 
+    fn picture(&mut self, name: &str, copied: String, is_seen: bool) {
+        let widget = self.shown.pictures.len();
+        self.shown.pictures.push((name.to_owned(), is_seen));
+        self.stand_in(STAND_IN, Width::Widget(widget));
+        if let Some(it) = self.shown.standing.last_mut() {
+            it.copied = copied;
+        }
+    }
+
     fn stand_in(&mut self, char: char, width: Width) {
         let from = self.shown.text.len();
         self.shown.text.push(char);
         let at = from..self.shown.text.len();
-        self.shown.standing.push(StandIn { at, width });
+        self.shown.standing.push(StandIn {
+            at,
+            width,
+            copied: String::new(),
+        });
     }
 }
 
@@ -222,7 +249,7 @@ mod tests {
             .collect();
         let drawing = Drawing {
             name_of: &|_| "Mia".to_owned(),
-            has_emoji: &|_| false,
+            has_emoji: &|name| name == "party",
             links: true,
         };
         Body::new(body, &ranges, &drawing).pieces
@@ -287,6 +314,22 @@ mod tests {
         assert_eq!(all(&shown), "hi there");
         assert_eq!(shown.copied(3..5), "th");
         assert!(matches!(shown.standing[1].width, Width::Widget(1)));
+    }
+
+    #[test]
+    fn a_picture_is_copied_as_its_name_unless_it_is_hidden() {
+        let pieces = styled("a :party: b :party:", &[("b :party:", TextStyle::Spoiler)]);
+        let shown = Shown::new(&pieces, &BTreeSet::new(), 1);
+        let party = |is_seen| ("party".to_owned(), is_seen);
+        assert_eq!(shown.pictures, [party(true), party(false)]);
+        assert_eq!(all(&shown), "a :party:  ");
+        let widgets = shown.standing.iter().filter_map(|it| match it.width {
+            Width::Widget(which) => Some(which),
+            _ => None,
+        });
+        assert_eq!(widgets.collect::<Vec<_>>(), [0, 1, 2]);
+        let open = Shown::new(&pieces, &BTreeSet::from([0]), 0);
+        assert_eq!(all(&open), "a :party: b :party:");
     }
 
     #[test]

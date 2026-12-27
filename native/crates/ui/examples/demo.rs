@@ -4,6 +4,7 @@
 //! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
 //! Lucía and Marlowe, whom the user does not know, sent some, and with `cards` stickers and links.
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
+//! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some.
 //! With `previews` the links the user writes get one.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
@@ -26,15 +27,16 @@ use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::services::send::OutgoingDraft;
 use snowdrop_core::stores::conversations::compute_unread;
+use snowdrop_core::stores::custom_emoji::CustomEmoji;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::MemoryConfig;
 use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, StickerContent};
+use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
-use snowdrop_domain::{ContactId, ConversationId, Message};
+use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
 use snowdrop_ui::{Options, Sound, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
@@ -465,7 +467,55 @@ async fn fall_behind(app: &Snowdrop) {
 }
 
 /// What the journey asked for.
+/// The user has a picture, "wave", and a text, "shrug". Two of Lucía's names are not theirs.
+async fn receive_emoji(app: &Snowdrop) {
+    let image = snowdrop_demo::emoji("wave", "sunny").attachment.url;
+    let image = image.expect("it is in its address");
+    let own = [
+        CustomEmoji::image("wave", &image),
+        CustomEmoji::text("shrug", r"¯\_(ツ)_/¯"),
+    ];
+    for emoji in own.into_iter().flatten() {
+        let saved = app
+            .stores
+            .local
+            .update(|local| local.save_custom_emoji(emoji));
+        saved.expect("there is room");
+    }
+    for title in ["Lucía", "Marlowe"] {
+        let (chat, from) = first_other(app, title);
+        app.history.ensure_loaded(&chat).await;
+        let texts = [
+            "so :party: and :party: but no :pity: here",
+            ":party: :sun:",
+            "it was :party: all along",
+        ];
+        for (minute, body) in (1..).zip(texts) {
+            let at = START - 60_000 * (10 - minute);
+            let mut message = Message::new(chat.clone(), from.clone(), at);
+            body.clone_into(&mut message.body);
+            message.custom_emoji = Some(vec![
+                snowdrop_demo::emoji("party", "sky"),
+                snowdrop_demo::emoji("sun", "sunny"),
+            ]);
+            if minute == 3 {
+                message.ranges = vec![BodyRange {
+                    start: 3,
+                    length: 11,
+                    kind: RangeKind::Style(TextStyle::Spoiler),
+                }];
+            }
+            keep(app, message).await;
+        }
+    }
+    let draft = OutgoingDraft::text(chat_with_lucia(app), "bye :wave:");
+    app.send.send(draft).await.expect("it goes out");
+}
+
 async fn prepare(app: &Snowdrop) {
+    if is_asked_for("emoji") {
+        receive_emoji(app).await;
+    }
     if is_asked_for("files") {
         receive_files(app, "Lucía").await;
         receive_files(app, "Marlowe").await;

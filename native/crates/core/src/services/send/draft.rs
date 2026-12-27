@@ -222,9 +222,14 @@ impl SendService {
         Ok(())
     }
 
+    /// The same as [`Self::emoji_image`] if it was used lately, without a wait.
+    pub fn recent_emoji_image(&self, key: &str) -> Option<Rc<str>> {
+        self.0.images.borrow().recall(key)
+    }
+
     /// The `data:` URI of an emoji some message was sent with.
     pub async fn emoji_image(&self, key: &str) -> Result<Option<Rc<str>>> {
-        let recent = self.0.images.borrow().recall(key);
+        let recent = self.recent_emoji_image(key);
         if recent.is_some() {
             return Ok(recent);
         }

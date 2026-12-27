@@ -1,19 +1,28 @@
-//! The text of a message. Code of several lines is a block of its own in it.
+//! The text of a message, with the pictures of custom emoji. Code of several lines is a block of its
+//! own in it.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
-use snowdrop_view::body::{Body, Code, Piece};
+use snowdrop_core::backend::Media;
+use snowdrop_pictures::Room;
+use snowdrop_view::body::{Code, Piece};
+use snowdrop_view::{EmojiPictures, Written};
 
 use super::Here;
+use super::files::Settled;
 use crate::icon::{Icon, Shape};
 use crate::parts::name;
+use crate::picture::{Picture, SPARE};
 use crate::popover::{At, GAP};
-use crate::prose::{Pressed, Prose};
+use crate::prose::{Pressed, Prose, emoji_place};
 use crate::style::Mark;
+
+/// A custom emoji at its largest, in px of the design: alone in a message.
+const EMOJI: u32 = 48;
 
 /// What follows the text, on its last line.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -66,14 +75,21 @@ impl fmt::Debug for Text {
 struct Inner {
     here: Here,
     root: gtk::Box,
-    shown: RefCell<Option<(Body, After)>>,
+    settled: Settled,
+    shown: RefCell<Option<(Written, After)>>,
+    /// Of the emoji in it, if there are any.
+    pictures: RefCell<Option<EmojiPictures>>,
+    /// The first of each emoji. The others show what it does.
+    emoji: RefCell<HashMap<String, (Media, Picture)>>,
+    /// Those that have their place already.
+    placed: RefCell<HashSet<String>>,
     /// The spoilers the user uncovered.
     open: RefCell<BTreeSet<usize>>,
     parts: RefCell<Vec<Prose>>,
 }
 
 impl Text {
-    pub fn new(here: &Here) -> Self {
+    pub fn new(here: &Here, settled: Settled) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["body"])
@@ -82,27 +98,32 @@ impl Text {
         let inner = Rc::new(Inner {
             here: here.clone(),
             root: root.clone(),
+            settled,
             shown: RefCell::default(),
+            pictures: RefCell::default(),
+            emoji: RefCell::default(),
+            placed: RefCell::default(),
             open: RefCell::default(),
             parts: RefCell::default(),
         });
         Self { root, inner }
     }
 
-    pub fn show(&self, body: &Body, after: After) {
+    pub fn show(&self, written: &Written, after: After) {
         let inner = &self.inner;
-        let now = (body.clone(), after);
-        if inner.shown.borrow().as_ref() == Some(&now) {
+        let now = (written.clone(), after);
+        let before = inner.shown.take();
+        if before.as_ref() == Some(&now) {
+            inner.shown.replace(before);
             return;
         }
+        let before = before.map(|(before, _)| before);
         // What was uncovered in other words is not what is hidden in these.
-        if inner
-            .shown
-            .borrow()
-            .as_ref()
-            .is_some_and(|(b, _)| b != body)
-        {
+        if before.as_ref().is_some_and(|b| b.plain != written.plain) {
             inner.open.take();
+        }
+        if before.is_none_or(|b| b.emoji != written.emoji) {
+            inner.fetch(written);
         }
         inner.shown.replace(Some(now));
         inner.draw();
@@ -122,12 +143,34 @@ impl Text {
 }
 
 impl Inner {
+    fn fetch(self: &Rc<Self>, written: &Written) {
+        let pictures = written.emoji.as_ref().map(|emoji| {
+            let this = Rc::downgrade(self);
+            self.here.context.files.emoji(emoji, move || {
+                if let Some(this) = this.upgrade() {
+                    this.draw_again();
+                }
+            })
+        });
+        self.pictures.replace(pictures);
+    }
+
+    /// It changed by itself.
+    fn draw_again(self: &Rc<Self>) {
+        self.settled.around(&self.root, || self.draw());
+    }
+
     fn draw(self: &Rc<Self>) {
         while let Some(child) = self.root.first_child() {
             self.root.remove(&child);
         }
         let shown = self.shown.borrow();
-        let Some((body, after)) = &*shown else { return };
+        let Some((written, after)) = &*shown else {
+            return;
+        };
+        let pictures = self.pictures.borrow().as_ref().map(EmojiPictures::body);
+        let body = pictures.as_ref().unwrap_or(&written.plain);
+        self.placed.take();
         self.root.mark("jumbo", body.jumbo);
         let mut after = after.widgets();
         let mut parts = Vec::new();
@@ -135,6 +178,14 @@ impl Inner {
         let last = paragraphs.len().saturating_sub(1);
         for (at, (is_block, pieces)) in paragraphs.into_iter().enumerate() {
             let prose = Prose::new(!is_block, pressed(self));
+            let this = Rc::downgrade(self);
+            prose.draw_emoji_with(move |name| {
+                let place = emoji_place();
+                if let Some(this) = this.upgrade() {
+                    this.put_emoji(name, &place);
+                }
+                place.upcast()
+            });
             let after = if at == last && !is_block {
                 std::mem::take(&mut after)
             } else {
@@ -164,12 +215,55 @@ impl Inner {
         self.parts.replace(parts);
     }
 
+    fn put_emoji(self: &Rc<Self>, name: &str, place: &gtk::Box) {
+        let pictures = self.pictures.borrow();
+        let Some(media) = pictures.as_ref().and_then(|all| all.picture(name)) else {
+            return;
+        };
+        place.set_accessible_role(gtk::AccessibleRole::Img);
+        crate::parts::name(place, &format!(":{name}:"));
+        let mut emoji = self.emoji.borrow_mut();
+        if emoji.get(name).is_none_or(|(of, _)| *of != media) {
+            let picture = self.load(name, media.clone());
+            emoji.insert(name.to_owned(), (media, picture));
+        }
+        let first = &emoji[name].1.root;
+        if self.placed.borrow_mut().insert(name.to_owned()) {
+            if let Some(before) = first.parent().and_downcast::<gtk::Box>() {
+                before.remove(first);
+            }
+            place.append(first);
+        } else {
+            // Decoded once, and moving as one.
+            let same = Picture::new(gtk::ContentFit::Contain);
+            let follows = first.bind_property("paintable", &same.root, "paintable");
+            follows.sync_create().build();
+            place.append(&same.root);
+        }
+    }
+
+    fn load(self: &Rc<Self>, name: &str, media: Media) -> Picture {
+        let picture = Picture::new(gtk::ContentFit::Contain);
+        let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
+        let room = Room::Within(EMOJI * screen, EMOJI * screen);
+        let (this, name) = (Rc::downgrade(self), name.to_owned());
+        picture.show(media, room, move |size| {
+            if size.is_none()
+                && let Some(this) = this.upgrade()
+                && let Some(pictures) = &*this.pictures.borrow()
+            {
+                pictures.is_unreadable(&name);
+            }
+        });
+        picture
+    }
+
     fn press(self: &Rc<Self>, pressed: Pressed, from: &gtk::Button) {
         match pressed {
             Pressed::Link(href) => (self.here.context.open_link)(&href),
             Pressed::Spoiler(which) => {
                 self.open.borrow_mut().insert(which);
-                self.draw();
+                self.draw_again();
             }
             Pressed::Mention(who) => {
                 super::message::show_author(&self.here, &who, from, At::Above(GAP));

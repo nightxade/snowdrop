@@ -16,9 +16,8 @@ use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
 use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 
-use crate::body::{Body, Drawing};
 use crate::face::{Face, Shape};
-use crate::files::{Attached, Sticker};
+use crate::files::{Attached, Sticker, Written};
 use crate::look::Look;
 use crate::poll::Poll;
 use crate::preview::Preview;
@@ -73,7 +72,7 @@ pub struct MessageRow {
 #[derive(Clone, PartialEq, Eq)]
 pub enum Said {
     Nothing,
-    Text(Body),
+    Text(Written),
     /// It is being edited.
     Editing(EditSession),
     /// It was deleted, and this says by whom.
@@ -245,15 +244,7 @@ impl Said {
         // Nothing leads out of a request before it is accepted.
         let links =
             own || look.request_state(&message.conversation_id) == MessageRequestState::Accepted;
-        Self::Text(Body::new(
-            &message.body,
-            &message.ranges,
-            &Drawing {
-                name_of: &|id| look.contacts.display_name(id).to_owned(),
-                has_emoji: &|_| false,
-                links,
-            },
-        ))
+        Self::Text(Written::of(look, message, links))
     }
 }
 

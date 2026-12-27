@@ -269,6 +269,11 @@
   color: var(--snowdrop-text-muted);
 }
 
+.custom-emoji {
+  min-width: 1.2em;
+  min-height: 1.2em;
+}
+
 .body .link {
   color: var(--snowdrop-text-link);
 }

@@ -185,7 +185,7 @@ fn message(row: &MessageRow) -> Value {
         Said::Text(body) => {
             let edited = if tag.is_some() { "(edited)" } else { "" };
             let pending = if row.pending { "Sending" } else { "" };
-            Some(format!("{}{edited}{pending}", text_of(body)))
+            Some(format!("{}{edited}{pending}", text_of(&body.plain)))
         }
         _ => None,
     };

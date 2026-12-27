@@ -1,5 +1,6 @@
 //! The files of a message: what is there of each, and what it says meanwhile.
 
+mod emoji;
 mod fetch;
 mod sticker;
 mod viewer;
@@ -17,6 +18,7 @@ use snowdrop_domain::message_requests::MessageRequestState;
 
 use crate::look::Look;
 
+pub use emoji::{EmojiPictures, EmojiText, Written};
 pub use fetch::{ANSWER_WITHIN, File, FileState, Files};
 pub use sticker::{Sticker, StickerPicture, StickerState, sticker_label};
 pub use viewer::{Frame, OnceGone, Viewer, Viewing};

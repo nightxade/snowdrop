@@ -477,6 +477,15 @@ fn file(script: &FileScript, id: String) -> Attachment {
     }
 }
 
+/// One of the demo's pictures as a custom emoji that came with a message.
+pub fn emoji(name: &str, image: &str) -> CustomEmojiDelivery {
+    let script = EmojiScript {
+        name: name.to_owned(),
+        image: image.to_owned(),
+    };
+    delivered(&[script], &format!("made-up-{name}")).remove(0)
+}
+
 /// The first sticker for this emoji in the demo's packs.
 pub fn sticker(emoji: &str) -> StickerContent {
     let (pack, id) = CONTENT.sticker_for(emoji).unwrap_or(("demopack0", 0));

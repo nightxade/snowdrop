@@ -103,7 +103,7 @@ impl Message {
         root.append(&row);
         Self {
             root,
-            text: Text::new(here),
+            text: Text::new(here, at_hand.settled()),
             here: here.clone(),
             at_hand,
             row,
@@ -203,12 +203,12 @@ impl Message {
 
     fn said(&self, now: &MessageRow) {
         match &now.said {
-            Said::Text(body) => {
+            Said::Text(written) => {
                 let after = After {
                     edited: now.edited.clone(),
                     pending: now.pending,
                 };
-                self.text.show(body, after);
+                self.text.show(written, after);
                 self.body.append(&self.text.root);
             }
             Said::Deleted(says) => {

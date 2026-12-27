@@ -51,6 +51,11 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+/// As large as an emoji is among these letters.
+pub fn emoji_place() -> gtk::Box {
+    gtk::Box::builder().css_classes(["custom-emoji"]).build()
+}
+
 impl Prose {
     /// One that does not wrap keeps its lines, however long they are. `pressed` is told where, too.
     pub fn new(wraps: bool, pressed: impl Fn(Pressed, &gtk::Button) + 'static) -> Self {
@@ -59,6 +64,11 @@ impl Prose {
         imp.label.set_wrap(wraps);
         imp.pressed.replace(Some(Rc::new(pressed)));
         prose
+    }
+
+    /// How a custom emoji looks: a widget for the one of this name.
+    pub fn draw_emoji_with(&self, draw: impl Fn(&str) -> gtk::Widget + 'static) {
+        self.imp().draw_emoji.replace(Some(Box::new(draw)));
     }
 
     /// Shows no more than so many lines.
@@ -94,19 +104,22 @@ mod imp {
     use gtk::{gdk, glib, pango};
     use snowdrop_view::body::{Code, Look, Piece};
 
-    use super::Pressed;
     use super::shown::{Run, Shown, StandIn, Width};
+    use super::{Pressed, emoji_place};
 
     type Tell = Rc<dyn Fn(Pressed, &gtk::Button)>;
+    type Draw = Box<dyn Fn(&str) -> gtk::Widget>;
 
     #[derive(Default)]
     #[allow(missing_debug_implementations, reason = "the wrapper type has one")]
     pub struct Prose {
         pub(super) label: gtk::Label,
         pub(super) pressed: RefCell<Option<Tell>>,
+        pub(super) draw_emoji: RefCell<Option<Draw>>,
         shown: RefCell<Shown>,
         backs: RefCell<Vec<Back>>,
-        after: RefCell<Vec<gtk::Widget>>,
+        /// Those in the text, and those after it.
+        widgets: RefCell<Vec<gtk::Widget>>,
         /// Never seen: what bold text looks like, and code outside of a run.
         strong: gtk::Label,
         code: gtk::Label,
@@ -147,7 +160,7 @@ mod imp {
         strong: Style,
         code: Style,
         backs: Vec<(Style, i32)>,
-        after: Vec<(i32, i32, i32)>,
+        widgets: Vec<(i32, i32, i32)>,
         hovered: Option<usize>,
     }
 
@@ -211,7 +224,7 @@ mod imp {
             self.label
                 .size_allocate(&gtk::Allocation::new(0, 0, width, height), baseline);
             self.place_backs();
-            self.place_after();
+            self.place_widgets();
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -243,7 +256,7 @@ mod imp {
                 back.button.unparent();
                 back.more.iter().for_each(WidgetExt::unparent);
             }
-            for widget in self.after.take() {
+            for widget in self.widgets.take() {
                 widget.unparent();
             }
             self.hovered.set(None);
@@ -261,10 +274,19 @@ mod imp {
                 })
                 .collect();
             self.backs.replace(backs);
-            for widget in &after {
+            let mut widgets: Vec<_> = {
+                let draw = self.draw_emoji.borrow();
+                let pictures = shown.pictures.iter().map(|(name, is_seen)| {
+                    let draw = draw.as_ref().filter(|_| *is_seen);
+                    draw.map_or_else(|| emoji_place().upcast(), |draw| draw(name))
+                });
+                pictures.collect()
+            };
+            widgets.extend(after);
+            for widget in &widgets {
                 widget.set_parent(&*prose);
             }
-            self.after.replace(after);
+            self.widgets.replace(widgets);
             self.label.set_attributes(None);
             self.label.set_text(&shown.text);
             self.shown.replace(shown);
@@ -313,7 +335,8 @@ mod imp {
 
         fn look(&self) -> Drawn {
             let backs = self.backs.borrow();
-            let after = self.after.borrow();
+            let widgets = self.widgets.borrow();
+            let pictures = self.shown.borrow().pictures.len();
             Drawn {
                 text: Style::of(&self.label),
                 strong: Style::of(&self.strong),
@@ -325,14 +348,10 @@ mod imp {
                         (Style::of(&back.button), padding / 2)
                     })
                     .collect(),
-                after: after
+                widgets: widgets
                     .iter()
-                    .map(|widget| {
-                        let width = widget.measure(gtk::Orientation::Horizontal, -1).1;
-                        let (_, height, _, baseline) =
-                            widget.measure(gtk::Orientation::Vertical, width);
-                        (width, height, baseline)
-                    })
+                    .enumerate()
+                    .map(|(which, widget)| size_of(widget, which < pictures))
                     .collect(),
                 hovered: self.hovered.get(),
             }
@@ -378,7 +397,7 @@ mod imp {
             let context = self.label.pango_context();
             let metrics = context.metrics(None, None);
             let (above, below) = (metrics.ascent(), metrics.descent());
-            for StandIn { at, width } in &shown.standing {
+            for StandIn { at, width, .. } in &shown.standing {
                 let width = match width {
                     Width::Pad(run) => drawn.backs[*run].1 * pango::SCALE,
                     Width::Word(word, look) => {
@@ -391,13 +410,24 @@ mod imp {
                         layout.set_attributes(Some(&list));
                         layout.size().0
                     }
-                    Width::Widget(which) => drawn.after[*which].0 * pango::SCALE,
+                    Width::Widget(which) => drawn.widgets[*which].0 * pango::SCALE,
                 };
                 let room = pango::Rectangle::new(0, -above, width, above + below);
                 insert(&list, pango::AttrShape::new(&room, &room).into(), at);
             }
             list
         }
+    }
+
+    /// The width and height of a widget in the text, and where its baseline is. An emoji is no
+    /// larger than it has to be, whatever the size of its picture.
+    fn size_of(widget: &gtk::Widget, is_picture: bool) -> (i32, i32, i32) {
+        let pick = |(least, natural, ..): (i32, i32, i32, i32)| {
+            if is_picture { least } else { natural }
+        };
+        let width = pick(widget.measure(gtk::Orientation::Horizontal, -1));
+        let size = widget.measure(gtk::Orientation::Vertical, width);
+        (width, pick(size), size.3)
     }
 
     fn class_of(run: &Run) -> &'static str {
@@ -479,21 +509,21 @@ mod imp {
             }
         }
 
-        fn place_after(&self) {
+        fn place_widgets(&self) {
             let shown = self.shown.borrow();
             let layout = self.label.layout();
             let (left, top) = self.label.layout_offsets();
             let metrics = self.label.pango_context().metrics(None, None);
-            for StandIn { at, width } in &shown.standing {
+            for StandIn { at, width, .. } in &shown.standing {
                 let Width::Widget(which) = width else {
                     continue;
                 };
-                let widget = &self.after.borrow()[*which];
+                let widget = &self.widgets.borrow()[*which];
                 let Some(Part { from, to, baseline }) = parts_of(&layout, at).next() else {
                     continue;
                 };
                 let width = to - from;
-                let (_, height, _, own) = widget.measure(gtk::Orientation::Vertical, width);
+                let (_, height, own) = size_of(widget, *which < shown.pictures.len());
                 let above = if own < 0 {
                     // A picture: in the middle of the letters.
                     height.midpoint(px(metrics.ascent()) - px(metrics.descent()))
