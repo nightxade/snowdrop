@@ -13,6 +13,7 @@ mod files;
 mod foot;
 pub mod forward;
 mod found;
+mod gallery;
 mod header;
 mod hold;
 mod look;
@@ -33,6 +34,7 @@ mod search;
 mod sections;
 mod start;
 mod timeline;
+mod until;
 mod voice;
 mod walk;
 
@@ -46,6 +48,9 @@ pub use files::{
 };
 pub use foot::{Foot, Request};
 pub use found::{Found, Listing, Results, What};
+pub use gallery::{
+    Gallery, GalleryKind, More, Shared, SharedLink, SharedThen, SharedWhat, TABS, Tab, nothing_for,
+};
 pub use header::{Details, Header, Setting, Timer, ask_for_trust};
 pub use members::{Line as MemberLine, Member, Members, Pending, Spot, after_gone, member_menu};
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};

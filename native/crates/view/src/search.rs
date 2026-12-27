@@ -4,8 +4,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use snowdrop_app::Snowdrop;
@@ -14,10 +12,11 @@ use snowdrop_core::stores::messages::Messages;
 use snowdrop_core::{Emitter, Subscription, Task};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId};
-use snowdrop_history::{Scan, Search as Wanted};
+use snowdrop_history::Search as Wanted;
 
 use crate::found::{Found, signature};
 use crate::look::Look;
+use crate::until::Until;
 
 const MOST: usize = 50;
 const PAUSE: Duration = Duration::from_millis(200);
@@ -64,15 +63,6 @@ pub struct Search {
 impl fmt::Debug for Search {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Search").finish_non_exhaustive()
-    }
-}
-
-/// Ends a search in the history with the question it is for.
-struct Until(Arc<AtomicBool>);
-
-impl Drop for Until {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
     }
 }
 
@@ -175,7 +165,7 @@ impl Inner {
                 inner.state.replace(State::Searching);
                 inner.changed.emit(&());
             }
-            let until = Until(Arc::default());
+            let until = Until::default();
             let found = inner.search(query.clone(), &until);
             drop(inner);
             let found = found.await;
@@ -206,7 +196,7 @@ impl Inner {
             let named = contacts.all().map(|c| (c.id.clone(), c.name.clone()));
             named.collect()
         };
-        let (chat, stop) = (self.chat.clone(), Arc::clone(&until.0));
+        let (chat, scan) = (self.chat.clone(), until.scan());
         self.app.app().archive.run(move |history| {
             let unknown = || UNKNOWN_CONTACT_NAME.to_owned();
             let name_for = |id: &ContactId| names.get(id).cloned().unwrap_or_else(unknown);
@@ -215,7 +205,7 @@ impl Inner {
                 limit: MOST,
                 name_for: Some(&name_for),
             };
-            history.search(&query, wanted, &mut Scan::new(stop))
+            history.search(&query, wanted, &mut scan())
         })
     }
 
