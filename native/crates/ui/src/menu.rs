@@ -54,6 +54,7 @@ pub enum Side {
     Bottom,
     BottomEnd,
     Right,
+    TopEnd,
 }
 
 /// Gives `widget` a menu for a right click and the keys that mean the same. It is built each time
@@ -96,6 +97,7 @@ pub fn on_click(
         Side::Bottom => At::Below,
         Side::BottomEnd => At::BelowEnd,
         Side::Right => At::Beside,
+        Side::TopEnd => At::AboveEnd(GAP),
     };
     let menu = Rc::new(menu);
     let (with, build) = (context.clone(), Rc::clone(&menu));
@@ -556,6 +558,7 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::CircleStop => Shape::CircleStop,
         Glyph::Copy => Shape::Copy,
         Glyph::FileCode => Shape::FileCode,
+        Glyph::FileUp => Shape::FileUp,
         Glyph::FolderInput => Shape::FolderInput,
         Glyph::FolderMinus => Shape::FolderMinus,
         Glyph::FolderPlus => Shape::FolderPlus,

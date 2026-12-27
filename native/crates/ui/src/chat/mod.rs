@@ -2,6 +2,7 @@
 
 mod at_hand;
 mod bar;
+mod dropping;
 mod editor;
 mod empty;
 mod files;
@@ -126,8 +127,12 @@ impl Chat {
         let playing = NowPlaying::new(context);
         root.append(&playing.root);
         let empty = Empty::new(context);
-        root.append(&empty.root);
-        let (with, inside, shown) = (context.clone(), root.clone(), Rc::clone(&open));
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.append(&empty.root);
+        let area = gtk::Overlay::builder().child(&column).vexpand(true).build();
+        dropping::take_files(&area, context);
+        root.append(&area);
+        let (with, inside, shown) = (context.clone(), column, Rc::clone(&open));
         let nothing = empty.root.clone();
         let selected = |ui: &Ui| ui.selected().cloned();
         let watching = context.app.stores.ui.watch(selected, move |chat| {

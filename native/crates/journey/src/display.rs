@@ -35,6 +35,9 @@ impl Key {
     pub const PAGE_UP: Self = Self(0xff55);
     pub const PAGE_DOWN: Self = Self(0xff56);
     pub const END: Self = Self(0xff57);
+    pub const F7: Self = Self(0xffc4);
+    pub const F8: Self = Self(0xffc5);
+    pub const F9: Self = Self(0xffc6);
     pub const F10: Self = Self(0xffc7);
     pub const DELETE: Self = Self(0xffff);
 }

@@ -12,6 +12,7 @@ use snowdrop_view::compose::{Edit, Mark, Writing};
 
 use super::suggestions::{Suggestions, relate};
 use crate::context::Context;
+use crate::picking::may_have_files;
 
 /// A key that is not about the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub struct Field {
     _watching: snowdrop_core::Subscription,
 }
 
+type Paste = Box<dyn Fn(&gdk::Clipboard)>;
+
 struct Inner {
     context: Context,
     writing: Rc<Writing>,
@@ -43,6 +46,7 @@ struct Inner {
     /// An input method is putting something together.
     composing: Cell<bool>,
     on_press: RefCell<Box<dyn Fn(Press) -> bool>>,
+    on_paste: RefCell<Option<Paste>>,
 }
 
 /// The byte the `nth` letter begins at.
@@ -105,6 +109,7 @@ impl Field {
                 brings_back: Cell::default(),
                 composing: Cell::default(),
                 on_press: RefCell::new(Box::new(|_| false)),
+                on_paste: RefCell::default(),
             }
         });
         inner.show();
@@ -128,6 +133,17 @@ impl Field {
     /// `press` says whether it had a use for the key.
     pub fn on_press(&self, press: impl Fn(Press) -> bool + 'static) {
         *self.inner.on_press.borrow_mut() = Box::new(press);
+    }
+
+    /// `paste` gets what may be more than text. What is only text after all goes to
+    /// [`Self::paste_text`].
+    pub fn on_paste(&self, paste: impl Fn(&gdk::Clipboard) + 'static) {
+        self.inner.on_paste.replace(Some(Box::new(paste)));
+    }
+
+    pub fn paste_text(&self, clipboard: &gdk::Clipboard) {
+        self.inner.brings_back.set(true);
+        self.inner.buffer().paste_clipboard(clipboard, None, true);
     }
 
     /// What the field is for, read out and shown while it is empty.
@@ -254,9 +270,15 @@ impl Inner {
             }
         }
         let this = Rc::downgrade(self);
-        self.view.connect_paste_clipboard(move |_| {
-            if let Some(this) = this.upgrade() {
-                this.brings_back.set(true);
+        self.view.connect_paste_clipboard(move |view| {
+            let Some(this) = this.upgrade() else { return };
+            let clipboard = view.clipboard();
+            match &*this.on_paste.borrow() {
+                Some(paste) if may_have_files(&clipboard) => {
+                    view.stop_signal_emission_by_name("paste-clipboard");
+                    paste(&clipboard);
+                }
+                _ => this.brings_back.set(true),
             }
         });
         let this = Rc::downgrade(self);

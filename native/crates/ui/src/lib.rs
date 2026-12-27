@@ -16,6 +16,7 @@ mod menu;
 mod modal;
 mod navigation;
 mod parts;
+mod picking;
 mod picture;
 mod plan;
 mod platform;
@@ -34,6 +35,7 @@ mod viewer;
 mod window;
 mod wrap;
 
+pub use picking::choose_files;
 pub use platform::runtime;
 pub use snowdrop_player::Output as Sound;
 pub use window::{Options, Window};

@@ -18,6 +18,7 @@ use snowdrop_domain::{ConversationId, Message, MessageId};
 use super::link::Link;
 use super::mentions::Written;
 use super::quote::quote_of;
+use super::staging::{Picked, StagedId, Staging};
 use super::writing::Writing;
 use crate::look::Look;
 
@@ -71,6 +72,7 @@ pub struct Composer {
     pub around: Store<Around>,
     pub writing: Rc<Writing>,
     pub link: Rc<Link>,
+    pub staging: Staging,
     /// Something was sent, or could not be: the end of the chat is where that shows.
     pub went: Emitter<()>,
     inner: Rc<Inner>,
@@ -82,6 +84,7 @@ struct Inner {
     chat: ConversationId,
     writing: Rc<Writing>,
     link: Rc<Link>,
+    staging: Staging,
     error: Store<Option<String>>,
     went: Emitter<()>,
 }
@@ -99,7 +102,12 @@ impl Drop for Composer {
 }
 
 impl Composer {
-    pub fn new(app: &Rc<Snowdrop>, chat: ConversationId, order: Rc<TitleOrder>) -> Self {
+    pub fn new(
+        app: &Rc<Snowdrop>,
+        chat: ConversationId,
+        order: Rc<TitleOrder>,
+        staging: Staging,
+    ) -> Self {
         let written = {
             let local = app.stores.local.get();
             let text = local.draft(&chat).to_owned();
@@ -110,6 +118,7 @@ impl Composer {
             app: Rc::clone(app),
             chat,
             link: Rc::new(Link::new(app, &writing)),
+            staging: staging.clone(),
             writing,
             error: Store::new(None),
             went: Emitter::default(),
@@ -121,6 +130,7 @@ impl Composer {
             around,
             writing: Rc::clone(&inner.writing),
             link: Rc::clone(&inner.link),
+            staging,
             went: inner.went.clone(),
             inner,
             _watching: watching,
@@ -141,7 +151,7 @@ impl Composer {
             self.cancel_answer();
             return Escaped::Answer;
         }
-        if !self.inner.writing.is_empty() {
+        if !self.inner.is_empty() {
             return Escaped::Nothing;
         }
         let is_new = app.stores.conversations.get().unread(chat).count > 0;
@@ -159,7 +169,7 @@ impl Composer {
     /// written here. Answers with which one that is.
     pub fn edit_last(&self) -> Option<MessageId> {
         let Inner { app, chat, .. } = &*self.inner;
-        if !self.inner.writing.is_empty() {
+        if !self.inner.is_empty() {
             return None;
         }
         let last = {
@@ -171,6 +181,19 @@ impl Composer {
         };
         app.act(Action::Message(chat.clone(), last.clone(), OnMessage::Edit));
         Some(last)
+    }
+
+    // Files
+
+    /// Adds files to the message. Those that can't be sent are named instead.
+    pub fn attach(&self, picked: Vec<Picked>) {
+        if let Some(why) = self.inner.staging.add(&self.inner.chat, picked) {
+            self.say(why);
+        }
+    }
+
+    pub fn detach(&self, id: StagedId) {
+        self.inner.staging.remove(&self.inner.chat, id);
     }
 
     // Sending
@@ -185,15 +208,17 @@ impl Composer {
         let this = &self.inner;
         let (text, mentions) = this.writing.outgoing();
         let text = trim(&text);
-        if text.is_empty() {
+        if text.is_empty() && this.staging.files(&this.chat).is_empty() {
             return;
         }
         let Ok(answers) = this.take_answer() else {
             self.say(REPLY_GONE);
             return;
         };
+        let files = this.staging.take(&this.chat);
         let draft = OutgoingDraft {
             mentions,
+            files: files.iter().map(|staged| staged.file.clone()).collect(),
             quote: answers.as_deref().map(quote_of),
             // Before the text goes, and the preview with it.
             preview: this.link.found(),
@@ -218,6 +243,7 @@ impl Composer {
             // A message that failed is in the chat, where it can be sent again.
             if !matches!(sent, Ok(Some(_))) {
                 this.bring_back(&before, answers);
+                this.staging.put_back(&this.chat, &files);
             }
         };
         runtime.spawn(send).detach();
@@ -271,6 +297,11 @@ fn watch(inner: &Rc<Inner>, around: &Store<Around>) -> Vec<Subscription> {
 }
 
 impl Inner {
+    /// There is nothing to send.
+    fn is_empty(&self) -> bool {
+        self.writing.is_empty() && self.staging.files(&self.chat).is_empty()
+    }
+
     fn around(&self) -> Around {
         let look = Look::at(&self.app.app().runtime, &self.app.stores, &self.app.spaces);
         let chat = look.conversations.get(&self.chat);

@@ -4,14 +4,15 @@ use std::fmt;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gtk::gdk;
 use gtk::prelude::*;
+use gtk::{gdk, gio};
 use snowdrop_app::Snowdrop;
 use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
+use snowdrop_view::compose::Staging;
 use snowdrop_view::{Files, Overview, Voices};
 
 use crate::chat::{Chat, Handle};
@@ -24,6 +25,9 @@ use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
 use crate::{fonts, keys, navigation, viewer};
 
+/// Calls back with what was chosen, if anything was.
+pub type ChooseFiles = dyn Fn(&gtk::Window, Box<dyn FnOnce(Vec<gio::File>)>);
+
 pub struct Options {
     /// How titles are sorted.
     pub order: TitleOrder,
@@ -31,6 +35,8 @@ pub struct Options {
     pub dates: DateFormat,
     /// Opens a web address the user pressed, outside of the app.
     pub open_link: Box<dyn Fn(&str)>,
+    /// Has the user choose files to send. [`crate::choose_files`] opens the system's dialog.
+    pub choose_files: Box<ChooseFiles>,
     /// Where files from chats are kept when the user asks for that.
     pub downloads: PathBuf,
     pub sound: Output,
@@ -85,6 +91,8 @@ impl Window {
             viewer: viewer::Handle::default(),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
             files,
+            staging: Staging::new(app),
+            choose_files: options.choose_files.into(),
             downloads: options.downloads.into(),
             sound: options.sound,
         };

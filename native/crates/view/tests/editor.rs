@@ -24,7 +24,9 @@ use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview};
 use snowdrop_domain::{ConversationId, Message, MessageId};
-use snowdrop_view::compose::{Composer, Edit, EditGuard, Editor, LinkCard, LinkPicture, Writing};
+use snowdrop_view::compose::{
+    Composer, Edit, EditGuard, Editor, LinkCard, LinkPicture, Staging, Writing,
+};
 
 const NOW: Millis = 1_790_770_800_000;
 const REST: Duration = Duration::from_millis(600);
@@ -423,7 +425,7 @@ fn a_message_with_files_has_no_preview() {
 fn a_new_message_takes_the_preview_of_its_first_link_along() {
     let mut here = Here::new();
     let order = Rc::new(TitleOrder::new("en").unwrap());
-    let composer = Composer::new(&here.app, here.chat.clone(), order);
+    let composer = Composer::new(&here.app, here.chat.clone(), order, Staging::new(&here.app));
     writes(&composer.writing, "https://example.com/nothing");
     here.time.advance(REST);
     here.time.settle();

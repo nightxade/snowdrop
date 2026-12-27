@@ -2,10 +2,12 @@
 
 mod composer;
 mod request;
+mod tray;
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use gtk::gio;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_view::Foot as Shows;
@@ -19,6 +21,11 @@ pub trait Below {
     /// Gives the focus to the field, or to the messages where nothing can be written.
     fn focus(&self);
     fn contains(&self, widget: &gtk::Widget) -> bool;
+    /// Files can go with what is written.
+    fn takes_files(&self) -> bool;
+    fn attach(&self, files: Vec<gio::File>);
+    /// Has the user choose files.
+    fn pick_files(&self);
     /// Types what was pressed into the field, if there is one.
     fn type_into(&self, keys: &gtk::EventControllerKey) -> bool;
 }
@@ -169,6 +176,27 @@ impl Below for Weak<Inner> {
     fn contains(&self, widget: &gtk::Widget) -> bool {
         self.upgrade()
             .is_some_and(|this| widget.is_ancestor(&this.root))
+    }
+
+    fn takes_files(&self) -> bool {
+        self.upgrade()
+            .is_some_and(|this| matches!(*this.part.borrow(), Part::Composer(_)))
+    }
+
+    fn attach(&self, files: Vec<gio::File>) {
+        if let Some(this) = self.upgrade()
+            && let Part::Composer(composer) = &*this.part.borrow()
+        {
+            composer.attach(files);
+        }
+    }
+
+    fn pick_files(&self) {
+        if let Some(this) = self.upgrade()
+            && let Part::Composer(composer) = &*this.part.borrow()
+        {
+            composer.pick_files();
+        }
     }
 
     fn type_into(&self, keys: &gtk::EventControllerKey) -> bool {

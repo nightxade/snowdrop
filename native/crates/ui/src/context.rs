@@ -16,9 +16,11 @@ use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
+use snowdrop_view::compose::Staging;
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview, Voices};
 
+use crate::window::ChooseFiles;
 use crate::{chat, viewer};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
@@ -34,6 +36,9 @@ pub struct Context {
     pub viewer: viewer::Handle,
     pub files: Files,
     pub voices: Voices,
+    /// The files that wait to be sent.
+    pub staging: Staging,
+    pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,
 }
@@ -68,6 +73,11 @@ impl Context {
                 match copied {
                     Some(()) => self.app.tell(ToastKind::Success, format!("Copied {what}")),
                     None => log::error!("there is no display to copy to"),
+                }
+            }
+            Choice::PickFiles => {
+                if let Some(below) = self.chat.below() {
+                    below.pick_files();
                 }
             }
             Choice::PickReaction(message) => {

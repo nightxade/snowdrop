@@ -1,16 +1,23 @@
 //! Where messages are written.
 
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
 use snowdrop_core::Subscription;
 use snowdrop_view::compose::{Around, Composer as Model, Escaped};
+use snowdrop_view::menu::composer_menu;
+
+use super::tray::Tray;
 
 use crate::chat::Here;
 use crate::chat::writing::{Field, LinkBar, Press};
 use crate::emoji;
 use crate::icon::Shape;
+use crate::menu::{self, Menu, Side};
 use crate::parts::{color_class, icon_button, set_expanded};
+use crate::picking::{Pasted, as_file, is_web_page, look_at, pasted};
 use crate::popover::At;
 use crate::style::Mark;
 
@@ -19,9 +26,13 @@ const TALLEST: f64 = 0.5;
 /// Between the emoji button and the picker, in px at 100%.
 const GAP: f64 = 8.0;
 
+/// How long the clipboard may take.
+const ANSWERS: Duration = Duration::from_secs(5);
+
 pub struct Composer {
     pub root: gtk::Box,
     inner: Rc<Inner>,
+    _tray: Tray,
     _watching: Vec<Subscription>,
 }
 
@@ -100,7 +111,8 @@ impl Composer {
     pub fn new(here: &Here) -> Self {
         let context = &here.context;
         let order = Rc::clone(&context.order);
-        let model = Model::new(&context.app, here.chat.clone(), order);
+        let staging = context.staging.clone();
+        let model = Model::new(&context.app, here.chat.clone(), order, staging);
         let line = gtk::Box::builder().css_classes(["composer-field"]).build();
         let space = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -111,8 +123,15 @@ impl Composer {
         field.root.hook("composer-input");
         let emoji = icon_button(Shape::Smile, "Emoji", "composer-button");
         emoji.set_valign(gtk::Align::End);
+        emoji.add_css_class("composer-emoji");
         line.append(&field.root);
         line.append(&emoji);
+        let more = icon_button(Shape::Ellipsis, "More options", "composer-button");
+        more.set_valign(gtk::Align::End);
+        menu::on_click(&more, context, Side::TopEnd, |_| {
+            Menu::new("More options", composer_menu())
+        });
+        line.append(&more);
         let reply = ReplyBar::new();
         let shell = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -155,6 +174,15 @@ impl Composer {
         });
         inner.listen();
         let this = Rc::downgrade(&inner);
+        let tray = Tray::new(context, &context.staging, &here.chat, move |id| {
+            if let Some(this) = this.upgrade() {
+                // First: the button that was pressed goes with the file.
+                this.field.focus();
+                this.model.detach(id);
+            }
+        });
+        space.prepend(&tray.root);
+        let this = Rc::downgrade(&inner);
         let around = inner.model.around.watch(Around::clone, move |around| {
             if let Some(this) = this.upgrade() {
                 this.draw(around);
@@ -170,6 +198,7 @@ impl Composer {
         Self {
             root,
             inner,
+            _tray: tray,
             _watching: vec![around, went, linked],
         }
     }
@@ -178,12 +207,79 @@ impl Composer {
         self.inner.field.focus()
     }
 
+    /// The address of a web page is written, as text would be.
+    pub fn attach(&self, files: Vec<gio::File>) {
+        if files.iter().all(is_web_page) {
+            let pages: Vec<_> = files.iter().map(FileExt::uri).collect();
+            self.inner.field.insert(&pages.join("\n"));
+            self.inner.field.focus();
+        } else {
+            self.inner.attach(files);
+        }
+    }
+
+    pub fn pick_files(&self) {
+        let Some(window) = self.root.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let this = Rc::downgrade(&self.inner);
+        let chosen = move |files| {
+            if let Some(this) = Weak::upgrade(&this) {
+                this.attach(files);
+            }
+        };
+        (self.inner.here.context.choose_files)(&window, Box::new(chosen));
+    }
+
     pub fn field(&self) -> &gtk::Widget {
         self.inner.field.widget()
     }
 }
 
 impl Inner {
+    /// Nothing comes of it if the user goes to another chat before the files were looked at.
+    fn attach(self: &Rc<Self>, files: Vec<gio::File>) {
+        self.field.focus();
+        let this = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let (picked, problem) = look_at(files).await;
+            let Some(this) = this.upgrade() else { return };
+            this.model.attach(picked);
+            if let Some(problem) = problem {
+                this.model.say(problem);
+            }
+        });
+    }
+
+    fn paste(self: &Rc<Self>, clipboard: &gdk::Clipboard) {
+        let (this, clipboard) = (Rc::downgrade(self), clipboard.clone());
+        glib::spawn_future_local(async move {
+            // Whoever copied it is asked for it, and may not answer.
+            let found = glib::future_with_timeout(ANSWERS, pasted(&clipboard)).await;
+            let Some(here) = this.upgrade() else { return };
+            match found {
+                Ok(Ok(Pasted::Files(files))) => here.attach(files),
+                Ok(Ok(Pasted::Text)) => here.field.paste_text(&clipboard),
+                Ok(Ok(Pasted::Picture(picture))) => {
+                    drop(here);
+                    let file = as_file(picture).await;
+                    if let Some((this, file)) = this.upgrade().zip(file) {
+                        this.model.attach(vec![file]);
+                    }
+                }
+                Err(_) => {
+                    let why = "Clipboard did not respond. Try copying again.";
+                    here.model.say(why);
+                }
+                Ok(Err(error)) => {
+                    log::warn!("the clipboard can't be read: {:?}", error.domain());
+                    here.model
+                        .say("Couldn't read the clipboard. Try copying again.");
+                }
+            }
+        });
+    }
+
     fn draw(&self, around: &Around) {
         self.field.set_label(&around.placeholder, true);
         self.typing.draw(around.typing.as_deref());
@@ -210,6 +306,12 @@ impl Inner {
         self.field.on_press(move |press| {
             let this = this.upgrade();
             this.is_some_and(|this| this.pressed(press))
+        });
+        let this = Rc::downgrade(self);
+        self.field.on_paste(move |clipboard| {
+            if let Some(this) = this.upgrade() {
+                this.paste(clipboard);
+            }
         });
         let cancel = |this: &Weak<Self>| {
             if let Some(this) = this.upgrade() {

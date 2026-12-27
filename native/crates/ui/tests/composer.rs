@@ -58,7 +58,7 @@ fn a_letter_goes_to_the_composer_and_enter_sends_what_is_there() {
     says(&mut app, "two");
     assert!(app.find(".composer-placeholder").unwrap().is_empty());
     let low = app.wait_for(TEXT).height;
-    let (field, button) = (app.wait_for(TEXT), app.wait_for(".composer-button"));
+    let (field, button) = (app.wait_for(TEXT), app.wait_for(".composer-emoji"));
     let middle = |node: &Node| node.y + node.height / 2.0;
     let apart = (middle(&field) - middle(&button)).abs();
     assert!(
@@ -141,7 +141,7 @@ fn an_emoji_is_typed_by_name_and_picked_from_the_button() {
     app.wait_until(OFFERED, |rows| !rows.is_empty());
     press(&app, Key::ENTER);
     says(&mut app, "🎉");
-    app.click(".composer-button").unwrap();
+    app.click(".composer-emoji").unwrap();
     app.wait_until(".emoji-picker", |open| open.len() == 1);
     picture(&mut app, "composer-emoji.png");
     display.type_text("hedgehog").unwrap();

@@ -12,6 +12,7 @@ use serde_json::json;
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
+use snowdrop_core::backend::{FileData, OutgoingFile};
 use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeBackend, TestRuntime};
@@ -20,7 +21,7 @@ use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::Foot;
-use snowdrop_view::compose::{Composer, Edit, Escaped, Suggestion};
+use snowdrop_view::compose::{Composer, Edit, Escaped, Picked, Staging, Suggestion};
 
 const NOW: Millis = 1_790_770_800_000;
 
@@ -29,6 +30,7 @@ struct Here {
     app: Rc<Snowdrop>,
     backend: Rc<FakeBackend>,
     chat: ConversationId,
+    staging: Staging,
 }
 
 impl Here {
@@ -49,6 +51,7 @@ impl Here {
         });
         app.stores.contacts.update(|c| c.upsert_many(people));
         Self {
+            staging: Staging::new(&app),
             time,
             app,
             backend,
@@ -58,7 +61,7 @@ impl Here {
 
     fn composer(&self) -> Composer {
         let order = Rc::new(TitleOrder::new("en").unwrap());
-        Composer::new(&self.app, self.chat.clone(), order)
+        Composer::new(&self.app, self.chat.clone(), order, self.staging.clone())
     }
 
     /// Someone wrote this.
@@ -420,4 +423,108 @@ fn after_two_mentions_a_third_is_offered() {
     assert_eq!(composer.writing.text(), "@Bo and @Sam (0003) ");
     types(&composer, "@");
     assert!(composer.writing.offered().is_some());
+}
+
+// Files
+
+fn picked(name: &str, bytes: u64) -> Picked {
+    Picked {
+        file: OutgoingFile {
+            name: name.to_owned(),
+            content_type: "image/png".to_owned(),
+            data: FileData::Memory([1, 2][..].into()),
+            size: None,
+            voice_note: false,
+        },
+        bytes,
+    }
+}
+
+fn names(here: &Here) -> Vec<String> {
+    let files = here.staging.files(&here.chat);
+    files
+        .iter()
+        .map(|staged| staged.file.name.clone())
+        .collect()
+}
+
+#[test]
+fn files_go_out_without_text_and_wait_in_their_chat_until_then() {
+    let mut here = Here::new();
+    here.open_window();
+    here.wrote("me", "before", 1000);
+    let composer = here.composer();
+    composer.attach(vec![picked("a.png", 2), picked("b.png", 2)]);
+    // Another chat was opened meanwhile.
+    drop(composer);
+    let composer = here.composer();
+    assert_eq!(names(&here), ["a.png", "b.png"]);
+    // It is not empty: Up does not edit, and Escape does not mark as read.
+    assert_eq!(composer.edit_last(), None);
+    let first = here.staging.files(&here.chat)[0].id;
+    here.staging.measured(&here.chat, first, (40, 30));
+    let second = here.staging.files(&here.chat)[1].id;
+    composer.detach(second);
+    composer.send();
+    assert_eq!(names(&here), Vec::<String>::new());
+    here.time.settle();
+    let shown = here.shown();
+    let sent = shown.iter().find(|m| !m.attachments.is_empty()).unwrap();
+    assert_eq!(sent.body, "");
+    let file = &sent.attachments[0];
+    assert_eq!((file.width, file.height), (Some(40), Some(30)));
+}
+
+#[test]
+fn what_cannot_be_sent_is_not_added_and_named() {
+    let here = Here::new();
+    let composer = here.composer();
+    composer.attach(vec![picked("none.png", 0), picked("some.png", 2)]);
+    assert_eq!(names(&here), ["some.png"]);
+    let says = || composer.around.get().error.clone().unwrap();
+    assert_eq!(says(), "“none.png” is empty.");
+    composer.attach(vec![picked("more.png", 2); 32]);
+    assert_eq!(names(&here).len(), 32);
+    assert_eq!(
+        says(),
+        "“more.png” isn’t added: a message has at most 32 files."
+    );
+}
+
+#[test]
+fn files_come_back_when_nothing_went_out_unless_there_are_others() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    // It is gone from the disk.
+    let gone = || {
+        let mut gone = picked("gone.png", 2);
+        gone.file.data = FileData::Disk("/nowhere/at/all".into());
+        vec![gone]
+    };
+    composer.attach(gone());
+    composer.send();
+    here.time.settle();
+    assert_eq!(names(&here), ["gone.png"]);
+    assert!(composer.around.get().error.is_some());
+    composer.send();
+    composer.attach(vec![picked("other.png", 2)]);
+    here.time.settle();
+    assert_eq!(names(&here), ["other.png"]);
+}
+
+#[test]
+fn a_deleted_chat_takes_its_files_along() {
+    let here = Here::new();
+    here.composer().attach(vec![picked("a.png", 2)]);
+    let stores = &here.app.stores;
+    // It only left the list.
+    stores
+        .conversations
+        .update(|c| c.remove_many(std::slice::from_ref(&here.chat)));
+    assert_eq!(names(&here), ["a.png"]);
+    stores.local.update(|l| l.mark_deleted(&here.chat, NOW));
+    let other = Conversation::group(ConversationId::group("g2"), "Other", Vec::new());
+    stores.conversations.update(|c| c.upsert(other));
+    assert_eq!(names(&here), Vec::<String>::new());
 }

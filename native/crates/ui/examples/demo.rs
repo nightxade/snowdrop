@@ -5,7 +5,9 @@
 //! Lucía and Marlowe, whom the user does not know, sent some, and with `cards` stickers and links.
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
 //! With `previews` the links the user writes get one.
-//! It is always the same afternoon: the demo makes up its messages from the time.
+//! With `copied-files` or `copied-picture` there is something to paste.
+//! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
+//! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -13,7 +15,7 @@ use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
@@ -77,6 +79,59 @@ impl Desktop for Silent {
     }
 
     fn close(&self, _: &str) {}
+}
+
+/// Files the journey made.
+fn made_files() -> Vec<gio::File> {
+    let folder = glib::user_runtime_dir();
+    let named = |name| gio::File::for_path(folder.join(name));
+    ["notes.txt", "drawing.bmp"].map(named).into()
+}
+
+/// The first widget that takes drops.
+fn drop_target(widget: &gtk::Widget) -> Option<gtk::DropTarget> {
+    let controllers = widget.observe_controllers();
+    let mut own = controllers.iter::<glib::Object>().flatten();
+    let own = own.find_map(|one| one.downcast().ok());
+    let mut children = std::iter::successors(widget.first_child(), WidgetExt::next_sibling);
+    own.or_else(|| children.find_map(|child| drop_target(&child)))
+}
+
+fn drag(window: &gtk::Widget) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let of = window.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let target = of.upgrade().and_then(|window| drop_target(&window));
+        let target = target.expect("the chat takes drops");
+        match key {
+            gdk::Key::F7 => {
+                target.emit_by_name::<gdk::DragAction>("enter", &[&1.0, &1.0]);
+            }
+            gdk::Key::F8 => target.emit_by_name::<()>("leave", &[]),
+            gdk::Key::F9 => {
+                let files = gdk::FileList::from_array(&made_files()).to_value();
+                target.emit_by_name::<bool>("drop", &[&glib::BoxedValue(files), &1.0, &1.0]);
+            }
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    window.add_controller(keys);
+}
+
+/// Something was copied in another app before.
+fn copy(clipboard: &gdk::Clipboard) {
+    if is_asked_for("copied-files") {
+        let files = gdk::FileList::from_array(&made_files());
+        let content = gdk::ContentProvider::for_value(&files.to_value());
+        clipboard.set_content(Some(&content)).expect("it is ours");
+    }
+    if is_asked_for("copied-picture") {
+        let pixels = glib::Bytes::from_owned([200, 60, 90, 255].repeat(40 * 30));
+        let format = gdk::MemoryFormat::R8g8b8a8;
+        clipboard.set_texture(&gdk::MemoryTexture::new(40, 30, format, &pixels, 160));
+    }
 }
 
 /// Previews of links, which are looked up nowhere.
@@ -414,6 +469,8 @@ fn main() -> glib::ExitCode {
                     app.tell(ToastKind::Info, format!("Opened {link}"));
                 }
             }),
+            // Nor open a dialog of their desktop.
+            choose_files: Box::new(|_, then| then(made_files())),
             // Nor write among their files.
             downloads: glib::user_runtime_dir().join("downloads"),
             // Nor be heard.
@@ -423,6 +480,10 @@ fn main() -> glib::ExitCode {
         };
         let opened = Window::new(application, &app, options).expect("each command is there once");
         opened.root.present();
+        copy(&opened.root.clipboard());
+        if is_asked_for("dragged-files") {
+            drag(opened.root.upcast_ref());
+        }
         let root = opened.root.downgrade();
         assert!(window.set(opened).is_ok(), "it is activated once");
         runtime

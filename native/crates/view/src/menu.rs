@@ -82,6 +82,8 @@ pub enum Choice {
     },
     /// Has the user pick an emoji to react to a message with.
     PickReaction(MessageId),
+    /// Has the user choose files for the message they write.
+    PickFiles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +102,7 @@ pub enum Glyph {
     CircleStop,
     Copy,
     FileCode,
+    FileUp,
     FolderInput,
     FolderMinus,
     FolderPlus,
@@ -176,6 +179,12 @@ fn submenu(label: &'static str, icon: Glyph, entries: Vec<Entry>) -> Submenu {
         disabled: false,
         entries,
     }
+}
+
+/// Everything that goes with a message and isn't its text.
+pub fn composer_menu() -> Vec<Entry> {
+    let upload = Item::new("Upload a file", Choice::PickFiles).icon(Glyph::FileUp);
+    vec![upload.into()]
 }
 
 /// Empty for a chat that is not known (any more).

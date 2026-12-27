@@ -1409,6 +1409,92 @@ button.link-card:hover {
   text-decoration: underline;
 }
 
+/* The files that go with it. */
+
+.tray-scroller {
+  border-bottom: 1px solid var(--snowdrop-border);
+}
+
+.tray {
+  gap: var(--snowdrop-space-4);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-4) var(--snowdrop-space-3);
+}
+
+.tray-tile {
+  gap: var(--snowdrop-space-1);
+  padding: var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.tray-place {
+  min-width: 120px;
+  min-height: 96px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-chat);
+  color: var(--snowdrop-accent-text);
+}
+
+.tray-name {
+  margin-top: var(--snowdrop-space-2);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.tray-size {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.tray-remove {
+  margin: -6px -6px 0 0;
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-menu);
+}
+
+.tray-remove:hover {
+  background: var(--snowdrop-danger);
+  color: var(--snowdrop-text-on-danger);
+}
+
+/* While files are held over the chat. */
+
+.drop-overlay {
+  padding: var(--snowdrop-space-5);
+  background: var(--snowdrop-bg-overlay);
+}
+
+.drop-card {
+  gap: var(--snowdrop-space-3);
+  min-width: calc(420px - 2 * var(--snowdrop-space-7));
+  padding: var(--snowdrop-space-8) var(--snowdrop-space-7);
+  border: 2px dashed var(--snowdrop-accent);
+  border-radius: var(--snowdrop-radius-lg);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-modal);
+}
+
+.drop-icon {
+  min-width: 56px;
+  min-height: 56px;
+  margin-bottom: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent-soft);
+  color: var(--snowdrop-accent-text);
+}
+
+.drop-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-title);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.drop-hint {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
 /* What is offered for what is typed. */
 
 .suggestions-title {
