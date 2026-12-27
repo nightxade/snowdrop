@@ -1,7 +1,7 @@
 //! The list of chats in its sections, or the archive.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
@@ -30,8 +30,45 @@ const ABOUT_ARCHIVED: &str =
 type RowKey = (Variant, ConversationId);
 type Rows = Keyed<RowKey, Row>;
 
+/// How the rest of the window gets at the list.
+#[derive(Clone, Default)]
+pub struct Handle(Rc<RefCell<Weak<Parts>>>);
+
+impl Handle {
+    /// The row of a chat has the focus.
+    pub fn is_on_row(&self) -> bool {
+        let parts = self.0.borrow().upgrade();
+        parts.is_some_and(|parts| parts.focused_row().is_some())
+    }
+
+    /// The focus is in the list, or in what is above it.
+    pub fn contains(&self, widget: &gtk::Widget) -> bool {
+        let parts = self.0.borrow().upgrade();
+        let pane = parts.and_then(|parts| {
+            parts
+                .roving
+                .ancestor(gtk::ScrolledWindow::static_type())?
+                .parent()
+        });
+        pane.is_some_and(|pane| widget.is_ancestor(&pane))
+    }
+
+    /// Gives the row of a chat the focus, if there is one.
+    pub fn focus_row(&self, chat: &ConversationId) -> bool {
+        let parts = self.0.borrow().upgrade();
+        parts.is_some_and(|parts| parts.row_of(chat).is_some_and(|row| row.grab_focus()))
+    }
+
+    /// Gives the focus to what Tab comes to.
+    pub fn focus_list(&self) -> bool {
+        let parts = self.0.borrow().upgrade();
+        parts.is_some_and(|parts| parts.roving.focus_tab_stop())
+    }
+}
+
 pub fn list(context: &Context) -> (gtk::ScrolledWindow, Subscription) {
     let parts = Rc::new(Parts::new(context));
+    context.chats.0.replace(Rc::downgrade(&parts));
     let scroller = gtk::ScrolledWindow::builder()
         .child(&parts.roving)
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -44,7 +81,7 @@ pub fn list(context: &Context) -> (gtk::ScrolledWindow, Subscription) {
     (scroller, watching)
 }
 
-struct Parts {
+pub struct Parts {
     context: Context,
     roving: Roving,
     /// Everything but the archive.
@@ -218,6 +255,14 @@ impl Parts {
         Some(Focused { at: at?, order })
     }
 
+    /// The row of a chat, if it is shown.
+    fn row_of(&self, chat: &ConversationId) -> Option<gtk::Button> {
+        self.with_rows(|(_, id), row| {
+            let is_it = id == chat && row.button.is_mapped();
+            is_it.then(|| row.button.clone())
+        })
+    }
+
     /// After a change the focus is never left on something that is gone.
     fn settle_focus(&self, chats: &ChatList, left: Option<Focused>) {
         if self.move_focus.replace(false) {
@@ -233,13 +278,10 @@ impl Parts {
         if shown.contains(&left.chat()) {
             return;
         }
-        let row = |chat: &ConversationId| {
-            self.with_rows(|(_, id), row| (id == chat).then(|| row.button.clone()))
-        };
         let next = left
             .neighbours()
             .find(|chat| shown.contains(chat))
-            .and_then(row);
+            .and_then(|chat| self.row_of(chat));
         match next {
             Some(row) => {
                 row.grab_focus();

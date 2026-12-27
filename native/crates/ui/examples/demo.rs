@@ -45,7 +45,9 @@ use snowdrop_ui::{Options, Sound, Wanted, Window, runtime};
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
 
-const KEYS: [(&str, &str); 19] = [
+const KEYS: [(&str, &str); 21] = [
+    (navigation_ids::NEXT_SPACE, "Alt+N"),
+    (navigation_ids::PREV_SPACE, "Alt+P"),
     (navigation_ids::FOCUS_COMPOSER, "i"),
     (message_ids::NEXT, "n"),
     (message_ids::PREV, "p"),

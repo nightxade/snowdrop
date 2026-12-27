@@ -7,10 +7,10 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use snowdrop_app::Snowdrop;
-use snowdrop_core::Store;
 use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
+use snowdrop_core::{Store, Subscription};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
@@ -21,13 +21,14 @@ use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
+use crate::navigation::Follower;
 use crate::picking::Wanted;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{fonts, keys, navigation, picture, viewer};
+use crate::{fonts, keys, navigation, picture, rail, sidebar, viewer};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -60,6 +61,7 @@ pub struct Window {
     pub root: gtk::ApplicationWindow,
     _style: Style,
     _commands: Vec<Entry>,
+    _following: [Subscription; 2],
     _rail: Rail,
     _sidebar: Sidebar,
     _chat: Rc<Chat>,
@@ -92,6 +94,8 @@ impl Window {
             dates: Rc::new(options.dates),
             order,
             open_link: options.open_link.into(),
+            rail: rail::Handle::default(),
+            chats: sidebar::Handle::default(),
             chat: Handle::default(),
             members: MembersHandle::default(),
             side: Store::default(),
@@ -132,11 +136,14 @@ impl Window {
             stores.ui.update(|ui| ui.set_window_focused(focused));
         });
 
+        // It looks before anything changes.
+        let follower = Follower::new(&context, window);
         let rail = Rail::new(&context);
         let sidebar = Sidebar::new(&context);
         let chat = Rc::new(Chat::new(&context));
         commands.extend(chat::register(&context, root.upcast_ref())?);
         copy_messages(&root, &chat);
+        let following = follower.follow();
         let panes = gtk::Box::builder().vexpand(true).build();
         panes.hook("pane-area");
         panes.append(&rail.root);
@@ -157,6 +164,7 @@ impl Window {
             root,
             _style: style,
             _commands: commands,
+            _following: following,
             _rail: rail,
             _sidebar: sidebar,
             _chat: chat,

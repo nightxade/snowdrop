@@ -12,6 +12,7 @@ use crate::context::Context;
 use crate::style::Mark;
 
 pub use header::{space_options, with_keys};
+pub use list::Handle;
 
 pub struct Sidebar {
     pub root: gtk::Box,

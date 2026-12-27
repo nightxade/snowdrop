@@ -116,9 +116,14 @@ impl Overview {
         ChatRow::of(&Look::at(runtime, stores, spaces), &hold.borrow(), chat)
     }
 
+    /// Shows what changed right now, for whoever has to see it on the screen at once.
+    pub fn catch_up(&self) {
+        self.inner.catch_up();
+    }
+
     /// The chat below or above the open one in the list, unless there is no other.
     pub fn next_in_list(&self, forward: bool) -> Option<ConversationId> {
-        self.inner.catch_up_with_changes();
+        self.catch_up();
         let chats = self.chats.get();
         let selected = chats.selected.as_ref();
         let next = step(&chats.order().collect::<Vec<_>>(), selected, forward);
@@ -189,12 +194,12 @@ impl Inner {
     fn update_soon(self: &Rc<Self>) {
         if !self.due.replace(true) {
             let this = Rc::downgrade(self);
-            let update = async move { with(&this, Self::catch_up_with_changes) };
+            let update = async move { with(&this, Self::catch_up) };
             self.runtime.spawn(update).detach();
         }
     }
 
-    fn catch_up_with_changes(self: &Rc<Self>) {
+    fn catch_up(self: &Rc<Self>) {
         if self.due.replace(false) {
             self.update();
         }

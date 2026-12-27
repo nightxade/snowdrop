@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::session::Session;
@@ -23,6 +24,22 @@ use crate::style::Mark;
 
 /// How many of its spaces a closed folder shows.
 const PREVIEWED: usize = 4;
+
+/// How the rest of the window gets at the tiles.
+#[derive(Clone, Default)]
+pub struct Handle(Rc<glib::WeakRef<Roving>>);
+
+impl Handle {
+    pub fn contains(&self, widget: &gtk::Widget) -> bool {
+        let tiles = self.0.upgrade();
+        tiles.is_some_and(|tiles| widget.is_ancestor(&tiles))
+    }
+
+    /// Gives the focus to the tile of the open place.
+    pub fn focus_open(&self) -> bool {
+        self.0.upgrade().is_some_and(|tiles| tiles.focus_tab_stop())
+    }
+}
 
 pub struct Rail {
     pub root: gtk::Box,
@@ -55,6 +72,7 @@ impl Rail {
         list.append(&tiles);
         list.append(&add.root);
         let roving = Roving::new(&list);
+        context.rail.0.set(Some(&roving));
         let scroller = gtk::ScrolledWindow::builder()
             .child(&roving)
             .hscrollbar_policy(gtk::PolicyType::Never)

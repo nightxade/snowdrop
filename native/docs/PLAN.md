@@ -64,8 +64,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
       key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
       folders, categories and blocking. Left in the sidebar: plugin entries in menus, dragging, pictures, loading
-      placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its own
-      tooltips. Then the chat and the composer. Of the chat, the rows are drawn
+      placeholders, the narrow layout, keeping its place when rows come above, its own tooltips. Then the chat and the composer. Of the chat, the rows are drawn
       (`crates/ui/src/chat`): text with links, mentions, code and spoilers, times, marks, quotes, system lines, failed
       messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker
