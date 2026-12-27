@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, item, open, picture, texts};
+use common::{demo, first_space, item, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MEMBER: &str = ".members .member";
@@ -149,13 +149,7 @@ fn a_name_in_the_chat_shows_who_it_is() {
 fn a_mention_shows_who_it_is() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
-    let first = app
-        .wait_until(".rail-item.hue .tile", |all| !all.is_empty())
-        .swap_remove(0);
-    app.click_on(&first, Button::Left).unwrap();
-    let first = app
-        .wait_until(".sd-conversation-row", |all| !all.is_empty())
-        .swap_remove(0);
+    let first = first_space(&mut app).swap_remove(0);
     app.click_on(&first, Button::Left).unwrap();
     let pill = app
         .wait_until(".sd-message-body .mention", |all| !all.is_empty())

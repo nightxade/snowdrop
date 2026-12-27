@@ -11,7 +11,7 @@ use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust};
 
-use super::{about, found};
+use super::{Side, about, found};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::parts::{Avatar, icon_button, line, name, set_expanded};
@@ -40,6 +40,7 @@ struct Inner {
     timer_text: gtk::Label,
     pins: gtk::Button,
     members: gtk::Button,
+    search: gtk::Button,
     actions: gtk::Box,
     root: gtk::Box,
     shown: RefCell<Option<Open>>,
@@ -59,6 +60,20 @@ pub fn verified_badge() -> gtk::Box {
     name(&badge, "Verified");
     badge.append(&Icon::new(Shape::BadgeCheck, 16));
     badge
+}
+
+/// How long messages stay.
+fn timer_chip() -> (gtk::Box, gtk::Label) {
+    let text = gtk::Label::new(None);
+    let chip = gtk::Box::builder()
+        .css_classes(["timer-chip"])
+        .accessible_role(gtk::AccessibleRole::Img)
+        .focusable(true)
+        .valign(gtk::Align::Center)
+        .build();
+    chip.append(&Icon::new(Shape::Timer, 16));
+    chip.append(&text);
+    (chip, text)
 }
 
 impl Header {
@@ -103,9 +118,26 @@ impl Header {
             members.set_tooltip_text(Some(&tooltip));
             members.mark("active", *open);
         });
+        let search = inner.search.clone();
+        let with = context.clone();
+        let side = context.side.watch(
+            |side| *side == Side::Search,
+            move |open| {
+                let label = if *open {
+                    "Close search"
+                } else {
+                    "Search this conversation"
+                };
+                name(&search, label);
+                let tooltip = with_keys(&with, label, ids::SEARCH_CONVERSATION);
+                search.set_tooltip_text(Some(&tooltip));
+                search.mark("active", *open);
+            },
+        );
         let watching = vec![
             selected,
             list,
+            side,
             stores.conversations.subscribe(soon()),
             stores.contacts.subscribe(soon()),
             stores.identities.subscribe(soon()),
@@ -164,22 +196,20 @@ impl Inner {
             chat.append(part);
         }
 
-        let timer_text = gtk::Label::new(None);
-        let timer = gtk::Box::builder()
-            .css_classes(["timer-chip"])
-            .accessible_role(gtk::AccessibleRole::Img)
-            .focusable(true)
-            .valign(gtk::Align::Center)
-            .build();
-        timer.append(&Icon::new(Shape::Timer, 16));
-        timer.append(&timer_text);
+        let (timer, timer_text) = timer_chip();
         let pins = icon_button(Shape::Pin, "Pinned messages", "");
+        pins.hook("pins");
         let mentions = icon_button(Shape::Inbox, "Mentions", "");
+        mentions.hook("mentions");
         opens(&mentions, context, |_| Some(What::Mentions));
         let members = icon_button(Shape::Users, "", "");
         members.hook("member-toggle");
         let with = context.clone();
         members.connect_clicked(move |_| with.execute(ids::TOGGLE_MEMBER_LIST));
+        let search = icon_button(Shape::Search, "", "");
+        search.hook("search-toggle");
+        let with = context.clone();
+        search.connect_clicked(move |_| with.execute(ids::SEARCH_CONVERSATION));
         let actions = gtk::Box::builder()
             .css_classes(["header-actions"])
             .halign(gtk::Align::End)
@@ -187,8 +217,9 @@ impl Inner {
         for part in [
             timer.upcast_ref::<gtk::Widget>(),
             pins.upcast_ref(),
-            mentions.upcast_ref(),
             members.upcast_ref(),
+            search.upcast_ref(),
+            mentions.upcast_ref(),
         ] {
             actions.append(part);
         }
@@ -210,6 +241,7 @@ impl Inner {
             timer_text,
             pins,
             members,
+            search,
             actions,
             root,
             shown: RefCell::default(),

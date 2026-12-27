@@ -67,7 +67,7 @@ struct List {
     begun: Cell<bool>,
 }
 
-type OnOpen = Rc<dyn Fn(&ConversationId, Option<&Place>, &MessageId)>;
+pub type OnOpen = Rc<dyn Fn(&ConversationId, Option<&Place>, &MessageId)>;
 
 pub fn open(context: &Context, what: What, from: &gtk::Button) {
     let Some(window) = from.root().and_downcast::<gtk::Window>() else {
@@ -139,14 +139,14 @@ pub fn open(context: &Context, what: What, from: &gtk::Button) {
     }
 }
 
-fn column(class: &str) -> gtk::Box {
+pub fn column(class: &str) -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes([class])
         .build()
 }
 
-fn centred(text: &str, class: &str) -> gtk::Label {
+pub fn centred(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder()
         .css_classes([class])
         .label(text)
@@ -155,6 +155,15 @@ fn centred(text: &str, class: &str) -> gtk::Label {
         .hexpand(true)
         .justify(gtk::Justification::Center)
         .build()
+}
+
+/// Places for what is still being looked for.
+pub fn coming(class: &str) -> gtk::Box {
+    let coming = column(class);
+    for _ in 0..3 {
+        coming.append(&gtk::Box::builder().css_classes(["found-coming"]).build());
+    }
+    coming
 }
 
 impl List {
@@ -173,10 +182,7 @@ impl List {
         head.add_css_class("found-head");
         root.append(&head);
 
-        let loading = column("found-list");
-        for _ in 0..3 {
-            loading.append(&gtk::Box::builder().css_classes(["found-coming"]).build());
-        }
+        let loading = coming("found-list");
         let failed = column("found-nothing");
         failed.append(&centred("Couldn’t load this list.", "found-text"));
         let again = button("", Variant::Secondary);
@@ -265,7 +271,7 @@ impl List {
 }
 
 /// One message, as one thing to press.
-struct Row {
+pub struct Row {
     root: gtk::Button,
     context: gtk::Label,
     avatar: Avatar,
@@ -276,7 +282,15 @@ struct Row {
 }
 
 impl Row {
-    fn new(found: &Found, on_open: &OnOpen) -> Self {
+    pub fn widget(&self) -> gtk::Widget {
+        self.root.clone().upcast()
+    }
+
+    pub fn is_focus(&self) -> bool {
+        self.root.is_focus()
+    }
+
+    pub fn new(found: &Found, on_open: &OnOpen) -> Self {
         let context = line("found-context");
         let avatar = Avatar::new(32);
         avatar.root.set_valign(gtk::Align::Start);
@@ -318,7 +332,7 @@ impl Row {
 
 impl Drawn<Found> for Row {
     fn root(&self) -> gtk::Widget {
-        self.root.clone().upcast()
+        self.widget()
     }
 
     fn draw(&self, found: &Found) {

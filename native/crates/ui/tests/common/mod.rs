@@ -65,6 +65,15 @@ pub fn picture(app: &mut App<'_>, name: &str) {
     }
 }
 
+/// Goes to the first space, and gives the rows of its chats.
+pub fn first_space(app: &mut App<'_>) -> Vec<Node> {
+    let tiles = app.wait_until(".rail-item.hue .tile", |tiles| !tiles.is_empty());
+    app.click_on(&tiles[0], Button::Left).unwrap();
+    // Until then the rows are those from before.
+    app.wait_for(".space-name");
+    app.wait_until(ROW, |rows| rows.len() > 1)
+}
+
 /// Opens a chat from the list.
 pub fn open(app: &mut App<'_>, title: &str) {
     let row = row(app, title);

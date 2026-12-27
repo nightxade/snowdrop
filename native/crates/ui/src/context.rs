@@ -9,6 +9,7 @@ use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
+use snowdrop_core::Store;
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_core::stores::views::TitleOrder;
@@ -35,6 +36,8 @@ pub struct Context {
     pub open_link: Rc<dyn Fn(&str)>,
     pub chat: chat::Handle,
     pub members: chat::MembersHandle,
+    /// What is beside the messages of the open chat.
+    pub side: Store<chat::Side>,
     pub viewer: viewer::Handle,
     pub files: Files,
     pub voices: Voices,

@@ -53,6 +53,61 @@ impl fmt::Debug for Found {
 }
 
 impl Found {
+    /// `elsewhere`: it may be in any chat, so it says in which.
+    pub(crate) fn of(
+        look: &Look<'_>,
+        dates: &DateFormat,
+        message: &Message,
+        elsewhere: bool,
+    ) -> Self {
+        let chat = look.conversations.get(&message.conversation_id);
+        let is_group = chat.is_some_and(|chat| chat.kind == ConversationKind::Group);
+        let (context, place) = if elsewhere {
+            let sign = if is_group { "#" } else { "" };
+            let space = look.spaces.space_of(&message.conversation_id);
+            let space = space.filter(|_| is_group).map(|s| s.id.clone());
+            (
+                chat.map(|chat| format!("{sign}{}", chat.title)),
+                Some(space.map_or(Place::Home, Place::Space)),
+            )
+        } else {
+            (None, None)
+        };
+        let author = look.contacts.get(&message.author_id);
+        let name = look.contacts.display_name(&message.author_id).to_owned();
+        let color = |unknown: &str| author.map_or(unknown, |a| &a.color).to_owned();
+        let drawing = Drawing {
+            name_of: &|id| look.contacts.display_name(id).to_owned(),
+            has_emoji: &|_| false,
+            // The whole of it is one thing to press.
+            links: false,
+        };
+        // A poll has no text of its own.
+        let poll = message.poll.as_ref().filter(|_| message.body.is_empty());
+        let body = match poll {
+            Some(poll) => {
+                let question = poll_preview_text(&poll.question);
+                Body::new(&format!("{POLL_EMOJI} {question}"), &[], &drawing)
+            }
+            None => Body::new(&message.body, &message.ranges, &drawing),
+        };
+        Self {
+            id: message.id.clone(),
+            chat: message.conversation_id.clone(),
+            context,
+            place,
+            face: Face {
+                initials: initials_for(&name),
+                color: color("var(--snowdrop-avatar-1)"),
+                shape: Shape::Circle,
+            },
+            name,
+            color: color("var(--snowdrop-text-strong)"),
+            time: dates.message(message.sent_at, look.now, clock_of(look)),
+            body,
+        }
+    }
+
     /// What a screen reader says for it.
     pub fn label(&self) -> String {
         let text = self.body.pieces.iter().map(|piece| {
@@ -104,15 +159,24 @@ impl fmt::Debug for Results {
     }
 }
 
-/// What decides which messages of a chat are pinned: a message that comes, goes, is edited or
-/// (un)pinned, and not a receipt or a reaction.
-fn signature(messages: &Messages, chat: &ConversationId) -> Vec<(MessageId, bool, u32, bool)> {
+/// What decides a list of messages of a chat: a message that comes, goes, is edited or, for the
+/// pinned ones, (un)pinned, and not a receipt or a reaction.
+pub(crate) fn signature(
+    messages: &Messages,
+    chat: &ConversationId,
+    pins: bool,
+) -> Vec<(MessageId, bool, u32, bool)> {
     let window = messages.window(chat);
     let messages = window.into_iter().flat_map(Window::messages);
     messages
         .map(|m| {
             let edits = m.edits.unwrap_or(0);
-            (m.id.clone(), m.deleted, edits, m.pinned == Some(true))
+            (
+                m.id.clone(),
+                m.deleted,
+                edits,
+                pins && m.pinned == Some(true),
+            )
         })
         .collect()
 }
@@ -135,7 +199,7 @@ impl Results {
             // The list follows the chat while it is open.
             What::Pinned(chat) => {
                 let (of, chat) = (Rc::downgrade(&inner), chat.clone());
-                let select = move |messages: &Messages| signature(messages, &chat);
+                let select = move |messages: &Messages| signature(messages, &chat, true);
                 Some(app.stores.messages.watch(select, move |_| {
                     if let Some(inner) = of.upgrade() {
                         inner.load();
@@ -161,7 +225,10 @@ impl Results {
             State::Here(messages) => {
                 let app = &self.inner.app;
                 let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
-                let found = messages.iter().map(|m| self.inner.found(&look, m));
+                let dates = &self.inner.dates;
+                let elsewhere = self.inner.what == What::Mentions;
+                let found = messages.iter();
+                let found = found.map(|m| Found::of(&look, dates, m, elsewhere));
                 Listing::Here(found.collect())
             }
         }
@@ -214,57 +281,5 @@ impl Inner {
             inner.changed.emit(&());
         });
         self.asking.replace(Some(task));
-    }
-
-    fn found(&self, look: &Look<'_>, message: &Message) -> Found {
-        let chat = look.conversations.get(&message.conversation_id);
-        let is_group = chat.is_some_and(|chat| chat.kind == ConversationKind::Group);
-        let (context, place) = match self.what {
-            What::Pinned(_) => (None, None),
-            What::Mentions => {
-                let sign = if is_group { "#" } else { "" };
-                let space = look.spaces.space_of(&message.conversation_id);
-                let space = space.filter(|_| is_group).map(|s| s.id.clone());
-                (
-                    chat.map(|chat| format!("{sign}{}", chat.title)),
-                    Some(space.map_or(Place::Home, Place::Space)),
-                )
-            }
-        };
-        let author = look.contacts.get(&message.author_id);
-        let name = look.contacts.display_name(&message.author_id).to_owned();
-        let color = |unknown: &str| author.map_or(unknown, |a| &a.color).to_owned();
-        let drawing = Drawing {
-            name_of: &|id| look.contacts.display_name(id).to_owned(),
-            has_emoji: &|_| false,
-            // The whole of it is one thing to press.
-            links: false,
-        };
-        // A poll has no text of its own.
-        let poll = message.poll.as_ref().filter(|_| message.body.is_empty());
-        let body = match poll {
-            Some(poll) => {
-                let question = poll_preview_text(&poll.question);
-                Body::new(&format!("{POLL_EMOJI} {question}"), &[], &drawing)
-            }
-            None => Body::new(&message.body, &message.ranges, &drawing),
-        };
-        Found {
-            id: message.id.clone(),
-            chat: message.conversation_id.clone(),
-            context,
-            place,
-            face: Face {
-                initials: initials_for(&name),
-                color: color("var(--snowdrop-avatar-1)"),
-                shape: Shape::Circle,
-            },
-            name,
-            color: color("var(--snowdrop-text-strong)"),
-            time: self
-                .dates
-                .message(message.sent_at, look.now, clock_of(look)),
-            body,
-        }
     }
 }

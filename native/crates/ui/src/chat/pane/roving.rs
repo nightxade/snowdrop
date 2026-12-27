@@ -108,6 +108,17 @@ impl Inner {
         Some(row.0.clone())
     }
 
+    fn has_focus(&self) -> bool {
+        let window = self.list.root().and_downcast::<gtk::Window>();
+        let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
+        focus.is_some_and(|focus| {
+            let is_in =
+                focus.is_ancestor(&self.list) || focus == *self.list.upcast_ref::<gtk::Widget>();
+            // A popover of a message belongs to it, and has keys of its own.
+            is_in && focus.native() == self.list.native()
+        })
+    }
+
     /// Gives a message the focus, once it is there to have it.
     fn go_to(self: &Rc<Self>, key: &RowKey, show: bool) {
         self.set_current(Some(key.clone()));
@@ -248,6 +259,10 @@ impl Rows for Weak<Inner> {
         if let Some(this) = self.upgrade() {
             this.focus_list();
         }
+    }
+
+    fn has_focus(&self) -> bool {
+        self.upgrade().is_some_and(|this| this.has_focus())
     }
 
     fn go_to_latest(&self) {

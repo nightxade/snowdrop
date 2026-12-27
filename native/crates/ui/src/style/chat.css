@@ -2156,3 +2156,60 @@ button.link-card:hover {
 .avatar-button {
   border-radius: var(--snowdrop-radius-full);
 }
+
+/* The search in a chat. */
+.chat-search {
+  min-width: 360px;
+  border-left: 1px solid var(--snowdrop-border);
+  background: var(--snowdrop-bg-sidebar);
+}
+
+.chat-search-head {
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-3) var(--snowdrop-space-4)
+    var(--snowdrop-space-4);
+  border-bottom: 1px solid var(--snowdrop-border);
+  gap: var(--snowdrop-space-2);
+}
+
+.chat-search-importing {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4);
+  border-bottom: 1px solid var(--snowdrop-border);
+  background: color-mix(in srgb, var(--snowdrop-warning) 12%, transparent);
+  color: var(--snowdrop-warning);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.chat-search-idle {
+  padding: var(--snowdrop-space-4);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.chat-searching,
+.chat-search-list {
+  gap: var(--snowdrop-space-3);
+}
+
+.chat-searching,
+.chat-search-found {
+  padding: var(--snowdrop-space-4);
+}
+
+.chat-search-count {
+  margin-bottom: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.chat-search-nothing {
+  padding: calc(var(--snowdrop-space-4) + var(--snowdrop-space-8))
+    calc(var(--snowdrop-space-4) + var(--snowdrop-space-4));
+  color: var(--snowdrop-text-muted);
+  gap: var(--snowdrop-space-3);
+}
+
+.chat-search-where {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}

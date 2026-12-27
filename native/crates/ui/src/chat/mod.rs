@@ -19,6 +19,7 @@ mod pills;
 mod poll;
 mod preview;
 mod reactions;
+mod search;
 mod start;
 mod sticker;
 mod text;
@@ -50,6 +51,7 @@ pub use members::Handle as MembersHandle;
 use members::Panel;
 use now_playing::NowPlaying;
 use pane::Pane;
+pub use search::Side;
 
 /// What every row of a chat works with.
 #[derive(Clone)]
@@ -72,6 +74,8 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    /// The keyboard is in one of them, and nothing is open over it.
+    fn has_focus(&self) -> bool;
     fn go_to_latest(&self);
     /// Has the user pick an emoji to react to a message with, which gets the focus.
     fn pick_reaction(&self, id: &MessageId);
@@ -112,6 +116,7 @@ pub struct Chat {
     _empty: Empty,
     _header: Header,
     _members: Panel,
+    _search: search::Slot,
     _playing: NowPlaying,
     _watching: Subscription,
 }
@@ -149,8 +154,10 @@ impl Chat {
             .build();
         dropping::take_files(&area, context);
         let members = Panel::new(context, header.members());
+        let search = search::Slot::new(context);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&area);
+        body.append(&search.root);
         body.append(&members.root);
         root.append(&body);
         let (with, inside, shown) = (context.clone(), column, Rc::clone(&open));
@@ -185,6 +192,7 @@ impl Chat {
             _empty: empty,
             _header: header,
             _members: members,
+            _search: search,
             _playing: playing,
             _watching: watching,
         }
@@ -257,6 +265,8 @@ impl Chat {
             commands.register(jump, "core")?,
             commands.register(record, "core")?,
             commands.register(mark, "core")?,
+            commands.register(search_command(context), "core")?,
+            commands.register(open_search_command(context), "core")?,
         ])
     }
 
@@ -271,6 +281,33 @@ impl Chat {
         }
         text.is_some()
     }
+}
+
+fn search_command(context: &Context) -> Command {
+    let (side, stores) = (context.side.clone(), context.app.stores.clone());
+    let id = ids::SEARCH_CONVERSATION;
+    let command = Command {
+        category: Some("Conversation"),
+        keybind: default_keybind(id),
+        allow_in_inputs: true,
+        ..Command::new(id, "Search in conversation", move || {
+            side.update(|side| *side = side.or_nothing(Side::Search));
+        })
+    };
+    command.when(move || stores.ui.get().selected().is_some())
+}
+
+fn open_search_command(context: &Context) -> Command {
+    let (side, stores) = (context.side.clone(), context.app.stores.clone());
+    let id = navigation::OPEN_SEARCH;
+    let command = Command {
+        category: Some("Conversation"),
+        hidden: true,
+        ..Command::new(id, "Open search in conversation", move || {
+            side.update(|side| *side = Side::Search);
+        })
+    };
+    command.when(move || stores.ui.get().selected().is_some())
 }
 
 /// A chat the user marked as unread stays so until they do something in it: scroll, press or type.

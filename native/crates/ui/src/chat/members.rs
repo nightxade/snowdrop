@@ -10,6 +10,7 @@ use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::{ContactId, ConversationId};
 use snowdrop_view::{Member, MemberLine as Line, Members, Pending, Spot, after_gone, member_menu};
 
+use super::Side;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
@@ -86,10 +87,16 @@ impl Panel {
         };
         let stores = &context.app.stores;
         let of = Rc::downgrade(&inner);
+        let (of_side, of) = (of.clone(), of);
         let place = |ui: &Ui| (ui.member_list_open(), ui.selected().cloned());
         let watching = vec![
             stores.ui.watch(place, move |_| {
                 if let Some(inner) = of.upgrade() {
+                    inner.draw();
+                }
+            }),
+            context.side.subscribe(move || {
+                if let Some(inner) = of_side.upgrade() {
                     inner.draw();
                 }
             }),
@@ -187,7 +194,10 @@ impl Inner {
         let app = &self.context.app;
         let chat = {
             let ui = app.stores.ui.get();
-            ui.selected().filter(|_| ui.member_list_open()).cloned()
+            let is_free = *self.context.side.get() == Side::Nothing;
+            ui.selected()
+                .filter(|_| is_free && ui.member_list_open())
+                .cloned()
         };
         let order = &self.context.order;
         let now = chat.and_then(|chat| Members::of(app, &chat, order).map(|m| (chat, m)));

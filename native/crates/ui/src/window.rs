@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use snowdrop_app::Snowdrop;
+use snowdrop_core::Store;
 use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
@@ -91,6 +92,7 @@ impl Window {
             open_link: options.open_link.into(),
             chat: Handle::default(),
             members: MembersHandle::default(),
+            side: Store::default(),
             viewer: viewer::Handle::default(),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
             microphone: Rc::new(Recorder(match options.sound {

@@ -4,9 +4,12 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use common::app::app_of;
+use futures_channel::oneshot;
 use jiff::tz::TimeZone;
 use serde_json::json;
 use snowdrop_app::Snowdrop;
@@ -20,11 +23,13 @@ use snowdrop_core::testing::{FakeBackend, TestRuntime};
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{Conversation, GroupPermission, GroupPermissions};
 use snowdrop_domain::ids::{Millis, Seq};
-use snowdrop_domain::message::{BodyRange, PollContent, RangeKind};
+use snowdrop_domain::message::{BodyRange, MessageStatus, PollContent, RangeKind};
 use snowdrop_domain::time::DateFormat;
-use snowdrop_domain::{ConversationId, Message};
+use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::menu::Choice;
-use snowdrop_view::{Details, Found, Header, Listing, Results, What, ask_for_trust};
+use snowdrop_view::{
+    Details, Found, Header, Listing, Results, Search, Searched, What, ask_for_trust,
+};
 
 const NOW: Millis = 1_790_770_800_000;
 
@@ -390,4 +395,137 @@ fn a_list_that_could_not_be_read_is_read_again() {
     assert_eq!(list.listing(), Listing::Loading);
     here.time.settle();
     assert_eq!(texts(&list), ["the map"]);
+}
+
+// The search in a chat
+
+fn searched(search: &Search) -> Vec<String> {
+    let Searched::Here { found, .. } = search.shown() else {
+        panic!("{:?}", search.shown());
+    };
+    let text = |found: Found| found.body.pieces.into_iter().map(|piece| piece.text);
+    found.into_iter().map(|f| text(f).collect()).collect()
+}
+
+impl Here {
+    fn meetings() -> (Self, Search) {
+        let mut here = Self::new();
+        here.store(vec![
+            said("bo", &walks(), 1, "Meeting at noon"),
+            said("bo", &walks(), 2, "meeting at three"),
+            said("bo", &dm("bo"), 3, "meeting elsewhere"),
+        ]);
+        let search = Search::new(&here.app, &here.dates, &walks());
+        (here, search)
+    }
+
+    fn type_in(&mut self, search: &Search, text: &str) {
+        search.set_query(text);
+        self.pause();
+    }
+
+    fn pause(&mut self) {
+        self.time.advance(Duration::from_millis(200));
+        self.time.settle();
+    }
+}
+
+#[test]
+fn messages_of_the_chat_with_every_word_are_found() {
+    let (mut here, search) = Here::meetings();
+    assert_eq!(search.shown(), Searched::Idle);
+    search.set_query("  meeting ");
+    assert_eq!(search.shown(), Searched::Searching);
+    assert!(search.best().is_none());
+    here.pause();
+    assert_eq!(searched(&search), ["meeting at three", "Meeting at noon"]);
+    assert_eq!(search.best(), Some(MessageId::new(&"bo".into(), 2)));
+    here.type_in(&search, "noon meeting");
+    let Searched::Here { count, current, .. } = search.shown() else {
+        panic!();
+    };
+    assert_eq!((count.as_str(), current), ("1 result", true));
+    here.type_in(&search, "midnight");
+    assert_eq!(search.shown(), Searched::Nothing("midnight".to_owned()));
+    // That is no answer to something else.
+    search.set_query("midnigh");
+    assert_eq!(search.shown(), Searched::Searching);
+    search.set_query("");
+    assert_eq!(search.shown(), Searched::Idle);
+}
+
+#[test]
+fn what_was_found_for_something_else_is_not_opened() {
+    let (mut here, search) = Here::meetings();
+    here.type_in(&search, "meeting");
+    let (answer, held) = oneshot::channel();
+    here.app.app().archive.script([Step::Hold(held)]);
+    search.set_query("meeting noon");
+    // They stay to be seen, until the next are being looked for.
+    assert!(matches!(
+        search.shown(),
+        Searched::Here { current: false, .. }
+    ));
+    assert!(search.best().is_none());
+    here.pause();
+    assert_eq!(search.shown(), Searched::Searching);
+    assert!(search.best().is_none());
+    answer.send(()).unwrap();
+    here.time.settle();
+    assert_eq!(search.best(), Some(MessageId::new(&"bo".into(), 1)));
+}
+
+#[test]
+fn what_is_found_follows_the_chat() {
+    let (mut here, search) = Here::meetings();
+    let messages = here.app.stores.messages.clone();
+    messages.update(|m| m.replace_window(&walks(), Vec::new(), false, false));
+    here.type_in(&search, "meeting");
+    let seen = Rc::new(Cell::new(0));
+    let count = Rc::clone(&seen);
+    let _watching = search
+        .changed()
+        .subscribe(move |()| count.set(count.get() + 1));
+    let fresh = said("bo", &walks(), 4, "meeting at five");
+    here.store(vec![fresh.clone()]);
+    messages.update(|m| m.append_live(fresh.clone()));
+    here.pause();
+    assert_eq!(searched(&search)[0], "meeting at five");
+    // The old ones were there meanwhile.
+    assert_eq!(seen.replace(0), 1);
+
+    // A receipt or a reaction changes nothing.
+    messages.update(|m| {
+        m.update(&walks(), &fresh.id, |m| {
+            m.status = MessageStatus::Read;
+        });
+    });
+    here.pause();
+    assert_eq!(seen.get(), 0);
+
+    // What cannot be read again is left as it is.
+    here.app.app().archive.script([Step::Fail]);
+    messages.update(|m| m.remove(&walks(), &[fresh.id]));
+    here.pause();
+    assert_eq!(searched(&search).len(), 3);
+}
+
+#[test]
+fn a_mention_is_found_by_the_name_it_shows() {
+    let (mut here, search) = Here::meetings();
+    here.store(vec![mentions_me(said("bo", &walks(), 5, "\u{fffc} look"))]);
+    here.type_in(&search, "sam look");
+    assert_eq!(searched(&search).len(), 1);
+}
+
+#[test]
+fn more_than_can_be_listed_are_not_counted() {
+    let (mut here, search) = Here::meetings();
+    let many = (10..70).map(|at| said("bo", &walks(), at, "again"));
+    here.store(many.collect());
+    here.type_in(&search, "again");
+    let Searched::Here { count, found, .. } = search.shown() else {
+        panic!();
+    };
+    assert_eq!((count.as_str(), found.len()), ("50+ results", 50));
 }
