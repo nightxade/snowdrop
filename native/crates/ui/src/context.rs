@@ -23,6 +23,7 @@ use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::compose::{Microphone, PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
 use snowdrop_view::menu::Choice;
+use snowdrop_view::settings::profile::ProfileEdits;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::Composer;
@@ -65,6 +66,8 @@ pub struct Context {
     /// The installed sticker packs, as far as they are known.
     pub shelf: StickerShelf,
     pub own_emoji: Collection,
+    /// What the user changed of their profile.
+    pub profile: ProfileEdits,
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,

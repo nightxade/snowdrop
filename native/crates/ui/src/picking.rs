@@ -25,8 +25,8 @@ pub enum Wanted {
     Files,
     /// One picture, for a custom emoji.
     Picture,
-    /// One picture that stands for a group.
-    Photo,
+    /// One picture that stands for someone, with what the dialog is called.
+    Photo(&'static str),
     /// One theme.
     Theme,
 }
@@ -41,7 +41,7 @@ pub fn choose_files(window: &gtk::Window, wanted: Wanted, then: Box<dyn FnOnce(V
     let one = match wanted {
         Wanted::Files => None,
         Wanted::Picture => Some(("Add image", &EMOJI_KINDS[..])),
-        Wanted::Photo => Some(("Choose a group photo", &PHOTOS[..])),
+        Wanted::Photo(title) => Some((title, &PHOTOS[..])),
         Wanted::Theme => Some(("Choose a theme", &["application/json"][..])),
     };
     if let Some((title, kinds)) = one {

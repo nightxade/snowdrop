@@ -12,6 +12,7 @@
 //! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
+//! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
@@ -650,6 +651,18 @@ async fn prepare(app: &Snowdrop) {
     if is_asked_for("plugins") {
         switch_plugins_on(app).await;
     }
+    if is_asked_for("blocked") {
+        for title in ["Rafferty Obi", "Oren Blackwood", "Book Nook"] {
+            let chat = {
+                let chats = app.stores.conversations.get();
+                chats
+                    .all()
+                    .find(|chat| chat.title == title)
+                    .map(|chat| chat.id.clone())
+            };
+            assert!(app.requests.block(&chat.expect("a chat of the demo")).await);
+        }
+    }
     if is_asked_for("vim") {
         let settings = &app.stores.settings;
         settings.update(|settings| settings.set_plugin_enabled("vim-mode", true));
@@ -732,7 +745,7 @@ fn main() -> glib::ExitCode {
             choose_files: Box::new(|_, wanted, then| {
                 then(match wanted {
                     Wanted::Files => made_files(),
-                    Wanted::Picture | Wanted::Photo => vec![made_picture()],
+                    Wanted::Picture | Wanted::Photo(_) => vec![made_picture()],
                     Wanted::Theme => vec![made_theme()],
                 });
             }),

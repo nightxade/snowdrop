@@ -603,3 +603,265 @@ mod css {
         assert_eq!((applied(&app), css.problem()), (String::new(), None));
     }
 }
+
+mod profile {
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use snowdrop_core::backend::{AvatarChange, Media, ProfileUpdate};
+    use snowdrop_core::error::{Error, ErrorKind};
+    use snowdrop_core::testing::FakeBackend;
+    use snowdrop_domain::contact::Contact;
+    use snowdrop_view::settings::profile::{Field, ProfileEdits, Shown};
+
+    use super::*;
+
+    struct Fixture {
+        time: TestRuntime,
+        app: Rc<Snowdrop>,
+        backend: Rc<FakeBackend>,
+        edits: ProfileEdits,
+    }
+
+    fn sam() -> Contact {
+        Contact {
+            profile_given_name: Some("Sam".to_owned()),
+            profile_family_name: Some("Park".to_owned()),
+            about: Some("Out on the water".to_owned()),
+            about_emoji: Some("🛶".to_owned()),
+            is_self: true,
+            ..common::me()
+        }
+    }
+
+    fn photo() -> Media {
+        Media {
+            content_type: "image/jpeg".to_owned(),
+            bytes: Arc::from(b"new".as_slice()),
+        }
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let time = TestRuntime::starting_at(NOW);
+            let spaces = json!({"spaces": {}, "rail": []});
+            let (app, backend) = app_of(&time, &spaces, [Feature::Profile]);
+            app.stores.session.update(|s| s.me = Some(sam()));
+            let edits = ProfileEdits::new(&app);
+            Self {
+                time,
+                app,
+                backend,
+                edits,
+            }
+        }
+
+        fn now(&self) -> Shown {
+            self.edits.now().unwrap()
+        }
+    }
+
+    #[test]
+    fn it_shows_what_is_saved_until_something_is_typed() {
+        let f = Fixture::new();
+        let now = f.now();
+        let texts = [&now.given_name, &now.family_name, &now.about, &now.emoji];
+        assert_eq!(texts, ["Sam", "Park", "Out on the water", "🛶"]);
+        assert!(!now.is_changed && !now.can_save());
+        f.edits.write(Field::GivenName, "Sam ");
+        assert!(!f.now().is_changed, "it would be saved as it is");
+        f.edits.write(Field::GivenName, "Samir");
+        assert!(f.now().can_save());
+        // What was not touched follows the phone.
+        let elsewhere = Contact {
+            profile_family_name: Some("Parker".to_owned()),
+            ..sam()
+        };
+        f.app.stores.session.update(|s| s.me = Some(elsewhere));
+        let now = f.now();
+        assert_eq!([&now.given_name, &now.family_name], ["Samir", "Parker"]);
+        f.edits.discard();
+        assert_eq!(f.now().given_name, "Sam");
+        assert!(!f.now().is_changed);
+    }
+
+    #[test]
+    fn nobody_is_there_before_the_connection() {
+        let f = Fixture::new();
+        f.app.stores.session.update(|s| s.me = None);
+        assert!(f.edits.now().is_none());
+    }
+
+    #[test]
+    fn a_first_name_is_needed() {
+        let f = Fixture::new();
+        f.edits.write(Field::GivenName, "  ");
+        let now = f.now();
+        assert!(now.is_changed && now.needs_name && !now.can_save());
+        assert_eq!(now.face.initials, "SP");
+    }
+
+    #[test]
+    fn a_text_ends_where_signal_would_cut_it() {
+        let f = Fixture::new();
+        f.edits.write(Field::GivenName, &"a".repeat(12));
+        assert_eq!(f.now().left(Field::GivenName), None);
+        f.edits.write(Field::GivenName, &"a".repeat(13));
+        let left = f.now().left(Field::GivenName).unwrap();
+        assert_eq!((left.count, left.is_little), (13, false));
+        f.edits.write(Field::GivenName, &"a".repeat(30));
+        assert_eq!(f.now().given_name.len(), 26);
+        let left = f.now().left(Field::GivenName).unwrap();
+        assert_eq!((left.count, left.is_little), (0, true));
+        // Bytes run out first: 25 each.
+        f.edits.write(Field::FamilyName, &"👨‍👩‍👧‍👦".repeat(6));
+        let now = f.now();
+        assert_eq!(now.family_name.len(), 125);
+        let left = now.left(Field::FamilyName).unwrap();
+        assert_eq!((left.count, left.is_little), (3, true));
+        f.edits.write(Field::About, "two\r\nlines");
+        assert_eq!(f.now().about, "twolines");
+    }
+
+    #[test]
+    fn an_emoji_goes_with_the_text_about_them() {
+        let f = Fixture::new();
+        f.edits.pick_emoji("🌊🌊");
+        assert_eq!(f.now().emoji, "🌊");
+        f.edits.write(Field::About, "");
+        assert_eq!(f.now().emoji, "");
+        f.edits.write(Field::About, "Back");
+        assert_eq!(f.now().emoji, "", "it was given up with the text");
+    }
+
+    #[test]
+    fn a_photo_waits_to_be_saved() {
+        let f = Fixture::new();
+        f.edits.photo(None);
+        let now = f.now();
+        assert!(now.is_busy());
+        assert_eq!(now.status(), "Preparing photo…");
+        f.edits.photo(Some(Ok(photo())));
+        let now = f.now();
+        assert_eq!(now.photo, Some(photo()));
+        assert!(now.can_save());
+        f.edits.remove_photo();
+        let now = f.now();
+        assert!(now.photo.is_none() && now.face.portrait.is_none() && now.can_save());
+        f.edits.photo(Some(Err("Not a picture.".to_owned())));
+        assert_eq!(f.now().problem.as_deref(), Some("Not a picture."));
+        f.edits.open();
+        assert_eq!(f.now().problem, None);
+    }
+
+    #[test]
+    fn saving_sends_all_of_it_once() {
+        let mut f = Fixture::new();
+        f.edits.write(Field::GivenName, " Samir ");
+        f.edits.remove_photo();
+        let slow = f.backend.update_profile.held();
+        f.edits.save();
+        f.edits.save();
+        f.time.settle();
+        assert!(f.now().is_saving());
+        let update = ProfileUpdate {
+            given_name: "Samir".to_owned(),
+            family_name: "Park".to_owned(),
+            about: "Out on the water".to_owned(),
+            about_emoji: "🛶".to_owned(),
+            avatar: AvatarChange::Remove,
+        };
+        let asked = f.backend.take_asked();
+        let sent = asked.iter().filter(|asked| asked.starts_with("profile"));
+        assert_eq!(sent.collect::<Vec<_>>(), [&format!("profile {update:?}")]);
+        let saved = Contact {
+            profile_given_name: Some("Samir".to_owned()),
+            ..sam()
+        };
+        slow.send(Ok(saved)).unwrap();
+        f.time.settle();
+        let now = f.now();
+        assert_eq!((now.given_name.as_str(), now.status()), ("Samir", "Saved."));
+        assert!(!now.is_changed);
+        f.edits.write(Field::GivenName, "Sam");
+        assert_eq!(f.now().status(), "");
+    }
+
+    #[test]
+    fn what_cannot_be_saved_stays() {
+        let mut f = Fixture::new();
+        f.edits.write(Field::GivenName, "Samir");
+        let refused = Err(Error::new(ErrorKind::Io, ""));
+        f.backend.update_profile.once(refused);
+        f.edits.save();
+        f.time.settle();
+        let now = f.now();
+        assert_eq!(
+            now.problem.as_deref(),
+            Some("Couldn't save your profile. Check your connection and try again.")
+        );
+        assert!(now.can_save());
+        assert_eq!(now.given_name, "Samir");
+    }
+}
+
+mod blocked {
+    use snowdrop_core::stores::views::TitleOrder;
+    use snowdrop_domain::ConversationId;
+    use snowdrop_domain::contact::Contact;
+    use snowdrop_domain::conversation::Conversation;
+    use snowdrop_view::settings::blocked::{Blocked, Entry};
+
+    use super::*;
+
+    fn names(entries: &[Entry]) -> Vec<[&str; 2]> {
+        entries
+            .iter()
+            .map(|entry| [entry.name.as_str(), entry.detail.as_str()])
+            .collect()
+    }
+
+    fn block(app: &Snowdrop, id: &str, name: &str, blocked: bool) {
+        let contact = Contact {
+            id: id.into(),
+            name: name.to_owned(),
+            blocked,
+            ..Contact::default()
+        };
+        app.stores.contacts.update(|c| c.upsert(contact));
+    }
+
+    #[test]
+    fn people_and_groups_are_listed_by_name() {
+        let time = TestRuntime::starting_at(NOW);
+        let (app, _) = app_of(&time, &json!({"spaces": {}, "rail": []}), []);
+        let order = TitleOrder::new("en").unwrap();
+        assert!(Blocked::of(&app, &order).is_empty());
+        block(&app, "b", "Zelda", true);
+        block(&app, "a", "émile", true);
+        block(&app, "c", "Bram", false);
+        let crew = ConversationId::group("g");
+        let group = Conversation {
+            blocked: true,
+            ..Conversation::group(crew.clone(), "Old crew", vec!["b".into()])
+        };
+        app.stores.conversations.update(|c| c.upsert(group));
+        let all = Blocked::of(&app, &order);
+        assert_eq!(names(&all.people), [["émile", ""], ["Zelda", ""]]);
+        assert_eq!(names(&all.groups), [["Old crew", "Group, 1 member"]]);
+
+        // The focus goes on to what is beside the one that left.
+        let ids: Vec<_> = all.people.iter().map(|entry| entry.chat.clone()).collect();
+        block(&app, "a", "émile", false);
+        let now = Blocked::of(&app, &order);
+        assert_eq!(now.beside(&all, &ids[0]).as_ref(), Some(&ids[1]));
+        app.stores
+            .conversations
+            .update(|c| c.remove_many(std::slice::from_ref(&crew)));
+        let last = Blocked::of(&app, &order);
+        assert_eq!(last.beside(&all, &crew).as_ref(), Some(&ids[1]));
+        block(&app, "b", "Zelda", false);
+        let none = Blocked::of(&app, &order);
+        assert_eq!(none.beside(&last, &ids[1]), None);
+    }
+}

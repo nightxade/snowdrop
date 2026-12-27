@@ -25,6 +25,7 @@ mod navigation;
 mod near;
 mod palette;
 mod parts;
+mod photo;
 mod picking;
 mod picture;
 mod plan;

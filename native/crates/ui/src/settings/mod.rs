@@ -7,12 +7,15 @@ mod code_editor;
 mod colour;
 mod custom_css;
 mod custom_emoji;
+mod foot;
 mod keep_focus;
 mod keybinds;
 mod notifications;
 mod page;
 mod plugin_settings;
 mod plugins;
+mod privacy;
+mod profile;
 mod rows;
 mod slider;
 mod theme_page;
@@ -198,6 +201,8 @@ struct Main {
     nothing_like: gtk::Label,
     sheet: gtk::ScrolledWindow,
     pages: gtk::Box,
+    /// What pages have at the bottom of the window.
+    feet: gtk::Box,
 }
 
 impl Main {
@@ -229,6 +234,7 @@ impl Main {
         nothing.append(&nothing_like);
         nothing.append(&advice);
         let pages = upright("settings-pages");
+        let place = Rc::clone(&scale);
         let inner = arranged("settings-inner", AtMost { width: PAGE, scale });
         let within = upright("settings-within");
         within.append(&found);
@@ -240,7 +246,20 @@ impl Main {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .build();
-        root.append(&sheet);
+        let below = arranged(
+            "settings-below",
+            AtMost {
+                width: PAGE,
+                scale: place,
+            },
+        );
+        below.set_valign(gtk::Align::End);
+        below.set_visible(false);
+        let feet = upright("settings-feet");
+        below.append(&feet);
+        let over = gtk::Overlay::builder().child(&sheet).vexpand(true).build();
+        over.add_overlay(&below);
+        root.append(&over);
         Self {
             root,
             bar,
@@ -250,7 +269,30 @@ impl Main {
             nothing_like,
             sheet,
             pages,
+            feet,
         }
+    }
+}
+
+impl Main {
+    fn add_foot(&self, foot: &gtk::Box) {
+        self.feet.append(foot);
+        let (feet, pages) = (self.feet.clone(), self.pages.clone());
+        foot.connect_visible_notify(move |_| make_room(&feet, &pages));
+    }
+
+    fn make_room(&self) {
+        make_room(&self.feet, &self.pages);
+    }
+}
+
+/// The end of the pages can be scrolled past what lies over them.
+fn make_room(feet: &gtk::Box, pages: &gtk::Box) {
+    let mut feet_there = std::iter::successors(feet.first_child(), WidgetExt::next_sibling);
+    let has_any = feet_there.any(|foot| foot.get_visible());
+    pages.mark("room", has_any);
+    if let Some(below) = feet.parent() {
+        below.set_visible(has_any);
     }
 }
 
@@ -596,6 +638,9 @@ impl Open {
                     };
                     let view = PageView::new(&self.context, page, Rc::new(go));
                     self.main.pages.append(&view.root);
+                    if let Some(foot) = view.foot() {
+                        self.main.add_foot(foot);
+                    }
                     Rc::new(view)
                 },
                 |at| before.swap_remove(at),
@@ -611,7 +656,11 @@ impl Open {
         }
         for gone in before {
             self.main.pages.remove(&gone.root);
+            if let Some(foot) = gone.foot() {
+                self.main.feet.remove(foot);
+            }
         }
+        self.main.make_room();
         self.shown.replace(shown);
     }
 }

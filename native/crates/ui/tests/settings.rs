@@ -391,3 +391,83 @@ fn an_emoji_is_added_and_removed() {
     app.click_on(&remove, Button::Left).unwrap();
     app.wait_until(".emoji-tile-name", |all| names(all) == before);
 }
+
+const FIELDS: &str = ".profile-form .field .input";
+
+#[test]
+fn a_profile_is_changed_left_and_saved() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "My profile");
+    let fields = app.wait_until(FIELDS, |all| all.len() == 3);
+    assert_eq!(texts(&fields)[..2], ["Juniper", ""]);
+    picture(&mut app, "settings-profile.png");
+    app.click_on(&fields[1], Button::Left).unwrap();
+    app.wait_until(FIELDS, nth(1, |field| field.focused));
+    display.type_text("Marsh").unwrap();
+    app.wait_until(
+        FIELDS,
+        nth(1, |field| field.text.as_deref() == Some("Marsh")),
+    );
+    app.wait_for(".unsaved-bar");
+
+    // It waits while the user is elsewhere.
+    go(&mut app, "Behaviour");
+    app.wait_until(".unsaved-bar", <[Node]>::is_empty);
+    go(&mut app, "My profile");
+    app.wait_until(
+        FIELDS,
+        nth(1, |field| field.text.as_deref() == Some("Marsh")),
+    );
+    let photo = app.wait_until(".photo-actions .button", |all| !all.is_empty());
+    app.click_on(&photo[0], Button::Left).unwrap();
+    app.wait_until(".photo-actions .button", |all| {
+        all.len() == 2 && all[0].enabled
+    });
+    let small = app.wait_until(".field-button", |all| all.len() == 2);
+    app.click_on(&small[0], Button::Left).unwrap();
+    app.wait_until(".field-button", |all| all.len() == 1);
+    app.wait_until(FIELDS, nth(2, |field| field.focused));
+    app.click(".field-button").unwrap();
+    app.wait_for(".emoji-picker");
+    display.type_text("wave").unwrap();
+    app.wait_until(".emoji-choice", |all| !all.is_empty());
+    key(&app, Key::ENTER);
+    app.wait_until(".emoji-picker", <[Node]>::is_empty);
+    app.wait_until(".field-button", |all| all.len() == 2);
+    picture(&mut app, "settings-profile-changed.png");
+
+    let buttons = app.find(".unsaved-bar .button").unwrap();
+    app.click_on(&buttons[1], Button::Left).unwrap();
+    app.wait_until(".profile-form .hint", |all| texts(all).contains(&"Saved."));
+    app.wait_until(".unsaved-bar", <[Node]>::is_empty);
+    app.wait_until(FIELDS, nth(0, |field| field.focused));
+    picture(&mut app, "settings-profile-saved.png");
+}
+
+#[test]
+fn someone_is_unblocked_and_the_focus_goes_to_the_next() {
+    let display = Display::start(1200, 1000).unwrap();
+    let mut app = demo_with(&display, &["blocked"]);
+    settings(&mut app);
+    go(&mut app, "Privacy & security");
+    let names = |all: &[Node], is: &[&str]| texts(all) == is;
+    app.wait_until(".blocked-name", |all| {
+        names(all, &["Oren Blackwood", "Rafferty Obi", "Book Nook"])
+    });
+    picture(&mut app, "settings-privacy.png");
+    let unblock = app.find(".blocked-line .button").unwrap();
+    app.click_on(&unblock[0], Button::Left).unwrap();
+    app.wait_until(".modal-header .title", |all| {
+        texts(all) == ["Unblock Oren Blackwood?"]
+    });
+    app.wait_until(".modal .button", is_focused);
+    let buttons = app.find(".modal .button").unwrap();
+    app.click_on(buttons.last().unwrap(), Button::Left).unwrap();
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(".blocked-name", |all| {
+        names(all, &["Rafferty Obi", "Book Nook"])
+    });
+    app.wait_until(".blocked-line .button", nth(0, |button| button.focused));
+}

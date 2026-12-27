@@ -307,6 +307,7 @@ pub struct Content {
     around: Vec<gtk::Widget>,
     on_find: Vec<Find>,
     held: Vec<Box<dyn Any>>,
+    foot: Option<gtk::Box>,
 }
 
 impl Content {
@@ -320,6 +321,7 @@ impl Content {
             around: Vec::new(),
             on_find: Vec::new(),
             held: Vec::new(),
+            foot: None,
         }
     }
 
@@ -346,6 +348,15 @@ impl Content {
     /// `find` hears what a search finds: for what is not in rows.
     pub fn on_find(&mut self, find: impl Fn(Option<&HashSet<String>>) + 'static) {
         self.on_find.push(Box::new(find));
+    }
+
+    /// Has this at the bottom of the window, over the page, while it is visible.
+    pub fn set_foot(&mut self, foot: &gtk::Box) {
+        self.foot = Some(foot.clone());
+    }
+
+    pub fn foot(&self) -> Option<&gtk::Box> {
+        self.foot.as_ref()
     }
 
     /// Keeps it as long as the page is there.

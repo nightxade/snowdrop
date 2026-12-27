@@ -10,6 +10,7 @@ use snowdrop_domain::groups::{
     MAX_DESCRIPTION_BYTES, MAX_DESCRIPTION_GRAPHEMES, MAX_TITLE_BYTES, MAX_TITLE_GRAPHEMES,
     normalize_group_description, normalize_group_title,
 };
+use snowdrop_domain::profile::FieldLimit;
 use snowdrop_domain::text::{graphemes, truncate_to_limits};
 
 use super::Access;
@@ -25,8 +26,26 @@ pub struct Left {
 }
 
 impl Left {
+    /// Of characters or bytes, whichever run out first.
+    pub(crate) fn within(text: &str, limit: FieldLimit) -> Option<Self> {
+        if text.is_empty() {
+            return None;
+        }
+        let characters = limit.graphemes.saturating_sub(graphemes(text).count());
+        let bytes = limit.bytes.saturating_sub(text.len());
+        let (count, most) = if bytes > characters {
+            (characters, limit.graphemes)
+        } else {
+            (bytes, limit.bytes)
+        };
+        Self::close(count, most)
+    }
+
     fn of(text: &str, most: usize) -> Option<Self> {
-        let count = most.saturating_sub(graphemes(text).count());
+        Self::close(most.saturating_sub(graphemes(text).count()), most)
+    }
+
+    fn close(count: usize, most: usize) -> Option<Self> {
         (count <= most / 2).then_some(Self {
             count,
             is_little: count <= most / 4,

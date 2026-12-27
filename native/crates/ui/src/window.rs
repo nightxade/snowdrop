@@ -17,6 +17,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
+use snowdrop_view::settings::profile::ProfileEdits;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::{self, Chat, Handle, MembersHandle};
@@ -231,6 +232,7 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         polls: PollDrafts::default(),
         shelf: StickerShelf::default(),
         own_emoji: Collection::new(app, |media| Box::pin(picture::size_of(media))),
+        profile: ProfileEdits::new(app),
         choose_files: options.choose_files.into(),
         downloads: options.downloads.into(),
         sound: options.sound,

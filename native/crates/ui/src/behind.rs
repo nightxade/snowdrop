@@ -79,6 +79,12 @@ impl Behind {
         self.opener.set(opener.as_ref());
     }
 
+    /// What gets the focus back instead.
+    pub fn set_opener(&self, opener: &gtk::Widget) {
+        self.was_nowhere.set(false);
+        self.opener.set(Some(opener));
+    }
+
     /// Something else is in front now.
     pub fn cut_off(&self) {
         self.since.set(Some(Instant::now()));

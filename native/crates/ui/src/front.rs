@@ -49,6 +49,13 @@ impl Handle {
         }
     }
 
+    /// Where the keyboard goes on once all are closed, when what opened them is gone.
+    pub fn go_back_to(&self, widget: &gtk::Widget) {
+        if let Some(front) = self.front().filter(|front| front.current().is_some()) {
+            front.behind.set_opener(widget);
+        }
+    }
+
     pub fn close_all(&self) {
         if let Some(front) = self.front() {
             front.clear();

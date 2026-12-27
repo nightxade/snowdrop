@@ -11,12 +11,13 @@ use snowdrop_domain::ConversationId;
 use snowdrop_domain::groups::normalize_group_title;
 use snowdrop_view::dialog::group::{Doing, GroupForm, People};
 
-use super::form::{NameLine, Photo};
+use super::form::NameLine;
 use crate::context::Context;
 use crate::controls::{Alert, Variant, button, on_enter, set_busy};
 use crate::dialogs::people::Picker;
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::navigation;
+use crate::photo::Photo;
 
 pub struct NewGroup {
     context: Context,
@@ -53,7 +54,7 @@ impl NewGroup {
                 .visible(false)
                 .build();
             let with = this.clone();
-            let photo = Photo::new(context, move |told| {
+            let photo = Photo::new(context, "Choose a group photo", move |told| {
                 let Some(this) = with.upgrade() else { return };
                 let failure = match told {
                     Some(Ok(photo)) => {

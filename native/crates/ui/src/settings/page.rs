@@ -10,7 +10,7 @@ use snowdrop_view::settings::pages::Page;
 use super::rows::Content;
 use super::{
     accessibility, appearance, behaviour, custom_css, custom_emoji, keybinds, notifications,
-    plugins, theme_page,
+    plugins, privacy, profile, theme_page,
 };
 use crate::context::Context;
 use crate::icon::Shape;
@@ -79,6 +79,8 @@ impl PageView {
         root.append(&heading);
         root.append(&about);
         let made = match page {
+            Page::Profile => profile::page(context),
+            Page::Privacy => privacy::page(context),
             Page::Accessibility => accessibility::page(context),
             Page::Behaviour => behaviour::page(context),
             Page::Appearance => appearance::page(context),
@@ -98,6 +100,10 @@ impl PageView {
             title: heading,
             content: made,
         }
+    }
+
+    pub fn foot(&self) -> Option<&gtk::Box> {
+        self.content.foot()
     }
 
     pub fn focus(&self) {

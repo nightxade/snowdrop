@@ -10,10 +10,11 @@ use snowdrop_core::backend::GroupChange;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::dialog::group::{Access, Doing, GroupForm};
 
-use super::form::{Counter, NameLine, Photo};
+use super::form::NameLine;
 use crate::context::Context;
 use crate::controls::{Alert, Area, Variant, button, heading, on_enter, set_busy};
 use crate::modal::{Dialog, Frame, Size, dismiss};
+use crate::photo::{Counter, Photo};
 
 pub struct EditGroup {
     context: Context,
@@ -41,7 +42,7 @@ impl EditGroup {
                 Some("Changes are visible to everyone in the group."),
             );
             let with = this.clone();
-            let photo = Photo::new(context, move |told| {
+            let photo = Photo::new(context, "Choose a group photo", move |told| {
                 let Some(this) = with.upgrade() else { return };
                 let failure = match told {
                     Some(Ok(photo)) => {
