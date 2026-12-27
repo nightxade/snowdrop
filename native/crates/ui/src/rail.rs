@@ -1,19 +1,21 @@
 //! The spaces down the side.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
-use gtk::glib;
+use gtk::graphene::Point;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::session::Session;
 use snowdrop_core::stores::spaces::{FolderId, SpaceId};
 use snowdrop_core::stores::ui::{Modal, Place};
 use snowdrop_domain::conversation::ConnectionStatus;
+use snowdrop_view::dropped::{Landing, RailDrag};
 use snowdrop_view::menu::folder_menu;
 use snowdrop_view::{FolderTile, Marks, Rail as Model, SpaceTile, Tile};
 
 use crate::context::Context;
+use crate::drag::{Carried, in_window, on_drag};
 use crate::icon::{self, Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu};
@@ -27,18 +29,45 @@ const PREVIEWED: usize = 4;
 
 /// How the rest of the window gets at the tiles.
 #[derive(Clone, Default)]
-pub struct Handle(Rc<glib::WeakRef<Roving>>);
+pub struct Handle(Rc<RefCell<Weak<Tiles>>>);
 
 impl Handle {
+    fn tiles(&self) -> Option<Rc<Tiles>> {
+        self.0.borrow().upgrade()
+    }
+
     pub fn contains(&self, widget: &gtk::Widget) -> bool {
-        let tiles = self.0.upgrade();
-        tiles.is_some_and(|tiles| widget.is_ancestor(&tiles))
+        let tiles = self.tiles();
+        tiles.is_some_and(|tiles| widget.is_ancestor(&tiles.roving))
     }
 
     /// Gives the focus to the tile of the open place.
     pub fn focus_open(&self) -> bool {
-        self.0.upgrade().is_some_and(|tiles| tiles.focus_tab_stop())
+        let tiles = self.tiles();
+        tiles.is_some_and(|tiles| tiles.roving.focus_tab_stop())
     }
+
+    pub fn scroller(&self) -> Option<gtk::ScrolledWindow> {
+        Some(self.tiles()?.scroller.clone())
+    }
+
+    /// Marks the tile a chat that is let go there falls on, and says which it is.
+    pub fn show_drop(&self, at: Option<Point>) -> Option<Place> {
+        self.tiles()?.show_drop(at)
+    }
+}
+
+/// Home and the tiles below it.
+struct Tiles {
+    context: Context,
+    scroller: gtk::ScrolledWindow,
+    roving: Roving,
+    home: Item,
+    /// Around the tiles that can be moved.
+    list: gtk::Box,
+    shown: RefCell<Keyed<Key, Entry>>,
+    /// The one that is dragged, and where it would land now.
+    dragged: RefCell<Option<(RailDrag, Landing)>>,
 }
 
 pub struct Rail {
@@ -72,7 +101,6 @@ impl Rail {
         list.append(&tiles);
         list.append(&add.root);
         let roving = Roving::new(&list);
-        context.rail.0.set(Some(&roving));
         let scroller = gtk::ScrolledWindow::builder()
             .child(&roving)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -92,39 +120,194 @@ impl Rail {
         let (dot, health) = health_dot(context);
         root.append(&dot);
 
-        let shown = RefCell::new(Keyed::new(tiles));
-        let with = context.clone();
-        let drawing = context.overview.rail.watch(Model::clone, move |rail| {
-            home.say("Home", rail.home);
-            home.select(rail.place == Place::Home);
-            let mut shown = shown.borrow_mut();
-            let focused = focused(shown.shown());
-            let models: Vec<_> = rail
-                .tiles
-                .iter()
-                .map(|tile| Placed {
-                    tile,
-                    place: &rail.place,
-                })
-                .collect();
-            let keyed = models.iter().map(|model| (Key::of(model.tile), model));
-            shown.show(keyed, |model| Entry::new(&with, model.tile));
-            let selected = shown.shown().iter().find_map(|(_, entry)| entry.selected());
-            roving.set_tab_stop(Some(selected.as_ref().unwrap_or(home.button.upcast_ref())));
-            // A tile that opens, closes or changes folder is another widget, and has the focus on.
-            // By now GTK may have put it anywhere.
-            if let Some((id, button)) = focused
-                && !button.is_focus()
-            {
-                match find(shown.shown(), &id) {
-                    Some(button) => button.grab_focus(),
-                    None => roving.focus_tab_stop(),
-                };
-            }
+        let tiles = Rc::new(Tiles {
+            context: context.clone(),
+            scroller,
+            roving,
+            home,
+            list: tiles.clone(),
+            shown: RefCell::new(Keyed::new(tiles)),
+            dragged: RefCell::default(),
         });
+        context.rail.0.replace(Rc::downgrade(&tiles));
+        let drawing = context
+            .overview
+            .rail
+            .watch(Model::clone, move |rail| tiles.draw(rail));
         Self {
             root,
             _watching: vec![drawing, health],
+        }
+    }
+}
+
+impl Tiles {
+    fn draw(&self, rail: &Model) {
+        self.home.say("Home", rail.home);
+        self.home.select(rail.place == Place::Home);
+        let models: Vec<_> = rail
+            .tiles
+            .iter()
+            .map(|tile| Placed {
+                tile,
+                place: &rail.place,
+            })
+            .collect();
+        let keys: Vec<_> = rail.tiles.iter().map(Key::of).collect();
+        let is_same = {
+            let shown = self.shown.borrow();
+            shown.shown().iter().map(|(key, _)| key).eq(&keys)
+        };
+        if !is_same && self.dragged.borrow().is_some() {
+            // The places are no longer what they were when it began.
+            self.context.drag.cancel();
+        }
+        let mut shown = self.shown.borrow_mut();
+        let focused = focused(shown.shown());
+        shown.show(keys.into_iter().zip(&models), |model| {
+            Entry::new(&self.context, model.tile)
+        });
+        if let Some((drag, landing)) = &*self.dragged.borrow() {
+            shown.arrange(&drag.order(*landing));
+        }
+        let selected = shown.shown().iter().find_map(|(_, entry)| entry.selected());
+        let stop = selected.as_ref().unwrap_or(self.home.button.upcast_ref());
+        self.roving.set_tab_stop(Some(stop));
+        // A tile that opens, closes or changes folder is another widget, and has the focus on.
+        // By now GTK may have put it anywhere.
+        if let Some((id, button)) = focused
+            && !button.is_focus()
+        {
+            match find(shown.shown(), &id) {
+                Some(button) => button.grab_focus(),
+                None => self.roving.focus_tab_stop(),
+            };
+        }
+    }
+
+    fn show_drop(&self, at: Option<Point>) -> Option<Place> {
+        let is_at = |widget: &gtk::Button| {
+            let place = at.and_then(|at| Some((in_window(widget)?, at)));
+            place.is_some_and(|(place, at)| place.contains_point(&at))
+        };
+        let shown = self.shown.borrow();
+        let buttons = shown.shown().iter();
+        let buttons = buttons.flat_map(|(key, entry)| entry.buttons(key));
+        let spaces = buttons.filter_map(|(id, button)| match id {
+            Id::Space(id) => Some((Place::Space(id), button)),
+            Id::Folder(_) => None,
+        });
+        let mut found = None;
+        for (place, button) in spaces.chain([(Place::Home, self.home.button.clone())]) {
+            let is_here = found.is_none() && is_at(&button);
+            button.mark("drop", is_here);
+            if is_here {
+                found = Some(place);
+            }
+        }
+        found
+    }
+
+    /// Shows the tiles as they are when the dragged one lands there.
+    fn show_landing(&self, landing: Landing) {
+        let mut dragged = self.dragged.borrow_mut();
+        let Some((drag, now)) = dragged.as_mut().filter(|(_, now)| *now != landing) else {
+            return;
+        };
+        *now = landing;
+        let shown = self.shown.borrow();
+        shown.arrange(&drag.order(landing));
+        for (at, (_, entry)) in shown.shown().iter().enumerate() {
+            entry.button().mark("drop", landing == Landing::In(at));
+        }
+    }
+}
+
+/// A space or a folder that is dragged along the rail.
+struct CarriedTile {
+    tiles: Rc<Tiles>,
+    root: gtk::Widget,
+    /// Where the pointer took it, among the tiles.
+    from: Cell<Option<f32>>,
+}
+
+/// Lets a tile be dragged by its button.
+fn moves(context: &Context, button: &gtk::Button, root: &impl IsA<gtk::Widget>) {
+    let root = root.upcast_ref::<gtk::Widget>().downgrade();
+    on_drag(button, context, move |context| {
+        let (tiles, root) = (context.rail.tiles()?, root.upgrade()?);
+        let drag = {
+            let shown = tiles.shown.borrow();
+            let from = shown.roots().iter().position(|tile| *tile == root)?;
+            let spots = shown.roots().iter().map(|tile| {
+                let place = tile.compute_bounds(&tiles.list).unwrap_or_default();
+                (place.y().into(), place.height().into())
+            });
+            let is_space = matches!(shown.shown()[from].1, Entry::Space(_));
+            (
+                RailDrag::new(spots.collect(), from, is_space),
+                Landing::At(from),
+            )
+        };
+        tiles.dragged.replace(Some(drag));
+        Some(Rc::new(CarriedTile {
+            tiles,
+            root,
+            from: Cell::default(),
+        }))
+    });
+}
+
+impl Carried for CarriedTile {
+    fn shown(&self) -> gtk::Widget {
+        self.root.clone()
+    }
+
+    fn is_upright(&self) -> bool {
+        true
+    }
+
+    fn scrolls(&self) -> Vec<gtk::ScrolledWindow> {
+        vec![self.tiles.scroller.clone()]
+    }
+
+    fn over(&self, at: Point) {
+        // The picture was taken: its place is left free.
+        self.root.mark("dragging", true);
+        let root = self.root.root();
+        let Some(at) = root.and_then(|root| root.compute_point(&self.tiles.list, &at)) else {
+            return;
+        };
+        let landing = {
+            let dragged = self.tiles.dragged.borrow();
+            let from = self.from.get().unwrap_or(at.y());
+            self.from.set(Some(from));
+            let by = f64::from(at.y() - from);
+            dragged.as_ref().map(|(drag, _)| drag.moved(by))
+        };
+        if let Some(landing) = landing {
+            self.tiles.show_landing(landing);
+        }
+    }
+
+    fn end(&self, dropped: Option<Point>) {
+        self.root.mark("dragging", false);
+        let dragged = self.tiles.dragged.take();
+        let Some((drag, landing)) = dragged else {
+            return;
+        };
+        let action = {
+            let shown = self.tiles.shown.borrow();
+            for (_, entry) in shown.shown() {
+                entry.button().mark("drop", false);
+            }
+            let order: Vec<_> = (0..shown.shown().len()).collect();
+            shown.arrange(&order);
+            let rail = self.tiles.context.overview.rail.get();
+            dropped.and_then(|_| drag.land(landing, &rail.tiles))
+        };
+        if let Some(action) = action {
+            self.tiles.context.act(&action);
         }
     }
 }
@@ -179,11 +362,23 @@ enum Entry {
 impl Entry {
     fn new(context: &Context, tile: &Tile) -> Self {
         match tile {
-            Tile::Space(space) => Self::Space(SpaceItem::new(context, space)),
+            Tile::Space(space) => {
+                let item = SpaceItem::new(context, space);
+                moves(context, &item.0.button, &item.0.root);
+                Self::Space(item)
+            }
             Tile::Folder(folder) if folder.collapsed => {
                 Self::Closed(ClosedFolder::new(context, folder))
             }
             Tile::Folder(folder) => Self::Open(Box::new(OpenFolder::new(context, folder))),
+        }
+    }
+
+    fn button(&self) -> &gtk::Button {
+        match self {
+            Self::Space(space) => &space.0.button,
+            Self::Closed(folder) => &folder.item.button,
+            Self::Open(folder) => &folder.head.button,
         }
     }
 
@@ -331,6 +526,7 @@ struct SpaceItem(Item);
 impl SpaceItem {
     fn new(context: &Context, space: &SpaceTile) -> Self {
         let item = Item::new("hue");
+        item.root.add_css_class("space");
         let id = space.id.clone();
         item.on_click(context, move |context| {
             context.go_to(Place::Space(id.clone()));
@@ -392,6 +588,7 @@ impl ClosedFolder {
     fn new(context: &Context, folder: &FolderTile) -> Self {
         let item = Item::new("hue");
         toggles(context, &item, folder);
+        moves(context, &item.button, &item.root);
         Self { item }
     }
 
@@ -449,6 +646,7 @@ impl OpenFolder {
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
         root.add_overlay(&bracket);
+        moves(context, &head.button, &root);
         Self {
             root,
             head,

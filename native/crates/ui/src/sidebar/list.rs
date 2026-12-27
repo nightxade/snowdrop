@@ -3,16 +3,20 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use gtk::graphene::Point;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
+use snowdrop_core::stores::spaces::CategoryId;
 use snowdrop_core::stores::ui::Place;
 use snowdrop_domain::ConversationId;
+use snowdrop_view::dropped::row_at;
 use snowdrop_view::menu::category_menu;
 use snowdrop_view::{ChatList, SectionId, ShownSection};
 
 use super::anchor::Anchor;
 use super::row::{Listed, Row, Variant};
 use crate::context::Context;
+use crate::drag::in_window;
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu, Side};
@@ -68,6 +72,25 @@ impl Handle {
         let parts = self.0.borrow().upgrade();
         parts.is_some_and(|parts| parts.roving.focus_tab_stop())
     }
+
+    pub fn scroller(&self) -> Option<gtk::ScrolledWindow> {
+        let parts = self.0.borrow().upgrade()?;
+        Some(parts.scroller.clone())
+    }
+
+    /// Shows where a chat that is let go there lands, if it does in the list.
+    pub fn show_drop(&self, at: Option<Point>) -> Option<Landing> {
+        self.0.borrow().upgrade()?.show_drop(at)
+    }
+}
+
+/// A place in a category.
+pub struct Landing {
+    pub category: CategoryId,
+    /// The chats it shows, which are not all of them while it is closed,
+    pub shown: Vec<ConversationId>,
+    /// and the one of these it comes before.
+    pub at: usize,
 }
 
 pub fn list(context: &Context) -> (gtk::ScrolledWindow, Subscription) {
@@ -99,6 +122,8 @@ pub struct Parts {
     entry: gtk::Button,
     count: gtk::Label,
     archive: Archive,
+    /// Where a dragged chat will land.
+    drop_line: gtk::Box,
     /// The archive opened or closed: the keyboard goes with it.
     move_focus: Rc<Cell<bool>>,
 }
@@ -176,6 +201,7 @@ impl Parts {
             entry,
             count,
             archive,
+            drop_line: gtk::Box::builder().css_classes(["drop-line"]).build(),
             move_focus,
         }
     }
@@ -239,6 +265,33 @@ impl Parts {
             seen.keep(&self.scroller, &self.roving, || self.spans());
         }
         self.settle_focus(chats, left);
+    }
+
+    fn show_drop(&self, at: Option<Point>) -> Option<Landing> {
+        let is_in = |widget: &gtk::Widget, at: Point| {
+            in_window(widget).is_some_and(|place| place.contains_point(&at))
+        };
+        let at = at.filter(|at| is_in(self.scroller.upcast_ref(), *at));
+        let sections = self.sections.borrow();
+        let mut landing = None;
+        for ((_, id), section) in sections.shown() {
+            let here = match id {
+                SectionId::Category(category) if landing.is_none() => at
+                    .filter(|at| is_in(section.root.upcast_ref(), *at))
+                    .map(|at| (category, at)),
+                _ => None,
+            };
+            section.root.mark("drop-active", here.is_some());
+            let invites = section.is_empty.get() && here.is_none();
+            section.invitation.set_visible(invites);
+            if let Some((category, at)) = here {
+                landing = Some(section.landing(category, at, &self.drop_line));
+            }
+        }
+        if landing.is_none() {
+            self.drop_line.unparent();
+        }
+        landing
     }
 
     /// Where each row is in the list, from the top to the bottom.
@@ -418,8 +471,10 @@ struct Section {
     root: gtk::Box,
     toggle: gtk::Button,
     title: gtk::Label,
+    list: gtk::Box,
     rows: RefCell<Rows>,
-    /// In a category with nothing in it.
+    /// It is an open category with nothing in it, and says what to do about that.
+    is_empty: Cell<bool>,
     invitation: gtk::Label,
 }
 
@@ -489,6 +544,7 @@ impl Section {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .accessible_role(gtk::AccessibleRole::Region)
+            .css_classes(["chat-section"])
             .build();
         root.append(&header);
         root.append(&rows);
@@ -498,8 +554,38 @@ impl Section {
             root,
             toggle,
             title,
+            list: rows.clone(),
             rows: RefCell::new(Keyed::new(rows)),
+            is_empty: Cell::default(),
             invitation,
+        }
+    }
+}
+
+impl Section {
+    /// Where a chat let go at this height lands, with the line there.
+    fn landing(&self, category: &CategoryId, at: Point, line: &gtk::Box) -> Landing {
+        let rows = self.rows.borrow();
+        let (mut shown, mut middles, mut roots) = (Vec::new(), Vec::new(), Vec::new());
+        for ((_, chat), row) in rows.shown() {
+            if let Some(place) = in_window(&row.button) {
+                shown.push(chat.clone());
+                middles.push(f64::from(place.center().y()));
+                roots.push(row.root());
+            }
+        }
+        let to = row_at(&middles, at.y().into());
+        let above = to.checked_sub(1).and_then(|above| roots.get(above));
+        if line.parent().as_ref() != Some(self.list.upcast_ref()) {
+            line.unparent();
+            self.list.insert_child_after(line, above);
+        } else if line.prev_sibling().as_ref() != above {
+            self.list.reorder_child_after(line, above);
+        }
+        Landing {
+            category: category.clone(),
+            shown,
+            at: to,
         }
     }
 }
@@ -516,8 +602,9 @@ impl Drawn<ListedSection<'_>> for Section {
         self.toggle.mark("collapsed", section.collapsed);
         set_expanded(&self.toggle, !section.collapsed);
         let empty = section.rows.is_empty() && !section.collapsed;
-        self.invitation
-            .set_visible(empty && model.variant == Variant::Channel);
+        self.is_empty
+            .set(empty && model.variant == Variant::Channel);
+        self.invitation.set_visible(self.is_empty.get());
         show_rows(
             &self.rows,
             &self.context,

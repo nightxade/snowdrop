@@ -28,7 +28,7 @@ use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{fonts, keys, navigation, picture, rail, sidebar, viewer};
+use crate::{drag, fonts, keys, navigation, picture, rail, sidebar, viewer};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -96,6 +96,7 @@ impl Window {
             open_link: options.open_link.into(),
             rail: rail::Handle::default(),
             chats: sidebar::Handle::default(),
+            drag: drag::Handle::default(),
             chat: Handle::default(),
             members: MembersHandle::default(),
             side: Store::default(),
@@ -154,6 +155,7 @@ impl Window {
         shell.hook("app");
         let toasts = Toasts::new(&context);
         let above = gtk::Overlay::builder().child(&panes).build();
+        above.add_overlay(&context.drag.layer());
         let modals = Modals::new(&context, &panes);
         above.add_overlay(&modals.root);
         let viewer = viewer::Layer::new(&context, &panes);

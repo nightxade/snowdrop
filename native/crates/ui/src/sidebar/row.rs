@@ -10,8 +10,10 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_view::ChatRow;
 use snowdrop_view::menu::chat_menu;
 
+use super::carried::Chat;
 use crate::avatar::Avatar;
 use crate::context::Context;
+use crate::drag::on_drag;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
 use crate::menu::{self, Menu, Side};
@@ -117,6 +119,13 @@ impl Row {
                 Variant::Channel => "channel",
             },
         );
+        // In Home a chat with one person has no place to go to.
+        if !chat.archived && (variant == Variant::Channel || chat.kind == ConversationKind::Group) {
+            let (id, of) = (chat.chat.clone(), root.downgrade());
+            on_drag(&button, context, move |context| {
+                Some(Rc::new(Chat::new(context, &id, &of.upgrade()?)))
+            });
+        }
         let row = Self {
             root,
             button,

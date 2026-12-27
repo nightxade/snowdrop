@@ -54,6 +54,25 @@
   color: var(--snowdrop-text-on-avatar);
 }
 
+/* A tile that is dragged leaves its place free until it lands. */
+.data-dragging .tile,
+.data-dragging .badge,
+.data-dragging .pip,
+.data-dragging .folder-bracket {
+  opacity: 0;
+}
+
+/* A dragged chat would go here, or a dragged space in here. */
+.tile[data-drop] {
+  outline: 2px solid var(--snowdrop-text-strong);
+  outline-offset: 4px;
+}
+
+.rail-item.space .tile[data-drop] {
+  transform: scale(1.06);
+  transition: transform var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
 .rail-item[data-selected] .tile {
   box-shadow:
     0 0 0 3px var(--snowdrop-bg-rail),

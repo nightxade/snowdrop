@@ -24,7 +24,7 @@ use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::Composer;
 use crate::window::ChooseFiles;
-use crate::{chat, rail, sidebar, viewer};
+use crate::{chat, drag, rail, sidebar, viewer};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -39,6 +39,7 @@ pub struct Context {
     /// The list of chats.
     pub chats: sidebar::Handle,
     pub chat: chat::Handle,
+    pub drag: drag::Handle,
     pub members: chat::MembersHandle,
     /// What is beside the messages of the open chat.
     pub side: Store<chat::Side>,

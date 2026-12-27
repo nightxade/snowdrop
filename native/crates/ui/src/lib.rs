@@ -8,6 +8,7 @@ mod context;
 mod controls;
 mod dialogs;
 mod downloads;
+mod drag;
 mod emoji;
 mod fonts;
 mod icon;

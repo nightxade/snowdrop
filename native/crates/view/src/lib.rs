@@ -7,6 +7,7 @@ mod at_hand;
 pub mod body;
 pub mod compose;
 pub mod dialog;
+pub mod dropped;
 pub mod emoji;
 mod face;
 mod files;

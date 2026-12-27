@@ -41,6 +41,24 @@
   gap: var(--snowdrop-space-3);
 }
 
+/* The row being dragged stays in place, dimmed, until it lands. */
+.sd-conversation-row[data-dragging] {
+  opacity: 0.4;
+}
+
+/* Where a dragged row will land. */
+.drop-line {
+  min-height: 2px;
+  margin: -1px var(--snowdrop-space-3) -1px var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent);
+}
+
+.chat-section[data-drop-active] {
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-hover);
+}
+
 /* While the chats load. */
 .list-skeleton {
   padding: var(--snowdrop-space-6) var(--snowdrop-space-5);
