@@ -1,14 +1,10 @@
 //! What the sidebar and the rail show, put together from several stores.
 
-use std::cmp::Ordering;
-use std::fmt;
 use std::rc::Rc;
 
-use icu_collator::options::CollatorOptions;
-use icu_collator::{Collator, CollatorBorrowed};
-use icu_locale_core::Locale;
 use indexmap::IndexMap;
 use snowdrop_domain::ConversationId;
+pub use snowdrop_domain::contacts::NameOrder as TitleOrder;
 use snowdrop_domain::conversation::{Conversation, LocalState, MuteState};
 use snowdrop_domain::ids::Millis;
 
@@ -16,29 +12,6 @@ use super::conversations::{Conversations, Unread, is_muted};
 
 /// The local state of every chat, as [`super::local::Local::conversations`] gives it.
 pub type LocalById = IndexMap<ConversationId, LocalState>;
-
-/// How one locale orders titles.
-pub struct TitleOrder(CollatorBorrowed<'static>);
-
-impl fmt::Debug for TitleOrder {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("TitleOrder")
-    }
-}
-
-impl TitleOrder {
-    /// `None` if `locale` is not a locale name.
-    pub fn new(locale: &str) -> Option<Self> {
-        let locale = Locale::try_from_str(locale).ok()?;
-        Collator::try_new((&locale).into(), CollatorOptions::default())
-            .ok()
-            .map(Self)
-    }
-
-    pub fn compare(&self, a: &str, b: &str) -> Ordering {
-        self.0.compare(a, b)
-    }
-}
 
 /// What this device arranged for a chat and the list shows. Drafts are left out: they change with
 /// every key and show in no row.
@@ -84,7 +57,7 @@ pub fn conversation_rows(
         let (a, b) = (&a.conversation, &b.conversation);
         b.last_activity_at
             .cmp(&a.last_activity_at)
-            .then_with(|| order.0.compare(&a.title, &b.title))
+            .then_with(|| order.compare(&a.title, &b.title))
     });
     rows
 }

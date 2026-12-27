@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::dialogs;
 use crate::icon::Shape;
 use crate::parts::icon_button;
-use crate::stage::Stage;
+use crate::stage::{Place, Stage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Size {
@@ -51,6 +51,7 @@ pub struct Frame {
     pub root: gtk::Box,
     pub body: gtk::Box,
     size: Size,
+    place: Place,
     title: gtk::Label,
     description: gtk::Label,
     pub footer: gtk::Box,
@@ -59,6 +60,36 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(size: Size, role: gtk::AccessibleRole) -> Self {
+        let body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["modal-body"])
+            .build();
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&body)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .vexpand(true)
+            .build();
+        Self::around(body, &scroller, size, Place::Middle, role)
+    }
+
+    /// One that a list fills from side to side, which scrolls by itself.
+    pub fn of_list(size: Size) -> Self {
+        let body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .vexpand(true)
+            .build();
+        let shown = body.clone();
+        Self::around(body, &shown, size, Place::Top, gtk::AccessibleRole::Dialog)
+    }
+
+    fn around(
+        body: gtk::Box,
+        shown: &impl IsA<gtk::Widget>,
+        size: Size,
+        place: Place,
+        role: gtk::AccessibleRole,
+    ) -> Self {
         let text = |class: &str| {
             gtk::Label::builder()
                 .css_classes([class])
@@ -82,16 +113,6 @@ impl Frame {
         let top = gtk::Overlay::builder().child(&header).build();
         top.add_overlay(&close);
 
-        let body = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["modal-body"])
-            .build();
-        let scroller = gtk::ScrolledWindow::builder()
-            .child(&body)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .vexpand(true)
-            .build();
         let footer = gtk::Box::builder()
             .css_classes(["modal-footer"])
             .halign(gtk::Align::Fill)
@@ -104,13 +125,14 @@ impl Frame {
             .overflow(gtk::Overflow::Hidden)
             .build();
         root.append(&top);
-        root.append(&scroller);
+        root.append(shown);
         root.append(&footer);
         root.update_property(&[Property::Modal(true)]);
         Self {
             root,
             body,
             size,
+            place,
             title,
             description,
             footer,
@@ -249,7 +271,8 @@ impl Layer {
                 this.turn_away();
             }
         });
-        self.stage.show(Some(&frame.root), frame.size.width());
+        self.stage
+            .show(Some(&frame.root), frame.size.width(), frame.place);
         self.root.set_visible(true);
         let first = dialog.first();
         match first.downcast_ref::<gtk::Text>() {
@@ -268,7 +291,7 @@ impl Layer {
     fn leave(&self) {
         self.behind.give_back();
         self.root.set_visible(false);
-        self.stage.show(None, 0);
+        self.stage.show(None, 0, Place::Middle);
     }
 
     /// Once for a burst of changes.

@@ -11,6 +11,7 @@ pub mod emoji;
 mod face;
 mod files;
 mod foot;
+pub mod forward;
 mod hold;
 mod look;
 pub mod menu;

@@ -1,5 +1,6 @@
-//! Who can be chosen for a new chat or a group.
+//! Who can be chosen for a new chat or a group, and how names are sorted.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use icu_collator::options::CollatorOptions;
@@ -26,6 +27,10 @@ impl NameOrder {
             .ok()
             .map(Self)
     }
+
+    pub fn compare(&self, a: &str, b: &str) -> Ordering {
+        self.0.compare(a, b)
+    }
 }
 
 /// Everyone a message can go to (not us, blocked, hidden or gone), by name.
@@ -42,9 +47,8 @@ pub fn composable_contacts<'a>(
         .collect();
     out.sort_by(|a, b| {
         order
-            .0
             .compare(&a.name, &b.name)
-            .then_with(|| order.0.compare(a.id.as_str(), b.id.as_str()))
+            .then_with(|| order.compare(a.id.as_str(), b.id.as_str()))
     });
     out
 }

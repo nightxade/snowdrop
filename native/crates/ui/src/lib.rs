@@ -16,6 +16,7 @@ mod menu;
 mod microphone;
 mod modal;
 mod navigation;
+mod palette;
 mod parts;
 mod picking;
 mod picture;

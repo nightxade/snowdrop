@@ -10,6 +10,7 @@ pub mod messages;
 pub mod scope;
 pub mod unread;
 
+mod chats;
 mod follow;
 mod saved;
 mod wiring;

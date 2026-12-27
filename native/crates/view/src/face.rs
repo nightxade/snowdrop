@@ -1,6 +1,7 @@
 //! What stands for a person or a group: a picture, or initials on a colour.
 
 use snowdrop_domain::color::{color_for_id, initials_for};
+use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::ConversationKind;
 
@@ -28,14 +29,18 @@ impl std::fmt::Debug for Face {
 }
 
 impl Face {
+    pub(crate) fn of_person(contact: &Contact) -> Self {
+        Self {
+            initials: initials_for(&contact.name),
+            color: contact.color.clone(),
+            shape: Shape::Circle,
+        }
+    }
+
     /// A direct chat looks like the person.
     pub(crate) fn of_chat(look: &Look<'_>, chat: &Conversation) -> Self {
         if let Some(peer) = look.peer(chat) {
-            return Self {
-                initials: initials_for(&peer.name),
-                color: peer.color.clone(),
-                shape: Shape::Circle,
-            };
+            return Self::of_person(peer);
         }
         Self {
             initials: initials_for(&chat.title),

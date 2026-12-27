@@ -1,4 +1,4 @@
-//! Puts a dialog in the middle of the window, as large as it wants to be and there is room for.
+//! Puts a dialog in the middle of the window, or near its top, as large as it wants to be and there is room for.
 
 use gtk::glib;
 use gtk::prelude::*;
@@ -8,6 +8,18 @@ use gtk::subclass::prelude::ObjectSubclassIsExt;
 const BESIDE: i32 = 32;
 const ABOVE: i32 = 48;
 const TALLEST: i32 = 720;
+/// Where one near the top begins, as a part of the window, and what it leaves free below.
+const TOP: f64 = 0.14;
+const BELOW: i32 = 24;
+
+/// How high up a dialog is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    #[default]
+    Middle,
+    /// Its height changes with what is in it; its top stays where it is.
+    Top,
+}
 
 glib::wrapper! {
     pub struct Stage(ObjectSubclass<imp::Stage>)
@@ -26,7 +38,7 @@ impl Default for Stage {
 
 impl Stage {
     /// Shows `child`, at most `width` wide, in place of what was there.
-    pub fn show(&self, child: Option<&gtk::Box>, width: i32) {
+    pub fn show(&self, child: Option<&gtk::Box>, width: i32, place: Place) {
         let imp = self.imp();
         if let Some(before) = imp.child.take() {
             before.unparent();
@@ -36,6 +48,7 @@ impl Stage {
         }
         imp.child.replace(child.cloned());
         imp.width.set(width);
+        imp.place.set(place);
         self.queue_resize();
     }
 
@@ -52,6 +65,23 @@ fn across(window: i32, widest: i32, beside: i32) -> (i32, i32) {
     ((window - width) / 2, width)
 }
 
+/// The same for its top and the most it can be high.
+fn down(window: i32, tallest: i32, natural: i32, place: Place, scale: f64) -> (i32, i32) {
+    #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
+    let px = |size: f64| size.round() as i32;
+    let free = |px_of_design: i32| px(f64::from(px_of_design) * scale);
+    match place {
+        Place::Middle => {
+            let height = natural.min(tallest.min(window - free(ABOVE)));
+            ((window - height) / 2, height)
+        }
+        Place::Top => {
+            let top = px(f64::from(window) * TOP);
+            (top, natural.min(tallest.min(window - top - free(BELOW))))
+        }
+    }
+}
+
 mod imp {
     use std::cell::{Cell, RefCell};
 
@@ -59,13 +89,14 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{glib, graphene, gsk};
 
-    use super::{ABOVE, BESIDE, TALLEST, across};
+    use super::{BESIDE, Place, TALLEST, across, down};
 
     #[derive(Debug)]
     pub struct Stage {
         pub(super) child: RefCell<Option<gtk::Box>>,
         pub(super) width: Cell<i32>,
         pub(super) scale: Cell<f64>,
+        pub(super) place: Cell<Place>,
     }
 
     impl Default for Stage {
@@ -74,6 +105,7 @@ mod imp {
                 child: RefCell::default(),
                 width: Cell::default(),
                 scale: Cell::new(1.0),
+                place: Cell::default(),
             }
         }
     }
@@ -107,10 +139,16 @@ mod imp {
             let (left, wide) = across(width, scaled(self.width.get()), scaled(BESIDE));
             let wide = wide.max(child.measure(gtk::Orientation::Horizontal, -1).0);
             let (least, natural, ..) = child.measure(gtk::Orientation::Vertical, wide);
-            let room = scaled(TALLEST).min(height - scaled(ABOVE));
-            let tall = natural.min(room).max(least);
+            let (top, tall) = down(
+                height,
+                scaled(TALLEST),
+                natural.max(least),
+                self.place.get(),
+                self.scale.get(),
+            );
+            let tall = tall.max(least);
             #[allow(clippy::cast_precision_loss, reason = "a place on a screen")]
-            let at = graphene::Point::new(left as f32, ((height - tall) / 2) as f32);
+            let at = graphene::Point::new(left as f32, top as f32);
             child.allocate(wide, tall, -1, Some(gsk::Transform::new().translate(&at)));
         }
     }
@@ -125,5 +163,14 @@ mod tests {
         assert_eq!(across(1000, 600, 32), (200, 600));
         assert_eq!(across(600, 600, 32), (16, 568));
         assert_eq!(across(20, 600, 32), (10, 0));
+    }
+
+    #[test]
+    fn one_near_the_top_keeps_its_place_as_it_grows() {
+        assert_eq!(down(1000, 720, 300, Place::Middle, 1.0), (350, 300));
+        assert_eq!(down(600, 720, 900, Place::Middle, 1.0), (24, 552));
+        assert_eq!(down(1000, 720, 300, Place::Top, 1.0), (140, 300));
+        assert_eq!(down(1000, 720, 700, Place::Top, 1.0), (140, 700));
+        assert_eq!(down(500, 720, 700, Place::Top, 1.0), (70, 406));
     }
 }

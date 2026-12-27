@@ -2,6 +2,8 @@
 
 mod checklist;
 mod details;
+mod forward;
+mod forwarded;
 mod naming;
 mod new_poll;
 mod poll;
@@ -33,6 +35,7 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             let category = CategoryDialog::new(app, space, category.as_ref());
             Some(naming::Naming::category(context, category))
         }
+        Modal::Forward { chat, messages } => Some(forward::Forward::new(context, chat, messages)?),
         Modal::NewPoll(chat) => Some(new_poll::NewPoll::new(context, chat)),
         Modal::Message {
             chat,

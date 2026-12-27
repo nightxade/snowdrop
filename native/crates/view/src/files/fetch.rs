@@ -148,6 +148,11 @@ impl Files {
         }
     }
 
+    /// An own picture as it was sent, if that was kept.
+    pub(crate) async fn original_of(&self, file: &Attachment) -> Option<Media> {
+        original(&self.0.app, file).await
+    }
+
     /// Starts to show one of `all`'s files. `changed` is called whenever its state is another.
     pub fn show(&self, all: &Attached, file: &Attachment, changed: impl Fn() + 'static) -> File {
         self.begin(all, file, false, changed)

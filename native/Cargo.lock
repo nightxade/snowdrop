@@ -3257,8 +3257,6 @@ dependencies = [
  "futures-channel",
  "futures-executor",
  "futures-util",
- "icu_collator",
- "icu_locale_core",
  "icu_normalizer",
  "indexmap",
  "jiff",
