@@ -175,10 +175,6 @@ impl Pane {
         }
     }
 
-    pub fn go_to_latest(&self) {
-        self.inner.go_to_latest();
-    }
-
     pub fn here(&self) -> &Here {
         &self.inner.here
     }
@@ -208,7 +204,7 @@ impl Inner {
             go_to_news: does(Self::go_to_news),
             mark_read: does(|this| this.around.mark_read()),
             go_to_latest: does(|this| {
-                this.go_to_latest();
+                this.go_to_latest(false);
                 this.here.context.chat.focus_below();
             }),
         }
@@ -385,9 +381,10 @@ impl Inner {
         self.list.go_to(&key.into(), Align::Start(ABOVE_NEW));
     }
 
-    fn go_to_latest(self: &Rc<Self>) {
+    /// `focuses` gives the newest message the focus.
+    fn go_to_latest(self: &Rc<Self>, focuses: bool) {
         if self.window().at_present {
-            self.arrive_at_latest();
+            self.arrive_at_latest(focuses);
             return;
         }
         let context = &self.here.context;
@@ -397,21 +394,24 @@ impl Inner {
             load.await;
             if let Some(this) = this.upgrade() {
                 this.update();
-                this.arrive_at_latest();
+                this.arrive_at_latest(focuses);
             }
         };
         context.app.app().runtime.spawn(go).detach();
     }
 
-    fn arrive_at_latest(self: &Rc<Self>) {
+    fn arrive_at_latest(self: &Rc<Self>, focuses: bool) {
         self.list.go_to_end();
+        if focuses {
+            self.focus_newest();
+        }
         self.around.went_to_latest();
         self.moved_soon();
     }
 
     fn go_to_news(self: &Rc<Self>) {
         match self.around.goal() {
-            Goal::Present => self.go_to_latest(),
+            Goal::Present => self.go_to_latest(false),
             Goal::Divider => {
                 let lines = self.chat.lines.get();
                 let new = lines.iter().find(|line| line.shows == Shows::New);

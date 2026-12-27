@@ -7,6 +7,9 @@ use snowdrop_core::commands::{Focus, KeyPress};
 use crate::context::Context;
 use crate::popover;
 
+/// A key, its number on the keyboard, and what is held with it.
+pub type Pressed = (gdk::Key, u32, gdk::ModifierType);
+
 /// Runs the command a key press is for, when nothing that has the focus took the key.
 pub fn listen(window: &gtk::Window, context: &Context) {
     window.add_controller(controller(window, context, true));
@@ -27,22 +30,8 @@ fn controller(window: &gtk::Window, context: &Context, writes: bool) -> gtk::Eve
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |keys, key, code, held| {
-            let display = gtk::prelude::WidgetExt::display(&window);
-            let press = key_press(key, code, held, numbers_keys_as_evdev(&display));
-            let focus = Focus {
-                is_typing: gtk::prelude::GtkWindowExt::focus(&window)
-                    .is_some_and(|widget| is_text_field(&widget)),
-                is_dialog_open: context.app.stores.ui.get().modal().is_some()
-                    || context.viewer.is_open(),
-            };
-            let command = {
-                let settings = context.app.stores.settings.get();
-                let commands = &context.app.commands;
-                commands.for_press(&press, focus, &settings.keybinds)
-            };
-            if let Some(command) = command {
-                popover::close_all(&window);
-                context.execute(&command.id);
+            let focus = focus_in(&window, &context);
+            if run_in(&window, &context, focus, (key, code, held)) {
                 return glib::Propagation::Stop;
             }
             let is_free = writes && !focus.is_typing && !focus.is_dialog_open;
@@ -52,6 +41,36 @@ fn controller(window: &gtk::Window, context: &Context, writes: bool) -> gtk::Eve
         }
     ));
     keys
+}
+
+/// Runs the command of a key, if there is one. Asked by what has keys of its own from GTK, which
+/// would take them before the window hears of them.
+pub fn run(widget: &impl IsA<gtk::Widget>, context: &Context, pressed: Pressed) -> bool {
+    let window = widget.root().and_downcast::<gtk::Window>();
+    window.is_some_and(|window| run_in(&window, context, focus_in(&window, context), pressed))
+}
+
+fn run_in(window: &gtk::Window, context: &Context, focus: Focus, pressed: Pressed) -> bool {
+    let (key, code, held) = pressed;
+    let display = gtk::prelude::WidgetExt::display(window);
+    let press = key_press(key, code, held, numbers_keys_as_evdev(&display));
+    let command = {
+        let settings = context.app.stores.settings.get();
+        let commands = &context.app.commands;
+        commands.for_press(&press, focus, &settings.keybinds)
+    };
+    let Some(command) = command else { return false };
+    popover::close_all(window);
+    context.execute(&command.id);
+    true
+}
+
+fn focus_in(window: &gtk::Window, context: &Context) -> Focus {
+    let focus = gtk::prelude::GtkWindowExt::focus(window);
+    Focus {
+        is_typing: focus.is_some_and(|widget| is_text_field(&widget)),
+        is_dialog_open: context.app.stores.ui.get().modal().is_some() || context.viewer.is_open(),
+    }
 }
 
 /// Space is no letter here: it presses buttons.

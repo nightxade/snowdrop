@@ -180,6 +180,10 @@ impl Composer {
         Escaped::Read
     }
 
+    pub fn is_recording(&self) -> bool {
+        !self.inner.recorder.is_idle()
+    }
+
     /// Opens the editor of the newest message that can still be edited, unless something is
     /// written here. Answers with which one that is.
     pub fn edit_last(&self) -> Option<MessageId> {

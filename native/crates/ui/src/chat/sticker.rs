@@ -188,7 +188,7 @@ impl Shown {
             return alone.upcast();
         }
         let open = gtk::Button::builder()
-            .css_classes(["sticker-open"])
+            .css_classes(["sticker-open", super::OPENS])
             .child(picture)
             .focusable(false)
             .build();

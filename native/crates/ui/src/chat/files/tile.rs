@@ -98,7 +98,7 @@ impl Tile {
         }
         layers.add_overlay(&more);
         let open = gtk::Button::builder()
-            .css_classes(["media-open"])
+            .css_classes(["media-open", crate::chat::OPENS])
             .child(&layers)
             .hexpand(true)
             .vexpand(true)

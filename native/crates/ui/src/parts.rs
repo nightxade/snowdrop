@@ -15,6 +15,16 @@ pub fn holds_focus(root: &impl IsA<gtk::Widget>) -> bool {
     focus.is_some_and(|focus| focus.is_ancestor(root))
 }
 
+/// The first widget in `root` that has this class.
+pub fn with_class(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    let mut children = std::iter::successors(root.first_child(), WidgetExt::next_sibling);
+    children.find_map(|child| {
+        let has = child.has_css_class(class) && child.is_visible();
+        has.then(|| child.clone())
+            .or_else(|| with_class(&child, class))
+    })
+}
+
 /// Calls the widget `label` for a screen reader.
 pub fn name(widget: &impl IsA<gtk::Accessible>, label: &str) {
     widget.update_property(&[Property::Label(label)]);

@@ -8,7 +8,7 @@ use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::message_actions::{MessagePermissions, retry_copy};
 use snowdrop_domain::{ConversationId, MessageId};
 
-use crate::menu::Choice;
+use crate::menu::{Choice, copy_markdown, copy_text};
 
 /// What the bar over a message has, from the left. Its last button is the menu, or while Ctrl and
 /// Shift are held the one that deletes.
@@ -63,13 +63,16 @@ fn delete_for(may: &MessagePermissions) -> Option<DeleteFor> {
     })
 }
 
-/// What a key means to the message that has the focus.
+/// What a key or a command means to the message that has the focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stroke {
     React,
     Reply,
     Edit,
     Forward,
+    CopyText,
+    CopyMarkdown,
+    Pin,
     Delete,
 }
 
@@ -91,6 +94,15 @@ impl Stroke {
                 open(Modal::Forward {
                     chat: chat.clone(),
                     messages: vec![message.id.clone()],
+                })
+            }),
+            Self::CopyText => may.can_copy.then(|| copy_text(app, &message)),
+            Self::CopyMarkdown => may.can_copy.then(|| copy_markdown(app, &message)),
+            Self::Pin => may.can_pin.then(|| {
+                open(Modal::Message {
+                    chat: chat.clone(),
+                    message: message.id.clone(),
+                    dialog: MessageDialog::Pin(message.pinned != Some(true)),
                 })
             }),
             Self::Delete => delete_for(&may).map(|whom| {

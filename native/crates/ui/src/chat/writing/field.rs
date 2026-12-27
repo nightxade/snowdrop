@@ -12,6 +12,7 @@ use snowdrop_view::compose::{Edit, Mark, Writing};
 
 use super::suggestions::{Suggestions, relate};
 use crate::context::Context;
+use crate::keys;
 use crate::picking::may_have_files;
 
 /// A key that is not about the text.
@@ -338,9 +339,14 @@ impl Inner {
         // Before the field, which has a use for most of them.
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let this = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, held| {
-            let this = this.upgrade();
-            this.is_some_and(|this| this.pressed(key, held)).into()
+        keys.connect_key_pressed(move |_, key, code, held| {
+            let Some(this) = this.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let taken = this.pressed(key, held)
+                || (!this.composing.get()
+                    && keys::run(&this.view, &this.context, (key, code, held)));
+            taken.into()
         });
         self.view.add_controller(keys);
     }

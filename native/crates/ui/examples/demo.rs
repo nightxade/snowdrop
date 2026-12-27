@@ -7,6 +7,7 @@
 //! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some; with `taken-name`
 //! another one of the same name, too.
 //! With `previews` the links the user writes get one.
+//! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
@@ -22,6 +23,7 @@ use gtk::{gdk, gio, glib};
 use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
+use snowdrop_core::commands::{message_ids, navigation_ids};
 use snowdrop_core::records::MemoryRecords;
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
@@ -42,6 +44,28 @@ use snowdrop_ui::{Options, Sound, Wanted, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
+
+const KEYS: [(&str, &str); 19] = [
+    (navigation_ids::FOCUS_COMPOSER, "i"),
+    (message_ids::NEXT, "n"),
+    (message_ids::PREV, "p"),
+    (message_ids::FIRST, "g"),
+    (message_ids::LAST, "Shift+G"),
+    (message_ids::HALF_PAGE_DOWN, "d"),
+    (message_ids::HALF_PAGE_UP, "u"),
+    (message_ids::LINE_DOWN, "j"),
+    (message_ids::LINE_UP, "k"),
+    (message_ids::CENTER, "z"),
+    (message_ids::REPLY, "a"),
+    (message_ids::FORWARD, "w"),
+    (message_ids::EDIT, "c"),
+    (message_ids::REACT, "s"),
+    (message_ids::COPY_TEXT, "y"),
+    (message_ids::COPY_MARKDOWN, "m"),
+    (message_ids::DELETE, "x"),
+    (message_ids::PIN, "t"),
+    (message_ids::OPEN, "o"),
+];
 
 /// The main loop, with a clock that was set to `START` when the program began.
 struct Afternoon {
@@ -158,6 +182,13 @@ fn leave(application: &gtk::Application, window: &gtk::Window) {
     };
     window.add_controller(keys());
     other.add_controller(keys());
+    window.connect_is_active_notify(|window| {
+        if window.is_active() {
+            window.add_css_class("demo-active");
+        } else {
+            window.remove_css_class("demo-active");
+        }
+    });
 }
 
 /// Something was copied in another app before.
@@ -548,6 +579,13 @@ async fn prepare(app: &Snowdrop) {
     }
     if is_asked_for("poll") {
         ask(app).await;
+    }
+    if is_asked_for("keys") {
+        app.stores.settings.update(|settings| {
+            for (command, keys) in KEYS {
+                settings.set_keybind(command, Some(keys));
+            }
+        });
     }
     if is_asked_for("offline") {
         app.app()

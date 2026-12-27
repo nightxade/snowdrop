@@ -88,6 +88,8 @@ fn whoever_goes_to_another_app_finds_the_recording_there() {
     is_draft(&mut app);
     assert!(app.find(TIMER).unwrap().is_empty());
     press(Key::F7);
+    // The keys go where the keyboard is, and that comes back a moment later.
+    app.wait_until(".demo-active", |window| window.len() == 1);
     // It can be listened to, and has no name to say whose it is.
     app.wait_until(".voice-toggle", |toggle| toggle[0].focused);
     press(Key::ENTER);

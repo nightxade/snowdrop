@@ -3,6 +3,7 @@
 mod about;
 mod at_hand;
 mod bar;
+mod commands;
 mod dropping;
 mod editor;
 mod empty;
@@ -33,17 +34,13 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{EventControllerScrollFlags, glib};
-use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
-use snowdrop_core::commands::{
-    Command, DuplicateCommand, core_ids as ids, default_keybind, navigation_ids as navigation,
-};
-use snowdrop_core::list::Entry;
 use snowdrop_core::stores::ui::{DeleteFor, EditSession, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::context::Context;
 use crate::style::Mark;
+pub use commands::register;
 use empty::Empty;
 pub use foot::Composer;
 use foot::{Below, Foot};
@@ -54,6 +51,9 @@ use members::Panel;
 use now_playing::NowPlaying;
 use pane::Pane;
 pub use search::Side;
+
+/// The class of what shows a file or a sticker larger.
+const OPENS: &str = "opens-attachment";
 
 /// What every row of a chat works with.
 #[derive(Clone)]
@@ -76,11 +76,45 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    /// Shows a message, unless it is in view already. The focus stays where it is.
+    fn show(&self, id: &MessageId);
+    /// Has older ones loaded, if there are any.
+    fn load_older(&self);
+    /// Gives another message the focus. From outside of the list it is the one Tab comes to.
+    fn step_to(&self, to: To);
+    /// Scrolls by a part of the view, and the focus goes along.
+    fn scroll(&self, by: By, down: bool);
+    /// Shows the message that has the focus in the middle.
+    fn center(&self);
+    /// The message something is to be done with: the one that has the focus, which else the one
+    /// Tab comes to gets.
+    fn at_hand(&self) -> Option<MessageId>;
+    /// Opens what is attached to a message, or goes to the one it answers.
+    fn open(&self, id: &MessageId);
     /// The keyboard is in one of them, and nothing is open over it.
     fn has_focus(&self) -> bool;
+    /// It is in the editor of one.
+    fn is_editing(&self) -> bool;
     fn go_to_latest(&self);
     /// Has the user pick an emoji to react to a message with, which gets the focus.
     fn pick_reaction(&self, id: &MessageId);
+}
+
+/// Which message to go to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    Next,
+    Previous,
+    /// The oldest that is loaded.
+    First,
+    /// The newest there is.
+    Last,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    HalfPage,
+    Line,
 }
 
 /// How the rest of the window gets at the open chat.
@@ -204,79 +238,6 @@ impl Chat {
         }
     }
 
-    /// Adds the commands about the open chat, until the answer is dropped.
-    pub fn register(&self, context: &Context) -> Result<Vec<Entry>, DuplicateCommand> {
-        let (stores, open) = (context.app.stores.clone(), Rc::downgrade(&self.open));
-        let jump = Command {
-            category: Some("Conversation"),
-            keybind: default_keybind(ids::JUMP_TO_PRESENT),
-            allow_in_inputs: true,
-            ..Command::new(ids::JUMP_TO_PRESENT, "Jump to latest", move || {
-                if let Some(open) = open.upgrade()
-                    && let Some(open) = &*open.borrow()
-                {
-                    open.pane.go_to_latest();
-                }
-            })
-        };
-        let jump = {
-            let stores = stores.clone();
-            jump.when(move || stores.ui.get().selected().is_some())
-        };
-        let with = context.clone();
-        let record = Command {
-            category: Some("Conversation"),
-            keybind: default_keybind(ids::RECORD_VOICE_NOTE),
-            allow_in_inputs: true,
-            ..Command::new(
-                ids::RECORD_VOICE_NOTE,
-                "Record a voice message",
-                move || {
-                    with.on_composer(Composer::record);
-                },
-            )
-        };
-        let record = {
-            let stores = stores.clone();
-            record.when(move || stores.ui.get().selected().is_some())
-        };
-        let app = Rc::downgrade(&context.app);
-        let mark = Command {
-            category: Some("Conversation"),
-            ..Command::new(
-                navigation::MARK_UNREAD,
-                "Mark conversation as unread",
-                move || {
-                    if let Some(app) = app.upgrade() {
-                        let chat = app.stores.ui.get().selected().cloned();
-                        if let Some(chat) = chat {
-                            app.act(Action::MarkUnread(chat));
-                        }
-                    }
-                },
-            )
-        };
-        let mark = mark.when(move || {
-            let ui = stores.ui.get();
-            let Some(chat) = ui.selected() else {
-                return false;
-            };
-            let unread = stores.conversations.get().unread(chat);
-            let local = stores.local.get();
-            let marked = local.conversation(chat).is_some_and(|c| c.marked_unread);
-            !marked && unread.count == 0 && unread.mentions == 0
-        });
-        let commands = &context.app.commands;
-        Ok(vec![
-            commands.register(jump, "core")?,
-            commands.register(record, "core")?,
-            commands.register(mark, "core")?,
-            commands.register(search_command(context), "core")?,
-            commands.register(open_search_command(context), "core")?,
-            commands.register(gallery_command(context), "core")?,
-        ])
-    }
-
     /// Copies the text selected in a message, if there is any.
     pub fn copy(&self) -> bool {
         let text = {
@@ -288,48 +249,6 @@ impl Chat {
         }
         text.is_some()
     }
-}
-
-fn search_command(context: &Context) -> Command {
-    let (side, stores) = (context.side.clone(), context.app.stores.clone());
-    let id = ids::SEARCH_CONVERSATION;
-    let command = Command {
-        category: Some("Conversation"),
-        keybind: default_keybind(id),
-        allow_in_inputs: true,
-        ..Command::new(id, "Search in conversation", move || {
-            side.update(|side| *side = side.or_nothing(Side::Search));
-        })
-    };
-    command.when(move || stores.ui.get().selected().is_some())
-}
-
-fn gallery_command(context: &Context) -> Command {
-    let (side, stores) = (context.side.clone(), context.app.stores.clone());
-    let command = Command {
-        category: Some("Conversation"),
-        ..Command::new(
-            navigation::TOGGLE_GALLERY,
-            "Media, files & links",
-            move || {
-                side.update(|side| *side = side.or_nothing(Side::Gallery));
-            },
-        )
-    };
-    command.when(move || stores.ui.get().selected().is_some())
-}
-
-fn open_search_command(context: &Context) -> Command {
-    let (side, stores) = (context.side.clone(), context.app.stores.clone());
-    let id = navigation::OPEN_SEARCH;
-    let command = Command {
-        category: Some("Conversation"),
-        hidden: true,
-        ..Command::new(id, "Open search in conversation", move || {
-            side.update(|side| *side = Side::Search);
-        })
-    };
-    command.when(move || stores.ui.get().selected().is_some())
 }
 
 /// A chat the user marked as unread stays so until they do something in it: scroll, press or type.

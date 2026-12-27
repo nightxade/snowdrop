@@ -1,5 +1,6 @@
 //! The keyboard among the messages. Tab comes to one of them, the arrows go on from there.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::{Rc, Weak};
 
@@ -12,11 +13,15 @@ use snowdrop_domain::MessageId;
 use snowdrop_list::{Align, RowKey};
 use snowdrop_view::{Line, Shows};
 
-use super::Inner;
-use crate::chat::Rows;
+use super::{Inner, TOP};
+use crate::chat::{By, OPENS, Rows, To};
+use crate::keys;
+use crate::parts::with_class;
 
 /// How far up goes on the oldest message, in px, which asks for older ones.
 const FURTHER_UP: f64 = 200.0;
+/// About a line of a message, in px of the design.
+const LINE: f64 = 40.0;
 
 fn is_message(line: &Line) -> bool {
     matches!(line.shows, Shows::Message { .. })
@@ -182,20 +187,17 @@ impl Inner {
     pub(super) fn listen(self: &Rc<Self>) {
         let keys = gtk::EventControllerKey::new();
         let this = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, held| {
-            let held = held & gtk::accelerator_get_default_mod_mask();
-            let up = match key {
-                gdk::Key::Up | gdk::Key::KP_Up => true,
-                gdk::Key::Down | gdk::Key::KP_Down => false,
-                _ => return glib::Propagation::Proceed,
+        keys.connect_key_pressed(move |_, key, code, held| {
+            let Some(this) = this.upgrade() else {
+                return glib::Propagation::Proceed;
             };
-            match this.upgrade() {
-                Some(this) if held.is_empty() => {
-                    this.step(up);
-                    glib::Propagation::Stop
-                }
-                _ => glib::Propagation::Proceed,
+            let plain = (held & gtk::accelerator_get_default_mod_mask()).is_empty();
+            match key {
+                gdk::Key::Up | gdk::Key::KP_Up if plain => this.step(true),
+                gdk::Key::Down | gdk::Key::KP_Down if plain => this.step(false),
+                _ => return keys::run(&this.list, &this.here.context, (key, code, held)).into(),
             }
+            glib::Propagation::Stop
         });
         self.list.add_controller(keys);
     }
@@ -267,8 +269,68 @@ impl Rows for Weak<Inner> {
 
     fn go_to_latest(&self) {
         if let Some(this) = self.upgrade() {
-            this.go_to_latest();
+            this.go_to_latest(false);
         }
+    }
+
+    fn show(&self, id: &MessageId) {
+        if let Some(this) = self.upgrade() {
+            this.show(id);
+        }
+    }
+
+    fn load_older(&self) {
+        if let Some(this) = self.upgrade() {
+            this.load_older();
+        }
+    }
+
+    fn step_to(&self, to: To) {
+        if let Some(this) = self.upgrade() {
+            this.step_to(to);
+        }
+    }
+
+    fn scroll(&self, by: By, down: bool) {
+        if let Some(this) = self.upgrade() {
+            this.scroll(by, down);
+        }
+    }
+
+    fn center(&self) {
+        let Some(this) = self.upgrade() else { return };
+        if let Some(key) = this.take_in_hand() {
+            this.list.go_to(&key, Align::Center);
+        }
+    }
+
+    fn at_hand(&self) -> Option<MessageId> {
+        let this = self.upgrade()?;
+        let key = this.take_in_hand()?;
+        this.id_of(&key)
+    }
+
+    fn open(&self, id: &MessageId) {
+        let Some(this) = self.upgrade() else { return };
+        let row = this
+            .key_of(id)
+            .and_then(|key| this.rows.borrow().get(&key).cloned());
+        let opens = row.and_then(|row| with_class(&row.root(), OPENS));
+        if let Some(opens) = opens.and_downcast::<gtk::Button>() {
+            opens.emit_clicked();
+            return;
+        }
+        let message = this.here.context.app.message(&this.here.chat, id);
+        let quote = message
+            .filter(|message| !message.deleted)
+            .and_then(|message| message.quote.clone());
+        if let Some(quote) = quote {
+            this.reveal(&MessageId::new(&quote.author_id, quote.sent_at));
+        }
+    }
+
+    fn is_editing(&self) -> bool {
+        self.upgrade().is_some_and(|this| this.is_editing())
     }
 
     fn pick_reaction(&self, id: &MessageId) {
@@ -284,6 +346,160 @@ impl Rows for Weak<Inner> {
 }
 
 impl Inner {
+    fn is_editing(&self) -> bool {
+        let window = self.list.root().and_downcast::<gtk::Window>();
+        let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
+        let field = focus.filter(ObjectExt::is::<gtk::TextView>);
+        field.is_some_and(|field| field.is_ancestor(&self.list))
+    }
+
+    fn id_of(&self, key: &RowKey) -> Option<MessageId> {
+        let lines = self.chat.lines.get();
+        let line = lines.iter().find(|line| line.key == **key)?;
+        match &line.shows {
+            Shows::Message { id, .. } => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    /// Nothing of it is hidden, or it fills the view.
+    fn is_in_view(&self, key: &RowKey) -> bool {
+        let Some((top, bottom)) = self.place_of(key) else {
+            return false;
+        };
+        let view = f64::from(self.list.height());
+        let whole = top >= 0.0 && bottom <= view;
+        whole || (bottom - top > view && top < view && bottom > 0.0)
+    }
+
+    /// The top and the bottom of a row that is there, from the top of the view.
+    fn place_of(&self, key: &RowKey) -> Option<(f64, f64)> {
+        let row = self.list.row(key).filter(WidgetExt::is_mapped)?;
+        let place = row.compute_bounds(&self.list)?;
+        let top = f64::from(place.y());
+        Some((top, top + f64::from(place.height())))
+    }
+
+    fn show(self: &Rc<Self>, id: &MessageId) {
+        if self.key_of(id).is_some_and(|key| self.is_in_view(&key)) {
+            return;
+        }
+        self.target.replace(Some((id.clone(), false)));
+        self.go_to_target(&self.chat.lines.get());
+    }
+
+    fn load_older(&self) {
+        if self.window().more_before {
+            let app = &self.here.context.app;
+            let load = app.history.load_older(&self.here.chat);
+            app.app().runtime.spawn(load).detach();
+        }
+    }
+
+    /// The message something is to be done with, which gets the focus.
+    fn take_in_hand(self: &Rc<Self>) -> Option<RowKey> {
+        let current = self.current.borrow().clone();
+        let is_there = |key: &RowKey| self.rows.borrow().contains_key(key);
+        let key = self.focused().or(current.filter(is_there))?;
+        if self.focused().is_none() {
+            self.go_to(&key, true);
+        }
+        Some(key)
+    }
+
+    pub(super) fn focus_newest(self: &Rc<Self>) {
+        let newest = newest(&self.chat.lines.get());
+        if let Some(newest) = newest {
+            self.go_to(&newest, false);
+            self.moved_soon();
+        }
+    }
+
+    fn step_to(self: &Rc<Self>, to: To) {
+        match to {
+            To::Last => self.go_to_latest(true),
+            To::First => {
+                let first = {
+                    let lines = self.chat.lines.get();
+                    let first = lines.iter().find(|line| is_message(line));
+                    first.map(|line| RowKey::from(line.key.as_str()))
+                };
+                let Some(first) = first else { return };
+                // What comes above it leaves it where it is.
+                let top = if self.window().more_before {
+                    first.clone()
+                } else {
+                    TOP.into()
+                };
+                self.list.go_to(&top, Align::Start(0.0));
+                self.go_to(&first, false);
+                self.moved_soon();
+                self.load_older();
+            }
+            To::Next | To::Previous => {
+                if self.focused().is_some() {
+                    self.step(to == To::Previous);
+                } else {
+                    self.focus_list();
+                }
+            }
+        }
+    }
+
+    fn scroll(self: &Rc<Self>, by: By, down: bool) {
+        let height = f64::from(self.list.height());
+        let current = self.focused();
+        let place = current.as_ref().and_then(|key| self.place_of(key));
+        let from = place.map_or(height / 2.0, |(top, _)| top);
+        let distance = match by {
+            By::HalfPage => height / 2.0,
+            By::Line => LINE * self.here.context.scale(),
+        };
+        self.list.scroll_by(if down { distance } else { -distance });
+        let this = Rc::downgrade(self);
+        once_laid_out(&self.list, move || {
+            if let Some(this) = this.upgrade() {
+                this.follow_scroll(by, down, current.as_ref(), from);
+            }
+        });
+    }
+
+    /// Gives the focus to what is now where it was.
+    fn follow_scroll(self: &Rc<Self>, by: By, down: bool, current: Option<&RowKey>, from: f64) {
+        let view = f64::from(self.list.height());
+        let mut seen: Vec<(f64, f64, RowKey)> = {
+            let lines = self.chat.lines.get();
+            let keys = lines.iter().filter(|line| is_message(line));
+            let keys = keys.map(|line| RowKey::from(line.key.as_str()));
+            keys.filter_map(|key| {
+                let (top, bottom) = self.place_of(&key)?;
+                (bottom > 0.0 && top < view).then_some((top, bottom, key))
+            })
+            .collect()
+        };
+        // Down it is the first that is still there, up the last one.
+        if !down {
+            seen.reverse();
+        }
+        let edge = match by {
+            By::Line => {
+                let left =
+                    current.filter(|current| !seen.iter().any(|(_, _, key)| key == *current));
+                left.and_then(|_| seen.first())
+            }
+            By::HalfPage => {
+                let y = from.clamp(0.0, (view - 1.0).max(0.0));
+                let at = seen
+                    .iter()
+                    .find(|(top, bottom, _)| *top <= y && y < *bottom);
+                at.or(seen.last())
+            }
+        };
+        if let Some((_, _, key)) = edge {
+            self.go_to(key, by == By::HalfPage);
+        }
+    }
+
     /// Where Tab would come to.
     fn focus_list(self: &Rc<Self>) {
         let current = self.current.borrow().clone();
@@ -297,6 +513,22 @@ impl Inner {
             }
         }
     }
+}
+
+/// Runs it when what was asked of the layout has been done.
+fn once_laid_out(widget: &impl IsA<gtk::Widget>, run: impl FnOnce() + 'static) {
+    let run = Cell::new(Some(run));
+    let frames = Cell::new(0);
+    // They are counted before the layout of each frame.
+    widget.add_tick_callback(move |_, _| {
+        if frames.replace(frames.get() + 1) == 0 {
+            return glib::ControlFlow::Continue;
+        }
+        if let Some(run) = run.take() {
+            run();
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 #[cfg(test)]

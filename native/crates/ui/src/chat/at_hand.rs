@@ -480,7 +480,10 @@ impl Inner {
                     true
                 }
                 // They go from message to message, and there is none in here.
-                Key::Up | Key::Down | Key::Left | Key::Right => self.entered.get(),
+                Key::Up | Key::Down | Key::Left | Key::Right => {
+                    let main = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::META_MASK;
+                    self.entered.get() && !held.intersects(main)
+                }
                 _ => false,
             };
         }

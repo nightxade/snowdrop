@@ -17,7 +17,7 @@ use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
 use snowdrop_view::{Files, Overview, Voices};
 
-use crate::chat::{Chat, Handle, MembersHandle};
+use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
@@ -135,7 +135,7 @@ impl Window {
         let rail = Rail::new(&context);
         let sidebar = Sidebar::new(&context);
         let chat = Rc::new(Chat::new(&context));
-        commands.extend(chat.register(&context)?);
+        commands.extend(chat::register(&context, root.upcast_ref())?);
         copy_messages(&root, &chat);
         let panes = gtk::Box::builder().vexpand(true).build();
         panes.hook("pane-area");

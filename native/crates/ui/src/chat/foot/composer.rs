@@ -264,6 +264,10 @@ impl Composer {
         self.inner.model.record();
     }
 
+    pub fn is_recording(&self) -> bool {
+        self.inner.model.is_recording()
+    }
+
     /// The address of a web page is written, as text would be.
     pub fn attach(&self, files: Vec<gio::File>) {
         if files.iter().all(is_web_page) {

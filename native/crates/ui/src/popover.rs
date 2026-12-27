@@ -190,6 +190,13 @@ pub fn open(
     true
 }
 
+/// Whether something is open over `window`, also what leaves the keyboard where it was.
+pub fn is_any_open(window: &gtk::Window) -> bool {
+    let first = window.child().and_then(|shell| shell.first_child());
+    let mut children = std::iter::successors(first, WidgetExt::next_sibling);
+    children.any(|child| child.is::<gtk::Popover>() && child.is_visible())
+}
+
 /// Closes what is open in `window`, so that a shortcut does not act behind it.
 pub fn close_all(window: &gtk::Window) {
     let mut child = window.child().and_then(|shell| shell.first_child());

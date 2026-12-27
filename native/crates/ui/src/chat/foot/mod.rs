@@ -22,6 +22,8 @@ pub trait Below {
     /// Gives the focus to the field, or to the messages where nothing can be written.
     fn focus(&self);
     fn contains(&self, widget: &gtk::Widget) -> bool;
+    /// A voice note is being recorded.
+    fn is_recording(&self) -> bool;
     /// Does something with the composer, if there is one. Says whether there is.
     fn on_composer(&self, act: &dyn Fn(&Composer)) -> bool;
     /// Types what was pressed into the field, if there is one.
@@ -174,6 +176,13 @@ impl Below for Weak<Inner> {
     fn contains(&self, widget: &gtk::Widget) -> bool {
         self.upgrade()
             .is_some_and(|this| widget.is_ancestor(&this.root))
+    }
+
+    fn is_recording(&self) -> bool {
+        self.upgrade().is_some_and(|this| {
+            let part = this.part.borrow();
+            matches!(&*part, Part::Composer(composer) if composer.is_recording())
+        })
     }
 
     fn on_composer(&self, act: &dyn Fn(&Composer)) -> bool {
