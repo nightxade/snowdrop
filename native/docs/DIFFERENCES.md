@@ -86,3 +86,5 @@ These are in both. Changing one is a decision of its own.
 - Keyword Alerts: the word is underlined with a line, not dots, which Pango does not have; and in every message that has
   it, not only in one with a name above it.
 - A slash command that sends text keeps the mentions in it also where a name has characters that Markdown uses.
+- Vim mode: in Normal mode a key never reaches an input method, so it can't begin a word there by itself; only what it
+  puts together from dead keys begins Insert mode.

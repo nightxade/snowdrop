@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::commands::{Command, DuplicateCommand, core_ids as ids, default_keybind};
@@ -121,9 +122,13 @@ impl Follower {
         } = self;
         let stores = context.app.stores.clone();
         let place = |ui: &Ui| ui.place().clone();
-        let following = stores.ui.watch(place, move |_| {
+        let goes_along = Rc::new(move || {
             let Some(left) = left.take() else { return };
             context.overview.catch_up();
+            if context.prefers_messages() && context.chat.rows().is_some() {
+                context.go_on_in_chat();
+                return;
+            }
             let is_gone = !left.widget.is_mapped();
             match left.region {
                 Region::Rail => {
@@ -137,6 +142,15 @@ impl Follower {
                 }
                 Region::Elsewhere => {}
             }
+        });
+        let following = stores.ui.watch(place, move |_| {
+            // What shows the space may change more while it does, and this is heard before it is
+            // done. It has to be before the next frame, when GTK would find a place itself.
+            let goes_along = Rc::clone(&goes_along);
+            glib::idle_add_local_full(glib::Priority::HIGH, move || {
+                goes_along();
+                glib::ControlFlow::Break
+            });
         });
         [looking, following]
     }

@@ -8,8 +8,12 @@ use std::rc::{Rc, Weak};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::commands::key_layer::TextSelection;
+use snowdrop_domain::text::utf16_len;
 use snowdrop_view::compose::{Edit, Mark, Writing};
+use snowdrop_vim::Mode;
 
+use super::block::Block;
 use super::suggestions::{Suggestions, relate};
 use crate::context::Context;
 use crate::keys;
@@ -40,6 +44,9 @@ struct Inner {
     scroller: gtk::ScrolledWindow,
     placeholder: gtk::Label,
     suggestions: Suggestions,
+    block: Block,
+    /// What is pressed is no text now, so nothing is offered for it.
+    commands: Cell<bool>,
     /// The text on screen is being made what it is elsewhere: nobody types.
     showing: Cell<bool>,
     /// An undo or a paste is on its way.
@@ -60,6 +67,29 @@ fn byte_of(text: &str, nth: i32) -> usize {
 
 fn letter_of(text: &str, byte: usize) -> i32 {
     i32::try_from(text[..byte].chars().count()).unwrap_or(i32::MAX)
+}
+
+/// The letter at so many UTF-16 units.
+fn letter_at_unit(text: &str, unit: usize) -> i32 {
+    let mut units = 0;
+    let before = text.chars().take_while(|c| {
+        units += c.len_utf16();
+        units <= unit
+    });
+    i32::try_from(before.count()).unwrap_or(i32::MAX)
+}
+
+/// What is different between two texts: which bytes of the first became what.
+fn difference<'a>(before: &str, after: &'a str) -> (Range<usize>, &'a str) {
+    let same = |(a, b): &(char, char)| a == b;
+    let bytes = |(c, _): (char, char)| c.len_utf8();
+    let pairs = before.chars().zip(after.chars());
+    let start: usize = pairs.take_while(same).map(bytes).sum();
+    let (left, right) = (&before[start..], &after[start..]);
+    let pairs = left.chars().rev().zip(right.chars().rev());
+    let end: usize = pairs.take_while(same).map(bytes).sum();
+    let place = start..before.len() - end;
+    (place, &after[start..after.len() - end])
 }
 
 impl Field {
@@ -92,6 +122,9 @@ impl Field {
             .hexpand(true)
             .build();
         root.add_overlay(&placeholder);
+        let block = Block::new(&view);
+        root.add_overlay(&block.root);
+        root.set_clip_overlay(&block.root, true);
         let inner = Rc::new_cyclic(|this: &Weak<Inner>| {
             let this = Weak::clone(this);
             let pick = move |item| {
@@ -106,6 +139,8 @@ impl Field {
                 view,
                 scroller,
                 placeholder,
+                block,
+                commands: Cell::default(),
                 showing: Cell::default(),
                 brings_back: Cell::default(),
                 composing: Cell::default(),
@@ -118,6 +153,7 @@ impl Field {
         inner.follow_caret();
         inner.listen();
         inner.limit_height(tallest);
+        inner.place_block(&root);
         let this = Rc::downgrade(&inner);
         let replaced = writing.replaced.subscribe(move |()| {
             if let Some(this) = this.upgrade() {
@@ -160,6 +196,79 @@ impl Field {
 
     pub fn widget(&self) -> &gtk::Widget {
         self.inner.view.upcast_ref()
+    }
+
+    pub fn is_composing(&self) -> bool {
+        self.inner.composing.get()
+    }
+
+    /// An input method begins to put something together: `begins` hears of it before the text
+    /// changes.
+    pub fn on_composing(&self, begins: impl Fn() + 'static) {
+        self.inner.view.connect_preedit_changed(move |_, composed| {
+            if !composed.is_empty() {
+                begins();
+            }
+        });
+    }
+
+    pub fn read(&self) -> TextSelection {
+        let text = self.inner.writing.text();
+        let selected = self.inner.selected();
+        TextSelection {
+            start: utf16_len(&text[..selected.start]),
+            end: utf16_len(&text[..selected.end]),
+            text,
+        }
+    }
+
+    /// Only what is different is replaced: the rest keeps its mentions, and it can be undone.
+    pub fn write(&self, next: &TextSelection) {
+        let inner = &self.inner;
+        let text = inner.writing.text();
+        if text != next.text {
+            let (place, with) = difference(&text, &next.text);
+            inner.replace(place, with);
+        }
+        let buffer = inner.buffer();
+        let at = |unit| buffer.iter_at_offset(letter_at_unit(&next.text, unit));
+        buffer.select_range(&at(next.end), &at(next.start));
+        inner.view.scroll_mark_onscreen(&buffer.get_insert());
+    }
+
+    pub fn set_suggestions_enabled(&self, enabled: bool) {
+        self.inner.commands.set(!enabled);
+        self.inner.caret_moved();
+    }
+
+    /// Draws Vim's block for this mode, or GTK's caret. `cursor` is in UTF-16 units.
+    pub fn draw_block(&self, mode: Option<(Mode, usize)>) {
+        let text = self.inner.writing.text();
+        let block = mode.filter(|(mode, _)| *mode != Mode::Insert);
+        self.inner.block.draw(block.map(|(mode, cursor)| {
+            // What is selected is the truth in Normal mode, also after a message was sent. In the
+            // others only Vim knows which end it is at.
+            let at = match mode {
+                Mode::Normal => letter_of(&text, self.inner.selected().start),
+                _ => letter_at_unit(&text, cursor),
+            };
+            (mode, at)
+        }));
+    }
+
+    /// Calls `moved` when the text, the caret or the focus is somewhere else.
+    pub fn on_moved(&self, moved: impl Fn() + 'static) {
+        let moved = Rc::new(moved);
+        let buffer = self.inner.buffer();
+        let does = Rc::clone(&moved);
+        buffer.connect_changed(move |_| does());
+        let does = Rc::clone(&moved);
+        buffer.connect_mark_set(move |_, _, mark| {
+            if matches!(mark.name().as_deref(), Some("insert" | "selection_bound")) {
+                does();
+            }
+        });
+        self.inner.view.connect_has_focus_notify(move |_| moved());
     }
 
     /// Puts `text` where the caret is, in place of what is selected.
@@ -329,7 +438,8 @@ impl Inner {
     }
 
     fn caret_moved(&self) {
-        let caret = self.view.has_focus().then(|| self.selected().end);
+        let is_written = self.view.has_focus() && !self.commands.get();
+        let caret = is_written.then(|| self.selected().end);
         self.writing.caret_at(caret);
         self.draw_suggestions();
     }
@@ -413,6 +523,22 @@ impl Inner {
         (self.on_press.borrow())(press)
     }
 
+    fn place_block(self: &Rc<Self>, root: &gtk::Overlay) {
+        let this = Rc::downgrade(self);
+        root.connect_get_child_position(move |root, child| {
+            let this = this.upgrade()?;
+            let is_block = child == this.block.root.upcast_ref::<gtk::Widget>();
+            is_block.then(|| this.block.place(root)).flatten()
+        });
+        let root = root.downgrade();
+        let scrolled = move |_: &gtk::Adjustment| {
+            if let Some(root) = root.upgrade() {
+                root.queue_allocate();
+            }
+        };
+        self.scroller.vadjustment().connect_value_changed(scrolled);
+    }
+
     /// Follows the window's height while the field is in one.
     fn limit_height(self: &Rc<Self>, tallest: f64) {
         let watched: Rc<RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>> = Rc::default();
@@ -440,5 +566,25 @@ impl Inner {
                 surface.disconnect(handler);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_is_different_is_replaced() {
+        assert_eq!(difference("one two", "one 2 two"), (4..4, "2 "));
+        assert_eq!(difference("aa", "a"), (1..2, ""));
+        assert_eq!(difference("né", "nè"), (1..3, "è"));
+        assert_eq!(difference("same", "same"), (4..4, ""));
+        assert_eq!(difference("", "new"), (0..0, "new"));
+    }
+
+    #[test]
+    fn a_letter_is_found_by_its_units() {
+        let at = |unit| letter_at_unit("a🙂b", unit);
+        assert_eq!([at(0), at(1), at(3), at(4), at(9)], [0, 1, 2, 3, 3]);
     }
 }

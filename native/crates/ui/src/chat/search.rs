@@ -177,7 +177,7 @@ impl Inner {
                 rows.focus_list();
             }
         } else if holds_focus(&open.panel.root) {
-            self.context.chat.focus_below();
+            self.context.go_on_writing();
         }
         self.root.set_visible(false);
         self.root.remove(&open.panel.root);
@@ -192,7 +192,7 @@ impl Inner {
 /// Closes the search, and has the user go on writing.
 fn end(context: &Context) {
     context.side.update(|side| *side = Side::Nothing);
-    context.chat.focus_below();
+    context.go_on_writing();
 }
 
 struct Panel {

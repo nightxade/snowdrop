@@ -31,7 +31,7 @@ use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{behind, drag, fonts, keys, navigation, picture, rail, sidebar, viewer, zoom};
+use crate::{behind, drag, fonts, keys, navigation, picture, rail, sidebar, viewer, vim, zoom};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -75,6 +75,7 @@ pub struct Window {
     _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
     _zoomed: zoom::Notice,
+    _vim: vim::Following,
 }
 
 impl fmt::Debug for Window {
@@ -90,43 +91,8 @@ impl Window {
         app: &Rc<Snowdrop>,
         options: Options,
     ) -> Result<Self, DuplicateCommand> {
-        let runtime = app.app().runtime.clone();
-        let demo = app.app().backend.kind() == "mock";
-        let order = Rc::new(options.order);
-        let overview = Overview::new(runtime, &app.stores, &app.spaces, Rc::clone(&order), demo);
-        let files = Files::new(Rc::clone(app));
-        let context = Context {
-            app: Rc::clone(app),
-            overview: Rc::new(overview),
-            dates: Rc::new(options.dates),
-            numbers: Rc::new(options.numbers),
-            order,
-            open_link: options.open_link.into(),
-            rail: rail::Handle::default(),
-            chats: sidebar::Handle::default(),
-            drag: drag::Handle::default(),
-            chat: Handle::default(),
-            members: MembersHandle::default(),
-            side: Store::default(),
-            layout: Store::default(),
-            navigation: Store::default(),
-            behind_side: behind::Handle::default(),
-            viewer: viewer::Handle::default(),
-            portraits: Portraits::new(app),
-            voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
-            microphone: Rc::new(Recorder(match options.sound {
-                Output::Speakers => Input::Microphone,
-                Output::Nowhere => Input::Tone,
-            })),
-            files,
-            staging: Staging::new(app),
-            polls: PollDrafts::default(),
-            shelf: StickerShelf::default(),
-            own_emoji: Collection::new(app, |media| Box::pin(picture::size_of(media))),
-            choose_files: options.choose_files.into(),
-            downloads: options.downloads.into(),
-            sound: options.sound,
-        };
+        let safe_mode = options.safe_mode;
+        let context = context_of(app, options);
         let mut commands = navigation::register(&context)?;
 
         let root = gtk::ApplicationWindow::builder()
@@ -140,8 +106,10 @@ impl Window {
         let window: &gtk::Window = root.upcast_ref();
         fonts::load(window);
         fonts::draw_as_measured(window);
-        let style = Style::follow(window, &app.stores.settings, options.safe_mode);
+        let style = Style::follow(window, &app.stores.settings, safe_mode);
+        keys::offer(window, &context);
         keys::listen(window, &context);
+        let vim = vim::let_go(&context, window);
         zoom::listen(&root, &context);
         note_input(&root, app);
         let stores = app.stores.clone();
@@ -192,7 +160,49 @@ impl Window {
             _viewer: viewer,
             _toasts: toasts,
             _zoomed: zoomed,
+            _vim: vim,
         })
+    }
+}
+
+/// What the parts of the window share.
+fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
+    let runtime = app.app().runtime.clone();
+    let demo = app.app().backend.kind() == "mock";
+    let order = Rc::new(options.order);
+    let overview = Overview::new(runtime, &app.stores, &app.spaces, Rc::clone(&order), demo);
+    let files = Files::new(Rc::clone(app));
+    Context {
+        app: Rc::clone(app),
+        overview: Rc::new(overview),
+        dates: Rc::new(options.dates),
+        numbers: Rc::new(options.numbers),
+        order,
+        open_link: options.open_link.into(),
+        rail: rail::Handle::default(),
+        chats: sidebar::Handle::default(),
+        drag: drag::Handle::default(),
+        chat: Handle::default(),
+        members: MembersHandle::default(),
+        side: Store::default(),
+        layout: Store::default(),
+        navigation: Store::default(),
+        behind_side: behind::Handle::default(),
+        viewer: viewer::Handle::default(),
+        portraits: Portraits::new(app),
+        voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
+        microphone: Rc::new(Recorder(match options.sound {
+            Output::Speakers => Input::Microphone,
+            Output::Nowhere => Input::Tone,
+        })),
+        files,
+        staging: Staging::new(app),
+        polls: PollDrafts::default(),
+        shelf: StickerShelf::default(),
+        own_emoji: Collection::new(app, |media| Box::pin(picture::size_of(media))),
+        choose_files: options.choose_files.into(),
+        downloads: options.downloads.into(),
+        sound: options.sound,
     }
 }
 

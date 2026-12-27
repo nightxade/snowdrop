@@ -87,6 +87,22 @@ fn from_a_chat_it_goes_to_the_messages_of_the_next() {
     has_focus(&mut app, MESSAGE);
 }
 
+/// Its messages are there before the first of them is drawn.
+#[test]
+fn back_in_a_chat_it_is_on_the_messages_too() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["keys"]);
+    open(&mut app, "Annika Moreau");
+    app.click(COMPOSER).unwrap();
+    has_focus(&mut app, COMPOSER);
+    alt(&app, Key::DOWN);
+    is_open(&mut app, "Rafferty Obi");
+    has_focus(&mut app, MESSAGE);
+    alt(&app, Key::UP);
+    is_open(&mut app, "Annika Moreau");
+    has_focus(&mut app, MESSAGE);
+}
+
 #[test]
 fn in_the_sidebar_it_goes_to_the_open_chat_of_the_next_space() {
     let display = Display::start(1200, 800).unwrap();

@@ -1,5 +1,6 @@
 //! What every part of the window works with.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::path::Path;
 use std::rc::Rc;
@@ -10,6 +11,7 @@ use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
 use snowdrop_core::Store;
+use snowdrop_core::commands::key_layer::TextSurface;
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_core::stores::views::TitleOrder;
@@ -26,7 +28,7 @@ use snowdrop_view::{Files, Overview, Portraits, Voices};
 use crate::chat::Composer;
 use crate::layout::{Layout, Navigation};
 use crate::window::ChooseFiles;
-use crate::{behind, chat, drag, rail, sidebar, viewer};
+use crate::{behind, chat, drag, rail, sidebar, viewer, vim};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -95,12 +97,25 @@ impl Context {
     pub fn go_on_in_chat(&self) {
         let writes = {
             let settings = self.app.stores.settings.get();
-            settings.behaviour.focus_composer_on_open
+            settings.behaviour.focus_composer_on_open && !self.prefers_messages()
         };
         if writes {
             self.chat.focus_below();
         } else if let Some(rows) = self.chat.rows() {
             rows.focus_list();
+        }
+    }
+
+    /// With Vim's keys the user writes only when they say so.
+    pub fn prefers_messages(&self) -> bool {
+        vim::mode(self).is_some_and(|vim| vim.lands_on_messages())
+    }
+
+    /// Has the user go on writing after something else in the chat.
+    pub fn go_on_writing(&self) {
+        match self.chat.rows() {
+            Some(rows) if self.prefers_messages() => rows.focus_list(),
+            _ => self.chat.focus_below(),
         }
     }
 
@@ -142,6 +157,18 @@ impl Context {
         }
     }
 
+    /// The text of the composer, if it is what has the focus, and whether an input method is
+    /// putting something together there.
+    pub fn writes_in(&self, focus: &gtk::Widget) -> Option<(Rc<dyn TextSurface>, bool)> {
+        let found = RefCell::new(None);
+        self.on_composer(|composer| {
+            if composer.field() == focus {
+                found.replace(Some((composer.surface(), composer.is_composing())));
+            }
+        });
+        found.into_inner()
+    }
+
     /// Does something with the composer of the open chat. Says whether there is one.
     pub fn on_composer(&self, act: impl Fn(&Composer)) -> bool {
         let below = self.chat.below();
@@ -165,8 +192,12 @@ impl Context {
             .stores
             .ui
             .update(|ui| ui.select_conversation(chat, None));
-        // Also when it was open already.
+        // Also when it was open already. From the drawer the focus goes there anyway.
+        let is_beside = *self.navigation.get() != Navigation::Open;
         self.picked();
+        if is_beside && self.prefers_messages() {
+            self.go_on_in_chat();
+        }
     }
 
     /// A chat was picked: where the chats are over it they go away.

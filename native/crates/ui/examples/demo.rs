@@ -616,6 +616,10 @@ async fn prepare(app: &Snowdrop) {
     if is_asked_for("plugins") {
         switch_plugins_on(app).await;
     }
+    if is_asked_for("vim") {
+        let settings = &app.stores.settings;
+        settings.update(|settings| settings.set_plugin_enabled("vim-mode", true));
+    }
     if is_asked_for("no-faces") {
         app.stores
             .settings

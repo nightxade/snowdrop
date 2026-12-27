@@ -11,6 +11,7 @@ publish.workspace = true
 icu_properties = "~2.2"
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
+snowdrop-vim = { path = "../vim" }
 url = "2"
 
 [dev-dependencies]

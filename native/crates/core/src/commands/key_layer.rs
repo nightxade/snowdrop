@@ -36,6 +36,8 @@ pub trait TextSurface {
     fn submit(&self);
     /// What Escape does in it.
     fn escape(&self) -> Escaped;
+    /// Puts it on the clipboard.
+    fn copy(&self, text: &str);
     /// Suggestions make sense only while text is being typed.
     fn set_suggestions_enabled(&self, enabled: bool);
 }

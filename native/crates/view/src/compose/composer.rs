@@ -181,6 +181,15 @@ impl Composer {
         Escaped::Read
     }
 
+    /// As [`Self::escape`], for a user who leaves an empty composer that way also where all is
+    /// read.
+    pub fn leave(&self) -> Escaped {
+        match self.escape() {
+            Escaped::Nothing if self.inner.is_empty() => Escaped::Read,
+            done => done,
+        }
+    }
+
     pub fn is_recording(&self) -> bool {
         !self.inner.recorder.is_idle()
     }

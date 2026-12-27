@@ -2,7 +2,9 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::commands::key_layer::{FocusTarget, KeyContext};
 use snowdrop_core::commands::{Focus, KeyPress};
+use snowdrop_list::List;
 
 use crate::context::Context;
 use crate::popover;
@@ -35,7 +37,7 @@ fn controller(window: &gtk::Window, context: &Context, writes: bool) -> gtk::Eve
                 return glib::Propagation::Stop;
             }
             let is_free = writes && !focus.is_typing && !focus.is_dialog_open;
-            let is_letter = is_free && is_letter(key, held);
+            let is_letter = is_free && is_letter(key, held) && !context.prefers_messages();
             let below = context.chat.below().filter(|_| is_letter);
             below.is_some_and(|below| below.type_into(keys)).into()
         }
@@ -63,6 +65,69 @@ fn run_in(window: &gtk::Window, context: &Context, focus: Focus, pressed: Presse
     popover::close_all(window);
     context.execute(&command.id);
     true
+}
+
+/// Offers each key to the plugins that have keys of their own, before anything else sees it.
+pub fn offer(window: &gtk::Window, context: &Context) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let context = context.clone();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        window,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, code, held| {
+            let layers = &context.app.plugins.slots.keys;
+            let press = key_press(key, code, held, false);
+            layers.handle(&press, &around(&window, &context)).into()
+        }
+    ));
+    window.add_controller(keys);
+}
+
+fn around(window: &gtk::Window, context: &Context) -> KeyContext {
+    let focus = gtk::prelude::GtkWindowExt::focus(window);
+    let mut is_composing = false;
+    let target = focus.as_ref().map_or(FocusTarget::Nothing, |focus| {
+        let writes = context.writes_in(focus);
+        if let Some((surface, composes)) = writes {
+            is_composing = composes;
+            FocusTarget::Composer(surface)
+        } else if is_text_field(focus) {
+            let escape_clears = !is_empty(focus);
+            FocusTarget::Input { escape_clears }
+        } else if focus.is::<List>() {
+            FocusTarget::MessageList
+        } else if focus.has_css_class("message-row") {
+            FocusTarget::Message
+        } else {
+            FocusTarget::Other
+        }
+    });
+    let is_in_search = || {
+        let mut up = std::iter::successors(focus.clone(), WidgetExt::parent);
+        up.any(|widget| widget.has_css_class("chat-search"))
+    };
+    let (rows, below) = (context.chat.rows(), context.chat.below());
+    KeyContext {
+        target,
+        is_covered: focus_in(window, context).is_dialog_open
+            || context.behind_side.is_cut_off()
+            || popover::is_any_open(window),
+        is_escape_taken: rows.is_some_and(|rows| rows.is_editing())
+            || below.is_some_and(|below| below.is_recording())
+            || is_in_search(),
+        is_composing,
+    }
+}
+
+fn is_empty(field: &gtk::Widget) -> bool {
+    if let Some(field) = field.downcast_ref::<gtk::Text>() {
+        return field.text_length() == 0;
+    }
+    let field = field.downcast_ref::<gtk::TextView>();
+    field.is_none_or(|field| field.buffer().char_count() == 0)
 }
 
 fn focus_in(window: &gtk::Window, context: &Context) -> Focus {

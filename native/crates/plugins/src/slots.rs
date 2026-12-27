@@ -3,6 +3,7 @@
 use std::fmt;
 use std::rc::Rc;
 
+use snowdrop_core::commands::key_layer::KeyLayers;
 use snowdrop_core::list::List;
 use snowdrop_core::services::send::{DraftPipeline, OutgoingDraft};
 use snowdrop_domain::ConversationId;
@@ -100,6 +101,8 @@ impl fmt::Debug for Tool {
     }
 }
 
+use crate::builtin::vim_mode::VimMode;
+
 type Badges = Box<dyn Fn(&Message) -> Option<Badge>>;
 type Transform = Box<dyn Fn(OutgoingDraft) -> OutgoingDraft>;
 type Booster = Box<dyn Fn(&Message) -> Option<String>>;
@@ -114,6 +117,10 @@ pub struct Slots {
     pub slash: List<Slash>,
     pub badges: List<Badges>,
     pub tools: List<Tool>,
+    /// See keys before anything else does.
+    pub keys: KeyLayers,
+    /// One while Vim mode is on.
+    pub vim: List<VimMode>,
 }
 
 impl fmt::Debug for Slots {

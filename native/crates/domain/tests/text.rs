@@ -131,10 +131,12 @@ fn the_same_parts_of_a_text_are_links() {
     });
 }
 
+/// Eight times the text may take about eight times as long. If each place were searched from again,
+/// it would be 64 times. Against a limit in seconds it would be the machine that is tested.
 #[test]
-fn a_hostile_text_is_searched_in_no_time() {
-    /// As much text as a message can have.
-    const LONGEST: usize = 64 * 1024;
+fn a_hostile_text_takes_no_longer_than_its_length() {
+    const SHORT: usize = 4 * 1024;
+    const TIMES: usize = 8;
     let units = [
         "x.co/(",
         "x.co/[",
@@ -152,10 +154,18 @@ fn a_hostile_text_is_searched_in_no_time() {
         "//",
     ];
     for unit in units {
-        let text = unit.repeat(LONGEST / unit.len());
-        let started = Instant::now();
-        links::find(&text);
-        assert!(started.elapsed().as_secs() < 2, "{unit}");
+        // The fastest of a few: whatever else the machine does only makes it slower.
+        let takes = |length: usize| {
+            let text = unit.repeat(length / unit.len());
+            let times = (0..3).map(|_| {
+                let started = Instant::now();
+                links::find(&text);
+                started.elapsed()
+            });
+            times.min().unwrap()
+        };
+        let (short, long) = (takes(SHORT), takes(SHORT * TIMES));
+        assert!(long < short * 24, "{unit}: {short:?}, then {long:?}");
     }
 }
 

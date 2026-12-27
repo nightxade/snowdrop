@@ -81,7 +81,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       is tested with a tone, never with a microphone.
       Missing: a video over the whole screen, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
-      Done: the plugins but Vim mode (`crates/plugins`), and the keys of Vim on a text (`crates/vim`).
+      Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`. Of Vim mode the pill in the
+      TUI layout and the list of keys in the settings wait for those.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the crates.

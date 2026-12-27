@@ -44,6 +44,7 @@ mod theatre;
 mod thumbs;
 mod toasts;
 mod viewer;
+mod vim;
 mod window;
 mod wrap;
 mod zoom;

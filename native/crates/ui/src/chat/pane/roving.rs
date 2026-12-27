@@ -507,7 +507,11 @@ impl Inner {
             Some(current) if self.rows.borrow().contains_key(&current) => {
                 self.go_to(&current, false);
             }
-            _ => {
+            current => {
+                // Nothing is drawn yet: the list only holds the focus until the message is.
+                if self.rows.borrow().is_empty() {
+                    self.wanted.replace(current);
+                }
                 self.list.set_focusable(true);
                 self.list.grab_focus();
             }

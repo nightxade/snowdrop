@@ -36,6 +36,12 @@ pub struct Behind {
 pub struct Handle(pub Rc<RefCell<Weak<Behind>>>);
 
 impl Handle {
+    /// A panel is over the chat.
+    pub fn is_cut_off(&self) -> bool {
+        let behind = self.0.borrow().upgrade();
+        behind.is_some_and(|behind| behind.is_cut_off())
+    }
+
     pub fn let_in(&self) {
         let behind = self.0.borrow().upgrade();
         if let Some(behind) = behind {
@@ -85,6 +91,10 @@ impl Behind {
         self.since
             .get()
             .is_some_and(|since| since.elapsed() < STRAY)
+    }
+
+    pub fn is_cut_off(&self) -> bool {
+        !self.root.can_focus()
     }
 
     /// The keyboard gets there again.

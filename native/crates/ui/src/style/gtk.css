@@ -102,6 +102,11 @@ textview > text > selection {
   background: var(--snowdrop-accent-soft);
 }
 
+/* The block is drawn over it. */
+textview.data-vim-normal > text > selection {
+  background: transparent;
+}
+
 text > placeholder {
   color: var(--snowdrop-text-faint);
 }

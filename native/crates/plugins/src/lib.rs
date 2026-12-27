@@ -9,6 +9,7 @@ pub use builtin::clear_urls::{clean_url, strip_tracking};
 pub use builtin::keyword_alerts::{find_keyword, keyword_spans};
 pub use builtin::message_tools::count;
 pub use builtin::note_badge::first_line;
+pub use builtin::vim_mode::{Shown, VimMode};
 pub use settings::{Kind, Own, Setting, Value};
 pub use slots::{Badge, Said, Slash, Slots, Tool, ToolKind, parse_slash};
 
@@ -18,11 +19,12 @@ use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
+use snowdrop_core::commands::Commands;
 use snowdrop_core::services::Stores;
 use snowdrop_core::services::inbox::News;
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{NewToast, ToastKind};
-use snowdrop_core::{Emitter, Subscription};
+use snowdrop_core::{Emitter, Runtime, Subscription};
 
 /// What a plugin holds while it runs. Dropping it takes back what the plugin did.
 pub type Running = Vec<Box<dyn Any>>;
@@ -52,14 +54,20 @@ pub struct Host {
     pub stores: Stores,
     /// What arrives.
     pub news: Emitter<News>,
+    pub commands: Commands,
+    pub runtime: Runtime,
     pub settings: Own,
 }
 
 impl Host {
     pub fn toast(&self, message: String) {
+        self.tell(ToastKind::Info, message);
+    }
+
+    pub fn tell(&self, kind: ToastKind, message: String) {
         let toast = NewToast {
             source: self.settings.plugin.to_owned(),
-            ..NewToast::new(ToastKind::Info, message)
+            ..NewToast::new(kind, message)
         };
         self.stores.ui.update(|ui| ui.push_toast(toast));
     }
@@ -73,6 +81,7 @@ pub static ALL: &[&Plugin] = &[
     &builtin::relative_timestamps::PLUGIN,
     &builtin::message_tools::PLUGIN,
     &builtin::note_badge::PLUGIN,
+    &builtin::vim_mode::PLUGIN,
 ];
 
 pub fn is_on(plugin: &Plugin, settings: &Settings) -> bool {
@@ -86,6 +95,8 @@ struct Inner {
     slots: Slots,
     stores: Stores,
     news: Emitter<News>,
+    commands: Commands,
+    runtime: Runtime,
     running: RefCell<HashMap<&'static str, Running>>,
 }
 
@@ -105,11 +116,20 @@ impl fmt::Debug for Plugins {
 
 impl Plugins {
     /// `is_safe`: none starts, so that one that breaks the app can be switched off.
-    pub fn start(slots: Slots, stores: &Stores, news: &Emitter<News>, is_safe: bool) -> Self {
+    pub fn start(
+        slots: Slots,
+        stores: &Stores,
+        news: &Emitter<News>,
+        commands: &Commands,
+        runtime: &Runtime,
+        is_safe: bool,
+    ) -> Self {
         let inner = Rc::new(Inner {
             slots: slots.clone(),
             stores: stores.clone(),
             news: news.clone(),
+            commands: commands.clone(),
+            runtime: runtime.clone(),
             running: RefCell::default(),
         });
         let watching = (!is_safe).then(|| {
@@ -148,6 +168,8 @@ impl Inner {
                     slots: self.slots.clone(),
                     stores: self.stores.clone(),
                     news: self.news.clone(),
+                    commands: self.commands.clone(),
+                    runtime: self.runtime.clone(),
                     settings: Own {
                         plugin: plugin.id,
                         all: plugin.settings,

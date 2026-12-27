@@ -4,10 +4,12 @@ use std::rc::Rc;
 
 use snowdrop_core::Emitter;
 use snowdrop_core::backend::OutgoingPreview;
+use snowdrop_core::commands::Commands;
 use snowdrop_core::records::Json;
 use snowdrop_core::services::Stores;
 use snowdrop_core::services::inbox::News;
 use snowdrop_core::services::send::{DraftPipeline, OutgoingDraft};
+use snowdrop_core::testing::TestRuntime;
 use snowdrop_core::testing::{contact, message};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::message::{Message, MessageKind};
@@ -34,8 +36,15 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    fn start_as(&self, is_safe: bool) -> Plugins {
+        let runtime = TestRuntime::starting_at(0).runtime;
+        let commands = Commands::new(runtime.clone());
+        let (slots, stores) = (self.slots.clone(), &self.stores);
+        Plugins::start(slots, stores, &self.news, &commands, &runtime, is_safe)
+    }
+
     fn start(&self) -> Plugins {
-        Plugins::start(self.slots.clone(), &self.stores, &self.news, false)
+        self.start_as(false)
     }
 
     fn switch(&self, plugin: &str, on: bool) {
@@ -120,7 +129,7 @@ fn a_plugin_runs_while_it_is_switched_on() {
 #[test]
 fn in_safe_mode_none_starts() {
     let f = fixture();
-    let plugins = Plugins::start(f.slots.clone(), &f.stores, &f.news, true);
+    let plugins = f.start_as(true);
     f.switch("keyword-alerts", true);
     assert!(ALL.iter().all(|plugin| !plugins.is_running(plugin.id)));
     assert!(f.slots.slash.is_empty() && f.slots.transforms.is_empty());

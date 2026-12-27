@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 snowdrop-plugins = { path = "../plugins" }
+snowdrop-vim = { path = "../vim" }
 futures-channel = { version = "0.3.34", features = ["sink"] }
 futures-executor = "0.3.34"
 futures-util = { version = "0.3.34", features = ["sink"] }

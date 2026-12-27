@@ -233,7 +233,7 @@ impl Inner {
             self.context.navigation.update(|n| *n = Navigation::Open);
         } else if focus.is_some() {
             if has_chat {
-                self.context.chat.focus_below();
+                self.context.go_on_writing();
             } else {
                 self.panes.child_focus(gtk::DirectionType::TabForward);
             }

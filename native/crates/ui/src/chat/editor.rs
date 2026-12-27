@@ -79,8 +79,8 @@ impl Editor {
             }
         });
         // Before the editor goes, or GTK gives the focus to whatever is next.
-        let chat = context.chat.clone();
-        let done = model.done.subscribe(move |()| chat.focus_below());
+        let with = context.clone();
+        let done = model.done.subscribe(move |()| with.go_on_writing());
         Self {
             root,
             id: message.id.clone(),

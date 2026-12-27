@@ -9,15 +9,19 @@ use gtk::{gdk, gio, glib};
 use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
 use snowdrop_core::backend::{Feature, OutgoingPoll};
+use snowdrop_core::commands::key_layer::{self, TextSelection, TextSurface};
 use snowdrop_core::stores::ui::Modal;
+use snowdrop_plugins::VimMode;
 use snowdrop_view::compose::{Around, Composer as Model, Escaped, Outcome, Phase};
 use snowdrop_view::menu::composer_menu;
 
+use super::mode::ModePill;
 use super::recorder::{Does, DraftBar, RecorderBar};
 use super::tray::Tray;
 
 use crate::chat::Here;
 use crate::chat::writing::{Field, LinkBar, Press};
+use crate::context::Context;
 use crate::emoji;
 use crate::icon::Shape;
 use crate::menu::{self, Menu, Side};
@@ -26,6 +30,7 @@ use crate::picking::{Pasted, Wanted, as_file, is_web_page, look_at, pasted};
 use crate::popover::At;
 use crate::stickers;
 use crate::style::Mark;
+use crate::vim::{self, Following};
 
 /// How much of the window's height the text takes before it scrolls.
 const TALLEST: f64 = 0.5;
@@ -38,8 +43,10 @@ const ANSWERS: Duration = Duration::from_secs(5);
 pub struct Composer {
     pub root: gtk::Box,
     inner: Rc<Inner>,
+    surface: Rc<dyn TextSurface>,
     _tray: Tray,
     _watching: Vec<Subscription>,
+    _vim: Following,
 }
 
 struct Inner {
@@ -53,6 +60,7 @@ struct Inner {
     stickers: gtk::Button,
     emoji: gtk::Button,
     typing: Typing,
+    mode: ModePill,
     /// The field with its buttons.
     line: gtk::Box,
     space: gtk::Box,
@@ -147,6 +155,13 @@ fn error_line() -> gtk::Label {
         .build()
 }
 
+fn column(class: &str) -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes([class])
+        .build()
+}
+
 /// A button beside the text.
 fn tool(shape: Shape, label: &str, class: &str) -> gtk::Button {
     let button = icon_button(shape, label, "composer-button");
@@ -163,10 +178,7 @@ impl Composer {
         let microphone = Rc::clone(&context.microphone);
         let model = Model::new(&context.app, here.chat.clone(), order, staging, microphone);
         let line = gtk::Box::builder().css_classes(["composer-field"]).build();
-        let space = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["composer-box"])
-            .build();
+        let space = column("composer-box");
         space.append(&line);
         let field = Rc::new(Field::new(context, &model.writing, &space, TALLEST));
         field.root.hook("composer-input");
@@ -174,15 +186,14 @@ impl Composer {
         let stickers = tool(Shape::Sticker, "Stickers", "composer-stickers");
         stickers.set_visible(context.app.app().can(Feature::Stickers));
         line.append(&field.root);
+        let pill = ModePill::new();
+        line.append(&pill.root);
         line.append(&stickers);
         line.append(&emoji);
         let more = tool(Shape::Ellipsis, "More options", "composer-more");
         line.append(&more);
         let reply = ReplyBar::new();
-        let shell = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["composer-shell"])
-            .build();
+        let shell = column("composer-shell");
         shell.append(&reply.root);
         let back = Rc::downgrade(&field);
         let preview = LinkBar::new(context, &model.link, move || {
@@ -215,6 +226,7 @@ impl Composer {
             stickers,
             emoji,
             typing,
+            mode: pill,
         });
         inner.listen();
         let this = Rc::downgrade(&inner);
@@ -247,11 +259,15 @@ impl Composer {
             marked.mark("link", *shown);
         });
         let voices = inner.follow_voice();
+        let surface: Rc<dyn TextSurface> = Rc::new(Surface(Rc::downgrade(&inner)));
+        let vim = inner.follow_vim(&surface);
         Self {
             root,
             inner,
+            surface,
             _tray: tray,
             _watching: [around, went, linked].into_iter().chain(voices).collect(),
+            _vim: vim,
         }
     }
 
@@ -306,6 +322,61 @@ impl Composer {
     pub fn field(&self) -> &gtk::Widget {
         self.inner.field.widget()
     }
+
+    pub fn is_composing(&self) -> bool {
+        self.inner.field.is_composing()
+    }
+
+    /// Its text, for what edits it by other keys.
+    pub fn surface(&self) -> Rc<dyn TextSurface> {
+        Rc::clone(&self.surface)
+    }
+}
+
+struct Surface(Weak<Inner>);
+
+impl TextSurface for Surface {
+    fn id(&self) -> String {
+        let id = self.0.upgrade().map(|this| this.here.chat.to_string());
+        id.unwrap_or_default()
+    }
+
+    fn read(&self) -> TextSelection {
+        let read = self.0.upgrade().map(|this| this.field.read());
+        read.unwrap_or_default()
+    }
+
+    fn write(&self, next: &TextSelection) {
+        if let Some(this) = self.0.upgrade() {
+            this.field.write(next);
+        }
+    }
+
+    fn submit(&self) {
+        if let Some(this) = self.0.upgrade() {
+            this.model.send();
+        }
+    }
+
+    fn escape(&self) -> key_layer::Escaped {
+        match self.0.upgrade().map(|this| this.model.leave()) {
+            Some(Escaped::Answer) => key_layer::Escaped::ReplyCancelled,
+            Some(Escaped::Read) => key_layer::Escaped::ChatRead,
+            Some(Escaped::Nothing) | None => key_layer::Escaped::Nothing,
+        }
+    }
+
+    fn copy(&self, text: &str) {
+        if let Some(this) = self.0.upgrade() {
+            this.field.widget().clipboard().set_text(text);
+        }
+    }
+
+    fn set_suggestions_enabled(&self, enabled: bool) {
+        if let Some(this) = self.0.upgrade() {
+            this.field.set_suggestions_enabled(enabled);
+        }
+    }
 }
 
 impl Inner {
@@ -315,6 +386,75 @@ impl Inner {
             Voice::Recorder(bar) => bar.focus(),
             Voice::Draft(bar) => bar.focus(),
         }
+    }
+
+    // Vim mode
+
+    fn follow_vim(self: &Rc<Self>, surface: &Rc<dyn TextSurface>) -> Following {
+        let context = &self.here.context;
+        let draws = |context: &Context| {
+            let (this, context) = (Rc::downgrade(self), context.clone());
+            move || {
+                if let Some(this) = this.upgrade() {
+                    this.draw_mode(vim::mode(&context).as_ref());
+                }
+            }
+        };
+        let tells = |tell: fn(&VimMode, &Rc<dyn TextSurface>)| {
+            let (context, surface) = (context.clone(), Rc::clone(surface));
+            move || {
+                if let Some(vim) = vim::mode(&context) {
+                    tell(&vim, &surface);
+                }
+            }
+        };
+        self.field.on_moved(draws(context));
+        self.field.on_composing(tells(VimMode::composing));
+        let field = self.field.widget();
+        let focus = gtk::EventControllerFocus::new();
+        let focused = tells(VimMode::focused);
+        focus.connect_enter(move |_| focused());
+        field.add_controller(focus);
+        // The field keeps clicks to itself, so this one only listens.
+        let clicks = gtk::EventControllerLegacy::new();
+        clicks.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let clicked = Rc::new(tells(VimMode::clicked));
+        clicks.connect_event(move |_, event| {
+            if event.event_type() == gdk::EventType::ButtonRelease {
+                // Once the field is done with it.
+                let clicked = Rc::clone(&clicked);
+                glib::idle_add_local_once(move || clicked());
+            }
+            glib::Propagation::Proceed
+        });
+        field.add_controller(clicks);
+        let (this, surface) = (Rc::downgrade(self), Rc::clone(surface));
+        vim::follow(context, move |vim| {
+            let Some(here) = this.upgrade() else {
+                return Vec::new();
+            };
+            if let Some(vim) = vim.filter(|_| here.field.widget().has_focus()) {
+                vim.focused(&surface);
+            }
+            here.draw_mode(vim);
+            let this = Weak::clone(&this);
+            let changed = vim.map(|vim| {
+                let shown = vim.clone();
+                vim.changed().subscribe(move |()| {
+                    if let Some(this) = this.upgrade() {
+                        this.draw_mode(Some(&shown));
+                    }
+                })
+            });
+            changed.into_iter().collect()
+        })
+    }
+
+    fn draw_mode(&self, vim: Option<&VimMode>) {
+        let shown = vim.and_then(|vim| vim.shown(self.here.chat.as_str()));
+        self.mode.draw(shown.as_ref(), self.field.widget());
+        let mode = shown.map(|shown| (shown.mode, shown.cursor));
+        self.field.draw_block(mode);
     }
 
     // Voice notes

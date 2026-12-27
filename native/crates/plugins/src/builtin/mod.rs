@@ -4,3 +4,4 @@ pub mod message_tools;
 pub mod note_badge;
 pub mod relative_timestamps;
 pub mod slash_basics;
+pub mod vim_mode;

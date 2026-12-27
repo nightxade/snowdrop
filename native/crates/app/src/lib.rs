@@ -221,13 +221,14 @@ impl Snowdrop {
             kind,
         }
         .services(&slots, desktop);
-        let plugins = Plugins::start(slots, &stores, services.sync.news(), is_safe);
+        let commands = Commands::new(runtime.clone());
+        let added = add_core_commands(&commands, &stores, &spaces, services.sync.reads(), kind);
+        debug_assert!(added.is_ok(), "a command is there twice");
+        let news = services.sync.news();
+        let plugins = Plugins::start(slots, &stores, news, &commands, &runtime, is_safe);
         services.add_steps(after_connect);
         let last_input = Rc::default();
         let watching = services.watch(&last_input);
-        let commands = Commands::new(runtime);
-        let added = add_core_commands(&commands, &stores, &spaces, services.sync.reads(), kind);
-        debug_assert!(added.is_ok(), "a command is there twice");
         Ok(Self {
             stores,
             spaces,

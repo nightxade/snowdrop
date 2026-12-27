@@ -3417,6 +3417,7 @@ dependencies = [
  "serde_json",
  "snowdrop-core",
  "snowdrop-domain",
+ "snowdrop-vim",
  "url",
 ]
 
@@ -3510,6 +3511,7 @@ dependencies = [
  "snowdrop-plugins",
  "snowdrop-theme",
  "snowdrop-view",
+ "snowdrop-vim",
  "tempfile",
 ]
 

@@ -2,6 +2,7 @@
 
 mod composer;
 mod levels;
+mod mode;
 mod recorder;
 mod request;
 mod tray;
@@ -131,7 +132,7 @@ impl Inner {
                     _ => false,
                 };
                 if !same {
-                    self.focus();
+                    self.here.context.go_on_writing();
                 }
             }
             Some(Held::Composer) => self.here.rows.focus_list(),
