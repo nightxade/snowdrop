@@ -10,6 +10,8 @@ use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_view::dialog::{PollVotes, Votes};
 
 use super::details::{column, person, says};
+use snowdrop_view::Portraits;
+
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
@@ -59,13 +61,13 @@ impl PollDetails {
         }
         body.append(&says("poll-asked", &now.question));
         for option in &now.options {
-            body.append(&chosen(option));
+            body.append(&chosen(&self.context.portraits, option));
         }
         self.frame.show_footer(now.can_end);
     }
 }
 
-fn chosen(option: &Votes) -> gtk::Box {
+fn chosen(portraits: &Portraits, option: &Votes) -> gtk::Box {
     let text = says("poll-voted-for", &option.text);
     text.set_hexpand(true);
     let heading = gtk::Box::builder().css_classes(["poll-heading"]).build();
@@ -94,7 +96,7 @@ fn chosen(option: &Votes) -> gtk::Box {
     let voters = column("people");
     voters.set_accessible_role(gtk::AccessibleRole::List);
     for voter in &option.voters {
-        let row = person(voter);
+        let row = person(portraits, voter);
         row.set_accessible_role(gtk::AccessibleRole::ListItem);
         voters.append(&row);
     }

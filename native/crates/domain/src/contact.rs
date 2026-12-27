@@ -1,5 +1,7 @@
 //! A person.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::ContactId;
@@ -33,7 +35,7 @@ pub struct Contact {
     pub color: String,
     /// A picture already held (a photo just set). Others are fetched by [`crate::avatar::AvatarRef`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub avatar_url: Option<String>,
+    pub avatar_url: Option<Arc<str>>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub has_avatar: bool,
     /// Changes when the photo may have changed, so a shown one is fetched again.

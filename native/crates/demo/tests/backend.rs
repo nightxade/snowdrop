@@ -18,6 +18,7 @@ use snowdrop_core::backend::{
 use snowdrop_core::testing::TestRuntime;
 use snowdrop_core::{Error, ErrorKind, Outcome, Result, Subscription};
 use snowdrop_demo::{DemoBackend, Options};
+use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::conversation::{Conversation, GroupPermission};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, StickerContent};
@@ -963,6 +964,28 @@ fn linking_again_waits_for_a_phone() {
     drop(task);
     f.time.settle();
     assert!(!f.demo.scan_code(true));
+}
+
+#[test]
+fn people_and_groups_can_have_pictures() {
+    assert!(!Fixture::new().demo.features().has(Feature::Avatars));
+    let mut f = Fixture::with(Options {
+        faces: true,
+        ..Options::default()
+    });
+    assert!(f.demo.features().has(Feature::Avatars));
+    let person = |f: &Fixture, key: &str| f.demo.world(|w| w.people[key].clone());
+    let group = AvatarRef::Group(f.chat("books"));
+    let [ines, annika] = ["ines", "annika"].map(|key| AvatarRef::Contact(person(&f, key)));
+    for (who, has) in [(&group, true), (&ines, true), (&annika, false)] {
+        assert_eq!(f.demo.known_avatar(who), None);
+        let asked = who.clone();
+        let answer = f.ask(|d| async move { d.avatar(&asked).await }).unwrap();
+        assert_eq!(answer.is_some(), has);
+        assert_eq!(f.demo.known_avatar(who), Some(answer));
+    }
+    let has = |f: &Fixture, key: &str| f.demo.world(|w| w.contacts[&w.people[key]].has_avatar);
+    assert!(has(&f, "ines") && !has(&f, "annika"));
 }
 
 #[test]

@@ -193,13 +193,14 @@ fn people(look: &Look<'_>, group: &Conversation, order: &TitleOrder) -> Vec<Line
     let (admins, members): (Vec<_>, Vec<_>) = people
         .iter()
         .partition(|person| admins.contains(&person.id));
-    let rows = |people: Vec<&Rc<Contact>>| people.into_iter().map(|p| member(group, p)).collect();
+    let rows =
+        |people: Vec<&Rc<Contact>>| people.into_iter().map(|p| member(look, group, p)).collect();
     section("Admins", rows(admins))
         .chain(section("Members", rows(members)))
         .collect()
 }
 
-fn member(group: &Conversation, contact: &Contact) -> Member {
+fn member(look: &Look<'_>, group: &Conversation, contact: &Contact) -> Member {
     let label = group
         .member_labels
         .as_ref()
@@ -211,7 +212,7 @@ fn member(group: &Conversation, contact: &Contact) -> Member {
     Member {
         id: contact.id.clone(),
         name: contact.name.clone(),
-        face: Face::of_person(contact),
+        face: Face::of_person(look, contact, Some(&group.id)),
         is_self: contact.is_self,
         label: label.filter(|label| !label.is_empty()),
         about: contact.about.clone().filter(|about| !about.is_empty()),
@@ -246,7 +247,7 @@ fn pending(
     Pending {
         id: id.clone(),
         answers: answers.collect(),
-        face: Face::of_person(&contact),
+        face: Face::of_person(look, &contact, Some(&group.id)),
         name: contact.name.clone(),
     }
 }

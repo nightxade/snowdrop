@@ -8,13 +8,14 @@ use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::stores::ui::Place;
 use snowdrop_domain::{ConversationId, MessageId};
-use snowdrop_view::{Found, Listing, Results, What};
+use snowdrop_view::{Found, Listing, Portraits, Results, What};
 
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{Avatar, color_class, line, name, row, set_expanded};
+use crate::parts::{color_class, line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::prose::Prose;
 use crate::style::Mark;
@@ -62,6 +63,7 @@ struct List {
     nothing: gtk::Box,
     scroller: gtk::ScrolledWindow,
     rows: RefCell<Keyed<MessageId, Row>>,
+    portraits: Portraits,
     on_open: OnOpen,
     /// The first of them got the focus, which nothing else in here could have.
     begun: Cell<bool>,
@@ -104,6 +106,7 @@ pub fn open(context: &Context, what: What, from: &gtk::Button) {
     };
     let tallest = (TALLEST * scale).min(f64::from(window.height()) * PART);
     let list = Rc::new(List::new(
+        &context.portraits,
         &root,
         &words,
         results,
@@ -168,6 +171,7 @@ pub fn coming(class: &str) -> gtk::Box {
 
 impl List {
     fn new(
+        portraits: &Portraits,
         root: &gtk::Box,
         words: &Words,
         results: Results,
@@ -227,6 +231,7 @@ impl List {
             nothing,
             scroller: list,
             rows: RefCell::new(Keyed::new(rows)),
+            portraits: portraits.clone(),
             on_open,
             begun: Cell::default(),
         };
@@ -253,7 +258,7 @@ impl List {
             Listing::Here(found) if found.is_empty() => self.nothing.upcast_ref(),
             Listing::Here(found) => {
                 let models = found.iter().map(|found| (found.id.clone(), found));
-                let make = |found: &Found| Row::new(found, &self.on_open);
+                let make = |found: &Found| Row::new(&self.portraits, found, &self.on_open);
                 self.rows.borrow_mut().show(models, make);
                 self.scroller.upcast_ref()
             }
@@ -290,9 +295,9 @@ impl Row {
         self.root.is_focus()
     }
 
-    pub fn new(found: &Found, on_open: &OnOpen) -> Self {
+    pub fn new(portraits: &Portraits, found: &Found, on_open: &OnOpen) -> Self {
         let context = line("found-context");
-        let avatar = Avatar::new(32);
+        let avatar = Avatar::new(portraits, 32);
         avatar.root.set_valign(gtk::Align::Start);
         let author = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -343,7 +348,10 @@ impl Drawn<Found> for Row {
         self.context.set_visible(found.context.is_some());
         self.context
             .set_text(found.context.as_deref().unwrap_or_default());
-        self.avatar.draw(&found.face);
+        self.avatar.root.set_visible(found.face.is_some());
+        if let Some(face) = &found.face {
+            self.avatar.draw(face);
+        }
         self.name.set_text(&found.name);
         self.name
             .set_css_classes(&["found-name", &color_class(&found.color)]);

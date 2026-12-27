@@ -10,11 +10,12 @@ use gtk::accessible::{Relation, State};
 use gtk::pango::{AttrColor, AttrInt, AttrList, Underline, Weight};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use snowdrop_view::Face;
+use snowdrop_view::{Face, Portraits};
 
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Avatar, line, name};
+use crate::parts::{line, name};
 use crate::style::Mark;
 
 /// The most the list takes, in px and as a part of the window.
@@ -235,7 +236,7 @@ impl Inner {
             .build();
         let view = gtk::ListView::builder()
             .model(&selection)
-            .factory(&factory(this))
+            .factory(&factory(&context.portraits, this))
             .css_classes(["palette-list"])
             // The keyboard stays in the field.
             .focusable(false)
@@ -458,7 +459,7 @@ struct Drawn {
 }
 
 impl Drawn {
-    fn new() -> Self {
+    fn new(portraits: &Portraits) -> Self {
         let heading = gtk::Label::builder()
             .css_classes(["palette-heading"])
             .xalign(0.0)
@@ -471,7 +472,7 @@ impl Drawn {
         let check = Icon::new(Shape::Check, 12);
         check.set_hexpand(true);
         tick.append(&check);
-        let avatar = Avatar::new(24);
+        let avatar = Avatar::new(portraits, 24);
         let title = line("title");
         let about = gtk::Label::builder()
             .css_classes(["meta"])
@@ -565,17 +566,18 @@ impl Drawn {
     }
 }
 
-fn factory(palette: &Weak<Inner>) -> gtk::SignalListItemFactory {
+fn factory(portraits: &Portraits, palette: &Weak<Inner>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     let drawn: Rc<RefCell<HashMap<gtk::ListItem, Rc<Drawn>>>> = Rc::default();
     let palette = palette.clone();
     let with = palette.clone();
     let all = Rc::clone(&drawn);
+    let portraits = portraits.clone();
     factory.connect_setup(move |_, slot| {
         let Some(slot) = slot.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let made = Rc::new(Drawn::new());
+        let made = Rc::new(Drawn::new(&portraits));
         slot.set_child(Some(&made.root));
         listen_to(&made, &with);
         let (palette, of) = (with.clone(), Rc::downgrade(&made));
@@ -656,6 +658,7 @@ mod tests {
                     initials: String::new(),
                     color: String::new(),
                     shape: snowdrop_view::Shape::Circle,
+                    portrait: None,
                 },
                 ticked: false,
             }),

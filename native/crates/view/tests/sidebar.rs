@@ -52,6 +52,7 @@ fn row(row: &ChatRow) -> Value {
         initials,
         color,
         shape,
+        ..
     } = &row.face;
     let shape = match shape {
         Shape::Circle => "circle",

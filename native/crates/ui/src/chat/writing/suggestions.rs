@@ -10,8 +10,11 @@ use snowdrop_core::stores::custom_emoji::image_of;
 use snowdrop_pictures::Room;
 use snowdrop_view::compose::{Kind, Offered, Suggestion, Writing};
 
+use snowdrop_view::Portraits;
+
+use crate::avatar::Avatar;
 use crate::context::Context;
-use crate::parts::{Avatar, line};
+use crate::parts::line;
 use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
 
@@ -137,7 +140,7 @@ impl Suggestions {
         }
         let mut pictures = Vec::new();
         for (at, item) in offered.items.iter().enumerate() {
-            let (row, picture) = row(item);
+            let (row, picture) = row(&self.context.portraits, item);
             pictures.extend(picture);
             self.follow_pointer(&row, at);
             self.list.append(&row);
@@ -242,7 +245,7 @@ fn mark_active(list: &gtk::Box, active: usize) {
 }
 
 /// With the picture in it, which is drawn for as long as it is kept.
-fn row(item: &Suggestion) -> (gtk::Box, Option<Picture>) {
+fn row(portraits: &Portraits, item: &Suggestion) -> (gtk::Box, Option<Picture>) {
     let row = gtk::Box::builder()
         .css_classes(["suggestion", "line"])
         .accessible_role(gtk::AccessibleRole::Option)
@@ -261,7 +264,7 @@ fn row(item: &Suggestion) -> (gtk::Box, Option<Picture>) {
             label,
             ..
         } => {
-            let avatar = Avatar::new(24);
+            let avatar = Avatar::new(portraits, 24);
             avatar.draw(face);
             row.append(&avatar.root);
             row.append(&text("primary", name));

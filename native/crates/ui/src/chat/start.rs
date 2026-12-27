@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 
 use gtk::prelude::*;
-use snowdrop_view::{Intro, Start};
+use snowdrop_view::{Intro, Portraits, Start};
 
+use crate::avatar::Avatar;
 use crate::icon::{Icon, Shape};
-use crate::parts::Avatar;
 use crate::style::Mark;
 
 /// How wide the lines of the placeholders are, in fiftieths of the row.
@@ -15,16 +15,18 @@ const WHOLE: i32 = 50;
 
 pub struct Top {
     pub root: gtk::Box,
+    portraits: Portraits,
     shown: RefCell<Option<Start>>,
 }
 
 impl Top {
-    pub fn new() -> Self {
+    pub fn new(portraits: &Portraits) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
         Self {
             root,
+            portraits: portraits.clone(),
             shown: RefCell::default(),
         }
     }
@@ -38,16 +40,13 @@ impl Top {
         }
         self.root.append(&match start {
             Start::Loading(rows) => skeleton(*rows),
-            Start::Intro(intro) => introduction(intro),
+            Start::Intro(intro) => introduction(&self.portraits, intro),
         });
         self.shown.replace(Some(start.clone()));
     }
 }
 
-fn introduction(intro: &Intro) -> gtk::Box {
-    let avatar = Avatar::new(80);
-    avatar.draw(&intro.face);
-    avatar.root.set_halign(gtk::Align::Start);
+fn introduction(portraits: &Portraits, intro: &Intro) -> gtk::Box {
     let title = said("intro-title", &intro.title);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     let root = gtk::Box::builder()
@@ -55,7 +54,12 @@ fn introduction(intro: &Intro) -> gtk::Box {
         .css_classes(["intro"])
         .build();
     root.hook("conversation-intro");
-    root.append(&avatar.root);
+    if let Some(face) = &intro.face {
+        let avatar = Avatar::revealing(portraits, 80);
+        avatar.draw(face);
+        avatar.root.set_halign(gtk::Align::Start);
+        root.append(&avatar.root);
+    }
     root.append(&title);
     root.append(&said("intro-text", &intro.text));
     if let Some(safety) = intro.safety {

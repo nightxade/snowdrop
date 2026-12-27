@@ -31,9 +31,11 @@
 .no-hue { --hue: var(--snowdrop-text-strong); }
 
 .icon-12 { min-width: 12px; min-height: 12px; }
+.icon-13 { min-width: 13px; min-height: 13px; }
 .icon-14 { min-width: 14px; min-height: 14px; }
 .icon-16 { min-width: 16px; min-height: 16px; }
 .icon-18 { min-width: 18px; min-height: 18px; }
+.icon-19 { min-width: 19px; min-height: 19px; }
 .icon-20 { min-width: 20px; min-height: 20px; }
 .icon-22 { min-width: 22px; min-height: 22px; }
 .icon-26 { min-width: 26px; min-height: 26px; }
@@ -77,6 +79,31 @@
   font-weight: var(--snowdrop-font-weight-semibold);
   letter-spacing: 0.01em;
   line-height: 1;
+}
+
+.avatar .image {
+  opacity: 0;
+  transition: opacity var(--snowdrop-duration-fast) ease-out;
+}
+
+.avatar .image[data-shown] {
+  opacity: 1;
+}
+
+/* Over a stranger's initials: it shows their picture. */
+.avatar-veil {
+  border-radius: var(--snowdrop-radius-full);
+  background: color-mix(in srgb, #000 48%, transparent);
+  color: #fff;
+}
+
+.avatar-veil:hover {
+  background: color-mix(in srgb, #000 34%, transparent);
+}
+
+.avatar-veil:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: -2px;
 }
 
 .avatar-16 { min-width: 16px; min-height: 16px; font-size: 6.4px; }

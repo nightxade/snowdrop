@@ -10,10 +10,11 @@ use snowdrop_view::menu::Item;
 use snowdrop_view::{Details, Setting, ask_for_trust};
 
 use super::header::verified_badge;
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::controls::Variant;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Avatar, line, name, row, set_expanded};
+use crate::parts::{line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::style::Mark;
 use crate::wrap::wrapping;
@@ -124,7 +125,7 @@ impl About {
     }
 
     fn fill(&self, now: &Details) {
-        let avatar = Avatar::new(48);
+        let avatar = Avatar::new(&self.context.portraits, 48);
         avatar.draw(&now.face);
         let title = line("about-title");
         title.set_text(&now.title);

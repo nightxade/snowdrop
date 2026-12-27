@@ -3,10 +3,9 @@
 use std::fmt;
 
 use snowdrop_core::stores::session::{HistoryImport, Session};
-use snowdrop_domain::color::initials_for;
 use snowdrop_domain::conversation::ConnectionStatus;
 
-use crate::face::{Face, Shape};
+use crate::face::Face;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Account {
@@ -46,13 +45,7 @@ impl Account {
             (ConnectionStatus::Error, _) => "Connection problem".to_owned(),
         };
         Self {
-            face: Face {
-                initials: initials_for(name),
-                color: me
-                    .map_or("var(--snowdrop-avatar-1)", |me| &me.color)
-                    .to_owned(),
-                shape: Shape::Circle,
-            },
+            face: Face::of_user(me),
             name: name.to_owned(),
             status,
             line,

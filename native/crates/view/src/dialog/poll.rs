@@ -54,7 +54,7 @@ impl PollVotes {
             let count = option.voter_ids.len();
             let voters = option.voter_ids.iter().map(|id| {
                 // The face stays the user's own; only the name is "You".
-                let mut voter = person(&look, id, String::new());
+                let mut voter = person(&look, chat, id, String::new());
                 if me == Some(*id) {
                     "You".clone_into(&mut voter.name);
                 }

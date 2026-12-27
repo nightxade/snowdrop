@@ -3514,6 +3514,7 @@ dependencies = [
  "snowdrop-core",
  "snowdrop-domain",
  "snowdrop-history",
+ "snowdrop-theme",
 ]
 
 [[package]]

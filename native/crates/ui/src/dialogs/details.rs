@@ -9,9 +9,12 @@ use snowdrop_core::Timer;
 use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_view::dialog::{Details, Person};
 
+use snowdrop_view::Portraits;
+
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::modal::{Dialog, Frame, Size};
-use crate::parts::{Avatar, line};
+use crate::parts::line;
 
 /// How often it looks again how long the message still has.
 const TICK: Duration = Duration::from_secs(60);
@@ -57,6 +60,7 @@ impl MessageDetails {
 
     fn draw(&self, details: &Details) {
         let body = &self.frame.body;
+        let portraits = &self.context.portraits;
         while let Some(part) = body.first_child() {
             body.remove(&part);
         }
@@ -69,7 +73,10 @@ impl MessageDetails {
         }
         body.append(&facts);
         for (title, people) in &details.people {
-            body.append(&group(title, people.iter().map(person)));
+            body.append(&group(
+                title,
+                people.iter().map(|who| person(portraits, who)),
+            ));
         }
         if !details.files.is_empty() {
             let files = details.files.iter();
@@ -135,9 +142,7 @@ fn group(title: &str, rows: impl Iterator<Item = gtk::Box>) -> gtk::Box {
     group
 }
 
-pub(super) fn person(person: &Person) -> gtk::Box {
-    let face = Avatar::new(32);
-    face.draw(&person.face);
+pub(super) fn person(portraits: &Portraits, person: &Person) -> gtk::Box {
     let name = line("person-name");
     name.set_text(&person.name);
     name.set_tooltip_text(Some(&person.name));
@@ -148,7 +153,11 @@ pub(super) fn person(person: &Person) -> gtk::Box {
         who.append(&says("detail", &person.when));
     }
     let row = gtk::Box::builder().css_classes(["person"]).build();
-    row.append(&face.root);
+    if let Some(face) = &person.face {
+        let avatar = Avatar::new(portraits, 32);
+        avatar.draw(face);
+        row.append(&avatar.root);
+    }
     row.append(&who);
     row
 }

@@ -24,6 +24,7 @@ mod overview;
 mod pills;
 mod playing;
 mod poll;
+mod portraits;
 mod preview;
 mod profile;
 mod rail;
@@ -41,7 +42,7 @@ mod walk;
 pub use account::Account;
 pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, quick_delete};
-pub use face::{Face, Shape};
+pub use face::{Face, Portrait, Shape};
 pub use files::{
     ANSWER_WITHIN, Attached, EmojiPictures, EmojiText, Failure, File, FileSays, FileState, Files,
     Frame, Offer, OnceGone, Sticker, StickerPicture, StickerState, Viewer, Viewing, Written,
@@ -59,6 +60,7 @@ pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};
 pub use playing::{player_time, spoken_time};
 pub use poll::{Answers, Poll, PollOption};
+pub use portraits::{Glimpse, Portraits};
 pub use preview::{Preview, PreviewPicture};
 pub use profile::{Profile, ask_for_trust_in};
 pub use rail::{FolderTile, Marks, Rail, SpaceTile, Tile};

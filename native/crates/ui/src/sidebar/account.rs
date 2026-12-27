@@ -8,14 +8,15 @@ use snowdrop_view::Account;
 use snowdrop_view::menu::account_menu;
 
 use super::header::with_keys;
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::menu::{self, Menu, Side};
-use crate::parts::{Avatar, icon_button, line, name, set_label};
+use crate::parts::{icon_button, line, name, set_label};
 use crate::style::Mark;
 
 pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
-    let avatar = Avatar::new(32);
+    let avatar = Avatar::new(&context.portraits, 32);
     let own_name = line("name");
     let subtitle = line("subtitle");
     let progress = gtk::ProgressBar::builder()

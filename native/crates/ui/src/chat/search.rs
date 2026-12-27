@@ -11,7 +11,7 @@ use snowdrop_core::stores::session::{HistoryImport, Session};
 use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::{ConversationId, MessageId};
-use snowdrop_view::{Found, Search, Searched};
+use snowdrop_view::{Found, Portraits, Search, Searched};
 
 use super::found::{OnOpen, Row, centred, column, coming};
 use crate::context::Context;
@@ -184,6 +184,7 @@ struct Panel {
     count: gtk::Label,
     list: gtk::Box,
     rows: RefCell<Keyed<MessageId, Row>>,
+    portraits: Portraits,
     on_open: OnOpen,
     watching: RefCell<Vec<Subscription>>,
 }
@@ -267,6 +268,7 @@ impl Panel {
             count,
             rows: RefCell::new(Keyed::new(list.clone())),
             list,
+            portraits: context.portraits.clone(),
             on_open,
             watching: RefCell::default(),
         });
@@ -420,7 +422,7 @@ impl Panel {
             around.find(|id| is_there(id)).cloned()
         });
         let models = found.iter().map(|found| (found.id.clone(), found));
-        let make = |found: &Found| Row::new(found, &self.on_open);
+        let make = |found: &Found| Row::new(&self.portraits, found, &self.on_open);
         self.rows.borrow_mut().show(models, make);
         self.pages.set_visible_child(page);
         if let Some(heir) = heir {

@@ -409,11 +409,7 @@
   gap: var(--snowdrop-space-2);
 }
 
-.quote-dot {
-  min-width: 16px;
-  min-height: 16px;
-  border-radius: 99px;
-  background: var(--hue);
+.quote-button .avatar {
   opacity: 0.85;
 }
 

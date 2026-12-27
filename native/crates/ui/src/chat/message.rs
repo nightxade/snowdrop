@@ -20,8 +20,9 @@ use super::preview::PreviewCard;
 use super::reactions::Reactions;
 use super::sticker::StickerCard;
 use super::text::{After, Text, edited_tag, pending_mark};
+use crate::avatar::Avatar;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Avatar, color_class, name};
+use crate::parts::{color_class, name};
 use crate::popover::At;
 use crate::profile;
 use crate::style::Mark;
@@ -54,8 +55,8 @@ pub struct Message {
 
 struct Author {
     called: String,
-    looks: Face,
-    face: gtk::Button,
+    looks: Option<Face>,
+    face: Option<gtk::Button>,
     name: gtk::Button,
 }
 
@@ -150,7 +151,9 @@ impl Message {
 
         if now.opens {
             let (face, name) = self.author_of(&now);
-            self.gutter.append(&face);
+            if let Some(face) = &face {
+                self.gutter.append(face);
+            }
             self.body.append(&header(&now, &name));
         } else {
             let time = time(&now.clock, &now.sent, "gutter");
@@ -271,10 +274,6 @@ impl Message {
     // The message it answers
 
     fn quote(&self, quote: &Quoted) -> gtk::Box {
-        let dot = gtk::Box::builder()
-            .css_classes(["quote-dot", &color_class(&quote.dot)])
-            .valign(gtk::Align::Center)
-            .build();
         let who = gtk::Label::builder()
             .css_classes(["quote-name", &color_class(&quote.color)])
             .label(&quote.name)
@@ -287,7 +286,11 @@ impl Message {
             .build();
         words.mark("italic", !matches!(quote.snippet, Snippet::Text(_)));
         let line = gtk::Box::builder().css_classes(["line"]).build();
-        line.append(&dot);
+        if let Some(face) = &quote.face {
+            let avatar = Avatar::new(&self.here.context.portraits, 16);
+            avatar.draw(face);
+            line.append(&avatar.root);
+        }
         line.append(&who);
         match &quote.snippet {
             Snippet::Sticker(Some(emoji)) => line.append(&gtk::Label::new(Some(emoji))),
@@ -305,14 +308,17 @@ impl Message {
         let (rows, target) = (Rc::clone(&self.here.rows), quote.target.clone());
         button.connect_clicked(move |_| rows.reveal(&target));
 
-        let connector = gtk::Box::builder()
-            .css_classes(["quote-connector"])
-            .halign(gtk::Align::End)
-            .valign(gtk::Align::End)
-            .hexpand(true)
-            .build();
         let before = gutter("gutter");
-        before.append(&connector);
+        // It leads from the picture beside the answer: without one it would point at nothing.
+        if quote.face.is_some() {
+            let connector = gtk::Box::builder()
+                .css_classes(["quote-connector"])
+                .halign(gtk::Align::End)
+                .valign(gtk::Align::End)
+                .hexpand(true)
+                .build();
+            before.append(&connector);
+        }
         let root = gtk::Box::builder().css_classes(["quote"]).build();
         root.hook("message-quote");
         root.append(&before);
@@ -328,7 +334,7 @@ impl Message {
         is_there.then_some(focus)
     }
 
-    fn author_of(&self, now: &MessageRow) -> (gtk::Button, gtk::Button) {
+    fn author_of(&self, now: &MessageRow) -> (Option<gtk::Button>, gtk::Button) {
         let mut author = self.author.borrow_mut();
         let is_same = |author: &&mut Author| author.called == now.name && author.looks == now.face;
         if let Some(author) = author.as_mut().filter(is_same) {
@@ -338,17 +344,20 @@ impl Message {
             }
             return (author.face.clone(), author.name.clone());
         }
-        let avatar = Avatar::new(32);
-        avatar.draw(&now.face);
-        let face = gtk::Button::builder()
-            .css_classes(["avatar-button"])
-            .child(&avatar.root)
-            .focusable(false)
-            .valign(gtk::Align::Start)
-            .halign(gtk::Align::End)
-            .hexpand(true)
-            .build();
-        name(&face, &format!("{}'s profile", now.name));
+        let face = now.face.as_ref().map(|looks| {
+            let avatar = Avatar::new(&self.here.context.portraits, 32);
+            avatar.draw(looks);
+            let face = gtk::Button::builder()
+                .css_classes(["avatar-button"])
+                .child(&avatar.root)
+                .focusable(false)
+                .valign(gtk::Align::Start)
+                .halign(gtk::Align::End)
+                .hexpand(true)
+                .build();
+            name(&face, &format!("{}'s profile", now.name));
+            face
+        });
         let says = gtk::Label::builder()
             .css_classes(["message-name-text"])
             .label(&now.name)
@@ -363,7 +372,7 @@ impl Message {
             .build();
         name(&called, &now.name);
         called.hook("message-author");
-        for button in [&face, &called] {
+        for button in face.iter().chain([&called]) {
             let (here, who) = (self.here.clone(), now.author.clone());
             button.connect_clicked(move |button| {
                 show_author(&here, &who, button, At::Beside);

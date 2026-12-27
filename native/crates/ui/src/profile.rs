@@ -9,10 +9,11 @@ use snowdrop_core::Subscription;
 use snowdrop_domain::{ContactId, ConversationId};
 use snowdrop_view::{Profile, ask_for_trust_in};
 
+use crate::avatar::Avatar;
 use crate::chat::verified_badge;
 use crate::context::Context;
 use crate::controls::Variant;
-use crate::parts::{Avatar, color_class, holds_focus, line, name, row, set_expanded};
+use crate::parts::{color_class, holds_focus, line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::style::Mark;
 
@@ -104,7 +105,7 @@ fn text(says: &str, class: &str) -> gtk::Label {
 }
 
 impl Card {
-    fn watch(self: &Rc<Self>) -> [Subscription; 3] {
+    fn watch(self: &Rc<Self>) -> [Subscription; 4] {
         let stores = &self.context.app.stores;
         let redraw = || {
             let this = Rc::clone(self);
@@ -113,6 +114,8 @@ impl Card {
         [
             stores.conversations.subscribe(redraw()),
             stores.contacts.subscribe(redraw()),
+            // A request that is accepted.
+            stores.local.subscribe(redraw()),
             stores.identities.subscribe(redraw()),
         ]
     }
@@ -128,7 +131,7 @@ impl Card {
                 part.remove(&before);
             }
         }
-        self.top.append(&Self::who_it_is(&now));
+        self.top.append(&self.who_it_is(&now));
         self.tell(&now);
         self.shown.replace(Some(now));
         if had_focus {
@@ -136,8 +139,8 @@ impl Card {
         }
     }
 
-    fn who_it_is(now: &Profile) -> gtk::Box {
-        let avatar = Avatar::new(48);
+    fn who_it_is(&self, now: &Profile) -> gtk::Box {
+        let avatar = Avatar::revealing(&self.context.portraits, 48);
         avatar.draw(&now.face);
         avatar.root.set_valign(gtk::Align::Center);
         let called = row(&[text(&now.name, "profile-name").upcast_ref()]);

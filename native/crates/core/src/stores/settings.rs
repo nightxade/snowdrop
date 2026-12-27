@@ -327,6 +327,11 @@ fn is_hex_colour(text: &str) -> bool {
 }
 
 impl Appearance {
+    /// Whether the messages show who wrote them with a picture. A terminal's look has no room.
+    pub fn has_pictures_in_chats(&self) -> bool {
+        self.show_avatars && self.shell != Shell::Tui
+    }
+
     /// Field by field. The theme id is checked for its syntax only: which themes there are is
     /// the caller's business.
     pub fn parse(a: &Json) -> Self {

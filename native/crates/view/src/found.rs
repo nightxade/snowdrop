@@ -8,14 +8,13 @@ use snowdrop_app::Snowdrop;
 use snowdrop_core::stores::messages::{Messages, Window};
 use snowdrop_core::stores::ui::Place;
 use snowdrop_core::{Emitter, Subscription, Task};
-use snowdrop_domain::color::initials_for;
 use snowdrop_domain::ids::ConversationKind;
 use snowdrop_domain::poll::{POLL_EMOJI, poll_preview_text};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
 use crate::body::{Body, Drawing};
-use crate::face::{Face, Shape};
+use crate::face::Face;
 use crate::look::Look;
 use crate::message::clock_of;
 
@@ -41,7 +40,8 @@ pub struct Found {
     pub name: String,
     /// A CSS colour, for the name.
     pub color: String,
-    pub face: Face,
+    /// None if the user wants no pictures in chats.
+    pub face: Option<Face>,
     pub time: String,
     pub body: Body,
 }
@@ -96,11 +96,7 @@ impl Found {
             chat: message.conversation_id.clone(),
             context,
             place,
-            face: Face {
-                initials: initials_for(&name),
-                color: color("var(--snowdrop-avatar-1)"),
-                shape: Shape::Circle,
-            },
+            face: Face::in_chat(look, &message.author_id, &message.conversation_id),
             name,
             color: color("var(--snowdrop-text-strong)"),
             time: dates.message(message.sent_at, look.now, clock_of(look)),

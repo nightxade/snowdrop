@@ -1,6 +1,7 @@
 //! A chat: what the backend says about it, and what this device keeps about it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -57,7 +58,7 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub avatar_url: Option<String>,
+    pub avatar_url: Option<Arc<str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_version: Option<i64>,
     pub member_ids: Vec<ContactId>,

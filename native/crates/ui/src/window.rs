@@ -15,7 +15,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
-use snowdrop_view::{Files, Overview, Voices};
+use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
@@ -100,6 +100,7 @@ impl Window {
             members: MembersHandle::default(),
             side: Store::default(),
             viewer: viewer::Handle::default(),
+            portraits: Portraits::new(app),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
             microphone: Rc::new(Recorder(match options.sound {
                 Output::Speakers => Input::Microphone,

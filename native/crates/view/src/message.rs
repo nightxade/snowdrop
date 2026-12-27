@@ -6,8 +6,7 @@ use snowdrop_core::stores::messages::Window;
 use snowdrop_core::stores::privacy::effective_privacy;
 use snowdrop_core::stores::ui::EditSession;
 use snowdrop_domain::attachments::describe_quoted;
-use snowdrop_domain::color::initials_for;
-use snowdrop_domain::ids::{ContactId, MessageId, Millis};
+use snowdrop_domain::ids::{ContactId, ConversationId, MessageId, Millis};
 use snowdrop_domain::mentions::mentions_contact;
 use snowdrop_domain::message::{Message, MessageKind, MessageStatus, Quote, QuotedSticker};
 use snowdrop_domain::message_actions::{MessagePermissions, RetryCopy, retry_copy};
@@ -16,7 +15,7 @@ use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
 use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 
-use crate::face::{Face, Shape};
+use crate::face::Face;
 use crate::files::{Attached, Sticker, Written};
 use crate::look::Look;
 use crate::poll::Poll;
@@ -37,7 +36,8 @@ pub struct MessageRow {
     pub name: String,
     /// A CSS colour, for the name and the face.
     pub color: String,
-    pub face: Face,
+    /// None if the user wants no pictures in chats.
+    pub face: Option<Face>,
     /// It opens a group, with a face and a name; the others only continue it.
     pub opens: bool,
     pub mentions_me: bool,
@@ -105,8 +105,8 @@ pub struct Quoted {
     pub author: ContactId,
     pub name: String,
     pub color: String,
-    /// Of the small dot in place of a face.
-    pub dot: String,
+    /// None if the user wants no pictures in chats. It has no initials, being too small.
+    pub face: Option<Face>,
     pub snippet: Snippet,
 }
 
@@ -141,11 +141,7 @@ impl MessageRow {
         Self {
             id: message.id.clone(),
             author: message.author_id.clone(),
-            face: Face {
-                initials: initials_for(&name),
-                color: color.to_owned(),
-                shape: Shape::Circle,
-            },
+            face: Face::in_chat(look, &message.author_id, &message.conversation_id),
             name,
             color: color.to_owned(),
             opens,
@@ -161,7 +157,7 @@ impl MessageRow {
             edited: message
                 .edited_at
                 .map(|at| format!("Edited {}", dates.full(at, clock))),
-            quote: quote.map(|quote| Quoted::of(look, window, quote)),
+            quote: quote.map(|quote| Quoted::of(look, window, &message.conversation_id, quote)),
             said: Said::of(look, message, own),
             preview: Preview::of(look, message),
             files: Attached::of(look, message, pending),
@@ -304,7 +300,7 @@ impl Problems {
 }
 
 impl Quoted {
-    fn of(look: &Look<'_>, window: &Window, quote: &Quote) -> Self {
+    fn of(look: &Look<'_>, window: &Window, chat: &ConversationId, quote: &Quote) -> Self {
         let target = MessageId::new(&quote.author_id, quote.sent_at);
         // The quote keeps the text it came with; once that is deleted, it says so instead.
         let original = window.message(&target).filter(|m| m.deleted);
@@ -315,7 +311,7 @@ impl Quoted {
             author: quote.author_id.clone(),
             name: look.contacts.display_name(&quote.author_id).to_owned(),
             color: color("var(--snowdrop-text-strong)"),
-            dot: color("var(--snowdrop-avatar-1)"),
+            face: Face::quoted(look, &quote.author_id, chat),
             snippet: original.map_or_else(
                 || Snippet::of(look, quote),
                 |original| Snippet::Deleted(deleted_text(look, original)),

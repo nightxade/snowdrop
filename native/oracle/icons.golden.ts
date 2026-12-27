@@ -33,6 +33,7 @@ const NAMES = [
   'download',
   'ellipsis',
   'ellipsis-vertical',
+  'eye',
   'file-code',
   'file-text',
   'file-up',

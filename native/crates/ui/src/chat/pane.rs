@@ -212,7 +212,7 @@ impl Inner {
 
     fn make_row(&self, key: &RowKey) -> gtk::Widget {
         if &**key == TOP {
-            let top = Top::new();
+            let top = Top::new(&self.here.context.portraits);
             if let Some(start) = self.start() {
                 top.draw(&start);
             }

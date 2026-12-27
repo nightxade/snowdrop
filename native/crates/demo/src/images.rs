@@ -3,6 +3,7 @@
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
+use snowdrop_core::backend::Media;
 use snowdrop_core::data_url::encode_component;
 use snowdrop_domain::message::Attachment;
 
@@ -165,6 +166,23 @@ fn garden(rnd: &mut Random) -> (u32, u32, String) {
 
 fn url_of(svg: &str) -> String {
     format!("data:{SVG};charset=utf-8,{}", encode_component(svg))
+}
+
+/// The picture of a person or a group, always the same for the same one.
+pub fn face(of: &str) -> Media {
+    const SIDE: u32 = 96;
+    let hash = of
+        .bytes()
+        .fold(7, |hash: u32, byte| (hash * 31 + u32::from(byte)) % 9973);
+    let [dark, _, warm, light] = PALETTES[hash as usize % PALETTES.len()];
+    let sun = 26 + hash / 4 % 44;
+    let shapes = format!(
+        r#"<rect width="{SIDE}" height="{SIDE}" fill="{light}"/><circle cx="{sun}" cy="36" r="15" fill="{warm}"/><path d="M0 74 Q {sun} 44 {SIDE} 66 V {SIDE} H 0 Z" fill="{dark}"/>"#
+    );
+    Media {
+        content_type: SVG.to_owned(),
+        bytes: svg(SIDE, SIDE, &shapes).into_bytes().into(),
+    }
 }
 
 pub fn picture(rnd: &mut Random, kind: ImageKind, id: String) -> Attachment {

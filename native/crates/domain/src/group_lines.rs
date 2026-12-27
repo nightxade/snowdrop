@@ -69,8 +69,9 @@ pub fn describe_group_change(
             format!("The group description was {verb}."),
         ));
     }
-    if text(&before.avatar_url) != text(&after.avatar_url) {
-        let verb = if text(&after.avatar_url).is_empty() {
+    let picture = |group: &Conversation| group.avatar_url.clone().unwrap_or_default();
+    if picture(before) != picture(after) {
+        let verb = if picture(after).is_empty() {
             "removed"
         } else {
             "changed"

@@ -12,9 +12,10 @@ use snowdrop_domain::ConversationId;
 use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust};
 
 use super::{Side, about, found};
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Avatar, icon_button, line, name, set_expanded};
+use crate::parts::{icon_button, line, name, set_expanded};
 use crate::sidebar::with_keys;
 use crate::style::Mark;
 
@@ -175,7 +176,7 @@ impl Header {
 
 impl Inner {
     fn new(context: &Context) -> Self {
-        let avatar = Avatar::new(24);
+        let avatar = Avatar::new(&context.portraits, 24);
         let hash = Icon::new(Shape::Hash, 20);
         let title_text = gtk::Label::builder()
             .css_classes(["chat-title-text"])

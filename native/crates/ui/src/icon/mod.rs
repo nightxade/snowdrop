@@ -56,6 +56,7 @@ icons! {
     Download = DOWNLOAD,
     Ellipsis = ELLIPSIS,
     EllipsisVertical = ELLIPSIS_VERTICAL,
+    Eye = EYE,
     FileCode = FILE_CODE,
     FileText = FILE_TEXT,
     FileUp = FILE_UP,

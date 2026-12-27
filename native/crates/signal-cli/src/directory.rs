@@ -186,7 +186,7 @@ impl Directory {
 
     fn with_avatar(&self, mut group: Conversation) -> Conversation {
         if let Some(url) = self.group_avatars.get(&group.id) {
-            group.avatar_url = Some(url.clone());
+            group.avatar_url = Some(url.as_str().into());
         }
         if let Some(&version) = self.avatar_revisions.get(&group.id) {
             group.avatar_version = Some(version);

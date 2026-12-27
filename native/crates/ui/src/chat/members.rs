@@ -11,12 +11,13 @@ use snowdrop_domain::{ContactId, ConversationId};
 use snowdrop_view::{Member, MemberLine as Line, Members, Pending, Spot, after_gone, member_menu};
 
 use super::Side;
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu, shape_of};
-use crate::parts::{Avatar, color_class, holds_focus, icon_button, line, name, row};
+use crate::parts::{color_class, holds_focus, icon_button, line, name, row};
 use crate::popover::At;
 use crate::profile;
 use crate::roving::{Roving, make_item};
@@ -393,7 +394,7 @@ impl PersonLine {
             };
         };
         let parts = MemberParts {
-            avatar: Avatar::new(32),
+            avatar: Avatar::new(&list.context.portraits, 32),
             name: crate::parts::line("member-name"),
             label: gtk::Label::builder()
                 .css_classes(["member-label"])
@@ -514,7 +515,7 @@ impl PendingLine {
                 draws: PendingParts::Heading(heading),
             };
         }
-        let avatar = Avatar::new(32);
+        let avatar = Avatar::new(&context.portraits, 32);
         let called = crate::parts::line("pending-name");
         let line = row(&[avatar.root.upcast_ref(), called.upcast_ref()]);
         line.add_css_class("pending");

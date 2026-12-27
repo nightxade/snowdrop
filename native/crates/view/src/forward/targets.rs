@@ -78,11 +78,16 @@ pub(super) fn targets(look: &Look<'_>, order: &TitleOrder) -> Vec<Target> {
         title: "Note to Self".to_owned(),
         kind: String::new(),
         number: None,
-        ..of_contact(me)
+        ..of_contact(look, me)
     }));
     let everyone = look.contacts.all().map(AsRef::as_ref);
     let people = composable_contacts(everyone, me.map(|me| &me.id), order);
-    targets.extend(people.into_iter().filter(without_chat).map(of_contact));
+    targets.extend(
+        people
+            .into_iter()
+            .filter(without_chat)
+            .map(|contact| of_contact(look, contact)),
+    );
     targets
 }
 
@@ -121,11 +126,11 @@ fn of_chat(look: &Look<'_>, row: &Row) -> Target {
     }
 }
 
-fn of_contact(contact: &Contact) -> Target {
+fn of_contact(look: &Look<'_>, contact: &Contact) -> Target {
     Target {
         chat: ConversationId::direct(&contact.id),
         title: contact.name.clone(),
-        face: Face::of_person(contact),
+        face: Face::of_person(look, contact, None),
         who: Some(contact.id.clone()),
         number: contact.number.clone(),
         begun: false,

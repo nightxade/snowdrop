@@ -6,6 +6,8 @@
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
 //! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some; with `taken-name`
 //! another one of the same name, too.
+//! With `faces` people and groups have pictures, all but Annika, and with `no-faces` none are shown in
+//! the chats.
 //! With `previews` the links the user writes get one.
 //! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
@@ -589,6 +591,11 @@ async fn prepare(app: &Snowdrop) {
             }
         });
     }
+    if is_asked_for("no-faces") {
+        app.stores
+            .settings
+            .update(|s| s.appearance.show_avatars = false);
+    }
     if is_asked_for("offline") {
         app.app()
             .backend
@@ -628,6 +635,7 @@ fn main() -> glib::ExitCode {
         let demo = Demo(snowdrop_demo::Options {
             zone: jiff::tz::TimeZone::UTC,
             latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
+            faces: is_asked_for("faces"),
             ..snowdrop_demo::Options::default()
         });
         let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(demo)]);

@@ -10,11 +10,14 @@ use snowdrop_core::Timer;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::dialog::{Checklist, Choice, SpaceDialog};
 
+use snowdrop_view::Portraits;
+
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::controls::{Tick, heading, search_field};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{Avatar, line, name, row};
+use crate::parts::{line, name, row};
 use crate::wrap::wrapping;
 
 /// The pointer lies still when it has not moved for this long.
@@ -255,9 +258,9 @@ impl Picker {
         };
         name(&self.all_box, results);
         let rows = list.all.iter().map(|row| (row.chat.clone(), row));
-        self.all
-            .borrow_mut()
-            .show(rows, |row| ChatTick::new(&self.on_pick, &row.chat));
+        self.all.borrow_mut().show(rows, |row| {
+            ChatTick::new(&self.context.portraits, &self.on_pick, &row.chat)
+        });
         self.nothing.set_visible(list.all.is_empty());
         self.nothing.set_text(&Checklist::nothing(&query));
     }
@@ -275,9 +278,9 @@ impl Picker {
             kept.clone_from(&list.suggested);
         }
         let rows = kept.iter().map(|row| (row.chat.clone(), row));
-        self.suggested
-            .borrow_mut()
-            .show(rows, |row| ChatTick::new(&self.on_pick, &row.chat));
+        self.suggested.borrow_mut().show(rows, |row| {
+            ChatTick::new(&self.context.portraits, &self.on_pick, &row.chat)
+        });
     }
 
     fn fit(&self) {
@@ -302,8 +305,8 @@ struct ChatTick {
 }
 
 impl ChatTick {
-    fn new(on_pick: &OnPick, chat: &ConversationId) -> Self {
-        let avatar = Avatar::new(24);
+    fn new(portraits: &Portraits, on_pick: &OnPick, chat: &ConversationId) -> Self {
+        let avatar = Avatar::new(portraits, 24);
         let (title, about) = (line("title"), line("meta"));
         let text = column("text");
         text.append(&title);

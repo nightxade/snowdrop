@@ -10,11 +10,12 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_view::ChatRow;
 use snowdrop_view::menu::chat_menu;
 
+use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
 use crate::menu::{self, Menu, Side};
-use crate::parts::{Avatar, Badge, hover_button, line, name, row, set_label};
+use crate::parts::{Badge, hover_button, line, name, row, set_label};
 use crate::roving::make_item;
 use crate::style::Mark;
 
@@ -67,7 +68,7 @@ impl Row {
         let muted = Icon::new(Shape::BellOff, 14);
         muted.add_css_class("muted-icon");
         let badge = Badge::new();
-        let avatar = Avatar::new(32);
+        let avatar = Avatar::new(&context.portraits, 32);
         let face: gtk::Widget = match variant {
             Variant::Home => avatar.root.clone().upcast(),
             Variant::Channel => {

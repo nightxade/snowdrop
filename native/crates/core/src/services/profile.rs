@@ -35,7 +35,7 @@ async fn save(app: &App, profile: ProfileUpdate) -> Result<(), ProfileFailure> {
     let photo = match &profile.avatar {
         AvatarChange::Keep => held.filter(|url| !url.is_empty()),
         AvatarChange::Remove => None,
-        AvatarChange::Set(media) => Some(data_url::encode(media)),
+        AvatarChange::Set(media) => Some(data_url::encode(media).into()),
     };
     let fresh = app.backend.update_profile(profile).await.map_err(|error| {
         log::error!("a profile update failed: {:?}", error.kind);

@@ -7,14 +7,14 @@ use std::rc::Rc;
 use snowdrop_app::Snowdrop;
 use snowdrop_core::stores::custom_emoji::{CustomEmoji, EmojiBody};
 use snowdrop_core::stores::views::TitleOrder;
-use snowdrop_domain::color::initials_for;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::fuzzy::fuzzy_filter;
 use snowdrop_domain::{ContactId, ConversationId};
 
 use super::names;
 use super::trigger::{self, Kind};
-use crate::face::{Face, Shape};
+use crate::face::Face;
+use crate::look::Look;
 
 /// The most that is offered at once.
 const MOST: usize = 8;
@@ -174,11 +174,14 @@ fn people(
     order: &TitleOrder,
     query: &str,
 ) -> Vec<Suggestion> {
-    let (conversations, contacts) = (app.stores.conversations.get(), app.stores.contacts.get());
-    let session = app.stores.session.get();
-    let members = conversations.get(chat).map(|chat| chat.member_ids.iter());
+    let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
+    let (contacts, me) = (&look.contacts, look.session.self_id());
+    let members = look
+        .conversations
+        .get(chat)
+        .map(|chat| chat.member_ids.iter());
     let others = members.into_iter().flatten();
-    let others = others.filter(|who| Some(*who) != session.self_id());
+    let others = others.filter(|who| Some(*who) != me);
     let mut people: Vec<&Contact> = others
         .filter_map(|who| contacts.get(who).map(AsRef::as_ref))
         .collect();
@@ -194,11 +197,7 @@ fn people(
         .into_iter()
         .map(|who| Suggestion::Person {
             who: who.id.clone(),
-            face: Face {
-                initials: initials_for(&who.name),
-                color: who.color.clone(),
-                shape: Shape::Circle,
-            },
+            face: Face::of_person(&look, who, Some(chat)),
             name: who.name.clone(),
             calls_themselves: calls_themselves(who).map(str::to_owned),
             label: if shares_name(who) {

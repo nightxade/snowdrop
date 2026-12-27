@@ -7,7 +7,6 @@ use snowdrop_app::messages::OnMessage;
 use snowdrop_core::stores::privacy::effective_privacy;
 use snowdrop_core::stores::ui::{DeleteFor, MessageDialog};
 use snowdrop_domain::attachments::format_bytes;
-use snowdrop_domain::color::initials_for;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Message, ReceiptStatus};
 use snowdrop_domain::segments::{Spoilers, plain_text};
@@ -15,7 +14,7 @@ use snowdrop_domain::time::{DateFormat, format_remaining, is_valid_timestamp};
 use snowdrop_domain::{ContactId, ConversationId, MessageId};
 
 use super::{About, Question};
-use crate::face::{Face, Shape};
+use crate::face::Face;
 use crate::look::Look;
 use crate::message::clock_of;
 
@@ -138,7 +137,8 @@ pub struct Details {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Person {
-    pub face: Face,
+    /// None if the user wants no pictures in chats.
+    pub face: Option<Face>,
     pub name: String,
     /// When it got there, or why it did not.
     pub when: String,
@@ -191,7 +191,7 @@ impl Details {
             people: if own {
                 reached(&look, &message, &full)
             } else {
-                let from = person(&look, &message.author_id, String::new());
+                let from = person(&look, chat, &message.author_id, String::new());
                 vec![("From", vec![from])]
             },
             files: files.collect(),
@@ -199,16 +199,15 @@ impl Details {
     }
 }
 
-pub(super) fn person(look: &Look<'_>, id: &ContactId, when: String) -> Person {
+pub(super) fn person(
+    look: &Look<'_>,
+    chat: &ConversationId,
+    id: &ContactId,
+    when: String,
+) -> Person {
     let name = look.contacts.display_name(id).to_owned();
-    let contact = look.contacts.get(id);
-    let color = contact.map_or("var(--snowdrop-avatar-1)", |contact| &contact.color);
     Person {
-        face: Face {
-            initials: initials_for(&name),
-            color: color.to_owned(),
-            shape: Shape::Circle,
-        },
+        face: Face::in_chat(look, id, chat),
         name,
         when,
     }
@@ -240,7 +239,9 @@ fn reached(
                 None => (2, full(message.sent_at)),
             }
         };
-        groups[group].1.push(person(look, id, when));
+        groups[group]
+            .1
+            .push(person(look, &message.conversation_id, id, when));
     }
     groups
         .into_iter()

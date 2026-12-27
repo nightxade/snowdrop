@@ -11,10 +11,11 @@ use snowdrop_app::actions::Action;
 use snowdrop_core::stores::ui::Modal;
 use snowdrop_view::Request;
 
+use crate::avatar::Avatar;
 use crate::chat::Here;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
-use crate::parts::{Avatar, line};
+use crate::parts::line;
 use crate::style::Mark;
 
 const FAILED: &str = "Couldn't accept this request. Try again.";
@@ -78,7 +79,7 @@ impl RequestBar {
         let root = bar(label);
         root.set_orientation(gtk::Orientation::Vertical);
         root.add_css_class("request-bar");
-        let avatar = Avatar::new(32);
+        let avatar = Avatar::revealing(&here.context.portraits, 32);
         let (name, detail) = (line("request-name"), line("request-detail"));
         let identity = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

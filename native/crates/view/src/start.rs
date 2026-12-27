@@ -23,7 +23,8 @@ pub enum Start {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Intro {
-    pub face: Face,
+    /// None if the user wants no pictures in chats.
+    pub face: Option<Face>,
     pub title: String,
     pub text: String,
     /// Only a person has a safety number.
@@ -56,7 +57,7 @@ impl Start {
         let name = format!("\u{2068}{name}\u{2069}");
         let how = if is_group { "in" } else { "with" };
         Some(Self::Intro(Intro {
-            face: Face::of_chat(&look, chat),
+            face: Face::among_messages(&look).then(|| Face::of_chat(&look, chat)),
             title: chat.title.clone(),
             text: format!("This is the start of your history {how} {name} on this device."),
             safety: (!is_group).then_some(

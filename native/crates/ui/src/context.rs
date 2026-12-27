@@ -20,7 +20,7 @@ use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::compose::{Microphone, PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
 use snowdrop_view::menu::Choice;
-use snowdrop_view::{Files, Overview, Voices};
+use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::Composer;
 use crate::window::ChooseFiles;
@@ -44,6 +44,7 @@ pub struct Context {
     pub side: Store<chat::Side>,
     pub viewer: viewer::Handle,
     pub files: Files,
+    pub portraits: Portraits,
     pub voices: Voices,
     pub microphone: Rc<dyn Microphone>,
     /// The files that wait to be sent.

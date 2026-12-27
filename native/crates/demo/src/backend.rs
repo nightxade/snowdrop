@@ -18,6 +18,7 @@ use snowdrop_core::backend::{
 };
 use snowdrop_core::stores::session::BackfillStatus;
 use snowdrop_core::{Emitter, Error, ErrorKind, Outcome, Result, Runtime, Subscription, data_url};
+use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::color::color_for_id;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{
@@ -38,7 +39,7 @@ use snowdrop_domain::recipient::RecipientQuery;
 use snowdrop_domain::{ContactId, ConversationId, ConversationKind, Message};
 
 use crate::content::{CONTENT, Pack};
-use crate::images::sticker_url;
+use crate::images::{face, sticker_url};
 use crate::liveliness::Liveliness;
 use crate::random::Random;
 use crate::script::base36;
@@ -65,6 +66,9 @@ const FEATURES: [Feature; 18] = [
     Feature::AttachmentDelete,
 ];
 
+/// Who has no picture, among those who have one: a name in the script.
+const FACELESS: &str = "annika";
+
 /// A sent file up to this size stays with its message, to be shown later.
 const MAX_INLINE_BYTES: u64 = 1_500_000;
 
@@ -75,6 +79,8 @@ pub struct Options {
     /// How long every call takes.
     pub latency: Duration,
     pub bulk: Option<Bulk>,
+    /// People and groups have pictures, all but [`FACELESS`].
+    pub faces: bool,
 }
 
 impl Default for Options {
@@ -84,6 +90,7 @@ impl Default for Options {
             zone: TimeZone::system(),
             latency: Duration::ZERO,
             bulk: None,
+            faces: false,
         }
     }
 }
@@ -116,6 +123,8 @@ pub(crate) struct Inner {
     /// How often someone's key was replaced.
     key_changes: RefCell<HashMap<ContactId, u32>>,
     installed: RefCell<HashSet<&'static str>>,
+    /// The answers so far, to who has which picture.
+    faces: RefCell<HashMap<AvatarRef, Option<Media>>>,
     /// Waits for a phone to scan the code; hears whether it is on the same account.
     scan: RefCell<Option<oneshot::Sender<bool>>>,
 }
@@ -214,12 +223,20 @@ fn changed(list: &[ContactId], add: &[ContactId], remove: &[ContactId]) -> Vec<C
 
 impl DemoBackend {
     pub fn new(runtime: Runtime, options: Options) -> Self {
-        let world = World::new(&WorldOptions {
+        let mut world = World::new(&WorldOptions {
             seed: options.seed,
             now: runtime.now(),
             zone: options.zone,
             bulk: options.bulk,
         });
+        let mut features = Features::from_iter(FEATURES);
+        if options.faces {
+            features = features.with(Feature::Avatars);
+            let faceless = world.people.get(FACELESS);
+            for (id, contact) in &mut world.contacts {
+                contact.has_avatar = Some(id) != faceless;
+            }
+        }
         let changed = world.changed_keys.iter();
         let trust = changed.map(|id| (id.clone(), IdentityTrust::Untrusted));
         let installed = CONTENT.sticker_packs.iter().filter(|p| p.installed);
@@ -229,7 +246,7 @@ impl DemoBackend {
             random: RefCell::new(Random::new(options.seed ^ 0x5eed)),
             liveliness: Liveliness::default(),
             status: Cell::new(ConnectionStatus::Offline),
-            features: Cell::new(Features::from_iter(FEATURES)),
+            features: Cell::new(features),
             latency: options.latency,
             history_delay: Cell::default(),
             last_sent: Cell::default(),
@@ -237,6 +254,7 @@ impl DemoBackend {
             lookups_limited: Cell::default(),
             trust: RefCell::new(trust.collect()),
             key_changes: RefCell::default(),
+            faces: RefCell::default(),
             installed: RefCell::new(installed.map(|p| p.id.as_str()).collect()),
             scan: RefCell::default(),
             world: RefCell::new(world),
@@ -563,7 +581,7 @@ impl Inner {
             next.description = Some(description.clone()).filter(|text| !text.is_empty());
         }
         if let Some(avatar) = &change.avatar {
-            next.avatar_url = Some(data_url::encode(avatar));
+            next.avatar_url = Some(data_url::encode(avatar).into());
         }
         let (added, removed) = (&change.add_members, &change.remove_members);
         next.member_ids = changed(&next.member_ids, added, removed);
@@ -758,6 +776,22 @@ impl ChatBackend for DemoBackend {
         })
     }
 
+    async fn avatar(&self, who: &AvatarRef) -> Result<Option<Media>> {
+        self.0.round_trip().await;
+        let faceless = self.world(|w| w.people.get(FACELESS).cloned());
+        let answer = match who {
+            AvatarRef::Contact(id) if Some(id) == faceless.as_ref() => None,
+            _ => Some(face(&who.key())),
+        };
+        let mut faces = self.0.faces.borrow_mut();
+        faces.insert(who.clone(), answer.clone());
+        Ok(answer)
+    }
+
+    fn known_avatar(&self, who: &AvatarRef) -> Option<Option<Media>> {
+        self.0.faces.borrow().get(who).cloned()
+    }
+
     async fn react(&self, input: ReactInput) -> Result<()> {
         self.0.command().await?;
         let reaction = Reaction {
@@ -881,7 +915,7 @@ impl ChatBackend for DemoBackend {
             pending_member_ids: Some(Vec::new()),
             requesting_member_ids: Some(Vec::new()),
             banned_ids: Some(Vec::new()),
-            avatar_url: group.avatar.as_ref().map(data_url::encode),
+            avatar_url: group.avatar.as_ref().map(|a| data_url::encode(a).into()),
             ..Conversation::group(id.clone(), group.title, changed(&[me], &group.members, &[]))
         };
         self.0.put_chat(conversation);
@@ -1038,7 +1072,7 @@ impl ChatBackend for DemoBackend {
         match &profile.avatar {
             AvatarChange::Keep => {}
             AvatarChange::Remove => me.avatar_url = None,
-            AvatarChange::Set(picture) => me.avatar_url = Some(data_url::encode(picture)),
+            AvatarChange::Set(picture) => me.avatar_url = Some(data_url::encode(picture).into()),
         }
         Ok(me.clone())
     }

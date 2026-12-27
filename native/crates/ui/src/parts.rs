@@ -2,7 +2,6 @@
 
 use gtk::accessible::{Property, State};
 use gtk::prelude::*;
-use snowdrop_view::{Face, Shape as FaceShape};
 
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
@@ -89,37 +88,6 @@ pub fn set_label(button: &gtk::Button, label: &str) {
     name(button, label);
 }
 
-/// What stands for a person or a group.
-#[derive(Clone, Debug)]
-pub struct Avatar {
-    pub root: gtk::Label,
-    size: u8,
-}
-
-impl Avatar {
-    /// `size` in px, one of the `avatar-` classes of the look.
-    pub fn new(size: u8) -> Self {
-        let root = gtk::Label::builder()
-            // The name is beside it.
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .build();
-        Self { root, size }
-    }
-
-    pub fn draw(&self, face: &Face) {
-        self.root.set_text(&face.initials);
-        let mut classes = vec!["avatar".to_owned(), format!("avatar-{}", self.size)];
-        if face.shape == FaceShape::Rounded {
-            classes.push("rounded".to_owned());
-        }
-        classes.extend(hue_of(&face.color).map(hue_class));
-        let classes: Vec<&str> = classes.iter().map(String::as_str).collect();
-        self.root.set_css_classes(&classes);
-    }
-}
-
 /// The class that gives a widget the colour of a person as `--hue`.
 pub fn color_class(color: &str) -> String {
     hue_of(color).map_or_else(|| "no-hue".to_owned(), hue_class)
@@ -131,7 +99,7 @@ pub fn hue_class(hue: u8) -> String {
 }
 
 /// The number of a palette colour: 3 of `var(--snowdrop-avatar-3)`.
-fn hue_of(color: &str) -> Option<u8> {
+pub fn hue_of(color: &str) -> Option<u8> {
     let number = color.strip_prefix("var(--snowdrop-avatar-")?;
     number.strip_suffix(')')?.parse().ok()
 }

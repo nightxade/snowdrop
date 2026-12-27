@@ -184,7 +184,7 @@ fn votes(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Value>
             option.text,
             count.map(|count| format!("{leads}{count}")),
             people
-                .map(|voter| [&voter.face.initials, &voter.name])
+                .map(|voter| [&voter.face.as_ref().unwrap().initials, &voter.name])
                 .collect::<Vec<_>>(),
         ])
     });

@@ -68,7 +68,10 @@ impl Fixture {
 
     fn photo(&self) -> Option<String> {
         let session = self.app.stores.session.get();
-        session.me.as_ref().and_then(|c| c.avatar_url.clone())
+        session
+            .me
+            .as_ref()
+            .and_then(|c| c.avatar_url.as_deref().map(str::to_owned))
     }
 }
 

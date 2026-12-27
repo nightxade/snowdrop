@@ -1,12 +1,13 @@
 //! A backend that answers what a test tells it to, and remembers what it was asked.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
 use std::rc::Rc;
 
 use async_trait::async_trait;
 use futures_channel::oneshot;
+use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
 use snowdrop_domain::ids::Millis;
@@ -99,6 +100,9 @@ pub struct FakeBackend {
     pub set_typing: Answers<()>,
     pub sync_delete: Answers<()>,
     pub attachment: Answers<Option<Media>>,
+    pub avatar: Answers<Option<Media>>,
+    /// What it can say of a picture without being asked.
+    pub known_avatars: RefCell<HashMap<AvatarRef, Option<Media>>>,
     pub sticker: Answers<Option<Media>>,
     pub sticker_packs: Answers<Vec<StickerPack>>,
     pub sticker_pack: Answers<Option<StickerPack>>,
@@ -163,6 +167,8 @@ impl FakeBackend {
             set_typing: Answers::default(),
             sync_delete: Answers::default(),
             attachment: Answers::default(),
+            avatar: Answers::default(),
+            known_avatars: RefCell::default(),
             sticker: Answers::default(),
             sticker_packs: Answers::default(),
             sticker_pack: Answers::default(),
@@ -340,6 +346,19 @@ impl ChatBackend for FakeBackend {
         self.note(format!("attachment {}{how}", attachment.id));
         let media = self.attachment.get().await?;
         media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn avatar(&self, who: &AvatarRef) -> Result<Option<Media>> {
+        self.note(format!("avatar {}", who.key()));
+        let answer = self.avatar.get().await?;
+        self.known_avatars
+            .borrow_mut()
+            .insert(who.clone(), answer.clone());
+        Ok(answer)
+    }
+
+    fn known_avatar(&self, who: &AvatarRef) -> Option<Option<Media>> {
+        self.known_avatars.borrow().get(who).cloned()
     }
 
     async fn sticker(&self, sticker: &StickerContent, _fresh: bool) -> Result<Media> {

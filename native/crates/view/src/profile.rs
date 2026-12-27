@@ -27,11 +27,11 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// Of someone, in the group it was opened from.
-    pub fn of(app: &Snowdrop, who: &ContactId, group: Option<&ConversationId>) -> Self {
+    /// Of someone, in the chat it was opened from.
+    pub fn of(app: &Snowdrop, who: &ContactId, chat: Option<&ConversationId>) -> Self {
         let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
         let contact = known(&look, who);
-        let group = group.and_then(|group| look.conversations.get(group));
+        let group = chat.and_then(|chat| look.conversations.get(chat));
         let is_admin = group.is_some_and(|group| group.admin_ids.contains(who));
         let verified = app.stores.identities.get().is_verified(who);
         let about = [&contact.about_emoji, &contact.about];
@@ -40,7 +40,7 @@ impl Profile {
         let block = block(app, &ConversationId::direct(who));
         let profile_name = contact.profile_name.clone();
         Self {
-            face: Face::of_person(&contact),
+            face: Face::of_person(&look, &contact, chat),
             name: contact.name.clone(),
             is_self: contact.is_self,
             verified: verified && !contact.is_self,
