@@ -1,5 +1,7 @@
 //! The open chat.
 
+mod at_hand;
+mod bar;
 mod empty;
 mod lines;
 mod message;
@@ -14,10 +16,13 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{EventControllerScrollFlags, glib};
+use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
-use snowdrop_core::commands::{Command, DuplicateCommand, core_ids as ids, default_keybind};
+use snowdrop_core::commands::{
+    Command, DuplicateCommand, core_ids as ids, default_keybind, navigation_ids as navigation,
+};
 use snowdrop_core::list::Entry;
-use snowdrop_core::stores::ui::Ui;
+use snowdrop_core::stores::ui::{DeleteFor, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::context::Context;
@@ -30,8 +35,30 @@ use pane::Pane;
 struct Here {
     context: Context,
     chat: ConversationId,
-    /// Goes to a message of the chat and shows which one it is.
-    reveal: Rc<dyn Fn(&MessageId)>,
+    rows: Rc<dyn Rows>,
+}
+
+/// The messages of the open chat, for what is not the list of them.
+pub trait Rows {
+    /// Goes to a message and shows which one it is.
+    fn reveal(&self, id: &MessageId);
+    /// Gives a message the focus where it is.
+    fn focus(&self, id: &MessageId);
+    /// Deletes a message without asking.
+    fn delete(&self, id: &MessageId, whom: DeleteFor);
+    /// To ask before a message is deleted. The answer gives the focus to one beside it.
+    fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
+    fn focus_list(&self);
+}
+
+/// How the rest of the window gets at the open chat.
+#[derive(Clone, Default)]
+pub struct Handle(Rc<RefCell<Option<Rc<dyn Rows>>>>);
+
+impl Handle {
+    pub fn rows(&self) -> Option<Rc<dyn Rows>> {
+        self.0.borrow().clone()
+    }
 }
 
 pub struct Chat {
@@ -70,6 +97,7 @@ impl Chat {
                 inside.append(&pane.root);
             }
             nothing.set_visible(pane.is_none());
+            with.chat.0.replace(pane.as_ref().map(Pane::rows));
             shown.replace(pane);
         });
         release_mark(&root, context);
@@ -96,8 +124,41 @@ impl Chat {
                 }
             })
         };
-        let jump = jump.when(move || stores.ui.get().selected().is_some());
-        Ok(vec![context.app.commands.register(jump, "core")?])
+        let jump = {
+            let stores = stores.clone();
+            jump.when(move || stores.ui.get().selected().is_some())
+        };
+        let app = Rc::downgrade(&context.app);
+        let mark = Command {
+            category: Some("Conversation"),
+            ..Command::new(
+                navigation::MARK_UNREAD,
+                "Mark conversation as unread",
+                move || {
+                    if let Some(app) = app.upgrade() {
+                        let chat = app.stores.ui.get().selected().cloned();
+                        if let Some(chat) = chat {
+                            app.act(Action::MarkUnread(chat));
+                        }
+                    }
+                },
+            )
+        };
+        let mark = mark.when(move || {
+            let ui = stores.ui.get();
+            let Some(chat) = ui.selected() else {
+                return false;
+            };
+            let unread = stores.conversations.get().unread(chat);
+            let local = stores.local.get();
+            let marked = local.conversation(chat).is_some_and(|c| c.marked_unread);
+            !marked && unread.count == 0 && unread.mentions == 0
+        });
+        let commands = &context.app.commands;
+        Ok(vec![
+            commands.register(jump, "core")?,
+            commands.register(mark, "core")?,
+        ])
     }
 
     /// Copies the text selected in a message, if there is any.

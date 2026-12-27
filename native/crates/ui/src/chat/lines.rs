@@ -77,6 +77,26 @@ impl Row {
         }
     }
 
+    /// What can be done with it may have changed.
+    pub fn refresh(&self) {
+        if let Self::Message(row) = self {
+            row.at_hand.refresh();
+        }
+    }
+
+    /// Tab comes to this message.
+    pub fn set_current(&self, current: bool) {
+        if let Self::Message(row) = self {
+            row.set_current(current);
+        }
+    }
+
+    pub fn grab_focus(&self) {
+        if let Self::Message(row) = self {
+            row.grab_focus();
+        }
+    }
+
     pub fn selected(&self) -> Option<String> {
         match self {
             Self::Message(row) => row.text.selected(),
@@ -142,7 +162,7 @@ impl System {
                     let dialog = Modal::SafetyNumber(contact);
                     here.context.app.act(Action::Open(dialog));
                 }
-                Some(SystemButton::Message { id, gone: false }) => (here.reveal)(&id),
+                Some(SystemButton::Message { id, gone: false }) => here.rows.reveal(&id),
                 Some(SystemButton::Message { gone: true, .. }) | None => {}
             }
         });

@@ -1,5 +1,7 @@
 //! The messages of a chat, as a list that keeps the reader's place.
 
+mod roving;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -8,7 +10,7 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::backend::Feature;
-use snowdrop_core::stores::ui::ToastKind;
+use snowdrop_core::stores::ui::{ToastKind, Ui};
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_list::{Align, List, RowKey};
@@ -17,10 +19,10 @@ use snowdrop_view::{
     Start, began_to_send, pages_wanted,
 };
 
-use super::Here;
 use super::lines::Row;
 use super::pills::{Floating, Presses};
 use super::start::Top;
+use super::{Here, Rows};
 use crate::context::Context;
 use crate::style::Mark;
 
@@ -69,6 +71,10 @@ struct Inner {
     /// The row to show which one it is, once it is there, and until when one does.
     flash: RefCell<Option<RowKey>>,
     flashing: RefCell<Option<Timer>>,
+    /// The message Tab comes to.
+    current: RefCell<Option<RowKey>>,
+    /// The one that is to have the focus once it is there.
+    wanted: RefCell<Option<RowKey>>,
 }
 
 impl Pane {
@@ -82,16 +88,11 @@ impl Pane {
                 inner.make_row(key)
             });
             list.hook("message-log");
-            let reveal = inner.clone();
             Inner {
                 here: Here {
                     context: context.clone(),
                     chat: id.clone(),
-                    reveal: Rc::new(move |message| {
-                        if let Some(inner) = reveal.upgrade() {
-                            inner.reveal(message);
-                        }
-                    }),
+                    rows: Rc::new(inner.clone()),
                 },
                 chat: OpenChat::new(
                     app.app().runtime.clone(),
@@ -111,6 +112,8 @@ impl Pane {
                 target: RefCell::default(),
                 flash: RefCell::default(),
                 flashing: RefCell::default(),
+                current: RefCell::default(),
+                wanted: RefCell::default(),
             }
         });
         let label = format!("Messages in {}", context.title(id));
@@ -152,18 +155,37 @@ impl Pane {
                 this.list.set_space_after(BELOW_LAST * zoom);
             }
         });
+        let this = Rc::downgrade(&inner);
+        let chat = id.clone();
+        let written = move |ui: &Ui| {
+            let answered = ui.reply(&chat).map(|reply| reply.to.clone());
+            (
+                answered,
+                ui.editing().map(|editing| editing.message.clone()),
+            )
+        };
+        let writing = app.stores.ui.watch(written, move |_| {
+            if let Some(this) = this.upgrade() {
+                this.rows.borrow().values().for_each(|row| row.refresh());
+            }
+        });
         inner.deselect_on_press();
+        inner.listen();
         inner.update();
         Self {
             root,
             inner,
             _announcer: announcer,
-            _watching: vec![changed, zoomed, pills],
+            _watching: vec![changed, zoomed, pills, writing],
         }
     }
 
     pub fn go_to_latest(&self) {
         self.inner.go_to_latest();
+    }
+
+    pub fn rows(&self) -> Rc<dyn Rows> {
+        Rc::clone(&self.inner.here.rows)
     }
 
     /// The text selected in one of the messages.
@@ -221,6 +243,7 @@ impl Inner {
         self.list.set_follows(at_present);
         let keys = std::iter::once(TOP).chain(lines.iter().map(|line| line.key.as_str()));
         self.list.set_rows(keys.map(RowKey::from).collect());
+        self.settle(&self.drawn.borrow(), &lines);
         let sends = began_to_send(&self.drawn.borrow(), &lines);
         if at_present && sends {
             self.list.go_to_end();
@@ -283,6 +306,8 @@ impl Inner {
         self.rows
             .borrow_mut()
             .retain(|key, _| list.row(key).is_some());
+        self.mark_current();
+        self.give_focus();
         let Loaded {
             at_present,
             more_before,
@@ -457,6 +482,10 @@ impl Inner {
         };
         self.target.take();
         self.list.go_to(&key, Align::Center);
+        if stands_out {
+            self.set_current(Some(key.clone()));
+            self.wanted.replace(Some(key.clone()));
+        }
         self.flash.replace(stands_out.then_some(key));
         self.moved_soon();
         true

@@ -3,7 +3,7 @@
  * What is offered for one message, and what the dialogs about it say: the real menu and the real
  * dialogs on real stores.
  */
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { isValidElement, type ReactNode } from 'react';
 import { afterEach, test, vi } from 'vitest';
 import {
@@ -21,9 +21,12 @@ import { createStores } from '@/core/stores';
 import { ChatController, ChatControllerProvider } from '@/ui/features/chat/ChatController';
 import { formatBytes } from '@/ui/features/chat/lib/attachments';
 import { RowState, type RowDialog } from '@/ui/features/chat/list/rowState';
+import { permissionsFor, type ActionContext } from '@/ui/features/chat/message/actions';
+import { HoverBar } from '@/ui/features/chat/message/HoverBar';
 import { buildMessageMenu } from '@/ui/features/chat/message/messageMenu';
 import { RowStateProvider } from '@/ui/features/chat/message/RowStateProvider';
 import { SnowdropContextProvider, type AppServices } from '@/ui/hooks';
+import { TooltipProvider } from '@/ui/primitives';
 import { tidyMenu, type MenuEntry } from '@/ui/primitives/menuModel';
 import { golden, Random } from './golden';
 
@@ -208,9 +211,15 @@ test('message', () => {
       .getState()
       .replaceWindow(run.chat.id, [m], { hasMoreBefore: false, hasMoreAfter: false });
     const features = new Set<BackendFeature>(run.can.stickers ? ['stickers'] : []);
+    const nothing = () => undefined;
+    const none: never[] = [];
     const app = {
       stores,
-      registries: { menus: { message: { list: () => [] } } },
+      registries: {
+        menus: { message: { list: () => [] } },
+        hoverActions: { list: () => none, subscribe: () => nothing },
+        isVisible: () => true,
+      },
       send: {
         capabilities: {
           pin: run.can.pins,
@@ -221,7 +230,6 @@ test('message', () => {
       backend: { capabilities: { features, subscribe: () => () => undefined } },
     } as unknown as AppServices;
     const chat = new ChatController();
-    const nothing = () => undefined;
     const menu = buildMessageMenu(app, chat, m, {
       openPicker: nothing,
       requestDelete: nothing,
@@ -260,7 +268,34 @@ test('message', () => {
       return said;
     });
     view.unmount();
-    return { menu: tidyMenu(menu).map(written), dialogs: said };
+    const labels = () =>
+      [...document.querySelectorAll('[data-snowdrop="hover-bar"] button')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+    const p = permissionsFor(app, m);
+    const bar = render(
+      <SnowdropContextProvider value={app}>
+        <TooltipProvider>
+          {' '}
+          <HoverBar
+            message={m}
+            actions={{ app, chat, m, p } as unknown as ActionContext}
+            pickerOpen={false}
+            onPickerOpenChange={nothing}
+            menuOpen={false}
+            onMenuOpenChange={nothing}
+            menu={() => []}
+            onReact={nothing}
+          />
+        </TooltipProvider>
+      </SnowdropContextProvider>,
+    );
+    const atHand = labels();
+    fireEvent.keyDown(window, { key: 'Shift', ctrlKey: true, shiftKey: true });
+    const quick = labels();
+    fireEvent.keyUp(window, { key: 'Shift' });
+    bar.unmount();
+    return { menu: tidyMenu(menu).map(written), dialogs: said, bar: atHand, quick };
   });
   vi.useRealTimers();
   const sizes = [0, 1, 1023, 1024, 1100, 1126, 1127, 1280, 1331, 10_188, 10_189, 10_240, 10_752];

@@ -83,12 +83,30 @@
 }
 
 .message-row {
-  padding-right: var(--snowdrop-space-9);
   transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.message-parts {
+  padding-right: var(--snowdrop-space-9);
 }
 
 .message-row[data-message-active] {
   background: var(--snowdrop-bg-hover);
+}
+
+/* The message the keyboard is on, while the focus is anywhere in the list. */
+.sd-message-log:focus-within .message-row[data-current] {
+  background: var(--snowdrop-bg-hover);
+  box-shadow: inset 2px 0 0 var(--snowdrop-accent);
+}
+
+.message-row:focus-visible {
+  outline: none;
+}
+
+/* The message being answered. */
+.message-row[data-reply-target] {
+  box-shadow: inset 2px 0 0 var(--snowdrop-accent);
 }
 
 /* Someone mentioned the user. */
@@ -99,6 +117,59 @@
 
 .message-row[data-mention][data-message-active] {
   background: color-mix(in srgb, var(--snowdrop-mention-bg), var(--snowdrop-accent) 6%);
+}
+
+.sd-message-log:focus-within .message-row[data-mention][data-current] {
+  background: color-mix(in srgb, var(--snowdrop-mention-bg), var(--snowdrop-accent) 10%);
+  box-shadow: inset 2px 0 0 var(--snowdrop-mention-bar);
+}
+
+.hover-bar {
+  padding: 2px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+  box-shadow: var(--snowdrop-shadow-menu);
+  gap: 2px;
+  animation: bar-in var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.quick-reaction {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  font-size: var(--snowdrop-font-size-emoji-sm);
+  line-height: 1;
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    transform var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.quick-reaction:hover {
+  background: var(--snowdrop-bg-hover);
+  transform: scale(1.12);
+}
+
+.bar-divider {
+  min-width: 1px;
+  min-height: 20px;
+  margin: 0 2px;
+  background: var(--snowdrop-border-strong);
+}
+
+.hover-bar .danger {
+  color: var(--snowdrop-danger);
+}
+
+.hover-bar .danger:hover {
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-danger);
 }
 
 [data-flash] .message-row {

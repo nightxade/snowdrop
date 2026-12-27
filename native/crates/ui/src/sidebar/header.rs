@@ -69,10 +69,7 @@ pub fn header(context: &Context) -> (gtk::Box, Subscription) {
         let place = context.app.stores.ui.get().place().clone();
         match place {
             Place::Space(id) => space_options(context, &id),
-            Place::Home => Menu {
-                label: String::new(),
-                entries: Vec::new(),
-            },
+            Place::Home => Menu::new("", Vec::new()),
         }
     });
     for child in [&find, &search, &new, &space] {
@@ -105,10 +102,10 @@ pub fn space_options(context: &Context, id: &SpaceId) -> Menu {
         let spaces = context.app.spaces.get();
         spaces.data().get(id).map(|space| space.name.clone())
     };
-    Menu {
-        label: format!("{} options", name.unwrap_or_default()),
-        entries: space_menu(&context.app, id),
-    }
+    Menu::new(
+        format!("{} options", name.unwrap_or_default()),
+        space_menu(&context.app, id),
+    )
 }
 
 /// The emoji and the name of a space; `None` for Home.

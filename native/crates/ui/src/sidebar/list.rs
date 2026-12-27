@@ -369,9 +369,11 @@ impl Section {
         {
             let (space, category) = (space.clone(), category.clone());
             let heading = title.clone();
-            let options = move |context: &Context| Menu {
-                label: format!("{} options", heading.text()),
-                entries: category_menu(&context.app, &space, &category),
+            let options = move |context: &Context| {
+                Menu::new(
+                    format!("{} options", heading.text()),
+                    category_menu(&context.app, &space, &category),
+                )
             };
             menu::on_right_click(&toggle, context, options.clone());
             let more = hover_button(Shape::Ellipsis, "");

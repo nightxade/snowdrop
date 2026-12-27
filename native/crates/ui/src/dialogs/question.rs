@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gtk::accessible::State;
 use gtk::prelude::*;
-use snowdrop_core::stores::ui::Modal;
+use snowdrop_core::stores::ui::{MessageDialog, Modal};
 use snowdrop_view::dialog::{About, Question, answer};
 
 use crate::context::Context;
@@ -162,18 +162,38 @@ impl Asking {
         }
     }
 
+    /// Where the focus goes after a message is deleted.
+    fn after_deleting(&self) -> Option<Box<dyn FnOnce()>> {
+        let Modal::Message {
+            message,
+            dialog: MessageDialog::Delete(_),
+            ..
+        } = &self.modal
+        else {
+            return None;
+        };
+        let rows = self.context.chat.rows()?;
+        Some(rows.after_deleting(message))
+    }
+
     fn go(self: &Rc<Self>) {
         self.busy.set(true);
         self.fail("");
         self.refresh();
         let this = Rc::clone(self);
+        let settle = self.after_deleting();
         let work = async move {
             let answered = answer(Rc::clone(&this.context.app), this.modal.clone()).await;
             this.busy.set(false);
             // Not a dialog that has taken its place.
             let is_open = this.context.app.stores.ui.get().modal() == Some(&this.modal);
             match answered {
-                Ok(()) if is_open => dismiss(&this.context),
+                Ok(()) if is_open => {
+                    dismiss(&this.context);
+                    if let Some(settle) = settle {
+                        settle();
+                    }
+                }
                 Ok(()) => {}
                 Err(why) => {
                     this.fail(&why);

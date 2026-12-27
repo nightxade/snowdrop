@@ -75,6 +75,8 @@ fn main() -> glib::ExitCode {
                         list.remake_row(&key(199));
                     }
                     gdk::Key::m => list.go_to(&key(200), Align::Center),
+                    gdk::Key::n => list.go_to(&key(200), Align::Nearest),
+                    gdk::Key::u => list.scroll_by(-200.0),
                     gdk::Key::e => list.go_to_end(),
                     gdk::Key::d => list.set_follows(false),
                     gdk::Key::f => {

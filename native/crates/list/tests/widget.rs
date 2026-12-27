@@ -170,6 +170,26 @@ fn a_row_gone_to_stays_put_whatever_happens_above() {
 }
 
 #[test]
+fn a_row_is_brought_just_into_view() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    let (top, bottom) = reader.view();
+    // From below, and from above, after which it is in view already.
+    reader.press('n');
+    let row = reader.row(200);
+    assert!((row.y - top).abs() <= 1.0, "{row:?}");
+    reader.press('u');
+    let row = reader.row(200);
+    assert!((row.y - top - 200.0).abs() <= 1.0, "{row:?}");
+    reader.press('n');
+    assert_eq!(reader.row(200).y, row.y);
+    reader.scroll(-30);
+    reader.press('n');
+    let row = reader.row(200);
+    assert!((row.y + row.height - bottom).abs() <= 1.0, "{row:?}");
+}
+
+#[test]
 fn the_wheel_moves_steadily_through_rows_of_every_height() {
     let display = Display::start(900, 700).unwrap();
     let mut reader = Reader::start(&display);

@@ -144,9 +144,11 @@ fn actions(
     archived: &Rc<Cell<bool>>,
 ) -> (gtk::Box, gtk::Button) {
     let id = chat.chat.clone();
-    let options = move |context: &Context| Menu {
-        label: format!("{} options", context.title(&id)),
-        entries: chat_menu(&context.app, &id),
+    let options = move |context: &Context| {
+        Menu::new(
+            format!("{} options", context.title(&id)),
+            chat_menu(&context.app, &id),
+        )
     };
     menu::on_right_click(row, context, options.clone());
     let more = hover_button(Shape::Ellipsis, "More options");

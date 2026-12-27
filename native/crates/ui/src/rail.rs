@@ -357,10 +357,10 @@ fn toggles(context: &Context, item: &Item, folder: &FolderTile) {
     let (id, button) = (folder.id.clone(), item.button.downgrade());
     menu::on_right_click(&item.button, context, move |context| {
         let label = button.upgrade().and_then(|button| button.tooltip_text());
-        Menu {
-            label: format!("{} options", label.unwrap_or_default()),
-            entries: folder_menu(&context.app, &id),
-        }
+        Menu::new(
+            format!("{} options", label.unwrap_or_default()),
+            folder_menu(&context.app, &id),
+        )
     });
     set_expanded(&item.button, !folder.collapsed);
 }

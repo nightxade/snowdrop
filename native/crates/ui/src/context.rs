@@ -12,6 +12,8 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_view::Overview;
 use snowdrop_view::menu::Choice;
 
+use crate::chat;
+
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
 pub struct Context {
@@ -19,6 +21,7 @@ pub struct Context {
     pub overview: Rc<Overview>,
     pub dates: Rc<DateFormat>,
     pub open_link: Rc<dyn Fn(&str)>,
+    pub chat: chat::Handle,
 }
 
 impl fmt::Debug for Context {

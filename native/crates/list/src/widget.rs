@@ -19,6 +19,9 @@ pub enum Align {
     /// This far below the top.
     Start(f64),
     Center,
+    /// Where it is, or no further than it takes to see it whole. This is the reader moving: the
+    /// row is not held there.
+    Nearest,
 }
 
 /// A reader this close to the end, in heights of the view, is following what arrives (C1).
@@ -77,9 +80,16 @@ impl List {
         if imp.places.borrow().index_of(key).is_none() {
             return;
         }
-        imp.held.set(true);
+        imp.held.set(align != Align::Nearest);
         imp.sent_to.replace(Some((key.clone(), align)));
         self.queue_allocate();
+    }
+
+    /// Moves by so many px, as the reader does.
+    pub fn scroll_by(&self, distance: f64) {
+        if let Some(position) = self.vadjustment() {
+            position.set_value(position.value() + distance);
+        }
     }
 
     /// Makes a row again, because what it is made from changed.
@@ -93,6 +103,17 @@ impl List {
     /// The widget of a row, if it is near the view.
     pub fn row(&self, key: &RowKey) -> Option<gtk::Widget> {
         self.imp().rows.borrow().get(key).cloned()
+    }
+
+    pub fn index_of(&self, key: &RowKey) -> Option<usize> {
+        self.imp().places.borrow().index_of(key)
+    }
+
+    /// Whether a row is in view, or would be after scrolling a little.
+    pub fn is_near_view(&self, key: &RowKey) -> bool {
+        let places = self.imp().places.borrow();
+        let index = places.index_of(key);
+        index.is_some_and(|index| places.rows().iter().any(|row| row.index == index))
     }
 
     /// Whether the reader is close enough to the end to be shown what arrives.
@@ -251,10 +272,16 @@ mod imp {
                 self.places.borrow_mut().forget_heights();
             }
             let view = self.view(height);
-            self.go_where_sent(width, view);
-            self.places
-                .borrow_mut()
-                .place(view, |key| height_of(&self.row(key), width));
+            let sent_to = self.sent_to.take();
+            if let Some((key, align)) = &sent_to {
+                self.go_where_sent(key, *align, width, view);
+            }
+            self.place(width, view);
+            if let Some((key, Align::Nearest)) = &sent_to
+                && self.bring_into_view(key, width, view)
+            {
+                self.place(width, view);
+            }
             self.drop_far_rows();
             self.allocate_rows(width);
             self.update_scroll_range(view);
@@ -286,21 +313,50 @@ mod imp {
             !self.held.get() && left <= (view.height * FOLLOW_VIEWS).max(FOLLOW_AT_LEAST)
         }
 
-        fn go_where_sent(&self, width: i32, view: View) {
-            let Some((key, align)) = self.sent_to.take() else {
-                return;
-            };
+        fn place(&self, width: i32, view: View) {
+            self.places
+                .borrow_mut()
+                .place(view, |key| height_of(&self.row(key), width));
+        }
+
+        fn go_where_sent(&self, key: &RowKey, align: Align, width: i32, view: View) {
             let top = match align {
                 Align::Start(top) => top,
                 Align::Center => {
-                    let row = height_of(&self.row(&key), width);
+                    let row = height_of(&self.row(key), width);
                     // A row taller than the view shows its beginning.
                     ((view.height - row) / 2.0).max(0.0)
                 }
+                // It takes to know where the row is now.
+                Align::Nearest => return,
             };
-            self.places
-                .borrow_mut()
-                .set_anchor(Anchor::Row { key, top });
+            self.anchor_at(key, top);
+        }
+
+        fn anchor_at(&self, key: &RowKey, top: f64) {
+            let key = key.clone();
+            let anchor = Anchor::Row { key, top };
+            self.places.borrow_mut().set_anchor(anchor);
+        }
+
+        /// Whether that took to move.
+        fn bring_into_view(&self, key: &RowKey, width: i32, view: View) -> bool {
+            let height = height_of(&self.row(key), width);
+            let top = {
+                let places = self.places.borrow();
+                let Some(index) = places.index_of(key) else {
+                    return false;
+                };
+                places.top_of(index)
+            };
+            let (above, below) = (top < 0.0, top + height > view.height);
+            // One that fills the view is as much in it as it can be.
+            if above == below {
+                return false;
+            }
+            let end = (view.height - height).max(0.0);
+            self.anchor_at(key, if above { 0.0 } else { end });
+            true
         }
 
         /// The widget of a row, made if there is none.

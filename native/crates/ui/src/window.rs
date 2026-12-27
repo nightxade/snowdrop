@@ -12,7 +12,7 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_view::Overview;
 
-use crate::chat::Chat;
+use crate::chat::{Chat, Handle};
 use crate::context::Context;
 use crate::modal::Modals;
 use crate::rail::Rail;
@@ -71,6 +71,7 @@ impl Window {
             overview: Rc::new(overview),
             dates: Rc::new(options.dates),
             open_link: options.open_link.into(),
+            chat: Handle::default(),
         };
         let mut commands = navigation::register(&context)?;
 

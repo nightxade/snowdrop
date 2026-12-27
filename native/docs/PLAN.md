@@ -68,9 +68,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       placeholders, the narrow layout, keeping its place when rows come above, focus following Alt+arrows, its own
       tooltips. Then the chat and the composer. Of the chat, the rows are drawn
       (`crates/ui/src/chat`): text with links, mentions, code and spoilers, times, marks, quotes, system lines, failed
-      messages; it opens at the new messages, pages, and marks what was read. Missing: pictures of custom emoji, files,
-      polls, stickers, link previews, reactions, the keyboard in the list, what can be done with a message, the card of a
-      mentioned person, the header, gliding to where a jump goes.
+      messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
+      it, its keys, and the dialogs to delete, pin and end a poll and with its details. Missing: the emoji picker,
+      pictures of custom emoji, files, polls, stickers, link previews, reactions, forwarding, the card of a mentioned
+      person, the header, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then.

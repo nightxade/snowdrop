@@ -24,6 +24,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::dialog::{Details, Question, answer};
 use snowdrop_view::menu::{Choice, Entry, Glyph, Item, message_menu};
+use snowdrop_view::{HoverBar, Stroke, quick_delete};
 
 /// 30 September 2026, 12:20 UTC.
 const NOW: Millis = 1_790_770_800_000;
@@ -59,6 +60,9 @@ struct Can {
 struct Output {
     menu: Value,
     dialogs: Vec<Value>,
+    /// The buttons over the message, and the ones while Ctrl and Shift are held.
+    bar: Vec<String>,
+    quick: Vec<String>,
 }
 
 /// The name lucide gives the icon.
@@ -124,6 +128,23 @@ fn details(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Valu
     Some(json!({ "times": details.times, "groups": groups }))
 }
 
+fn buttons(bar: &HoverBar, quick: bool) -> Vec<String> {
+    let mut buttons: Vec<String> = bar.retry.iter().map(ToString::to_string).collect();
+    if let Some(reactions) = &bar.reactions {
+        buttons.extend(reactions.iter().map(|emoji| format!("React with {emoji}")));
+        buttons.push("Add reaction".to_owned());
+    }
+    buttons.extend(bar.reply.then(|| "Reply".to_owned()));
+    buttons.extend(bar.edit.then(|| "Edit".to_owned()));
+    let last = match bar.delete.filter(|_| quick) {
+        Some(DeleteFor::Me) => "Delete for me",
+        Some(_) => "Delete for everyone",
+        None => "More",
+    };
+    buttons.push(last.to_owned());
+    buttons
+}
+
 #[test]
 fn a_message_offers_and_says_what_it_does_in_the_typescript() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/message.json");
@@ -159,6 +180,10 @@ fn a_message_offers_and_says_what_it_does_in_the_typescript() {
 
         let menu: Vec<_> = message_menu(&app, &chat, &id).iter().map(written).collect();
         assert_eq!(json!(menu), output.menu, "case {at}, menu");
+        for (held, expected) in [(false, output.bar), (true, output.quick)] {
+            let bar = HoverBar::of(&app, &chat, &id).unwrap();
+            assert_eq!(buttons(&bar, held), expected, "case {at}, bar");
+        }
         let dialogs = [
             MessageDialog::Delete(DeleteFor::Me),
             MessageDialog::Delete(DeleteFor::Everyone),
@@ -413,4 +438,50 @@ fn an_edit_that_came_too_late_says_why() {
     assert!(chat.app.stores.ui.get().editing().is_none());
     let told = ["Messages can only be edited for 24 hours."];
     assert_eq!(chat.toasts(), told);
+}
+
+#[test]
+fn one_key_does_what_the_message_lets_be_done() {
+    let chat = Chat::new();
+    let press = |id: &MessageId, stroke: Stroke| match stroke.choice(&chat.app, &chat.id, id) {
+        Some(Choice::Act(action)) => {
+            chat.app.act(action);
+            true
+        }
+        Some(_) => true,
+        None => false,
+    };
+    let own = chat.show(chat.message("me"));
+    assert!(press(&own, Stroke::Reply) && press(&own, Stroke::Edit) && press(&own, Stroke::React));
+    assert_eq!(chat.app.stores.ui.get().reply(&chat.id).unwrap().to, own);
+    assert!(press(&own, Stroke::Delete));
+    let asked = chat.app.stores.ui.get().modal().cloned();
+    let asks = MessageDialog::Delete(DeleteFor::Everyone);
+    assert!(matches!(asked, Some(Modal::Message { dialog, .. }) if dialog == asks));
+    let whom = quick_delete(&chat.app, &chat.id, &own);
+    assert_eq!(whom, Some(DeleteFor::Everyone));
+
+    // Someone else's: it can be deleted here only, and not edited.
+    let theirs = chat.show(chat.message("bo"));
+    assert!(!press(&theirs, Stroke::Edit));
+    let whom = quick_delete(&chat.app, &chat.id, &theirs);
+    assert_eq!(whom, Some(DeleteFor::Me));
+    assert!(press(&theirs, Stroke::Forward));
+
+    let deleted = chat.show(Message {
+        deleted: true,
+        ..chat.message("me")
+    });
+    for stroke in [Stroke::Reply, Stroke::React, Stroke::Forward] {
+        assert!(!press(&deleted, stroke), "{stroke:?}");
+    }
+}
+
+#[test]
+fn a_message_being_edited_has_no_bar() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    assert!(HoverBar::of(&chat.app, &chat.id, &id).is_some());
+    chat.choose(&id, &["Edit message"]);
+    assert!(HoverBar::of(&chat.app, &chat.id, &id).is_none());
 }

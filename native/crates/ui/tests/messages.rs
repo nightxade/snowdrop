@@ -98,3 +98,144 @@ fn a_pin_is_confirmed_and_seen_on_the_message() {
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     told(&mut app, "Message pinned");
 }
+
+// The keyboard
+
+const CURRENT: &str = ".message-row.data-current";
+const BAR: &str = ".sd-hover-bar";
+
+/// The words of the message that has the focus.
+fn focused(app: &mut App<'_>) -> Option<String> {
+    let row = app
+        .find(CURRENT)
+        .unwrap()
+        .into_iter()
+        .find(|row| row.focused)?;
+    let inside = |node: &Node| node.y >= row.y && node.y + node.height <= row.y + row.height + 1.0;
+    let words = app.find(WORDS).unwrap();
+    words.into_iter().find(inside)?.text
+}
+
+/// The messages of the chat by what they say, from the oldest on screen.
+fn said(app: &mut App<'_>) -> Vec<String> {
+    let all = app.wait_until(WORDS, |all| all.len() > 5);
+    texts(&all).into_iter().map(str::to_owned).collect()
+}
+
+/// Presses on the newest message, which gives it the focus.
+fn press_newest(app: &mut App<'_>) -> Vec<String> {
+    let said = said(app);
+    let on = message(app, said.last().unwrap());
+    app.click_on(&on, Button::Left).unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    said
+}
+
+#[test]
+fn the_arrows_go_from_message_to_message() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    let said = press_newest(&mut app);
+    let count = said.len();
+    assert_eq!(focused(&mut app).as_ref(), said.last());
+    for step in 1..=3 {
+        display.key(Key::UP, Modifiers::NONE).unwrap();
+        let on = &said[count - 1 - step];
+        app.wait_until(CURRENT, |rows| rows.len() == 1 && rows[0].focused);
+        assert_eq!(focused(&mut app).as_ref(), Some(on), "{step} up");
+    }
+    // The bar would cover the message above.
+    display.move_pointer(5, 5).unwrap();
+    app.wait_until(BAR, <[Node]>::is_empty);
+    picture(&mut app, "keyboard.png");
+    display.key(Key::DOWN, Modifiers::NONE).unwrap();
+    app.wait_until(CURRENT, |rows| rows[0].focused);
+    assert_eq!(focused(&mut app).as_ref(), Some(&said[count - 3]));
+    // Far enough up it scrolls along.
+    let pane = app.wait_for(".sd-message-pane");
+    for _ in 0..40 {
+        display.key(Key::UP, Modifiers::NONE).unwrap();
+    }
+    let rows = app.wait_until(CURRENT, |rows| {
+        rows.iter().any(|row| row.focused && row.y < pane.y + 200.0)
+    });
+    assert!(rows[0].y >= pane.y - 1.0, "{rows:?}");
+}
+
+#[test]
+fn enter_goes_into_a_message_and_escape_out_of_it() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    let said = press_newest(&mut app);
+    display.move_pointer(5, 5).unwrap();
+    app.wait_until(BAR, <[Node]>::is_empty);
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".quick-reaction", |quick| {
+        quick.first().is_some_and(|q| q.focused)
+    });
+    picture(&mut app, "entered.png");
+    display.key(Key::TAB, Modifiers::NONE).unwrap();
+    app.wait_until(".quick-reaction", |quick| {
+        quick.get(1).is_some_and(|q| q.focused)
+    });
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    app.wait_until(BAR, <[Node]>::is_empty);
+    assert_eq!(focused(&mut app).as_ref(), said.last());
+}
+
+#[test]
+fn deleting_by_key_asks_and_goes_on_to_the_next() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    let said = press_newest(&mut app);
+    let count = said.len();
+    display.key(Key::UP, Modifiers::NONE).unwrap();
+    display.key(Key::DELETE, Modifiers::NONE).unwrap();
+    let shown = app.wait_for(".modal .excerpt-text");
+    assert_eq!(shown.text.as_ref(), Some(&said[count - 2]));
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    assert_eq!(focused(&mut app).as_ref(), said.last());
+    // Without the question. There is no next one, so it is the one before.
+    let held = Modifiers::CTRL | Modifiers::SHIFT;
+    display.key(Key::DELETE, held).unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    assert!(app.find(".modal").unwrap().is_empty());
+    assert_ne!(focused(&mut app).as_ref(), said.last());
+}
+
+#[test]
+fn the_bar_comes_with_the_pointer() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    let said = said(&mut app);
+    let last = message(&mut app, said.last().unwrap());
+    app.hover_on(&last).unwrap();
+    let bar = app.wait_for(BAR);
+    picture(&mut app, "hover-bar.png");
+    // It can be reached, though it is mostly over the message above.
+    let quick = app.find(".quick-reaction").unwrap();
+    app.click_on(&quick[0], Button::Left).unwrap();
+    // It comes in from two pixels below.
+    assert!((app.wait_for(BAR).y - bar.y).abs() <= 2.0);
+    // While the keys are held it deletes at once.
+    display.hold(Modifiers::CTRL | Modifiers::SHIFT).unwrap();
+    app.hover_on(&bar).unwrap();
+    let delete = app.wait_for(".sd-hover-bar .danger");
+    picture(&mut app, "quick-delete.png");
+    display.hold(Modifiers::NONE).unwrap();
+    app.hover_on(&bar).unwrap();
+    app.wait_until(".sd-hover-bar .danger", <[Node]>::is_empty);
+    app.hover_on(&delete).unwrap();
+    // The menu keeps the bar.
+    app.click_on(&delete, Button::Left).unwrap();
+    app.wait_until(".menu-item", |items| items.len() > 5);
+    app.wait_for(BAR);
+    picture(&mut app, "more-menu.png");
+}

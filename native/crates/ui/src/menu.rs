@@ -29,8 +29,27 @@ const TALLEST: f64 = 0.7;
 
 pub struct Menu {
     /// What a screen reader calls it.
-    pub label: String,
+    label: String,
     pub entries: Vec<Entry>,
+    closed: Option<Box<dyn Fn()>>,
+}
+
+impl Menu {
+    pub fn new(label: impl Into<String>, entries: Vec<Entry>) -> Self {
+        Self {
+            label: label.into(),
+            entries,
+            closed: None,
+        }
+    }
+
+    /// Calls `f` once it was open and no longer is.
+    pub fn once_closed(self, f: impl Fn() + 'static) -> Self {
+        Self {
+            closed: Some(Box::new(f)),
+            ..self
+        }
+    }
 }
 
 /// Where a menu opens.
@@ -39,6 +58,8 @@ enum At {
     /// At a point in what it belongs to.
     Point(f64, f64),
     Below,
+    /// Below, and ending where it ends.
+    BelowEnd,
     Beside,
 }
 
@@ -46,6 +67,7 @@ enum At {
 #[derive(Clone, Copy, Debug)]
 pub enum Side {
     Bottom,
+    BottomEnd,
     Right,
 }
 
@@ -87,6 +109,7 @@ pub fn on_click(
 ) {
     let at = match side {
         Side::Bottom => At::Below,
+        Side::BottomEnd => At::BelowEnd,
         Side::Right => At::Beside,
     };
     let menu = Rc::new(menu);
@@ -159,7 +182,7 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
     let (x, y) = (f64::from(place.x()), f64::from(place.y()));
     let around = match at {
         At::Point(in_x, in_y) => gdk::Rectangle::new(px(x + in_x), px(y + in_y), 1, 1),
-        At::Below | At::Beside => gdk::Rectangle::new(
+        At::Below | At::BelowEnd | At::Beside => gdk::Rectangle::new(
             px(x),
             px(y),
             px(place.width().into()),
@@ -171,7 +194,7 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
     popover.set_pointing_to(Some(&around));
     match at {
         At::Point(..) => popover.set_position(gtk::PositionType::Bottom),
-        At::Below => {
+        At::Below | At::BelowEnd => {
             popover.set_position(gtk::PositionType::Bottom);
             popover.set_offset(0, GAP);
         }
@@ -180,10 +203,10 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
             popover.set_offset(GAP, 0);
         }
     }
-    if matches!(at, At::Beside) {
-        popover.set_valign(gtk::Align::Start);
-    } else {
-        popover.set_halign(gtk::Align::Start);
+    match at {
+        At::Beside => popover.set_valign(gtk::Align::Start),
+        At::BelowEnd => popover.set_halign(gtk::Align::End),
+        At::Point(..) | At::Below => popover.set_halign(gtk::Align::Start),
     }
 
     let before = gtk::prelude::GtkWindowExt::focus(&window).unwrap_or_else(|| from.clone());
@@ -195,6 +218,9 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
         }
         if let Some(before) = before.upgrade() {
             before.grab_focus();
+        }
+        if let Some(closed) = &menu.closed {
+            closed();
         }
         let popover = popover.clone();
         // Not while it is still closing.

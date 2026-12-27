@@ -9,6 +9,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::{Modal, Ui};
+use snowdrop_list::List;
 
 use crate::context::Context;
 use crate::dialogs;
@@ -164,6 +165,8 @@ struct Layer {
     since: Cell<Option<Instant>>,
     /// What had the focus before the first of the dialogs that replaced each other.
     opener: glib::WeakRef<gtk::Widget>,
+    /// It was in the messages of a chat, where it may go while the dialog is open.
+    from_chat: Cell<bool>,
     due: Cell<bool>,
 }
 
@@ -183,6 +186,7 @@ impl Modals {
             open: RefCell::default(),
             since: Cell::default(),
             opener: glib::WeakRef::new(),
+            from_chat: Cell::default(),
             due: Cell::default(),
         });
         layer.listen();
@@ -242,7 +246,12 @@ impl Layer {
             return;
         };
         if !was_open {
-            self.opener.set(self.focus().as_ref());
+            let opener = self.focus();
+            let messages = opener
+                .as_ref()
+                .and_then(|o| o.ancestor(List::static_type()));
+            self.from_chat.set(messages.is_some());
+            self.opener.set(opener.as_ref());
         }
         self.since.set(Some(Instant::now()));
         let zoom = self.context.app.stores.settings.get().appearance.zoom;
@@ -274,7 +283,10 @@ impl Layer {
         self.behind.set_can_focus(true);
         let opener = self.opener.upgrade();
         let back = opener.is_some_and(|opener| opener.is_mapped() && opener.grab_focus());
-        if !back {
+        let rows = self.context.chat.rows().filter(|_| self.from_chat.get());
+        if let (false, Some(rows)) = (back, rows) {
+            rows.focus_list();
+        } else if !back {
             self.behind.child_focus(gtk::DirectionType::TabForward);
         }
         self.root.set_visible(false);

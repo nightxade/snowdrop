@@ -3,6 +3,7 @@
 
 mod account;
 mod announcer;
+mod at_hand;
 pub mod body;
 pub mod dialog;
 mod face;
@@ -22,6 +23,7 @@ mod walk;
 
 pub use account::Account;
 pub use announcer::Announcer;
+pub use at_hand::{HoverBar, Stroke, quick_delete};
 pub use face::{Face, Shape};
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;

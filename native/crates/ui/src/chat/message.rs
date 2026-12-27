@@ -7,14 +7,13 @@ use gtk::prelude::*;
 use snowdrop_app::actions::Action;
 use snowdrop_core::stores::ui::Modal;
 use snowdrop_domain::message::MessageStatus;
-use snowdrop_view::menu::message_menu;
 use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 
 use super::Here;
+use super::at_hand::AtHand;
 use super::lines::gutter;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::icon::{Icon, Shape};
-use crate::menu::{self, Menu};
 use crate::parts::{Avatar, color_class, name};
 use crate::style::Mark;
 use crate::wrap::wrapping;
@@ -23,10 +22,13 @@ pub struct Message {
     pub root: gtk::Box,
     pub text: Text,
     here: Here,
-    row: gtk::Box,
+    /// It has the focus when the message has it, and the bar is over it.
+    row: gtk::Overlay,
+    pub at_hand: AtHand,
+    parts: gtk::Box,
     gutter: gtk::Box,
     content: gtk::Box,
-    shown: Rc<RefCell<Option<MessageRow>>>,
+    shown: RefCell<Option<MessageRow>>,
 }
 
 impl Message {
@@ -37,60 +39,56 @@ impl Message {
             .hexpand(true)
             .build();
         content.hook("message-content");
-        let row = gtk::Box::builder()
+        let parts = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .css_classes(["message-parts"])
+            .build();
+        let row = gtk::Overlay::builder()
+            .child(&parts)
+            .accessible_role(gtk::AccessibleRole::Article)
             .css_classes(["message-row"])
             .build();
         row.hook("message");
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .accessible_role(gtk::AccessibleRole::Article)
             .css_classes(["message-item"])
             .build();
         root.append(&row);
-        show_when_active(&row);
-        let shown: Rc<RefCell<Option<MessageRow>>> = Rc::default();
-        let (chat, says) = (here.chat.clone(), Rc::clone(&shown));
-        menu::on_right_click(&row, &here.context, move |context| {
-            let id = says.borrow().as_ref().map(|now| now.id.clone());
-            let entries = id.map(|id| message_menu(&context.app, &chat, &id));
-            Menu {
-                label: "Message actions".to_owned(),
-                entries: entries.unwrap_or_default(),
-            }
-        });
         Self {
             root,
             text: Text::new(here),
             here: here.clone(),
+            at_hand: AtHand::new(here, &row),
             row,
+            parts,
             gutter,
             content,
-            shown,
+            shown: RefCell::default(),
         }
     }
 
     pub fn draw(&self, now: MessageRow) {
         if self.shown.borrow().as_ref() == Some(&now) {
+            self.at_hand.refresh();
             return;
         }
-        name(&self.root, &now.label());
+        name(&self.row, &now.label());
         self.root.mark("group-start", now.opens);
         self.row.mark("mention", now.mentions_me);
         self.row.mark("pending", now.pending);
         self.row.mark("failed", now.failed);
         self.row.mark("continuation", !now.opens);
 
-        empty(&self.row);
+        empty(&self.parts);
         empty(&self.gutter);
         empty(&self.content);
         if let Some(quote) = &now.quote {
-            self.row.append(&self.quote(quote));
+            self.parts.append(&self.quote(quote));
         }
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         line.append(&self.gutter);
         line.append(&self.content);
-        self.row.append(&line);
+        self.parts.append(&line);
 
         if now.opens {
             let face = Avatar::new(32);
@@ -115,7 +113,19 @@ impl Message {
         if let Some(notes) = self.notes(&now) {
             self.content.append(&notes);
         }
+        self.at_hand.is_about(&now.id);
         self.shown.replace(Some(now));
+    }
+
+    pub fn set_current(&self, current: bool) {
+        self.row.mark("current", current);
+        if current || !self.row.is_focus() {
+            self.row.set_focusable(current);
+        }
+    }
+
+    pub fn grab_focus(&self) {
+        self.row.grab_focus();
     }
 
     fn said(&self, now: &MessageRow) {
@@ -182,8 +192,8 @@ impl Message {
             .focusable(false)
             .build();
         name(&button, &quote.label());
-        let (reveal, target) = (Rc::clone(&self.here.reveal), quote.target.clone());
-        button.connect_clicked(move |_| reveal(&target));
+        let (rows, target) = (Rc::clone(&self.here.rows), quote.target.clone());
+        button.connect_clicked(move |_| rows.reveal(&target));
 
         let connector = gtk::Box::builder()
             .css_classes(["quote-connector"])
@@ -263,22 +273,6 @@ impl Message {
         }
         action("Delete", Action::Discard(chat, nonce));
     }
-}
-
-/// What looks different while the pointer is on the message is named like that by themes.
-fn show_when_active(row: &gtk::Box) {
-    let motion = gtk::EventControllerMotion::new();
-    motion.connect_enter(|motion, _, _| {
-        if let Some(row) = motion.widget() {
-            row.mark("message-active", true);
-        }
-    });
-    motion.connect_leave(|motion| {
-        if let Some(row) = motion.widget() {
-            row.mark("message-active", false);
-        }
-    });
-    row.add_controller(motion);
 }
 
 fn empty(parent: &gtk::Box) {

@@ -49,9 +49,8 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
     settings.connect_clicked(move |_| with.execute(ids::OPEN_SETTINGS));
 
     let more = icon_button(Shape::EllipsisVertical, "Account menu", "account-menu");
-    menu::on_click(&more, context, Side::Bottom, |context| Menu {
-        label: "Account menu".to_owned(),
-        entries: account_menu(&context.app),
+    menu::on_click(&more, context, Side::Bottom, |context| {
+        Menu::new("Account menu", account_menu(&context.app))
     });
 
     let panel = gtk::Box::builder()
