@@ -21,7 +21,8 @@ use snowdrop_domain::ids::ConversationId;
 use snowdrop_domain::message::Attachment;
 
 use super::words::{Failure, Offer, title};
-use super::{Attached, FileSays};
+use super::{Attached, FileSays, is_held};
+use crate::look::Look;
 
 /// A phone that has not answered by then will not.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(120);
@@ -102,6 +103,43 @@ impl Files {
             let_in: RefCell::default(),
             asking: Turns::new(ASKED_AT_ONCE, Next::First),
         }))
+    }
+
+    pub(crate) fn app(&self) -> &Rc<Snowdrop> {
+        &self.0.app
+    }
+
+    /// Whether the user let a file in: it is their own, of a chat they accepted, or one they
+    /// asked for.
+    pub(crate) fn may_fetch(
+        &self,
+        chat: &ConversationId,
+        message: &MessageRef,
+        file: &Attachment,
+    ) -> bool {
+        let app = &self.0.app;
+        let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
+        !is_held(&look, chat, &message.author)
+            || self
+                .0
+                .let_in
+                .borrow()
+                .contains(&(chat.clone(), file.id.clone()))
+    }
+
+    /// The bytes of a file that is not on show.
+    pub(crate) async fn bytes_of(&self, chat: &ConversationId, file: &Attachment) -> Option<Media> {
+        let enclosed = file.url.as_deref().and_then(data_url::decode);
+        if enclosed.is_some() {
+            return enclosed;
+        }
+        match fetch(&self.0.app, chat, file, false).await {
+            Ok(media) => Some(media),
+            Err(error) => {
+                log::warn!("a file can't be fetched: {:?}", error.kind);
+                None
+            }
+        }
     }
 
     /// Starts to show one of `all`'s files. `changed` is called whenever its state is another.

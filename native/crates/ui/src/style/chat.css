@@ -822,3 +822,144 @@
   background: var(--snowdrop-bg-hover);
   color: var(--snowdrop-text-strong);
 }
+
+/* A voice note. */
+
+.voice {
+  gap: var(--snowdrop-space-2);
+}
+
+.voice-player {
+  gap: var(--snowdrop-space-4);
+  /* 56px with its padding and border. */
+  min-height: calc(54px - 2 * var(--snowdrop-space-3));
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.voice-toggle,
+.playing-toggle {
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.voice-toggle {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.voice-toggle:hover,
+.playing-toggle:hover {
+  background: var(--snowdrop-accent-hover);
+}
+
+.voice-toggle:active,
+.playing-toggle:active {
+  background: var(--snowdrop-accent-active);
+}
+
+.voice-scrubber {
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.voice-bars {
+  color: var(--snowdrop-text-faint);
+  opacity: 0.55;
+}
+
+.voice-bars[data-played] {
+  color: var(--snowdrop-accent);
+  opacity: 1;
+}
+
+.voice-scrubber[data-pending] .voice-bars {
+  opacity: 0.3;
+}
+
+.voice-meta {
+  gap: var(--snowdrop-space-3);
+  min-width: 56px;
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-time[data-unplayed] {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.voice-problem {
+  color: var(--snowdrop-danger);
+}
+
+.voice-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-accent);
+}
+
+.voice-rate {
+  min-width: calc(36px - 2 * var(--snowdrop-space-3));
+  min-height: 22px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: 11px;
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-rate:hover {
+  background: var(--snowdrop-bg-selected);
+}
+
+/* The one that plays, over the chat. */
+
+.now-playing {
+  gap: var(--snowdrop-space-4);
+  min-height: calc(43px - 2 * var(--snowdrop-space-2));
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
+  border-bottom: 1px solid var(--snowdrop-border);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.playing-toggle {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.playing-state {
+  gap: var(--snowdrop-space-2);
+}
+
+.playing-title {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.playing-time {
+  color: var(--snowdrop-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.playing-close {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+}
+
+.playing-close:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}

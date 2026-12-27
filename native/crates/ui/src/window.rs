@@ -12,13 +12,14 @@ use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
-use snowdrop_view::{Files, Overview};
+use snowdrop_view::{Files, Overview, Voices};
 
 use crate::chat::{Chat, Handle};
 use crate::context::Context;
 use crate::modal::Modals;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
+use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
 use crate::{fonts, keys, navigation, viewer};
@@ -72,6 +73,7 @@ impl Window {
         let runtime = app.app().runtime.clone();
         let demo = app.app().backend.kind() == "mock";
         let overview = Overview::new(runtime, &app.stores, &app.spaces, options.order, demo);
+        let files = Files::new(Rc::clone(app));
         let context = Context {
             app: Rc::clone(app),
             overview: Rc::new(overview),
@@ -79,7 +81,8 @@ impl Window {
             open_link: options.open_link.into(),
             chat: Handle::default(),
             viewer: viewer::Handle::default(),
-            files: Files::new(Rc::clone(app)),
+            voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
+            files,
             downloads: options.downloads.into(),
             sound: options.sound,
         };

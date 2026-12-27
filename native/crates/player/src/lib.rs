@@ -3,6 +3,7 @@
 //! The formats are those of the GStreamer that is installed. Everything here belongs on the thread
 //! the window is on; GStreamer works on threads of its own.
 
+mod listen;
 mod source;
 mod still;
 
@@ -16,6 +17,7 @@ use gst::prelude::*;
 use gstreamer as gst;
 use gtk::{gdk, gio};
 
+pub use listen::{Heard, listen};
 pub use still::first_picture;
 
 /// Where the sound goes.

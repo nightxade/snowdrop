@@ -11,7 +11,7 @@ use common::{demo_with, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const PLAYER: &str = ".theatre";
-const TIME: &str = ".theatre-time";
+const TIME: &str = ".play-time";
 
 /// Lucía's chat, that ends with a video.
 fn received(display: &Display) -> App<'_> {
@@ -74,13 +74,13 @@ fn it_is_paused_sought_and_played_again() {
     key(&display, Key::LEFT);
     time_is(&mut app, |time| time == "0:00");
     // By the slider, to about the middle.
-    let place = app.wait_for(".theatre-place");
+    let place = app.wait_for(".play-place");
     app.click_on(&place, Button::Left).unwrap();
     time_is(&mut app, |time| time == "0:02" || time == "0:01");
     sleep(Duration::from_millis(200));
     picture(&mut app, "video-paused.png");
     app.wait_for(".theatre.data-paused");
-    let buttons = app.find(".theatre-button").unwrap();
+    let buttons = app.find(".play-button").unwrap();
     app.click_on(&buttons[0], Button::Left).unwrap();
     app.wait_until(".theatre.data-paused", <[Node]>::is_empty);
     // At its end it stops, and starts over.

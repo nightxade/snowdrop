@@ -59,6 +59,8 @@ These are in both. Changing one is a decision of its own.
 - A picture just sent stays on show as it is; on the web it is read back from the copy that was kept.
 - A video has the app's own controls, not the web engine's. A click on it pauses it; the arrows go 5 seconds while it
   has the focus. A file without a picture in it can't be displayed; on the web it loads for ever.
+- When a voice note ends, the next one of a stranger's does not start before the user has let it in; on the web it is
+  fetched. The waveform is drawn for any note up to 15 minutes, however large. A sound file has the app's own controls.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
 - The title bar and the tooltips are GTK's.
 - In the list of chats a space can have, the headings scroll along with the rows.

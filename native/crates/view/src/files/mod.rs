@@ -10,7 +10,7 @@ use std::rc::Rc;
 use snowdrop_core::backend::MessageRef;
 use snowdrop_domain::Message;
 use snowdrop_domain::attachments::{AttachmentKind, attachment_kind};
-use snowdrop_domain::ids::ConversationId;
+use snowdrop_domain::ids::{ContactId, ConversationId};
 use snowdrop_domain::message::Attachment;
 use snowdrop_domain::message_requests::MessageRequestState;
 
@@ -47,16 +47,20 @@ impl fmt::Debug for Attached {
     }
 }
 
+/// Whether a file waits for the user: it is someone else's, in a chat that was not accepted.
+fn is_held(look: &Look<'_>, chat: &ConversationId, author: &ContactId) -> bool {
+    look.session.self_id() != Some(author)
+        && look.request_state(chat) != MessageRequestState::Accepted
+}
+
 impl Attached {
     pub(crate) fn of(look: &Look<'_>, message: &Message, pending: bool) -> Option<Self> {
-        let own = look.session.self_id() == Some(&message.author_id);
         (!message.attachments.is_empty()).then(|| Self {
             chat: message.conversation_id.clone(),
             message: MessageRef::to(message),
             files: message.attachments.as_slice().into(),
             pending,
-            held: !own
-                && look.request_state(&message.conversation_id) != MessageRequestState::Accepted,
+            held: is_held(look, &message.conversation_id, &message.author_id),
         })
     }
 

@@ -27,12 +27,16 @@ pub fn feed(playbin: &gst::Element, bytes: Arc<[u8]>) {
     playbin.set_property("uri", "appsrc://");
     playbin.connect("source-setup", false, move |values| {
         let source = values.get(1)?.get::<AppSrc>().ok()?;
-        source.set_stream_type(AppStreamType::RandomAccess);
-        source.set_format(gst::Format::Bytes);
-        source.set_size(i64::try_from(bytes.len()).unwrap_or(-1));
-        source.set_callbacks(callbacks(&bytes));
+        fill(&source, &bytes);
         None
     });
+}
+
+pub fn fill(source: &AppSrc, bytes: &Arc<[u8]>) {
+    source.set_stream_type(AppStreamType::RandomAccess);
+    source.set_format(gst::Format::Bytes);
+    source.set_size(i64::try_from(bytes.len()).unwrap_or(-1));
+    source.set_callbacks(callbacks(bytes));
 }
 
 fn callbacks(bytes: &Arc<[u8]>) -> AppSrcCallbacks {

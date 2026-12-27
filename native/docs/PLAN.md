@@ -70,7 +70,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker
       (`crates/ui/src/emoji.rs`), and the dialogs to delete, pin and end a poll and with its details. Videos
-      play in the viewer (`crates/player`). Missing: a video over the whole screen, voice notes and sounds (a card for now), pictures of custom emoji, polls, stickers, link previews,
+      play in the viewer (`crates/player`). Voice notes play one after the other, with a bar over the chat. Missing: a video over the whole screen, pictures of custom emoji, polls, stickers, link previews,
       forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.

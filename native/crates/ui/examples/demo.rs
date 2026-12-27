@@ -2,8 +2,8 @@
 //! folder, with `slow` every call takes a while, and with `offline` the connection is lost once
 //! the chats are there. With `link` Lucía's chat gets a message with an address in it, and with
 //! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
-//! Lucía and Marlowe, whom the user does not know, sent some. It is always the same afternoon: the
-//! demo makes up its messages from the time.
+//! Lucía and Marlowe, whom the user does not know, sent some. With `voice` Rafferty sent voice
+//! notes. It is always the same afternoon: the demo makes up its messages from the time.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -145,9 +145,8 @@ fn video() -> Attachment {
     }
 }
 
-/// A chat gets messages with files: several pictures, a wide one, a document, some that are
-/// nowhere to be had, and a video.
-async fn receive_files(app: &Snowdrop, title: &str) {
+/// A chat gets messages with these files, a minute apart.
+async fn receive(app: &Snowdrop, title: &str, messages: impl IntoIterator<Item = Vec<Attachment>>) {
     let (chat, from) = {
         let chats = app.stores.conversations.get();
         let chat = chats.all().find(|chat| chat.title.starts_with(title));
@@ -157,6 +156,16 @@ async fn receive_files(app: &Snowdrop, title: &str) {
         (chat.id.clone(), from.expect("someone is there").clone())
     };
     app.history.ensure_loaded(&chat).await;
+    for (minute, files) in (1..).zip(messages) {
+        let at = START - 60_000 * (10 - minute);
+        let mut message = Message::new(chat.clone(), from.clone(), at);
+        message.attachments = files;
+        app.stores.messages.update(|m| m.append_live(message));
+    }
+}
+
+/// Several pictures, a wide one, a document, some files that are nowhere to be had, and a video.
+async fn receive_files(app: &Snowdrop, title: &str) {
     let plan = Attachment {
         id: "plan".to_owned(),
         content_type: "application/pdf".to_owned(),
@@ -180,12 +189,56 @@ async fn receive_files(app: &Snowdrop, title: &str) {
         vec![lost("gone", "image/jpeg"), lost("clip", "video/mp4")],
         vec![video()],
     ];
-    for (minute, files) in (1..).zip(messages) {
-        let at = START - 60_000 * (10 - minute);
-        let mut message = Message::new(chat.clone(), from.clone(), at);
-        message.attachments = files;
-        app.stores.messages.update(|m| m.append_live(message));
+    receive(app, title, messages).await;
+}
+
+/// A tone that swells and fades twice a second.
+fn sound(id: &str, seconds: u32, name: Option<&str>) -> Attachment {
+    const RATE: u32 = 8000;
+    let size = seconds * RATE * 2;
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend((size + 36).to_le_bytes());
+    bytes.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    bytes.extend(RATE.to_le_bytes());
+    bytes.extend((RATE * 2).to_le_bytes());
+    bytes.extend(b"\x02\0\x10\0data");
+    bytes.extend(size.to_le_bytes());
+    for at in 0..seconds * RATE {
+        let time = f64::from(at) / f64::from(RATE);
+        let loud = (time * std::f64::consts::TAU).sin().powi(4);
+        let tone = (time * 440.0 * std::f64::consts::TAU).sin();
+        #[allow(clippy::cast_possible_truncation, reason = "from -1 to 1")]
+        let sample = (tone * loud * f64::from(i16::MAX)) as i16;
+        bytes.extend(sample.to_le_bytes());
     }
+    let media = Media {
+        content_type: "audio/wav".to_owned(),
+        bytes: bytes.into(),
+    };
+    Attachment {
+        id: id.to_owned(),
+        file_name: name.map(str::to_owned),
+        size: Some(media.bytes.len() as u64),
+        url: Some(data_url::encode(&media)),
+        content_type: media.content_type,
+        ..Attachment::default()
+    }
+}
+
+/// One that is broken, two that are not, and a song.
+async fn receive_voice(app: &Snowdrop) {
+    let broken = Attachment {
+        size: Some(4),
+        url: Some("data:audio/wav;base64,cGxhbg==".to_owned()),
+        ..sound("broken", 0, None)
+    };
+    let messages = [
+        vec![broken],
+        vec![sound("first", 3, None)],
+        vec![sound("song", 30, Some("song.wav"))],
+        vec![sound("second", 2, None)],
+    ];
+    receive(app, "Rafferty", messages).await;
 }
 
 /// Nothing after the first messages of a chat was read.
@@ -262,6 +315,9 @@ fn main() -> glib::ExitCode {
                 if is_asked_for("files") {
                     receive_files(&app, "Lucía").await;
                     receive_files(&app, "Marlowe").await;
+                }
+                if is_asked_for("voice") {
+                    receive_voice(&app).await;
                 }
                 if is_asked_for("offline") {
                     app.app()

@@ -4,11 +4,11 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use glib::MainContext;
-use snowdrop_player::{Output, Phase, Player, Status};
+use snowdrop_player::{Heard, Output, Phase, Player, Status, listen};
 
 const SECOND: u32 = 8000;
 
@@ -157,5 +157,56 @@ fn what_is_no_sound_fails() {
             here.player.play();
             assert!(!here.player.status().playing);
         });
+    }
+}
+
+/// A second of a loud tone after one of silence.
+fn half_loud() -> Arc<[u8]> {
+    let mut wav = silence(2).to_vec();
+    let loud = wav.len() - (SECOND * 2) as usize;
+    for (at, sample) in wav[loud..].as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let high = if at % 20 < 10 { i16::MAX } else { -i16::MAX };
+        *sample = high.to_le_bytes();
+    }
+    wav.into()
+}
+
+fn heard(bytes: Arc<[u8]>, longest: Duration) -> (Heard, Vec<f32>) {
+    let samples = Arc::<Mutex<Vec<f32>>>::default();
+    let into = Arc::clone(&samples);
+    let listening = listen(bytes, longest, move |new| {
+        into.lock().unwrap().extend(new);
+    });
+    let heard = MainContext::new().block_on(listening).unwrap();
+    let samples = samples.lock().unwrap().clone();
+    (heard, samples)
+}
+
+#[test]
+fn every_sample_is_heard_sooner_than_it_would_be_played() {
+    let start = Instant::now();
+    let (whole, samples) = heard(half_loud(), ms(60_000));
+    assert!(start.elapsed() < ms(1500), "{:?}", start.elapsed());
+    assert!(whole.whole);
+    assert_eq!(whole.length, Some(ms(2000)));
+    assert_eq!(samples.len(), SECOND as usize * 2);
+    let (silent, loud) = samples.split_at(SECOND as usize);
+    assert!(silent.iter().all(|sample| sample.abs() < 0.01));
+    assert!(loud.iter().all(|sample| sample.abs() > 0.99));
+}
+
+#[test]
+fn what_is_too_long_is_not_listened_to() {
+    let (long, samples) = heard(silence(61), ms(60_000));
+    assert_eq!(long.length, Some(ms(61_000)));
+    assert!(!long.whole && samples.is_empty());
+}
+
+#[test]
+fn there_is_nothing_to_hear_in_what_is_no_sound() {
+    for bytes in [&b"not a sound at all, by any means"[..], b""] {
+        let (nothing, samples) = heard(bytes.into(), ms(60_000));
+        assert_eq!(nothing, Heard::default());
+        assert!(samples.is_empty());
     }
 }

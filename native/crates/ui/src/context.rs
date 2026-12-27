@@ -14,7 +14,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::menu::Choice;
-use snowdrop_view::{Files, Overview};
+use snowdrop_view::{Files, Overview, Voices};
 
 use crate::{chat, viewer};
 
@@ -28,6 +28,7 @@ pub struct Context {
     pub chat: chat::Handle,
     pub viewer: viewer::Handle,
     pub files: Files,
+    pub voices: Voices,
     pub downloads: Rc<Path>,
     pub sound: Output,
 }

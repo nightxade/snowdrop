@@ -6,6 +6,7 @@ mod empty;
 mod files;
 mod lines;
 mod message;
+mod now_playing;
 mod pane;
 mod pills;
 mod reactions;
@@ -30,6 +31,7 @@ use snowdrop_domain::{ConversationId, MessageId};
 use crate::context::Context;
 use crate::style::Mark;
 use empty::Empty;
+use now_playing::NowPlaying;
 use pane::Pane;
 
 /// What every row of a chat works with.
@@ -69,6 +71,7 @@ pub struct Chat {
     pub root: gtk::Box,
     open: Rc<RefCell<Option<Pane>>>,
     _empty: Empty,
+    _playing: NowPlaying,
     _watching: Subscription,
 }
 
@@ -86,6 +89,8 @@ impl Chat {
             .build();
         root.hook("chat");
         let open: Rc<RefCell<Option<Pane>>> = Rc::default();
+        let playing = NowPlaying::new(context);
+        root.append(&playing.root);
         let empty = Empty::new(context);
         root.append(&empty.root);
         let (with, inside, shown) = (context.clone(), root.clone(), Rc::clone(&open));
@@ -109,6 +114,7 @@ impl Chat {
             root,
             open,
             _empty: empty,
+            _playing: playing,
             _watching: watching,
         }
     }

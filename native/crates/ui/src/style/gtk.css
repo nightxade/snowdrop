@@ -85,26 +85,38 @@ text > placeholder {
   outline: none;
 }
 
-.theatre scale {
+.steering scale {
   min-height: 24px;
 }
 
-.theatre scale trough {
+.steering scale trough {
   min-height: 4px;
   border-radius: 99px;
+  background: var(--snowdrop-bg-selected);
+}
+
+.theatre scale trough {
   background: rgba(255, 255, 255, 0.3);
 }
 
-.theatre scale highlight {
+.steering scale highlight {
   min-height: 4px;
   border-radius: 99px;
+  background: var(--snowdrop-accent);
+}
+
+.theatre scale highlight {
   background: #fff;
 }
 
-.theatre scale slider {
+.steering scale slider {
   min-width: 12px;
   min-height: 12px;
   margin: -4px 0;
   border-radius: 99px;
+  background: var(--snowdrop-accent);
+}
+
+.theatre scale slider {
   background: #fff;
 }

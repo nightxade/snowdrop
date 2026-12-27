@@ -81,8 +81,7 @@
   outline: none;
 }
 
-.theatre-controls {
-  gap: var(--snowdrop-space-3);
+.theatre .steering {
   padding: var(--snowdrop-space-7) var(--snowdrop-space-4) var(--snowdrop-space-3);
   background-image: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
   color: #fff;
@@ -90,28 +89,43 @@
   transition: opacity var(--snowdrop-duration-base) var(--snowdrop-ease);
 }
 
-.theatre[data-paused] .theatre-controls,
-.theatre:hover .theatre-controls,
-.theatre:focus-within .theatre-controls {
+.theatre[data-paused] .steering,
+.theatre:hover .steering,
+.theatre:focus-within .steering {
   opacity: 1;
 }
 
-.theatre-button {
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: var(--snowdrop-radius-sm);
+.theatre .play-button {
   color: #fff;
 }
 
-.theatre-button:hover {
+.theatre .play-button:hover {
   background: rgba(255, 255, 255, 0.18);
 }
 
-.theatre-time {
+/* What a video or a sound is steered by. */
+
+.steering {
+  gap: var(--snowdrop-space-3);
+}
+
+.play-button {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+}
+
+.play-button:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+.play-time {
   font-size: var(--snowdrop-font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
-.theatre-volume {
+.play-volume {
   min-width: 64px;
 }

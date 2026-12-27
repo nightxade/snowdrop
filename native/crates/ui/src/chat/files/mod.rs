@@ -1,7 +1,9 @@
 //! The files of a message: pictures and videos in a grid, a card for each of the others.
 
+mod bars;
 mod card;
 mod tile;
+pub mod voice;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -174,6 +176,7 @@ impl FileList {
             .cards()
             .map(|file| Entry {
                 all: Rc::clone(&now),
+                message: of.id.clone(),
                 file: file.clone(),
             })
             .collect();

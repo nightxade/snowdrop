@@ -399,11 +399,13 @@ impl Inner {
         press.connect_pressed(move |_, _, x, y| {
             let Some(this) = this.upgrade() else { return };
             let on = this.row.pick(x, y, gtk::PickFlags::DEFAULT);
-            let on_button = on.is_some_and(|on| {
-                let button = on.ancestor(gtk::Button::static_type());
-                button.is_some_and(|button| button.is_ancestor(&this.row))
+            let on_control = on.is_some_and(|on| {
+                let row: &gtk::Widget = this.row.upcast_ref();
+                std::iter::successors(Some(on), gtk::Widget::parent)
+                    .take_while(|widget| widget != row)
+                    .any(|widget| is_control(&widget))
             });
-            if !on_button && let Some(id) = this.id() {
+            if !on_control && let Some(id) = this.id() {
                 this.here.rows.focus(&id);
             }
         });
@@ -515,7 +517,13 @@ impl Inner {
     }
 }
 
-/// The buttons in a widget, in order.
+fn is_control(widget: &gtk::Widget) -> bool {
+    widget.is::<gtk::Button>()
+        || widget.is::<gtk::Scale>()
+        || widget.accessible_role() == gtk::AccessibleRole::Slider
+}
+
+/// The buttons and sliders in a widget, in order.
 fn controls(root: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
     let mut child = root.first_child();
@@ -524,7 +532,7 @@ fn controls(root: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
         if !widget.is_visible() {
             continue;
         }
-        if widget.is::<gtk::Button>() {
+        if is_control(&widget) {
             found.push(widget);
         } else {
             found.extend(controls(&widget));

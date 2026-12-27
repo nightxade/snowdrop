@@ -23,6 +23,7 @@ mod row;
 mod sections;
 mod start;
 mod timeline;
+mod voice;
 mod walk;
 
 pub use account::Account;
@@ -44,3 +45,6 @@ pub use row::ChatRow;
 pub use sections::{ChatList, Section, SectionId, ShownSection};
 pub use start::{Intro, Start};
 pub use timeline::{Line, OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
+pub use voice::{
+    Active, Going, Levels, Playback, Rate, Sound, SoundState, Sounds, VoiceNote, Voices, Wave, bars,
+};
