@@ -10,10 +10,11 @@ use gtk::prelude::*;
 use snowdrop_core::backend::Media;
 use snowdrop_pictures::Room;
 use snowdrop_view::body::{Code, Piece};
-use snowdrop_view::{EmojiPictures, Written};
+use snowdrop_view::{Attached, EmojiPictures, Written};
 
 use super::Here;
 use super::files::Settled;
+use crate::emoji::open_card;
 use crate::icon::{Icon, Shape};
 use crate::parts::name;
 use crate::picture::{Picture, SPARE};
@@ -181,10 +182,10 @@ impl Inner {
             let this = Rc::downgrade(self);
             prose.draw_emoji_with(move |name| {
                 let place = emoji_place();
-                if let Some(this) = this.upgrade() {
-                    this.put_emoji(name, &place);
+                match this.upgrade() {
+                    Some(this) => this.put_emoji(name, place),
+                    None => place.upcast(),
                 }
-                place.upcast()
             });
             let after = if at == last && !is_block {
                 std::mem::take(&mut after)
@@ -215,13 +216,14 @@ impl Inner {
         self.parts.replace(parts);
     }
 
-    fn put_emoji(self: &Rc<Self>, name: &str, place: &gtk::Box) {
+    fn put_emoji(self: &Rc<Self>, name: &str, place: gtk::Box) -> gtk::Widget {
         let pictures = self.pictures.borrow();
+        let came = pictures.as_ref().and_then(|all| all.delivery(name));
         let Some(media) = pictures.as_ref().and_then(|all| all.picture(name)) else {
-            return;
+            return place.upcast();
         };
         place.set_accessible_role(gtk::AccessibleRole::Img);
-        crate::parts::name(place, &format!(":{name}:"));
+        crate::parts::name(&place, &format!(":{name}:"));
         let mut emoji = self.emoji.borrow_mut();
         if emoji.get(name).is_none_or(|(of, _)| *of != media) {
             let picture = self.load(name, media.clone());
@@ -240,6 +242,25 @@ impl Inner {
             follows.sync_create().build();
             place.append(&same.root);
         }
+        // Someone else's can be taken into the collection.
+        match came {
+            Some(came) => self.opens_card(name, came, &place).upcast(),
+            None => place.upcast(),
+        }
+    }
+
+    fn opens_card(&self, emoji: &str, came: Attached, place: &gtk::Box) -> gtk::Button {
+        let button = gtk::Button::builder()
+            .css_classes(["custom-emoji-open"])
+            .child(place)
+            .focusable(false)
+            .build();
+        name(&button, &format!("Custom emoji :{emoji}:, add to my emoji"));
+        let (context, emoji) = (self.here.context.clone(), emoji.to_owned());
+        button.connect_clicked(move |button| {
+            open_card(&context, button, &came.chat, &emoji, &came.files[0]);
+        });
+        button
     }
 
     fn load(self: &Rc<Self>, name: &str, media: Media) -> Picture {

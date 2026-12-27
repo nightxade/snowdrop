@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, first_space, item, open, picture, texts};
+use common::{demo, enter_message, first_space, item, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MEMBER: &str = ".members .member";
@@ -161,4 +161,31 @@ fn a_mention_shows_who_it_is() {
     assert!(app.find(".profile .button").unwrap().is_empty());
     app.wait_until(".profile-note", |note| note[0].focused);
     picture(&mut app, "profile-self.png");
+}
+
+#[test]
+fn the_profile_of_an_author_gives_the_focus_back() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Book Nook");
+    let names = app.wait_until(".message-name", |all| {
+        all.last().is_some_and(|last| last.height > 1.0)
+    });
+    // Its row, beside the name.
+    let name = names.last().unwrap();
+    let place = Node {
+        x: name.x + name.width + 250.0,
+        ..name.clone()
+    };
+    app.click_on(&place, Button::Left).unwrap();
+    app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
+    enter_message(&mut app);
+    let is_on = |names: &[Node]| names.iter().any(|name| name.focused);
+    tab_to(&mut app, ".message-name", is_on);
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".profile .button", |all| {
+        all.first().is_some_and(|first| first.focused)
+    });
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(".message-name", is_on);
 }

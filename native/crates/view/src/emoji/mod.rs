@@ -1,8 +1,14 @@
-//! The emoji to pick from: which there are for a search and a skin tone, and the one in hand.
+//! The emoji to pick from: which there are for a search and a skin tone, and the one in hand. The
+//! user's own are in their collection.
 
+mod card;
+mod collection;
 mod list;
 
 use list::{EMOJI, Known};
+
+pub use card::{CardView, EmojiCard};
+pub use collection::{Collection, NotAnEmoji};
 
 /// The tones a hand can have, by what a screen reader calls them. The first is none of them.
 const TONES: [(&str, &str); 6] = [

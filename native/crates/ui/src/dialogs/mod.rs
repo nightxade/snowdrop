@@ -2,6 +2,7 @@
 
 mod checklist;
 mod details;
+mod emoji;
 mod forward;
 mod forwarded;
 mod naming;
@@ -52,11 +53,11 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             message,
             dialog: MessageDialog::StickerPack,
         } => Some(sticker::PackDetails::new(context, chat, message)?),
-        // Not built yet.
         Modal::Message {
-            dialog: MessageDialog::Emoji(_),
-            ..
-        } => None,
+            chat,
+            message,
+            dialog: MessageDialog::Emoji(name),
+        } => Some(emoji::TakeEmoji::new(context, chat, message, name)?),
         Modal::DeleteSpace(_)
         | Modal::Block { .. }
         | Modal::DeleteRequest { .. }

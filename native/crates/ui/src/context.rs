@@ -18,6 +18,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::compose::{Microphone, PollDrafts, Staging, StickerShelf};
+use snowdrop_view::emoji::Collection;
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview, Voices};
 
@@ -48,6 +49,7 @@ pub struct Context {
     pub polls: PollDrafts,
     /// The installed sticker packs, as far as they are known.
     pub shelf: StickerShelf,
+    pub own_emoji: Collection,
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,

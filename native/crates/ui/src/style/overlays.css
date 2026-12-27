@@ -288,3 +288,61 @@
   background: var(--snowdrop-bg-active);
   color: var(--snowdrop-text-strong);
 }
+
+/* An emoji someone else sent. */
+.emoji-card-popover .emoji-card {
+  padding: var(--snowdrop-space-4);
+}
+
+.emoji-card {
+  min-width: 264px;
+  outline: none;
+  gap: var(--snowdrop-space-4);
+}
+
+.emoji-card-head {
+  gap: var(--snowdrop-space-4);
+}
+
+/* Nothing moves when the picture comes. */
+.emoji-card-preview {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-sidebar);
+  color: var(--snowdrop-text-faint);
+}
+
+.emoji-card-name {
+  color: var(--snowdrop-text-strong);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.emoji-card-says {
+  gap: var(--snowdrop-space-3);
+}
+
+.emoji-card-says .button .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.emoji-card-says .input {
+  font-family: var(--snowdrop-font-mono);
+}
+
+.emoji-card-done {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  gap: var(--snowdrop-space-3);
+}
+
+.emoji-card-done .icon-16 {
+  color: var(--snowdrop-accent-text);
+}
+
+.emoji-card-error {
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+}

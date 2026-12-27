@@ -274,6 +274,15 @@
   min-height: 1.2em;
 }
 
+.custom-emoji-open {
+  padding: 0;
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.custom-emoji-open:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
 .body .link {
   color: var(--snowdrop-text-link);
 }

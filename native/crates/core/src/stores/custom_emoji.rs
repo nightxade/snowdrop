@@ -63,7 +63,7 @@ fn is_name_char(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '+' | '-')
 }
 
-fn is_name(name: &str) -> bool {
+pub fn is_emoji_name(name: &str) -> bool {
     (1..=CUSTOM_EMOJI_NAME_MAX).contains(&name.len()) && name.chars().all(is_name_char)
 }
 
@@ -96,7 +96,7 @@ fn is_image_data(url: &str) -> bool {
 
 impl CustomEmoji {
     pub fn image(name: &str, data_url: &str) -> Option<Self> {
-        (is_name(name) && is_image_data(data_url)).then(|| Self {
+        (is_emoji_name(name) && is_image_data(data_url)).then(|| Self {
             name: name.to_owned(),
             body: EmojiBody::Image(data_url.into()),
         })
@@ -104,7 +104,7 @@ impl CustomEmoji {
 
     pub fn text(name: &str, text: &str) -> Option<Self> {
         let text = parse_emoticon_text(text)?;
-        is_name(name).then(|| Self {
+        is_emoji_name(name).then(|| Self {
             name: name.to_owned(),
             body: EmojiBody::Text(text.into()),
         })

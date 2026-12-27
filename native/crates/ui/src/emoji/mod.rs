@@ -1,5 +1,7 @@
 //! The emoji picker: all there are, by kind, to search with the keyboard or to point at.
 
+mod card;
+
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -12,6 +14,8 @@ use crate::context::Context;
 use crate::parts::name;
 use crate::popover::{self, At};
 use crate::style::Mark;
+
+pub use card::{Card, open as open_card};
 
 const COLUMNS: usize = 9;
 /// Of all of it at 100%, in px, where the window has the room.

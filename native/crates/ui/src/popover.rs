@@ -168,11 +168,17 @@ pub fn open(
         At::Point(..) | At::Below | At::Above(_) => popover.set_halign(gtk::Align::Start),
     }
 
-    let before = gtk::prelude::GtkWindowExt::focus(&window).unwrap_or_else(|| from.clone());
+    let focused = gtk::prelude::GtkWindowExt::focus(&window);
+    let had_focus = focused.is_some();
+    let before = focused.unwrap_or_else(|| from.clone());
     let (before, closed) = (before.downgrade(), Cell::new(Some(closed)));
     popover.connect_closed(move |popover| {
         let Some(closed) = closed.take() else { return };
         if let Some(before) = before.upgrade() {
+            // What is in a message takes no focus once it has left the message.
+            if had_focus {
+                before.set_focusable(true);
+            }
             before.grab_focus();
         }
         closed();

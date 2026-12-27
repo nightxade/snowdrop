@@ -4,7 +4,8 @@
 //! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
 //! Lucía and Marlowe, whom the user does not know, sent some, and with `cards` stickers and links.
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
-//! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some.
+//! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some; with `taken-name`
+//! another one of the same name, too.
 //! With `previews` the links the user writes get one.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
@@ -471,8 +472,12 @@ async fn fall_behind(app: &Snowdrop) {
 async fn receive_emoji(app: &Snowdrop) {
     let image = snowdrop_demo::emoji("wave", "sunny").attachment.url;
     let image = image.expect("it is in its address");
+    let other = snowdrop_demo::emoji("party", "sunny").attachment.url;
     let own = [
         CustomEmoji::image("wave", &image),
+        other
+            .filter(|_| is_asked_for("taken-name"))
+            .and_then(|url| CustomEmoji::image("party", &url)),
         CustomEmoji::text("shrug", r"¯\_(ツ)_/¯"),
     ];
     for emoji in own.into_iter().flatten() {

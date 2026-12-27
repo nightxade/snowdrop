@@ -91,6 +91,12 @@ fn texture(frame: Frame) -> Option<gdk::Texture> {
     Some(gdk::MemoryTexture::new(width, height, format, &bytes, stride).upcast())
 }
 
+/// How large a picture is in pixels, if it can be shown.
+pub async fn size_of(media: Media) -> Option<Size> {
+    let looking = gio::spawn_blocking(move || first(&media.bytes, Room::Within(1, 1)));
+    looking.await.ok()?.ok().map(|first| first.size)
+}
+
 fn open(media: &Media, room: Room) -> Result<(gdk::Texture, Size, bool), Unreadable> {
     if media.content_type == DRAWING {
         let bytes = glib::Bytes::from(&media.bytes);

@@ -14,6 +14,7 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
+use snowdrop_view::emoji::Collection;
 use snowdrop_view::{Files, Overview, Voices};
 
 use crate::chat::{Chat, Handle, MembersHandle};
@@ -25,7 +26,7 @@ use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{fonts, keys, navigation, viewer};
+use crate::{fonts, keys, navigation, picture, viewer};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -103,6 +104,7 @@ impl Window {
             staging: Staging::new(app),
             polls: PollDrafts::default(),
             shelf: StickerShelf::default(),
+            own_emoji: Collection::new(app, |media| Box::pin(picture::size_of(media))),
             choose_files: options.choose_files.into(),
             downloads: options.downloads.into(),
             sound: options.sound,
