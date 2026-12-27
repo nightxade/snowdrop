@@ -17,6 +17,7 @@ snowdrop-domain.workspace = true
 futures-util = "0.3.34"
 serde.workspace = true
 serde_json.workspace = true
+jiff = "1.1.1"
 snowdrop-core = { path = "../core", features = ["testing"] }
 snowdrop-history = { path = "../history" }
 

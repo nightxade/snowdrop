@@ -8,6 +8,7 @@ use snowdrop_core::stores::conversations::{Conversations, is_muted};
 use snowdrop_core::stores::local::Local;
 use snowdrop_core::stores::message_requests::request_state;
 use snowdrop_core::stores::session::Session;
+use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::spaces::{Spaces, SpacesData};
 use snowdrop_core::stores::typing::Typing;
 use snowdrop_core::stores::views::Organisation;
@@ -24,6 +25,7 @@ pub(crate) struct Look<'a> {
     pub local: Ref<'a, Local>,
     pub session: Ref<'a, Session>,
     pub typing: Ref<'a, Typing>,
+    pub settings: Ref<'a, Settings>,
     pub spaces: Ref<'a, SpacesData>,
     pub now: Millis,
 }
@@ -36,6 +38,7 @@ impl<'a> Look<'a> {
             local: stores.local.get(),
             session: stores.session.get(),
             typing: stores.typing.get(),
+            settings: stores.settings.get(),
             spaces: Ref::map(spaces.get(), Spaces::data),
             now: runtime.now(),
         }

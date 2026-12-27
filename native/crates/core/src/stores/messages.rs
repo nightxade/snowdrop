@@ -296,7 +296,9 @@ impl Messages {
             .newest_where(|m| m.nonce.as_deref() == Some(nonce))
             .map(|m| m.id.clone());
         let echo = window.message(&sent.id);
-        sent.seq = sent.seq.or_else(|| echo.and_then(|m| m.seq));
+        if let Some(echo) = echo {
+            sent.fill_from(echo);
+        }
         let shown = pending.is_some() || echo.is_some();
         if let Some(pending) = pending.filter(|id| *id != sent.id) {
             window.messages.retain(|m| m.id != pending);

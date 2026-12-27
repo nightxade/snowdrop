@@ -33,6 +33,9 @@ test('message windows', () => {
     // Mostly in step with the send time, so the same message usually keeps its place.
     if (random.chance(0.15)) m.seq = random.int(-6, 28) / 2;
     if (random.chance(0.1)) delete m.seq;
+    if (random.chance(0.2)) m.deleted = true;
+    if (random.chance(0.2)) m.editedAt = random.int(20, 29);
+    if (random.chance(0.2)) m.pinned = random.chance(0.5);
     return m;
   };
   const id = () => random.pick([`a:${random.int(0, 14)}`, 'pending:n1', 'pending:n2']);
@@ -116,7 +119,8 @@ test('message windows', () => {
         window: w && {
           messages: w.ids.map((i) => {
             const m = w.byId[i] as Message;
-            return [m.id, m.seq ?? null, m.body, m.nonce ?? null];
+            const more = [m.deleted ?? false, m.editedAt ?? null, m.pinned ?? null];
+            return [m.id, m.seq ?? null, m.body, m.nonce ?? null, more];
           }),
           flags: [w.hasMoreBefore, w.hasMoreAfter, w.anchoredToPresent, w.loading, w.loaded],
         },

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::message::{Attachment, Message};
+use crate::message::{Attachment, Message, QuotedAttachment};
 use crate::text::{lowercase, trim};
 
 /// Every file a message holds, shown or not, each id once.
@@ -54,24 +54,48 @@ pub enum AttachmentKind {
 
 /// By an allow-list: the type is the sender's claim, so anything else is a plain file.
 pub fn attachment_kind(attachment: &Attachment) -> AttachmentKind {
-    let lower = lowercase(&attachment.content_type);
-    let kind = trim(lower.split(';').next().unwrap_or_default());
-    match kind {
+    // As an inline data URL (the demo's pictures), and only so.
+    let drawn = attachment
+        .url
+        .as_deref()
+        .is_some_and(|url| url.starts_with("data:image/svg+xml"));
+    if drawn && is_svg(&attachment.content_type) {
+        AttachmentKind::Image
+    } else {
+        kind_of(&attachment.content_type)
+    }
+}
+
+/// A content type without its parameters.
+fn media_type(content_type: &str) -> String {
+    let lower = lowercase(content_type);
+    trim(lower.split(';').next().unwrap_or_default()).to_owned()
+}
+
+fn is_svg(content_type: &str) -> bool {
+    media_type(content_type) == "image/svg+xml"
+}
+
+fn kind_of(content_type: &str) -> AttachmentKind {
+    match media_type(content_type).as_str() {
         "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp" | "image/avif"
         | "image/bmp" => AttachmentKind::Image,
-        // Only as an inline data URL (the demo's pictures).
-        "image/svg+xml"
-            if attachment
-                .url
-                .as_deref()
-                .is_some_and(|url| url.starts_with("data:image/svg+xml")) =>
-        {
-            AttachmentKind::Image
-        }
         "video/mp4" | "video/webm" | "video/quicktime" => AttachmentKind::Video,
         "audio/mpeg" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/webm" | "audio/wav"
         | "audio/x-wav" | "audio/flac" => AttachmentKind::Audio,
         _ => AttachmentKind::File,
+    }
+}
+
+/// What a quote says of a file it does not show.
+pub fn describe_quoted(file: &QuotedAttachment) -> &str {
+    match kind_of(&file.content_type) {
+        _ if is_svg(&file.content_type) => "Photo",
+        AttachmentKind::Image if file.content_type.contains("gif") => "GIF",
+        AttachmentKind::Image => "Photo",
+        AttachmentKind::Video => "Video",
+        AttachmentKind::Audio => "Audio",
+        AttachmentKind::File => file.file_name.as_deref().unwrap_or("File"),
     }
 }
 

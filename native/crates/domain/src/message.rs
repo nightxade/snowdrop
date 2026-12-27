@@ -398,6 +398,29 @@ impl Message {
             nonce: None,
         }
     }
+
+    /// Takes over what only another copy of the same message knows, such as that it was deleted.
+    pub fn fill_from(&mut self, copy: &Self) {
+        // Every field by name: a new one has to be put on a list.
+        macro_rules! fill {
+            (always here: $($own:ident)*; if known: $($known:ident)*; if set: $($set:ident)*) => {
+                let Self { $($own: _,)* $($known,)* $($set,)* } = copy;
+                $(if self.$known.is_none() {
+                    self.$known.clone_from($known);
+                })*
+                $(self.$set |= *$set;)*
+            };
+        }
+        fill! {
+            always here: id conversation_id author_id sent_at received_at body ranges attachments
+                reactions status kind;
+            if known: seq quote previews custom_emoji unshown_attachment_ids sent_emoji sticker
+                poll reaction_removals edits edited_at deleted_by expires_at expires_after_read_ms
+                history_cursor system_text system_action pinned failed_recipients failure_reason
+                blocked_by_identity receipts nonce;
+            if set: phone_unread deleted previewless view_once send_unconfirmed send_started
+        }
+    }
 }
 
 #[allow(

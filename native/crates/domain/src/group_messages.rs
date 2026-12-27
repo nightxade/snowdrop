@@ -1,6 +1,8 @@
 //! A window of messages in timeline order as the flat rows a list draws: one per message, with
 //! dividers between. Rows name messages by id, so a reaction or edit redraws one row.
 
+use std::borrow::Borrow;
+
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
@@ -80,8 +82,8 @@ pub fn message_key(message: &Message) -> &str {
 }
 
 /// `messages` must be in timeline order.
-pub fn group_messages<'a>(
-    messages: &'a [Message],
+pub fn group_messages<'a, M: Borrow<Message>>(
+    messages: &'a [M],
     options: &GroupOptions<'_>,
     zone: &TimeZone,
 ) -> Vec<RenderItem<'a>> {
@@ -92,7 +94,7 @@ pub fn group_messages<'a>(
     // Set when something between two messages breaks the group.
     let mut broken = true;
 
-    for message in messages {
+    for message in messages.iter().map(Borrow::borrow) {
         let key = message_key(message);
         let day = day_key(message.sent_at, zone);
         if previous_day.as_ref() != Some(&day) {

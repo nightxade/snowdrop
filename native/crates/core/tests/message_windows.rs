@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use serde::Deserialize;
 use snowdrop_core::stores::messages::{Messages, Window};
+use snowdrop_domain::ids::Millis;
 use snowdrop_domain::{ConversationId, Message, MessageId, Seq};
 
 #[derive(Debug, Deserialize)]
@@ -60,7 +61,9 @@ enum Op {
     },
 }
 
-type Row = (MessageId, Option<Seq>, String, Option<String>);
+/// `[deleted, editedAt, pinned]`.
+type More = (bool, Option<Millis>, Option<bool>);
+type Row = (MessageId, Option<Seq>, String, Option<String>, More);
 
 #[derive(Debug, PartialEq, Deserialize)]
 struct Seen {
@@ -76,7 +79,10 @@ struct After {
 }
 
 fn seen(window: &Window) -> Seen {
-    let row = |m: &Rc<Message>| (m.id.clone(), m.seq, m.body.clone(), m.nonce.clone());
+    let row = |m: &Rc<Message>| {
+        let more = (m.deleted, m.edited_at, m.pinned);
+        (m.id.clone(), m.seq, m.body.clone(), m.nonce.clone(), more)
+    };
     Seen {
         messages: window.messages().iter().map(row).collect(),
         flags: [
