@@ -43,6 +43,7 @@ mod toasts;
 mod viewer;
 mod window;
 mod wrap;
+mod zoom;
 
 pub use picking::{Wanted, choose_files};
 pub use platform::runtime;

@@ -68,6 +68,22 @@
 }
 
 /* Clear of the composer. */
+/* At the top, clear of the composer. */
+.sd-zoom-notice {
+  margin-top: var(--snowdrop-space-3);
+}
+
+.zoom-level {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-floating);
+  box-shadow: var(--snowdrop-shadow-popout);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
 .toasts {
   margin: 0 16px 104px;
   gap: 8px;

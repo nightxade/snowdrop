@@ -28,7 +28,7 @@ use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{drag, fonts, keys, navigation, picture, rail, sidebar, viewer};
+use crate::{drag, fonts, keys, navigation, picture, rail, sidebar, viewer, zoom};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -68,6 +68,7 @@ pub struct Window {
     _modals: Modals,
     _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
+    _zoomed: zoom::Notice,
 }
 
 impl fmt::Debug for Window {
@@ -131,6 +132,7 @@ impl Window {
         fonts::draw_as_measured(window);
         let style = Style::follow(window, &app.stores.settings, options.safe_mode);
         keys::listen(window, &context);
+        zoom::listen(&root, &context);
         note_input(&root, app);
         let stores = app.stores.clone();
         root.connect_is_active_notify(move |window| {
@@ -161,6 +163,8 @@ impl Window {
         let viewer = viewer::Layer::new(&context, &panes);
         above.add_overlay(&viewer.root);
         above.add_overlay(&toasts.root);
+        let zoomed = zoom::Notice::new(&context);
+        above.add_overlay(&zoomed.root);
         shell.append(&above);
         root.set_child(Some(&shell));
         Ok(Self {
@@ -174,6 +178,7 @@ impl Window {
             _modals: modals,
             _viewer: viewer,
             _toasts: toasts,
+            _zoomed: zoomed,
         })
     }
 }

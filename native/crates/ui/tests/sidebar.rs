@@ -227,3 +227,23 @@ fn a_scrolled_list_stays_where_it_is_when_a_chat_goes_to_the_top() {
     });
     picture(&mut app, "sidebar-anchored.png");
 }
+
+#[test]
+fn ctrl_and_the_wheel_zoom_and_the_level_shows_for_a_moment() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    let rows = app.find(ROW).unwrap();
+    app.hover_on(&rows[2]).unwrap();
+    display.hold(Modifiers::CTRL).unwrap();
+    display.scroll(-1).unwrap();
+    app.wait_until(".zoom-level", |level| texts(level) == ["110%"]);
+    picture(&mut app, "zoom-level.png");
+    app.wait_until(ROW, |now| now[0].height > rows[0].height);
+    display.scroll(1).unwrap();
+    app.wait_until(".zoom-level", |level| texts(level) == ["100%"]);
+    display.hold(Modifiers::NONE).unwrap();
+    app.wait_until(".zoom-level", <[Node]>::is_empty);
+    // Nothing scrolled meanwhile.
+    let now = app.find(ROW).unwrap();
+    assert!((now[0].y - rows[0].y).abs() < 0.1);
+}
