@@ -82,6 +82,7 @@ impl List {
         }
         imp.held.set(align != Align::Nearest);
         imp.sent_to.replace(Some((key.clone(), align)));
+        imp.moved_since.set(0.0);
         self.queue_allocate();
     }
 
@@ -179,6 +180,8 @@ mod imp {
         pub(super) held: Cell<bool>,
         /// Where to go, once the height of the row is known.
         pub(super) sent_to: RefCell<Option<(RowKey, Align)>>,
+        /// How far the reader moved since it was sent there.
+        pub(super) moved_since: Cell<f64>,
         width: Cell<i32>,
         /// The scroll position last seen. The number means nothing by itself: only its changes
         /// count, and it is the scroll range that is moved around it. So nothing the list does can
@@ -221,6 +224,7 @@ mod imp {
                 moved: RefCell::default(),
                 held: Cell::default(),
                 sent_to: RefCell::default(),
+                moved_since: Cell::default(),
                 width: Cell::default(),
                 value: Cell::default(),
                 value_changed: RefCell::default(),
@@ -284,6 +288,12 @@ mod imp {
             let sent_to = self.sent_to.take();
             if let Some((key, align)) = &sent_to {
                 self.go_where_sent(key, *align, width, view);
+                let moved = self.moved_since.take();
+                // For `Nearest` the place is still the one the reader moved.
+                if moved != 0.0 && *align != Align::Nearest {
+                    self.place(width, view);
+                    self.places.borrow_mut().scroll(moved);
+                }
             }
             self.place(width, view);
             if let Some((key, Align::Nearest)) = &sent_to
@@ -482,6 +492,7 @@ mod imp {
                 return;
             }
             self.held.set(false);
+            self.moved_since.set(self.moved_since.get() + distance);
             let view = self.view(self.obj().height());
             let mut places = self.places.borrow_mut();
             // Where the end is is a guess until its rows are measured, but going as far as it goes

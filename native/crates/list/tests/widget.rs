@@ -125,6 +125,9 @@ fn a_reader_a_little_way_up_follows_and_one_further_up_is_left_alone() {
     let before = reader.seen();
     reader.press('a');
     assert_eq!(reader.seen(), before);
+    // Two at once, too.
+    reader.press('b');
+    assert_eq!(reader.seen(), before);
 }
 
 #[test]
@@ -167,6 +170,16 @@ fn a_row_gone_to_stays_put_whatever_happens_above() {
         reader.press(key);
         assert_eq!(reader.row(200).y, row.y, "after {key}");
     }
+}
+
+#[test]
+fn a_move_before_the_row_gone_to_is_drawn_still_counts() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    let middle = reader.row(200).y;
+    reader.press('t');
+    assert_eq!(reader.row(200).y, middle + 40.0);
 }
 
 #[test]

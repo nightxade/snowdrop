@@ -166,6 +166,49 @@ fn several_scrolls_before_the_rows_are_placed_again_add_up() {
     assert!((moved - 2000.0).abs() < 1e-6, "moved {moved}");
 }
 
+/// A message was delivered, or another one came, and the reader turns the wheel before that is
+/// drawn.
+#[test]
+fn a_scroll_right_after_the_rows_were_replaced_counts() {
+    for new_at_the_end in [0, 1] {
+        for up_before in [0.0, -400.0] {
+            let mut list = Fixture::uniform(100);
+            list.scroll(up_before);
+            let row = list.places.keys()[88];
+            let before = list.row(row).unwrap().top;
+            let mut keys = list.places.keys().to_vec();
+            for new in 0..new_at_the_end {
+                keys.push(5000 + new);
+                list.heights.insert(5000 + new, 50.0);
+            }
+            list.places.set_keys(keys);
+            let grown = if up_before == 0.0 {
+                50.0 * f64::from(new_at_the_end)
+            } else {
+                0.0
+            };
+            for _ in 0..3 {
+                list.places.scroll(-70.0);
+            }
+            list.place();
+            let after = list.row(row).unwrap().top;
+            assert!(
+                (after - before - 210.0 + grown).abs() < 1e-6,
+                "{before} {after}"
+            );
+        }
+    }
+}
+
+#[test]
+fn how_much_there_is_below_is_known_right_after_the_rows_were_replaced() {
+    let mut list = Fixture::uniform(100);
+    list.scroll(-1500.0);
+    let before = list.places.extent(VIEW);
+    list.places.set_keys(list.places.keys().to_vec());
+    assert_eq!(list.places.extent(VIEW), before);
+}
+
 #[test]
 fn scrolling_down_to_the_end_follows_again() {
     let mut list = Fixture::uniform(100);

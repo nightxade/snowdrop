@@ -43,6 +43,8 @@ pub struct Places<K> {
     heights: HashMap<K, f64>,
     anchor: Anchor<K>,
     rows: Vec<Row>,
+    /// As it was when the rows were last placed.
+    view: Option<View>,
 }
 
 /// What a row counts for before any has been measured.
@@ -56,6 +58,7 @@ impl<K: Clone + Eq + Hash> Default for Places<K> {
             heights: HashMap::new(),
             anchor: Anchor::End,
             rows: Vec::new(),
+            view: None,
         }
     }
 }
@@ -94,7 +97,22 @@ impl<K: Clone + Eq + Hash> Places<K> {
         self.heights.retain(|key, _| index.contains_key(key));
         self.keys = keys;
         self.index = index;
+        self.guess_rows();
+    }
+
+    /// Where the rows probably are, until they are placed: the reader may move before that.
+    fn guess_rows(&mut self) {
         self.rows.clear();
+        let (Some(view), Some(last)) = (self.view, self.keys.len().checked_sub(1)) else {
+            return;
+        };
+        let anchor = match &self.anchor {
+            Anchor::Row { key, top } => self.index_of(key).map(|index| (index, *top)),
+            Anchor::End => None,
+        };
+        let at_end = || (last, view.height - view.after - self.height(last));
+        let (index, top) = anchor.unwrap_or_else(at_end);
+        self.fill(view, index, top, &mut |places, at| places.height(at));
     }
 
     /// The first row still there after the lost one, else the last one before it.
@@ -162,10 +180,12 @@ impl<K: Clone + Eq + Hash> Places<K> {
 
     /// Works out where the rows go. `measure` gives the height of a row that has to exist.
     pub fn place(&mut self, view: View, mut measure: impl FnMut(&K) -> f64) -> &[Row] {
+        self.view = Some(view);
         self.rows.clear();
         if self.keys.is_empty() {
             return &self.rows;
         }
+        let mut measure = |places: &mut Self, at: usize| places.measured(at, &mut measure);
         let last = self.keys.len() - 1;
         let start = match &self.anchor {
             Anchor::Row { key, top } => self.index_of(key).map(|index| (index, *top)),
@@ -184,7 +204,7 @@ impl<K: Clone + Eq + Hash> Places<K> {
             }
         }
         if self.anchor == Anchor::End {
-            let height = self.measured(last, &mut measure);
+            let height = measure(self, last);
             self.fill(view, last, view.height - view.after - height, &mut measure);
         }
         let first = self.ends().0;
@@ -201,10 +221,10 @@ impl<K: Clone + Eq + Hash> Places<K> {
         &mut self,
         index: usize,
         top: f64,
-        measure: &mut impl FnMut(&K) -> f64,
+        measure: &mut impl FnMut(&mut Self, usize) -> f64,
     ) -> f64 {
         let was_in_view = top < 0.0 && top + self.height(index) > 0.0;
-        if !was_in_view || top + self.measured(index, measure) > 0.0 {
+        if !was_in_view || top + measure(self, index) > 0.0 {
             return top;
         }
         self.anchor = Anchor::Row {
@@ -231,7 +251,7 @@ impl<K: Clone + Eq + Hash> Places<K> {
         }
     }
 
-    fn pin_to_start(&mut self, view: View, measure: &mut impl FnMut(&K) -> f64) {
+    fn pin_to_start(&mut self, view: View, measure: &mut impl FnMut(&mut Self, usize) -> f64) {
         self.anchor = Anchor::Row {
             key: self.keys[0].clone(),
             top: view.before,
@@ -246,17 +266,23 @@ impl<K: Clone + Eq + Hash> Places<K> {
     }
 
     /// Lays rows out both ways from one of them, until the view and its margins are covered.
-    fn fill(&mut self, view: View, index: usize, top: f64, measure: &mut impl FnMut(&K) -> f64) {
+    fn fill(
+        &mut self,
+        view: View,
+        index: usize,
+        top: f64,
+        height_of: &mut impl FnMut(&mut Self, usize) -> f64,
+    ) {
         self.rows.clear();
         let (start, end) = (-view.margin, view.height + view.margin);
-        let height = self.measured(index, measure);
+        let height = height_of(self, index);
         self.rows.push(Row { index, top, height });
         let mut edge = top;
         for at in (0..index).rev() {
             if edge <= start {
                 break;
             }
-            let height = self.measured(at, measure);
+            let height = height_of(self, at);
             edge -= height;
             self.rows.push(Row {
                 index: at,
@@ -270,7 +296,7 @@ impl<K: Clone + Eq + Hash> Places<K> {
             if edge >= end {
                 break;
             }
-            let height = self.measured(at, measure);
+            let height = height_of(self, at);
             self.rows.push(Row {
                 index: at,
                 top: edge,

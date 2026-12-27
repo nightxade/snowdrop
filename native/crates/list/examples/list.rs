@@ -14,6 +14,18 @@ fn key(n: i32) -> RowKey {
     n.to_string().into()
 }
 
+fn row(text: &str) -> gtk::Widget {
+    gtk::Label::builder()
+        .label(text)
+        .wrap(true)
+        .xalign(0.0)
+        // Only a selectable label takes the focus.
+        .selectable(true)
+        .css_classes(["row"])
+        .build()
+        .upcast()
+}
+
 fn main() -> glib::ExitCode {
     let app = gtk::Application::new(
         Some("local.snowdrop.list"),
@@ -33,15 +45,7 @@ fn main() -> glib::ExitCode {
                 let n: i32 = key.parse().expect("keys are numbers");
                 let words = n.rem_euclid(23).unsigned_abs() as usize;
                 let text = "lorem ipsum dolor ".repeat(*repeats.borrow().get(&n).unwrap_or(&words));
-                gtk::Label::builder()
-                    .label(format!("{n} {text}"))
-                    .wrap(true)
-                    .xalign(0.0)
-                    // Only a selectable label takes the focus.
-                    .selectable(true)
-                    .css_classes(["row"])
-                    .build()
-                    .upcast()
+                row(&format!("{n} {text}"))
             }
         ));
         list.set_space_after(20.0);
@@ -66,6 +70,11 @@ fn main() -> glib::ExitCode {
             move |_, pressed, _, _| {
                 match pressed {
                     gdk::Key::a => rows.borrow_mut().push(1000 + presses.get()),
+                    gdk::Key::b => {
+                        rows.borrow_mut().push(2000 + presses.get());
+                        show();
+                        rows.borrow_mut().push(3000 + presses.get());
+                    }
                     gdk::Key::p => {
                         rows.borrow_mut().splice(0..0, -50..0);
                     }
@@ -77,6 +86,10 @@ fn main() -> glib::ExitCode {
                     gdk::Key::m => list.go_to(&key(200), Align::Center),
                     gdk::Key::n => list.go_to(&key(200), Align::Nearest),
                     gdk::Key::u => list.scroll_by(-200.0),
+                    gdk::Key::t => {
+                        list.go_to(&key(200), Align::Center);
+                        list.scroll_by(-40.0);
+                    }
                     gdk::Key::e => list.go_to_end(),
                     gdk::Key::d => list.set_follows(false),
                     gdk::Key::f => {
