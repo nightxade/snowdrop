@@ -44,6 +44,9 @@ pub enum FileState {
     Unavailable,
 }
 
+/// What the user lets in: a file or a sticker, in one chat.
+pub(super) type Key = (ConversationId, String);
+
 /// What the files on show have in common. Cheap to clone.
 #[derive(Clone)]
 pub struct Files(Rc<Shared>);
@@ -51,7 +54,7 @@ pub struct Files(Rc<Shared>);
 struct Shared {
     app: Rc<Snowdrop>,
     /// Let in one by one, until the app is closed.
-    let_in: RefCell<HashSet<(ConversationId, String)>>,
+    let_in: RefCell<HashSet<Key>>,
     asking: Rc<Turns>,
 }
 
@@ -109,6 +112,14 @@ impl Files {
         &self.0.app
     }
 
+    pub(super) fn is_let_in(&self, key: &Key) -> bool {
+        self.0.let_in.borrow().contains(key)
+    }
+
+    pub(super) fn let_in(&self, key: Key) {
+        self.0.let_in.borrow_mut().insert(key);
+    }
+
     /// Whether the user let a file in: it is their own, of a chat they accepted, or one they
     /// asked for.
     pub(crate) fn may_fetch(
@@ -119,12 +130,7 @@ impl Files {
     ) -> bool {
         let app = &self.0.app;
         let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
-        !is_held(&look, chat, &message.author)
-            || self
-                .0
-                .let_in
-                .borrow()
-                .contains(&(chat.clone(), file.id.clone()))
+        !is_held(&look, chat, &message.author) || self.is_let_in(&(chat.clone(), file.id.clone()))
     }
 
     /// The bytes of a file that is not on show.
@@ -221,8 +227,7 @@ impl File {
         let state = self.state();
         match (self.offer(), state) {
             (Some(Offer::Download), _) => {
-                let key = this.key();
-                this.files.0.let_in.borrow_mut().insert(key);
+                this.files.let_in(this.key());
                 let state = this.begin();
                 this.set(state);
             }
@@ -289,12 +294,12 @@ impl Inner {
         &self.files.0.app
     }
 
-    fn key(&self) -> (ConversationId, String) {
+    fn key(&self) -> Key {
         (self.chat.clone(), self.file.borrow().id.clone())
     }
 
     fn is_let_in(&self) -> bool {
-        self.files.0.let_in.borrow().contains(&self.key())
+        self.files.is_let_in(&self.key())
     }
 
     fn phone_can_be_asked(&self) -> bool {

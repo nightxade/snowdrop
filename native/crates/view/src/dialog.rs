@@ -2,6 +2,8 @@
 //! that the window draws and changes as the user does, until they are done.
 
 mod message;
+mod poll;
+mod sticker;
 
 use std::cmp::Reverse;
 use std::collections::HashSet;
@@ -28,6 +30,8 @@ use crate::look::Look;
 use crate::overview::Overview;
 
 pub use message::{Details, Person};
+pub use poll::{PollVotes, Votes};
+pub use sticker::{Pack, PackDialog, PackView};
 
 /// How many characters a name can have.
 pub const LONGEST_NAME: usize = 40;

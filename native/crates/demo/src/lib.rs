@@ -13,4 +13,5 @@ mod world;
 
 pub use backend::{DemoBackend, Options};
 pub use content::ImageKind;
+pub use script::sticker;
 pub use world::{Bulk, Chat, World, WorldOptions};

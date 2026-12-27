@@ -102,14 +102,14 @@ impl Dialog for MessageDetails {
     }
 }
 
-fn column(class: &str) -> gtk::Box {
+pub(super) fn column(class: &str) -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes([class])
         .build()
 }
 
-fn says(class: &str, text: &str) -> gtk::Label {
+pub(super) fn says(class: &str, text: &str) -> gtk::Label {
     gtk::Label::builder()
         .css_classes([class])
         .label(text)
@@ -135,13 +135,14 @@ fn group(title: &str, rows: impl Iterator<Item = gtk::Box>) -> gtk::Box {
     group
 }
 
-fn person(person: &Person) -> gtk::Box {
+pub(super) fn person(person: &Person) -> gtk::Box {
     let face = Avatar::new(32);
     face.draw(&person.face);
     let name = line("person-name");
     name.set_text(&person.name);
     name.set_tooltip_text(Some(&person.name));
     let who = column("who");
+    who.set_valign(gtk::Align::Center);
     who.append(&name);
     if !person.when.is_empty() {
         who.append(&says("detail", &person.when));

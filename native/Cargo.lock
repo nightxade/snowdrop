@@ -3336,6 +3336,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-properties",
+ "url",
 ]
 
 [[package]]

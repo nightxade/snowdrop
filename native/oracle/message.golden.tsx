@@ -15,15 +15,21 @@ import {
   type Conversation,
   type ConversationId,
   type Message,
+  type PollContent,
 } from '@/core/domain';
 import { makeConversation, makeMessage } from '@/core/domain/testing';
 import { createStores } from '@/core/stores';
 import { ChatController, ChatControllerProvider } from '@/ui/features/chat/ChatController';
 import { formatBytes } from '@/ui/features/chat/lib/attachments';
 import { RowState, type RowDialog } from '@/ui/features/chat/list/rowState';
-import { permissionsFor, type ActionContext } from '@/ui/features/chat/message/actions';
+import {
+  permissionsFor,
+  type ActionContext,
+  type MessagePermissions,
+} from '@/ui/features/chat/message/actions';
 import { HoverBar } from '@/ui/features/chat/message/HoverBar';
 import { buildMessageMenu } from '@/ui/features/chat/message/messageMenu';
+import { PollCard } from '@/ui/features/chat/message/PollCard';
 import { RowStateProvider } from '@/ui/features/chat/message/RowStateProvider';
 import { SnowdropContextProvider, type AppServices } from '@/ui/hooks';
 import { TooltipProvider } from '@/ui/primitives';
@@ -81,6 +87,81 @@ function look(): unknown {
     ]),
     buttons: all('footer button').map(text),
     focus: text(document.activeElement),
+  };
+}
+
+function pollOf(random: Random): PollContent {
+  const allowMultiple = random.chance(0.4);
+  const options = ['Sea', 'Hills', 'A town\nwith a tower'].slice(0, random.int(2, 3));
+  return {
+    question: 'Where to?',
+    options,
+    allowMultiple,
+    votes: ['me', ...PEOPLE, 'gone']
+      .filter(() => random.chance(0.5))
+      .map((voterId) => ({
+        voterId,
+        optionIndexes: options
+          .map((_, index) => index)
+          .filter(() => random.chance(0.5))
+          .slice(0, allowMultiple ? 3 : 1),
+        voteCount: 1,
+        at: NOW,
+      })),
+    ...(random.chance(0.3) ? { ended: true } : {}),
+  };
+}
+
+/** The card of a poll, and which options are sent for each that is pressed. */
+function pollCard(poll: PollContent, p: MessagePermissions): unknown {
+  const sent: number[][] = [];
+  const view = render(
+    <PollCard
+      poll={poll}
+      mode={p.canVotePoll ? 'vote' : p.pending || p.failed ? 'pending' : 'view'}
+      selfId="me"
+      onVote={(indexes) => {
+        sent.push(indexes);
+        return Promise.resolve();
+      }}
+      onViewVotes={() => undefined}
+    />,
+  );
+  const root = view.container;
+  const options = [...root.querySelectorAll('li')].map((li) => ({
+    text: text(li.querySelector('[class*="_text_"]')),
+    says: text(li.querySelector('[class*="_count_"]')),
+    share: li.querySelector<HTMLElement>('[class*="_fill_"]')?.style.width,
+    chosen: li.hasAttribute('data-chosen'),
+  }));
+  const boxes = [...root.querySelectorAll('input')];
+  const closed = boxes.every((box) => box.getAttribute('aria-disabled') === 'true');
+  for (const box of boxes) fireEvent.click(box);
+  const said = {
+    question: text(root.querySelector('[class*="_question_"]')),
+    status: text(root.querySelector('[class*="_status_"]')),
+    options,
+    boxes: boxes.length === 0 ? 'none' : closed ? 'closed' : 'open',
+    sent,
+    votes: text(root.querySelector('[class*="_footer_"]')),
+  };
+  view.unmount();
+  return said;
+}
+
+/** What "Poll details" says, or null if it does not open. */
+function pollVotes(): unknown {
+  const dialog = document.querySelector<HTMLElement>('[data-modal-dialog]');
+  if (!dialog) return null;
+  return {
+    title: text(dialog.querySelector('h2')),
+    question: text(dialog.querySelector('[class*="_detailsQuestion_"]')),
+    options: [...dialog.querySelectorAll('section')].map((section) => [
+      text(section.querySelector('[class*="_detailsText_"]')),
+      text(section.querySelector('[class*="_detailsMeta_"]')),
+      [...section.querySelectorAll('li')].map((li) => [...li.children].map(text)),
+    ]),
+    buttons: [...dialog.querySelectorAll('footer button')].map(text),
   };
 }
 
@@ -164,6 +245,7 @@ function runOf(random: Random): Run {
       },
     })),
   });
+  if (message.poll) message.poll = pollOf(random);
   // What cannot be sent again without a nonce is not offered here at all.
   if (message.status === 'failed') message.nonce = 'n1';
   return {
@@ -267,6 +349,10 @@ test('message', () => {
       });
       return said;
     });
+    act(() => {
+      rows.setDialog({ ...of, kind: 'poll-votes' });
+    });
+    const votes = pollVotes();
     view.unmount();
     const labels = () =>
       [...document.querySelectorAll('[data-snowdrop="hover-bar"] button')].map((b) =>
@@ -295,7 +381,8 @@ test('message', () => {
     const quick = labels();
     fireEvent.keyUp(window, { key: 'Shift' });
     bar.unmount();
-    return { menu: tidyMenu(menu).map(written), dialogs: said, bar: atHand, quick };
+    const poll = m.poll && !m.deleted ? pollCard(m.poll, p) : null;
+    return { menu: tidyMenu(menu).map(written), dialogs: said, votes, poll, bar: atHand, quick };
   });
   vi.useRealTimers();
   const sizes = [0, 1, 1023, 1024, 1100, 1126, 1127, 1280, 1331, 10_188, 10_189, 10_240, 10_752];

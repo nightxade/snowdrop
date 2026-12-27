@@ -44,6 +44,27 @@ popover.emoji-picker > contents {
   margin-right: var(--snowdrop-space-6);
 }
 
+/* A bar of GTK's own. */
+.poll-share trough {
+  min-width: 0;
+  min-height: 6px;
+  border-radius: 99px;
+  background: var(--snowdrop-bg-active);
+}
+
+.poll-share progress {
+  min-width: 0;
+  min-height: 6px;
+  border-radius: 99px;
+  background: var(--snowdrop-accent);
+}
+
+/* The mark is what has the focus, not all of the line. */
+.poll-choice:focus-visible .check-box {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
 scrollbar slider {
   min-width: 6px;
   min-height: 24px;
@@ -80,6 +101,7 @@ text > placeholder {
 
 /* The look has its own marks for these. */
 .check-row > check,
+.poll-choice > check,
 .hue-choice > radio {
   -gtk-icon-size: 0;
   outline: none;

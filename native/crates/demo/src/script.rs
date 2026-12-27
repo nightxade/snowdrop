@@ -477,7 +477,8 @@ fn file(script: &FileScript, id: String) -> Attachment {
     }
 }
 
-fn sticker(emoji: &str) -> StickerContent {
+/// The first sticker for this emoji in the demo's packs.
+pub fn sticker(emoji: &str) -> StickerContent {
     let (pack, id) = CONTENT.sticker_for(emoji).unwrap_or(("demopack0", 0));
     StickerContent {
         pack_id: pack.to_owned(),

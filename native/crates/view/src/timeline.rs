@@ -6,10 +6,10 @@ use std::fmt;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use snowdrop_core::services::Stores;
+use snowdrop_app::Snowdrop;
+use snowdrop_core::backend::Feature;
 use snowdrop_core::stores::messages::Window;
-use snowdrop_core::stores::spaces::Spaces;
-use snowdrop_core::{Emitter, Runtime, Store, Subscription, Timer};
+use snowdrop_core::{Emitter, Store, Subscription, Timer};
 use snowdrop_domain::group_messages::{GroupOptions, RenderItem, group_messages};
 use snowdrop_domain::ids::{ContactId, ConversationId, MessageId};
 use snowdrop_domain::message::SystemAction;
@@ -136,12 +136,8 @@ impl fmt::Debug for OpenChat {
 }
 
 struct Inner {
-    runtime: Runtime,
-    stores: Stores,
-    spaces: Store<Spaces>,
+    app: Rc<Snowdrop>,
     dates: Rc<DateFormat>,
-    /// The backend knows safety numbers.
-    safety: bool,
     chat: ConversationId,
     lines: Store<Vec<Line>>,
     changed: Emitter<()>,
@@ -150,21 +146,11 @@ struct Inner {
 }
 
 impl OpenChat {
-    pub fn new(
-        runtime: Runtime,
-        stores: &Stores,
-        spaces: &Store<Spaces>,
-        dates: Rc<DateFormat>,
-        safety: bool,
-        chat: ConversationId,
-    ) -> Self {
+    pub fn new(app: &Rc<Snowdrop>, dates: Rc<DateFormat>, chat: ConversationId) -> Self {
         let lines = Store::new(Vec::new());
         let inner = Rc::new(Inner {
-            runtime,
-            stores: stores.clone(),
-            spaces: spaces.clone(),
+            app: Rc::clone(app),
             dates,
-            safety,
             chat: chat.clone(),
             lines: lines.clone(),
             changed: Emitter::default(),
@@ -190,25 +176,35 @@ impl OpenChat {
     /// What a message shows now, unless it is gone.
     pub fn message(&self, id: &MessageId, opens: bool) -> Option<MessageRow> {
         let inner = &self.inner;
-        let messages = inner.stores.messages.get();
+        let messages = inner.app.stores.messages.get();
         let window = messages.window(&inner.chat)?;
         let message = window.message(id)?;
-        let look = Look::at(&inner.runtime, &inner.stores, &inner.spaces);
-        Some(MessageRow::of(&look, &inner.dates, window, message, opens))
+        let may = inner.app.permissions(message);
+        let look = inner.look();
+        Some(MessageRow::of(
+            &look,
+            &inner.dates,
+            window,
+            message,
+            &may,
+            inner.app.app().can(Feature::Stickers),
+            opens,
+        ))
     }
 
     pub fn system(&self, id: &MessageId) -> Option<SystemRow> {
         let inner = &self.inner;
-        let messages = inner.stores.messages.get();
+        let messages = inner.app.stores.messages.get();
         let window = messages.window(&inner.chat)?;
         let message = window.message(id)?;
-        let look = Look::at(&inner.runtime, &inner.stores, &inner.spaces);
+        let look = inner.look();
+        let knows_numbers = inner.app.app().can(Feature::SafetyNumbers);
         let text = message.system_text.as_ref().unwrap_or(&message.body);
         let action = message.system_action.as_ref();
         let button = action.and_then(|action| match action {
-            SystemAction::SafetyNumber { contact_id } => inner
-                .safety
-                .then(|| SystemButton::SafetyNumber(contact_id.clone())),
+            SystemAction::SafetyNumber { contact_id } => {
+                knows_numbers.then(|| SystemButton::SafetyNumber(contact_id.clone()))
+            }
             SystemAction::GoToMessage { message_id } => Some(SystemButton::Message {
                 gone: window.message(message_id).is_some_and(|m| m.deleted),
                 id: message_id.clone(),
@@ -224,12 +220,16 @@ impl OpenChat {
 }
 
 impl Inner {
+    fn look(&self) -> Look<'_> {
+        Look::at(&self.app.app().runtime, &self.app.stores, &self.app.spaces)
+    }
+
     fn watch(self: &Rc<Self>) -> Vec<Subscription> {
         let soon = || {
             let this = Rc::downgrade(self);
             move || with(&this, Self::update_soon)
         };
-        let stores = &self.stores;
+        let stores = &self.app.stores;
         vec![
             stores.messages.subscribe(soon()),
             stores.contacts.subscribe(soon()),
@@ -250,17 +250,18 @@ impl Inner {
                     this.update();
                 });
             };
-            self.runtime.spawn(update).detach();
+            self.app.app().runtime.spawn(update).detach();
         }
     }
 
     fn update(&self) {
         let lines = {
-            let messages = self.stores.messages.get();
-            let session = self.stores.session.get();
+            let stores = &self.app.stores;
+            let messages = stores.messages.get();
+            let session = stores.session.get();
             messages.window(&self.chat).map(|window| {
                 let options = GroupOptions {
-                    read_cursor: self.stores.ui.get().unread_marker(&self.chat),
+                    read_cursor: stores.ui.get().unread_marker(&self.chat),
                     self_id: session.self_id(),
                     ..GroupOptions::default()
                 };
@@ -277,7 +278,7 @@ impl Inner {
 
     fn wait_for_tick(self: &Rc<Self>) {
         let this = Rc::downgrade(self);
-        let timer = self.runtime.after(TICK, move || {
+        let timer = self.app.app().runtime.after(TICK, move || {
             with(&this, |this| {
                 this.wait_for_tick();
                 this.changed.emit(&());

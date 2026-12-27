@@ -309,9 +309,13 @@ impl ChatTick {
         text.append(&title);
         text.append(&about);
         let (on_pick, chat) = (Rc::clone(on_pick), chat.clone());
-        let tick = Tick::new(&[avatar.root.upcast_ref(), text.upcast_ref()], move |on| {
-            on_pick(&chat, on);
-        });
+        let tick = Tick::new(
+            "check-row",
+            &[avatar.root.upcast_ref(), text.upcast_ref()],
+            move |on| {
+                on_pick(&chat, on);
+            },
+        );
         Self {
             tick,
             avatar,

@@ -1,0 +1,22 @@
+[
+{"input":{"state":"held","emoji":"🐢","opens":true},"output":{"says":["Sticker"],"label":null,"button":"Download sticker"}},
+{"input":{"state":"held","emoji":"🐢","opens":false},"output":{"says":["Sticker"],"label":null,"button":"Download sticker"}},
+{"input":{"state":"held","emoji":null,"opens":true},"output":{"says":["Sticker"],"label":null,"button":"Download sticker"}},
+{"input":{"state":"held","emoji":null,"opens":false},"output":{"says":["Sticker"],"label":null,"button":"Download sticker"}},
+{"input":{"state":"loading","emoji":"🐢","opens":true},"output":{"says":[],"label":"🐢 sticker","button":null}},
+{"input":{"state":"loading","emoji":"🐢","opens":false},"output":{"says":[],"label":"🐢 sticker","button":null}},
+{"input":{"state":"loading","emoji":null,"opens":true},"output":{"says":[],"label":"Sticker","button":null}},
+{"input":{"state":"loading","emoji":null,"opens":false},"output":{"says":[],"label":"Sticker","button":null}},
+{"input":{"state":"ready","emoji":"🐢","opens":true},"output":{"says":[],"label":null,"button":"🐢 sticker, view sticker pack"}},
+{"input":{"state":"ready","emoji":"🐢","opens":false},"output":{"says":[],"label":"🐢 sticker","button":null}},
+{"input":{"state":"ready","emoji":null,"opens":true},"output":{"says":[],"label":null,"button":"Sticker, view sticker pack"}},
+{"input":{"state":"ready","emoji":null,"opens":false},"output":{"says":[],"label":"Sticker","button":null}},
+{"input":{"state":"error","emoji":"🐢","opens":true},"output":{"says":["🐢","Sticker"],"label":null,"button":null}},
+{"input":{"state":"error","emoji":"🐢","opens":false},"output":{"says":["🐢","Sticker"],"label":null,"button":null}},
+{"input":{"state":"error","emoji":null,"opens":true},"output":{"says":["Sticker"],"label":null,"button":null}},
+{"input":{"state":"error","emoji":null,"opens":false},"output":{"says":["Sticker"],"label":null,"button":null}},
+{"input":{"state":"unavailable","emoji":"🐢","opens":true},"output":{"says":["🐢","Sticker"],"label":null,"button":null}},
+{"input":{"state":"unavailable","emoji":"🐢","opens":false},"output":{"says":["🐢","Sticker"],"label":null,"button":null}},
+{"input":{"state":"unavailable","emoji":null,"opens":true},"output":{"says":["Sticker"],"label":null,"button":null}},
+{"input":{"state":"unavailable","emoji":null,"opens":false},"output":{"says":["Sticker"],"label":null,"button":null}}
+]

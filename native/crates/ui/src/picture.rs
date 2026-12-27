@@ -13,6 +13,10 @@ use snowdrop_pictures::{Frame, Room, Unreadable, first, play};
 /// The app's own drawings (the demo's). Nobody can send one: see `attachment_kind`.
 const DRAWING: &str = "image/svg+xml";
 
+/// Pictures are decoded for this many times the size they are drawn at, so that they stay sharp
+/// at any zoom without being decoded again.
+pub const SPARE: u32 = 2;
+
 /// Its width and height in pixels.
 pub type Size = (u32, u32);
 

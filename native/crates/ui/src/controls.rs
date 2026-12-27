@@ -16,6 +16,7 @@ use crate::wrap::wrapping;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
     Primary,
+    Secondary,
     Ghost,
     Danger,
 }
@@ -23,6 +24,7 @@ pub enum Variant {
 pub fn button(label: &str, variant: Variant) -> gtk::Button {
     let class = match variant {
         Variant::Primary => "primary",
+        Variant::Secondary => "secondary",
         Variant::Ghost => "ghost",
         Variant::Danger => "danger",
     };
@@ -144,12 +146,14 @@ fn texts_in(widget: &gtk::Widget) -> Vec<gtk::Text> {
 #[derive(Clone, Debug)]
 pub struct Tick {
     pub root: gtk::CheckButton,
+    /// The box itself.
+    pub mark: gtk::Box,
     /// It is being drawn: that is not the user.
     drawing: Rc<Cell<bool>>,
 }
 
 impl Tick {
-    pub fn new(children: &[&gtk::Widget], ticked: impl Fn(bool) + 'static) -> Self {
+    pub fn new(class: &str, children: &[&gtk::Widget], ticked: impl Fn(bool) + 'static) -> Self {
         let mark = gtk::Box::builder()
             .css_classes(["check-box"])
             .hexpand(false)
@@ -164,7 +168,7 @@ impl Tick {
         }
         let root = gtk::CheckButton::builder()
             .child(&line)
-            .css_classes(["check-row"])
+            .css_classes([class])
             .build();
         let drawing: Rc<Cell<bool>> = Rc::default();
         let quiet = Rc::clone(&drawing);
@@ -174,7 +178,11 @@ impl Tick {
                 ticked(root.is_active());
             }
         });
-        Self { root, drawing }
+        Self {
+            root,
+            mark,
+            drawing,
+        }
     }
 
     pub fn set(&self, on: bool) {

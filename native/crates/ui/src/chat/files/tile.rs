@@ -17,12 +17,8 @@ use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Drawn;
 use crate::parts::name;
-use crate::picture::Picture;
+use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
-
-/// Pictures are decoded for this many times the size they are drawn at, so that they stay sharp
-/// at any zoom without being decoded again.
-const SPARE: u32 = 2;
 
 /// One place in the grid.
 #[derive(Clone)]

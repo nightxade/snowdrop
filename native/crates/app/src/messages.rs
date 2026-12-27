@@ -27,6 +27,8 @@ pub enum OnMessage {
     Edit,
     Pin(bool),
     Delete(DeleteFor),
+    /// The whole answer of the user, as the numbers of the options. None takes it back.
+    Vote(Vec<usize>),
     EndPoll,
 }
 
@@ -98,6 +100,11 @@ impl Snowdrop {
                 let gone = self.send.delete_for_me(&message);
                 let gone = async move { gone.await.map(|()| true) };
                 self.told(gone, None, "Couldn't delete that message");
+            }
+            OnMessage::Vote(options) => {
+                let voted = self.send.vote_poll(&message, &options);
+                let voted = async move { Ok(voted.await? != PollOutcome::Failed) };
+                self.told(voted, None, "Couldn't send your vote");
             }
             OnMessage::EndPoll => {
                 let ended = self.send.end_poll(&message);

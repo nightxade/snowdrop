@@ -10,7 +10,7 @@ use futures_channel::oneshot;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::message::Attachment;
+use snowdrop_domain::message::{Attachment, StickerContent};
 use snowdrop_domain::{ContactId, ConversationId, Message};
 
 use super::give_way;
@@ -18,7 +18,7 @@ use crate::backend::{
     ArchiveRef, ArchiveState, ChatBackend, EditInput, EditResult, Event, Features, GroupChange,
     HistoryPage, HistoryQuery, Media, MessageRef, NewGroup, PhonePrivacy, PhonePrivacyChange,
     PinInput, PollVoteInput, ProfileUpdate, ReactInput, ReadSummary, RequestAnswer, SafetyNumber,
-    SendInput, SendResult,
+    SendInput, SendResult, StickerPack,
 };
 use crate::emitter::{Emitter, Subscription};
 use crate::error::{Error, ErrorKind, Result};
@@ -99,6 +99,9 @@ pub struct FakeBackend {
     pub set_typing: Answers<()>,
     pub sync_delete: Answers<()>,
     pub attachment: Answers<Option<Media>>,
+    pub sticker: Answers<Option<Media>>,
+    pub sticker_pack: Answers<Option<StickerPack>>,
+    pub install_sticker_pack: Answers<()>,
     pub backfill: Answers<()>,
     pub mark_read: Answers<Option<ReadSummary>>,
     pub archive_state: Answers<Vec<ArchiveState>>,
@@ -159,6 +162,9 @@ impl FakeBackend {
             set_typing: Answers::default(),
             sync_delete: Answers::default(),
             attachment: Answers::default(),
+            sticker: Answers::default(),
+            sticker_pack: Answers::default(),
+            install_sticker_pack: Answers::default(),
             backfill: Answers::default(),
             mark_read: Answers::default(),
             archive_state: Answers::default(),
@@ -332,6 +338,26 @@ impl ChatBackend for FakeBackend {
         self.note(format!("attachment {}{how}", attachment.id));
         let media = self.attachment.get().await?;
         media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn sticker(&self, sticker: &StickerContent, _fresh: bool) -> Result<Media> {
+        self.note(format!(
+            "sticker {} {}",
+            sticker.pack_id, sticker.sticker_id
+        ));
+        let media = self.sticker.get().await?;
+        media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn sticker_pack(&self, sticker: &StickerContent) -> Result<StickerPack> {
+        self.note(format!("sticker pack {}", sticker.pack_id));
+        let pack = self.sticker_pack.get().await?;
+        pack.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn install_sticker_pack(&self, sticker: &StickerContent) -> Result<()> {
+        self.note(format!("install pack {}", sticker.pack_id));
+        self.install_sticker_pack.get().await
     }
 
     async fn request_backfill(

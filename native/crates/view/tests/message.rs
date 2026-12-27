@@ -12,6 +12,8 @@ use common::app::app_of;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use snowdrop_app::Snowdrop;
+use snowdrop_app::actions::Action;
+use snowdrop_app::messages::OnMessage;
 use snowdrop_core::backend::Feature;
 use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::stores::ui::{DeleteFor, MessageDialog, Modal, Ui};
@@ -19,12 +21,12 @@ use snowdrop_core::testing::{FakeBackend, TestRuntime};
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::message::{MessageStatus, Reaction};
+use snowdrop_domain::message::{MessageStatus, PollContent, Reaction};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
-use snowdrop_view::dialog::{Details, Question, answer};
+use snowdrop_view::dialog::{Details, PollVotes, Question, answer};
 use snowdrop_view::menu::{Choice, Entry, Glyph, Item, message_menu};
-use snowdrop_view::{HoverBar, Stroke, quick_delete};
+use snowdrop_view::{Answers, HoverBar, OpenChat, Poll, Stroke, quick_delete};
 
 /// 30 September 2026, 12:20 UTC.
 const NOW: Millis = 1_790_770_800_000;
@@ -60,6 +62,8 @@ struct Can {
 struct Output {
     menu: Value,
     dialogs: Vec<Value>,
+    votes: Option<Value>,
+    poll: Option<Value>,
     /// The buttons over the message, and the ones while Ctrl and Shift are held.
     bar: Vec<String>,
     quick: Vec<String>,
@@ -105,8 +109,7 @@ fn question(app: &Snowdrop, modal: &Modal) -> Option<Value> {
 }
 
 fn details(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Value> {
-    let dates = DateFormat::new(jiff::tz::TimeZone::UTC, "en-GB").unwrap();
-    let details = Details::of(app, &dates, chat, id)?;
+    let details = Details::of(app, &dates(), chat, id)?;
     let mut groups: Vec<_> = details
         .people
         .iter()
@@ -126,6 +129,71 @@ fn details(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Valu
         groups.push(json!(["Files", files.collect::<Vec<_>>()]));
     }
     Some(json!({ "times": details.times, "groups": groups }))
+}
+
+fn dates() -> Rc<DateFormat> {
+    Rc::new(DateFormat::new(jiff::tz::TimeZone::UTC, "en-GB").unwrap())
+}
+
+fn poll_of(app: &Rc<Snowdrop>, chat: &ConversationId, id: &MessageId) -> Option<Poll> {
+    let open = OpenChat::new(app, dates(), chat.clone());
+    open.message(id, true).unwrap().poll
+}
+
+/// The card, and what is sent for each option that is pressed.
+fn poll(app: &Rc<Snowdrop>, chat: &ConversationId, id: &MessageId) -> Option<Value> {
+    let poll = poll_of(app, chat, id)?;
+    let closed = poll.answers == Answers::Closed;
+    let options = poll.options.iter().map(|option| {
+        let voted = if option.chosen && closed {
+            "You voted. "
+        } else {
+            ""
+        };
+        json!({
+            "text": option.text,
+            "says": format!("{voted}{}{}", option.votes, option.stands()),
+            "share": format!("{}%", option.share),
+            "chosen": option.chosen,
+        })
+    });
+    let pressed = poll.options.iter().enumerate();
+    let pressed = pressed.filter(|_| poll.answers == Answers::Open);
+    let sent = pressed.map(|(at, option)| poll.answer(at, !option.chosen));
+    Some(json!({
+        "question": poll.question,
+        "status": poll.status,
+        "options": options.collect::<Vec<_>>(),
+        "boxes": match poll.answers {
+            Answers::Open => "open",
+            Answers::Soon => "closed",
+            Answers::Closed => "none",
+        },
+        "sent": sent.collect::<Vec<_>>(),
+        "votes": if poll.has_votes { "View votes" } else { "No votes" },
+    }))
+}
+
+fn votes(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Value> {
+    let votes = PollVotes::of(app, chat, id)?;
+    let options = votes.options.iter().map(|option| {
+        let leads = if option.leads { "Winning, " } else { "" };
+        let count = option.count.as_ref();
+        let people = option.voters.iter();
+        json!([
+            option.text,
+            count.map(|count| format!("{leads}{count}")),
+            people
+                .map(|voter| [&voter.face.initials, &voter.name])
+                .collect::<Vec<_>>(),
+        ])
+    });
+    Some(json!({
+        "title": "Poll details",
+        "question": votes.question,
+        "options": options.collect::<Vec<_>>(),
+        "buttons": if votes.can_end { vec!["End poll"] } else { Vec::new() },
+    }))
 }
 
 fn buttons(bar: &HoverBar, quick: bool) -> Vec<String> {
@@ -209,6 +277,8 @@ fn a_message_offers_and_says_what_it_does_in_the_typescript() {
             let expected = (!expected.is_null()).then_some(expected);
             assert_eq!(question(&app, &modal), expected, "{place}");
         }
+        assert_eq!(poll(&app, &chat, &id), output.poll, "case {at}, poll");
+        assert_eq!(votes(&app, &chat, &id), output.votes, "case {at}, votes");
     }
 }
 
@@ -232,7 +302,7 @@ struct Chat {
 impl Chat {
     fn new() -> Self {
         let time = TestRuntime::starting_at(NOW);
-        let (app, backend) = app_with(&time, [Feature::Pins]);
+        let (app, backend) = app_with(&time, [Feature::Pins, Feature::Polls]);
         let id = ConversationId::group("walks");
         let members = vec!["me".into(), "bo".into()];
         let group = Conversation::group(id.clone(), "Walks", members);
@@ -324,6 +394,43 @@ fn a_reaction_goes_out_and_the_same_one_again_takes_it_back() {
     assert!(ours(&chat).is_empty());
     assert_eq!(chat.backend.take_asked().len(), 2);
     assert!(chat.toasts().is_empty());
+}
+
+#[test]
+fn a_vote_shows_at_once_and_goes_again_when_it_is_not_sent() {
+    let mut chat = Chat::new();
+    let id = chat.show(Message {
+        poll: Some(PollContent {
+            question: "Where to?".to_owned(),
+            options: vec!["Sea".to_owned(), "Hills".to_owned()],
+            allow_multiple: false,
+            ended: false,
+            ended_at: None,
+            votes: Vec::new(),
+        }),
+        ..chat.message("bo")
+    });
+    let chosen = |chat: &Chat| -> Vec<bool> {
+        let poll = poll_of(&chat.app, &chat.id, &id).unwrap();
+        poll.options.iter().map(|option| option.chosen).collect()
+    };
+    let vote = |chat: &Chat, option| {
+        let answer = poll_of(&chat.app, &chat.id, &id).unwrap();
+        let answer = OnMessage::Vote(answer.answer(option, true));
+        let (chat_id, id) = (chat.id.clone(), id.clone());
+        chat.app.act(Action::Message(chat_id, id, answer));
+    };
+    vote(&chat, 1);
+    chat.time.settle();
+    assert_eq!(chosen(&chat), [false, true]);
+    assert!(chat.toasts().is_empty());
+
+    let down = Error::new(ErrorKind::Unreachable, "down");
+    chat.backend.vote_poll.once(Err(down));
+    vote(&chat, 0);
+    chat.time.settle();
+    assert_eq!(chosen(&chat), [false, true]);
+    assert_eq!(chat.toasts(), ["Couldn't send your vote"]);
 }
 
 #[test]

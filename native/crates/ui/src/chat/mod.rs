@@ -9,8 +9,11 @@ mod message;
 mod now_playing;
 mod pane;
 mod pills;
+mod poll;
+mod preview;
 mod reactions;
 mod start;
+mod sticker;
 mod text;
 
 use std::cell::RefCell;

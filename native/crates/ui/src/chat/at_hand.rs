@@ -519,6 +519,7 @@ impl Inner {
 
 fn is_control(widget: &gtk::Widget) -> bool {
     widget.is::<gtk::Button>()
+        || widget.is::<gtk::CheckButton>()
         || widget.is::<gtk::Scale>()
         || widget.accessible_role() == gtk::AccessibleRole::Slider
 }

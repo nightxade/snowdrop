@@ -64,6 +64,7 @@ pub enum MessageDialog {
     Pin(bool),
     EndPoll,
     Details,
+    PollVotes,
     StickerPack,
     /// Adds an emoji that came with it to the user's own, by its name.
     Emoji(String),

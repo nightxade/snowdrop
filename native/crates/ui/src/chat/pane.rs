@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use snowdrop_core::backend::Feature;
 use snowdrop_core::stores::ui::{ToastKind, Ui};
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::{ConversationId, MessageId};
@@ -81,7 +80,6 @@ struct Inner {
 impl Pane {
     pub fn new(context: &Context, id: &ConversationId) -> Self {
         let app = &context.app;
-        let safety = app.app().can(Feature::SafetyNumbers);
         let inner = Rc::new_cyclic(|inner: &std::rc::Weak<Inner>| {
             let make = inner.clone();
             let list = List::new(move |key| {
@@ -95,14 +93,7 @@ impl Pane {
                     chat: id.clone(),
                     rows: Rc::new(inner.clone()),
                 },
-                chat: OpenChat::new(
-                    app.app().runtime.clone(),
-                    &app.stores,
-                    &app.spaces,
-                    Rc::clone(&context.dates),
-                    safety,
-                    id.clone(),
-                ),
+                chat: OpenChat::new(app, Rc::clone(&context.dates), id.clone()),
                 drawn: RefCell::default(),
                 reading: Reading::new(app, id.clone()),
                 around: Around::new(app, Rc::clone(&context.dates), id.clone()),

@@ -1,6 +1,7 @@
 //! The files of a message: what is there of each, and what it says meanwhile.
 
 mod fetch;
+mod sticker;
 mod viewer;
 mod words;
 
@@ -17,6 +18,7 @@ use snowdrop_domain::message_requests::MessageRequestState;
 use crate::look::Look;
 
 pub use fetch::{ANSWER_WITHIN, File, FileState, Files};
+pub use sticker::{Sticker, StickerPicture, StickerState, sticker_label};
 pub use viewer::{Viewer, Viewing};
 pub use words::{Failure, FileSays, Offer, title as file_title};
 
@@ -48,7 +50,7 @@ impl fmt::Debug for Attached {
 }
 
 /// Whether a file waits for the user: it is someone else's, in a chat that was not accepted.
-fn is_held(look: &Look<'_>, chat: &ConversationId, author: &ContactId) -> bool {
+pub(crate) fn is_held(look: &Look<'_>, chat: &ConversationId, author: &ContactId) -> bool {
     look.session.self_id() != Some(author)
         && look.request_state(chat) != MessageRequestState::Accepted
 }
@@ -102,18 +104,22 @@ pub fn is_media(file: &Attachment) -> bool {
 /// How large a picture alone in its message is shown, in px of the design: in its own proportions
 /// and never enlarged. It is known before the picture is there, so that nothing moves.
 pub fn fitted(file: &Attachment) -> (u32, u32) {
+    fitted_into(file, LARGEST)
+}
+
+pub(crate) fn fitted_into(file: &Attachment, largest: (u32, u32)) -> (u32, u32) {
     let sides = file.width.zip(file.height);
     let Some((width, height)) = sides.filter(|(w, h)| *w > 0 && *h > 0) else {
-        return UNKNOWN;
+        return (largest.0.min(UNKNOWN.0), largest.1.min(UNKNOWN.1));
     };
     let (width, height) = (f64::from(width), f64::from(height));
-    let scale = (f64::from(LARGEST.0) / width)
-        .min(f64::from(LARGEST.1) / height)
+    let scale = (f64::from(largest.0) / width)
+        .min(f64::from(largest.1) / height)
         .min(1.0);
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "at most LARGEST"
+        reason = "at most `largest`"
     )]
     let side = |side: f64| ((side * scale).round() as u32).max(SMALLEST);
     (side(width), side(height))

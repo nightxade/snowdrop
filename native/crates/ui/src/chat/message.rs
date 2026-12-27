@@ -13,7 +13,10 @@ use super::Here;
 use super::at_hand::AtHand;
 use super::files::FileList;
 use super::lines::gutter;
+use super::poll::PollCard;
+use super::preview::PreviewCard;
 use super::reactions::Reactions;
+use super::sticker::StickerCard;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::icon::{Icon, Shape};
 use crate::parts::{Avatar, color_class, name};
@@ -32,7 +35,10 @@ pub struct Message {
     gutter: gtk::Box,
     /// The part of it that is made again when anything changes.
     body: gtk::Box,
+    preview: PreviewCard,
     files: FileList,
+    sticker: StickerCard,
+    poll: PollCard,
     reactions: Reactions,
     shown: RefCell<Option<MessageRow>>,
 }
@@ -64,7 +70,13 @@ impl Message {
         row.hook("message");
         let at_hand = AtHand::new(here, &row);
         let files = FileList::new(here, at_hand.settled());
+        let poll = PollCard::new(here, at_hand.settled());
+        let preview = PreviewCard::new(here, at_hand.settled());
+        let sticker = StickerCard::new(here, at_hand.settled());
+        content.append(&preview.root);
         content.append(&files.root);
+        content.append(&sticker.root);
+        content.append(&poll.root);
         content.append(&reactions.root);
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -81,7 +93,10 @@ impl Message {
             quote_shown: RefCell::default(),
             gutter,
             body,
+            preview,
             files,
+            sticker,
+            poll,
             reactions,
             shown: RefCell::default(),
         }
@@ -134,7 +149,10 @@ impl Message {
         if let Some(notes) = self.notes(&now) {
             self.body.append(&notes);
         }
+        self.preview.draw(&now);
         self.files.draw(&now);
+        self.sticker.draw(&now);
+        self.poll.draw(&now);
         self.reactions
             .draw(&now.id, &now.reactions, || self.at_hand.leave());
         self.at_hand.is_about(&now.id);

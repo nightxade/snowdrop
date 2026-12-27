@@ -3,7 +3,7 @@
 use std::fmt;
 use std::rc::Rc;
 
-use snowdrop_domain::message::Attachment;
+use snowdrop_domain::message::{Attachment, StickerContent};
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::{ContactId, ConversationId};
 
@@ -85,6 +85,14 @@ impl App {
     ) -> Result<Media> {
         self.closing
             .unless_closed(self.backend.attachment(chat, file, fresh))
+            .await
+            .unwrap_or_else(|| Err(closed()))
+    }
+
+    /// The picture of a sticker, unless the app closes first.
+    pub async fn remote_sticker(&self, sticker: &StickerContent) -> Result<Media> {
+        self.closing
+            .unless_closed(self.backend.sticker(sticker, false))
             .await
             .unwrap_or_else(|| Err(closed()))
     }

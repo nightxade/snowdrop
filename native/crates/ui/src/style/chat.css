@@ -963,3 +963,227 @@
   background: var(--snowdrop-bg-hover);
   color: var(--snowdrop-text-strong);
 }
+
+/* A poll */
+
+.poll-place {
+  margin-top: var(--snowdrop-space-2);
+}
+
+.poll {
+  gap: var(--snowdrop-space-3);
+  padding: var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.poll-question {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-message);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.poll-status {
+  margin: calc(var(--snowdrop-space-2) * -1) 0 var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.poll-options {
+  gap: var(--snowdrop-space-4);
+}
+
+.poll-choice {
+  outline: none;
+}
+
+.poll-choice .line {
+  gap: var(--snowdrop-space-4);
+}
+
+.poll-choice .check-box {
+  /* 22px with its border. */
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 99px;
+}
+
+.poll-choice:hover .check-box {
+  border-color: var(--snowdrop-text-muted);
+}
+
+.poll-choice[data-checked] .check-box {
+  border-color: var(--snowdrop-accent);
+  background: var(--snowdrop-accent);
+}
+
+.poll-choice[data-checked] .check-box .icon-14 {
+  opacity: 1;
+}
+
+.poll-choice[data-disabled] .check-box {
+  opacity: 0.6;
+}
+
+.poll-option {
+  gap: var(--snowdrop-space-2);
+}
+
+.poll-line {
+  gap: var(--snowdrop-space-4);
+}
+
+.poll-text,
+.poll-count {
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: var(--snowdrop-line-height-ui);
+}
+
+.poll-text {
+  color: var(--snowdrop-text);
+}
+
+.poll-counted {
+  gap: var(--snowdrop-space-2);
+}
+
+.poll-count {
+  color: var(--snowdrop-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The user's own choice, on a poll they can no longer change. */
+.poll-voted {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 99px;
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+}
+
+.poll-footer {
+  min-height: 32px;
+}
+
+.poll-none {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.button.small {
+  min-height: 28px;
+  padding: 0 var(--snowdrop-space-4);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+/* A sticker: no bubble and no card. */
+
+.sticker {
+  margin-top: var(--snowdrop-space-2);
+}
+
+.sticker-open {
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.sticker-open:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Most are there at once: the icon is only for one that takes a moment. */
+.sticker-soon {
+  color: var(--snowdrop-text-faint);
+  opacity: 0.5;
+  animation: late 0.3s step-end;
+}
+
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+
+.sticker-chip {
+  padding: 6px 10px;
+  gap: var(--snowdrop-space-2);
+  border-radius: 99px;
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.sticker-download {
+  margin-left: var(--snowdrop-space-2);
+  padding: 2px 8px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text);
+}
+
+.sticker-download .line {
+  gap: var(--snowdrop-space-2);
+}
+
+/* The card of a link */
+
+.link-place {
+  margin-top: var(--snowdrop-space-2);
+}
+
+.link-card {
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+button.link-card:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.link-accent {
+  min-width: 4px;
+  min-height: 4px;
+  background: var(--snowdrop-accent);
+}
+
+.link-words {
+  padding: var(--snowdrop-space-3);
+  gap: 2px;
+}
+
+.link-words .line {
+  gap: 4px;
+  color: var(--snowdrop-text-faint);
+}
+
+.link-host {
+  font-size: var(--snowdrop-font-size-xs);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.link-title {
+  color: var(--snowdrop-text-link);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.link-about {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.link-picture {
+  background: var(--snowdrop-bg-active);
+}
+
+.link-card:not([data-wide]) .link-picture {
+  margin-right: var(--snowdrop-space-3);
+  margin-left: var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-xs);
+}

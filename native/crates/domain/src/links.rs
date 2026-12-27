@@ -8,6 +8,7 @@
 use std::ops::Range;
 
 use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+use url::Url;
 
 use crate::text::is_space;
 
@@ -62,6 +63,13 @@ pub fn explicit(text: &str) -> Vec<Link> {
         from = end;
     }
     found
+}
+
+/// Where an address leads, as a browser would look it up: in small letters, and with what is not
+/// plain ASCII spelled out (`xn--…`), so that it can't pass for another.
+pub fn host(href: &str) -> Option<String> {
+    let url = Url::parse(href).ok()?;
+    url.host_str().map(str::to_owned)
 }
 
 /// Takes off what belongs to the sentence: punctuation, and each closing bracket that nothing in

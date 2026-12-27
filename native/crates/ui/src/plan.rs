@@ -5,7 +5,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gdk, glib};
 
-/// How wide it all is, if there is room, in px of the design.
+/// How wide a grid is, if there is room, in px of the design.
 const WIDTH: f64 = 400.0;
 const TWO: f64 = 200.0;
 const MORE: f64 = 300.0;
@@ -13,9 +13,12 @@ const GAP: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Plan {
-    /// One child, as high as it wants to be.
     #[default]
-    Card,
+    Nothing,
+    /// One child, as large as it wants to be.
+    Own,
+    /// One child, up to this wide and as high as it wants to be.
+    Card(u32),
     /// A picture of this size, alone.
     Alone(u32, u32),
     /// Up to four pictures.
@@ -27,16 +30,16 @@ pub enum Plan {
 impl Plan {
     fn width(self) -> f64 {
         match self {
-            Self::Alone(width, _) => f64::from(width),
-            Self::Card | Self::Grid(_) => WIDTH,
-            Self::Within(..) => 0.0,
+            Self::Alone(width, _) | Self::Card(width) => f64::from(width),
+            Self::Grid(_) => WIDTH,
+            Self::Nothing | Self::Own | Self::Within(..) => 0.0,
         }
     }
 
     /// The height at this width, where the plan decides it.
     fn height(self, width: f64, scale: f64) -> Option<f64> {
         match self {
-            Self::Card => None,
+            Self::Nothing | Self::Own | Self::Card(_) => None,
             Self::Alone(wide, high) => Some(width * f64::from(high) / f64::from(wide)),
             Self::Within(..) => Some(0.0),
             Self::Grid(2) => Some(TWO * scale),
@@ -62,7 +65,7 @@ impl Plan {
                 let (w, h) = (wide * scale, high * scale);
                 vec![place((width - w) / 2.0, (height - h) / 2.0, w, h)]
             }
-            Self::Card | Self::Alone(..) | Self::Grid(0 | 1) => {
+            Self::Nothing | Self::Own | Self::Card(_) | Self::Alone(..) | Self::Grid(0 | 1) => {
                 vec![place(0.0, 0.0, width, height)]
             }
             Self::Grid(2) => [0.0, w + gap].map(|x| place(x, 0.0, w, height)).to_vec(),
@@ -94,6 +97,9 @@ impl Planned {
         let parent = gtk::Box::builder()
             .css_classes([class])
             .halign(gtk::Align::Start)
+            // Its size is the plan's, whatever is in it.
+            .hexpand(false)
+            .vexpand(false)
             .build();
         parent.set_layout_manager(Some(plan.clone()));
         (parent, plan)
@@ -152,12 +158,19 @@ mod imp {
             for_size: i32,
         ) -> (i32, i32, i32, i32) {
             let (plan, scale) = self.plan.get();
-            let natural = px(plan.width() * scale);
+            let natural = if plan == Plan::Own {
+                let wide = children(parent).map(|c| c.measure(gtk::Orientation::Horizontal, -1).1);
+                wide.max().unwrap_or(0)
+            } else {
+                px(plan.width() * scale)
+            };
             if orientation == gtk::Orientation::Horizontal {
                 let least = match plan {
-                    Plan::Card => children(parent).map(|c| c.measure(orientation, -1).0).max(),
+                    Plan::Own | Plan::Card(_) => {
+                        children(parent).map(|c| c.measure(orientation, -1).0).max()
+                    }
                     // A picture gets by with any place.
-                    Plan::Alone(..) | Plan::Grid(_) | Plan::Within(..) => None,
+                    Plan::Nothing | Plan::Alone(..) | Plan::Grid(_) | Plan::Within(..) => None,
                 };
                 let least = least.unwrap_or(0);
                 return (least, natural.max(least), -1, -1);
@@ -175,7 +188,9 @@ mod imp {
                     .max()
             });
             let height = height.unwrap_or(0);
-            (height, height, -1, -1)
+            // A picture is as low as its place is narrow, and that is not said here.
+            let any = for_size < 0 && matches!(plan, Plan::Alone(..));
+            (if any { 0 } else { height }, height, -1, -1)
         }
 
         fn allocate(&self, parent: &gtk::Widget, width: i32, height: i32, _: i32) {

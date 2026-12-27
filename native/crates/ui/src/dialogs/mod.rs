@@ -3,8 +3,10 @@
 mod checklist;
 mod details;
 mod naming;
+mod poll;
 mod question;
 mod space;
+mod sticker;
 
 use std::rc::Rc;
 
@@ -35,9 +37,19 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             message,
             dialog: MessageDialog::Details,
         } => Some(details::MessageDetails::new(context, chat, message)?),
+        Modal::Message {
+            chat,
+            message,
+            dialog: MessageDialog::PollVotes,
+        } => Some(poll::PollDetails::new(context, chat, message)?),
+        Modal::Message {
+            chat,
+            message,
+            dialog: MessageDialog::StickerPack,
+        } => Some(sticker::PackDetails::new(context, chat, message)?),
         // Not built yet.
         Modal::Message {
-            dialog: MessageDialog::StickerPack | MessageDialog::Emoji(_),
+            dialog: MessageDialog::Emoji(_),
             ..
         } => None,
         Modal::DeleteSpace(_) | Modal::Block { .. } | Modal::Message { .. } => {

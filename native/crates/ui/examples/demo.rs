@@ -2,8 +2,9 @@
 //! folder, with `slow` every call takes a while, and with `offline` the connection is lost once
 //! the chats are there. With `link` Lucía's chat gets a message with an address in it, and with
 //! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
-//! Lucía and Marlowe, whom the user does not know, sent some. With `voice` Rafferty sent voice
-//! notes. It is always the same afternoon: the demo makes up its messages from the time.
+//! Lucía and Marlowe, whom the user does not know, sent some, and with `cards` stickers and links.
+//! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
+//! It is always the same afternoon: the demo makes up its messages from the time.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -14,7 +15,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
-use snowdrop_core::backend::Media;
+use snowdrop_core::backend::{Media, OutgoingPoll};
 use snowdrop_core::records::MemoryRecords;
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::notifications::Desktop;
@@ -25,9 +26,10 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::MemoryConfig;
 use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::message::Attachment;
+use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, StickerContent};
+use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
-use snowdrop_domain::{ConversationId, Message};
+use snowdrop_domain::{ContactId, ConversationId, Message};
 use snowdrop_ui::{Options, Sound, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
@@ -145,21 +147,68 @@ fn video() -> Attachment {
     }
 }
 
+/// A chat, and someone in it who is not the user.
+fn first_other(app: &Snowdrop, title: &str) -> (ConversationId, ContactId) {
+    let chats = app.stores.conversations.get();
+    let chat = chats.all().find(|chat| chat.title.starts_with(title));
+    let chat = chat.expect("the demo has it");
+    let me = app.stores.session.get().self_id().cloned();
+    let from = chat.member_ids.iter().find(|id| me.as_ref() != Some(id));
+    (chat.id.clone(), from.expect("someone is there").clone())
+}
+
 /// A chat gets messages with these files, a minute apart.
 async fn receive(app: &Snowdrop, title: &str, messages: impl IntoIterator<Item = Vec<Attachment>>) {
-    let (chat, from) = {
-        let chats = app.stores.conversations.get();
-        let chat = chats.all().find(|chat| chat.title.starts_with(title));
-        let chat = chat.expect("the demo has it");
-        let me = app.stores.session.get().self_id().cloned();
-        let from = chat.member_ids.iter().find(|id| me.as_ref() != Some(id));
-        (chat.id.clone(), from.expect("someone is there").clone())
-    };
+    let (chat, from) = first_other(app, title);
     app.history.ensure_loaded(&chat).await;
     for (minute, files) in (1..).zip(messages) {
         let at = START - 60_000 * (10 - minute);
         let mut message = Message::new(chat.clone(), from.clone(), at);
         message.attachments = files;
+        app.stores.messages.update(|m| m.append_live(message));
+    }
+}
+
+/// A sticker of a pack the user does not have, one that can't be had, and two links with cards.
+async fn receive_cards(app: &Snowdrop, title: &str) {
+    let lost = StickerContent {
+        pack_id: "gone".to_owned(),
+        sticker_id: 0,
+        emoji: Some("🐢".to_owned()),
+        url: None,
+        backup_attachment: None,
+    };
+    let link = |path: &str, image| LinkPreview {
+        url: format!("https://www.example.com/{path}"),
+        title: Some(format!("All about {path}")),
+        description: Some("What there is to know, on one page.".to_owned()),
+        image: Some(image),
+    };
+    let (chat, from) = first_other(app, title);
+    let new =
+        |minute: Millis| Message::new(chat.clone(), from.clone(), START - 60_000 * (10 - minute));
+    let messages = [
+        Message {
+            sticker: Some(lost),
+            ..new(1)
+        },
+        Message {
+            body: "https://www.example.com/hills first".to_owned(),
+            previews: Some(vec![link("hills", picture("square", (300, 300), 90))]),
+            ..new(2)
+        },
+        Message {
+            body: "and https://www.example.com/sea".to_owned(),
+            previews: Some(vec![link("sea", picture("banner", (1200, 630), 200))]),
+            ..new(3)
+        },
+        Message {
+            sticker: Some(snowdrop_demo::sticker("⛄")),
+            ..new(4)
+        },
+    ];
+    app.history.ensure_loaded(&chat).await;
+    for message in messages {
         app.stores.messages.update(|m| m.append_live(message));
     }
 }
@@ -241,6 +290,44 @@ async fn receive_voice(app: &Snowdrop) {
     receive(app, "Rafferty", messages).await;
 }
 
+/// The user's own, with the votes of two others.
+async fn ask(app: &Snowdrop) {
+    let (chat, others) = {
+        let chats = app.stores.conversations.get();
+        let chat = chats.all().find(|chat| chat.title == "Book Nook");
+        let chat = chat.expect("the demo has it");
+        let me = app.stores.session.get().self_id().cloned();
+        let others = chat.member_ids.iter().filter(|id| me.as_ref() != Some(id));
+        (chat.id.clone(), others.take(2).cloned().collect::<Vec<_>>())
+    };
+    app.history.ensure_loaded(&chat).await;
+    let poll = OutgoingPoll {
+        question: "What do we read next?".to_owned(),
+        options: ["The sea", "The hills", "Something short"]
+            .map(str::to_owned)
+            .to_vec(),
+        allow_multiple: false,
+    };
+    let sent = app.send.send_poll(chat.clone(), poll).await;
+    sent.expect("it goes out");
+    app.stores.messages.update(|messages| {
+        let window = messages.window(&chat).expect("it is loaded");
+        let last = window.messages().last().expect("the poll is in it");
+        let (id, sent_at) = (last.id.clone(), last.sent_at);
+        for (option, voter_id) in others.into_iter().enumerate() {
+            messages.update(&chat, &id, |message| {
+                let vote = PollVote {
+                    voter_id,
+                    option_indexes: vec![option],
+                    vote_count: 1,
+                    at: sent_at + 1,
+                };
+                apply_poll_vote(message, vote);
+            });
+        }
+    });
+}
+
 /// Nothing after the first messages of a chat was read.
 async fn fall_behind(app: &Snowdrop) {
     let chat = chat_with_lucia(app);
@@ -316,8 +403,15 @@ fn main() -> glib::ExitCode {
                     receive_files(&app, "Lucía").await;
                     receive_files(&app, "Marlowe").await;
                 }
+                if is_asked_for("cards") {
+                    receive_cards(&app, "Lucía").await;
+                    receive_cards(&app, "Marlowe").await;
+                }
                 if is_asked_for("voice") {
                     receive_voice(&app).await;
+                }
+                if is_asked_for("poll") {
+                    ask(&app).await;
                 }
                 if is_asked_for("offline") {
                     app.app()

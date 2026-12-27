@@ -51,7 +51,7 @@ pub struct Frame {
     size: Size,
     title: gtk::Label,
     description: gtk::Label,
-    footer: gtk::Box,
+    pub footer: gtk::Box,
     close: gtk::Button,
 }
 
@@ -124,6 +124,10 @@ impl Frame {
             Property::Label(title),
             Property::Description(description.unwrap_or_default()),
         ]);
+    }
+
+    pub fn show_footer(&self, shows: bool) {
+        self.footer.set_visible(shows);
     }
 
     /// The buttons, from the left.

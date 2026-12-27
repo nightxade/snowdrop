@@ -45,7 +45,7 @@ struct Shown {
 pub struct Settled(pub Rc<dyn Fn(bool)>);
 
 impl Settled {
-    fn around(&self, root: &gtk::Box, change: impl FnOnce()) {
+    pub fn around(&self, root: &gtk::Box, change: impl FnOnce()) {
         let had = has_focus(root);
         change();
         (self.0)(had && !has_focus(root));

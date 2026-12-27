@@ -9,7 +9,7 @@ use snowdrop_domain::color::initials_for;
 use snowdrop_domain::ids::{ContactId, MessageId, Millis};
 use snowdrop_domain::mentions::mentions_contact;
 use snowdrop_domain::message::{Message, MessageKind, MessageStatus, Quote, QuotedSticker};
-use snowdrop_domain::message_actions::{RetryCopy, retry_copy};
+use snowdrop_domain::message_actions::{MessagePermissions, RetryCopy, retry_copy};
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
@@ -17,8 +17,10 @@ use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 
 use crate::body::{Body, Drawing};
 use crate::face::{Face, Shape};
-use crate::files::Attached;
+use crate::files::{Attached, Sticker};
 use crate::look::Look;
+use crate::poll::Poll;
+use crate::preview::Preview;
 use crate::reactions::Reacted;
 
 /// The longest part of a quote in the name of its button, in UTF-16 units.
@@ -56,7 +58,12 @@ pub struct MessageRow {
     pub edited: Option<String>,
     pub quote: Option<Quoted>,
     pub said: Said,
+    pub preview: Option<Preview>,
     pub files: Option<Attached>,
+    pub sticker: Option<Sticker>,
+    /// The pack of its sticker can be looked at.
+    pub opens_pack: bool,
+    pub poll: Option<Poll>,
     pub problems: Problems,
     pub reactions: Vec<Reacted>,
 }
@@ -117,6 +124,8 @@ impl MessageRow {
         dates: &DateFormat,
         window: &Window,
         message: &Message,
+        may: &MessagePermissions,
+        opens_pack: bool,
         opens: bool,
     ) -> Self {
         let clock = clock_of(look);
@@ -152,7 +161,11 @@ impl MessageRow {
                 .map(|at| format!("Edited {}", dates.full(at, clock))),
             quote: quote.map(|quote| Quoted::of(look, window, quote)),
             said: Said::of(look, message, own),
+            preview: Preview::of(look, message),
             files: Attached::of(look, message, pending),
+            sticker: Sticker::of(look, message),
+            opens_pack,
+            poll: Poll::of(look, message, may),
             problems: Problems::of(look, message),
             reactions: Reacted::all(look, message),
         }

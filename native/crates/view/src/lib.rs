@@ -16,6 +16,8 @@ mod message;
 mod overview;
 mod pills;
 mod playing;
+mod poll;
+mod preview;
 mod rail;
 mod reactions;
 mod reading;
@@ -31,13 +33,15 @@ pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, quick_delete};
 pub use face::{Face, Shape};
 pub use files::{
-    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Viewer, Viewing,
-    file_title, fitted, is_media,
+    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Sticker,
+    StickerPicture, StickerState, Viewer, Viewing, file_title, fitted, is_media, sticker_label,
 };
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};
 pub use playing::{player_time, spoken_time};
+pub use poll::{Answers, Poll, PollOption};
+pub use preview::{Preview, PreviewPicture};
 pub use rail::{FolderTile, Marks, Rail, SpaceTile, Tile};
 pub use reactions::Reacted;
 pub use reading::{Divider, Opening, Position, Reading, began_to_send, pages_wanted};

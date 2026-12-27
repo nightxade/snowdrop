@@ -357,6 +357,105 @@
   gap: var(--snowdrop-space-2);
 }
 
+/* Who chose what in a poll. */
+.poll-asked {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.poll-votes {
+  gap: var(--snowdrop-space-3);
+}
+
+.poll-votes + .poll-votes {
+  padding-top: var(--snowdrop-space-5);
+  border-top: 1px solid var(--snowdrop-border);
+}
+
+.poll-heading {
+  gap: var(--snowdrop-space-3);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.poll-voted-for {
+  color: var(--snowdrop-text-strong);
+}
+
+.poll-total {
+  gap: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+.poll-leads {
+  color: var(--snowdrop-warning);
+}
+
+/* A sticker pack. As high whatever is in it, so that nothing jumps. */
+.pack {
+  min-height: 300px;
+}
+
+.pack-body {
+  gap: var(--snowdrop-space-4);
+}
+
+.pack-summary {
+  gap: var(--snowdrop-space-4);
+}
+
+.pack-count,
+.pack-status {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.pack-status {
+  line-height: 1.4;
+}
+
+.pack-status[data-error] {
+  color: var(--snowdrop-danger);
+}
+
+.pack-view {
+  min-height: 248px;
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.pack-view:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
+.pack-grid {
+  gap: var(--snowdrop-space-2);
+}
+
+.pack-cell {
+  padding: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-sidebar);
+}
+
+.pack-thumb .icon-22 {
+  color: var(--snowdrop-text-faint);
+  opacity: 0.5;
+}
+
+.pack-emoji {
+  font-size: var(--snowdrop-font-size-emoji);
+}
+
+.modal-footer .button .line {
+  gap: var(--snowdrop-space-3);
+}
+
 /* Message details. */
 .facts {
   gap: var(--snowdrop-space-3);

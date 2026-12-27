@@ -40,6 +40,9 @@ impl Entry {
     }
 }
 
+/// How wide it is, if there is room, in px of the design.
+const WIDTH: u32 = 400;
+
 pub struct Card(Rc<Inner>);
 
 struct Inner {
@@ -155,7 +158,7 @@ impl Inner {
     fn draw(self: &Rc<Self>) {
         let file = self.file.borrow();
         let Some(file) = &*file else { return };
-        self.plan.set_plan(Plan::Card, self.context.scale());
+        self.plan.set_plan(Plan::Card(WIDTH), self.context.scale());
         self.follow(file);
         let title = file.title();
         self.title.set_text(&title);

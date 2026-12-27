@@ -118,7 +118,10 @@ pub(super) fn answered(dialog: &MessageDialog) -> Option<OnMessage> {
         MessageDialog::Delete(whom) => Some(OnMessage::Delete(*whom)),
         MessageDialog::Pin(pin) => Some(OnMessage::Pin(*pin)),
         MessageDialog::EndPoll => Some(OnMessage::EndPoll),
-        MessageDialog::Details | MessageDialog::StickerPack | MessageDialog::Emoji(_) => None,
+        MessageDialog::Details
+        | MessageDialog::PollVotes
+        | MessageDialog::StickerPack
+        | MessageDialog::Emoji(_) => None,
     }
 }
 
@@ -195,7 +198,7 @@ impl Details {
     }
 }
 
-fn person(look: &Look<'_>, id: &ContactId, when: String) -> Person {
+pub(super) fn person(look: &Look<'_>, id: &ContactId, when: String) -> Person {
     let name = look.contacts.display_name(id).to_owned();
     let contact = look.contacts.get(id);
     let color = contact.map_or("var(--snowdrop-avatar-1)", |contact| &contact.color);

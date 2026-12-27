@@ -3,15 +3,17 @@
 
 #![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
 
+mod common;
+
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+use common::app::app_of;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use snowdrop_core::Store;
+use snowdrop_core::backend::Feature;
 use snowdrop_core::services::Stores;
-use snowdrop_core::stores::spaces::{Spaces, SpacesData};
 use snowdrop_core::testing::TestRuntime;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::Conversation;
@@ -253,7 +255,9 @@ fn shown(open: &OpenChat, line: &Line) -> Value {
 }
 
 fn opened(time: &TestRuntime) -> (Stores, OpenChat) {
-    let stores = Stores::default();
+    let spaces = json!({ "spaces": {}, "order": [], "assignments": {} });
+    let (app, _) = app_of(time, &spaces, [Feature::SafetyNumbers]);
+    let stores = app.stores.clone();
     let me = person("me", "Juniper");
     stores.session.update(|s| s.me = Some(me.clone()));
     stores
@@ -262,10 +266,9 @@ fn opened(time: &TestRuntime) -> (Stores, OpenChat) {
     stores
         .conversations
         .update(|c| c.upsert_many([group(false)]));
-    let spaces = Store::new(Spaces::new(SpacesData::default(), Box::new(str::to_owned)));
     let zone = jiff::tz::TimeZone::UTC;
     let dates = Rc::new(DateFormat::new(zone, "en-GB").unwrap());
-    let open = OpenChat::new(time.runtime.clone(), &stores, &spaces, dates, true, chat());
+    let open = OpenChat::new(&app, dates, chat());
     (stores, open)
 }
 
