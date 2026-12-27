@@ -18,13 +18,13 @@ snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
 snowdrop-history = { path = "../history" }
+snowdrop-theme = { path = "../theme" }
 
 [dev-dependencies]
 serde.workspace = true
 serde_json.workspace = true
 jiff = "1.1.1"
 snowdrop-core = { path = "../core", features = ["testing"] }
-snowdrop-theme = { path = "../theme" }
 
 [lints]
 workspace = true

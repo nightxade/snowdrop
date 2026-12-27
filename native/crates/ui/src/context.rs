@@ -68,6 +68,10 @@ pub struct Context {
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,
+    /// The desktop asks for less motion.
+    pub desktop_is_still: bool,
+    /// There is a tray to keep running in.
+    pub has_tray: bool,
 }
 
 impl fmt::Debug for Context {

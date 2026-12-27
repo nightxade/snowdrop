@@ -37,6 +37,7 @@ mod row;
 mod search;
 mod search_all;
 mod sections;
+pub mod settings;
 mod shortcuts;
 mod snippet;
 mod start;

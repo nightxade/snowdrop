@@ -32,7 +32,9 @@ use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{behind, drag, fonts, keys, navigation, picture, rail, sidebar, viewer, vim, zoom};
+use crate::{
+    behind, drag, fonts, keys, navigation, picture, rail, settings, sidebar, viewer, vim, zoom,
+};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -52,6 +54,8 @@ pub struct Options {
     pub downloads: PathBuf,
     /// Where sounds go. Where they go nowhere no microphone is listened to either.
     pub sound: Output,
+    /// There is a tray the app can go on in without its window.
+    pub has_tray: bool,
     /// Leaves out the user's own CSS and themes.
     pub safe_mode: bool,
 }
@@ -73,6 +77,7 @@ pub struct Window {
     _sidebar: Sidebar,
     _chat: Rc<Chat>,
     _modals: Modals,
+    _settings: settings::Layer,
     _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
     _zoomed: zoom::Notice,
@@ -138,6 +143,8 @@ impl Window {
         let toasts = Toasts::new(&context);
         let above = gtk::Overlay::builder().child(&layout.root).build();
         above.add_overlay(&context.drag.layer());
+        let settings = settings::Layer::new(&context, &layout.root);
+        above.add_overlay(&settings.root);
         let modals = Modals::new(&context, &layout.root);
         above.add_overlay(&modals.root);
         let viewer = viewer::Layer::new(&context, &layout.root);
@@ -159,6 +166,7 @@ impl Window {
             _sidebar: sidebar,
             _chat: chat,
             _modals: modals,
+            _settings: settings,
             _viewer: viewer,
             _toasts: toasts,
             _zoomed: zoomed,
@@ -219,6 +227,10 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         choose_files: options.choose_files.into(),
         downloads: options.downloads.into(),
         sound: options.sound,
+        // Asked before the window has its own answer to that.
+        desktop_is_still: gtk::Settings::default()
+            .is_some_and(|desktop| !desktop.is_gtk_enable_animations()),
+        has_tray: options.has_tray,
     }
 }
 

@@ -1,0 +1,428 @@
+/* The settings: the list of pages, and the page. */
+.settings {
+  background: var(--snowdrop-bg-chat);
+}
+
+.settings-side {
+  background: var(--snowdrop-bg-sidebar);
+}
+
+.settings-list {
+  gap: var(--snowdrop-space-4);
+  min-width: 236px;
+  /* The ring around an entry needs 4px that nothing cuts off. */
+  padding: var(--snowdrop-space-8) var(--snowdrop-space-3) 0 var(--snowdrop-space-4);
+}
+
+.settings-list > .settings-back,
+.settings-list > .field {
+  margin: 0 var(--snowdrop-space-2);
+}
+
+.settings[data-alone] .settings-list {
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-4) 0;
+}
+
+.settings[data-found] .settings-list {
+  padding-bottom: var(--snowdrop-space-4);
+}
+
+.settings-back,
+.settings-item {
+  min-height: 36px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.settings-back .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.settings-back:hover,
+.settings-item:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+.settings-esc {
+  padding: 1px 6px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-selected);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.settings-title {
+  padding: 0 var(--snowdrop-space-4);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-title);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.settings-groups {
+  gap: var(--snowdrop-space-5);
+  padding: 0 var(--snowdrop-space-2) var(--snowdrop-space-8);
+}
+
+.settings-group {
+  gap: 1px;
+}
+
+.settings-group-title {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-3) var(--snowdrop-space-2);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.settings-item .line {
+  gap: var(--snowdrop-space-4);
+}
+
+.settings-item .icon {
+  color: var(--snowdrop-text-faint);
+}
+
+.settings-item[data-current] {
+  background: var(--snowdrop-bg-selected);
+  color: var(--snowdrop-text-strong);
+}
+
+.settings-item[data-current] .icon {
+  color: var(--snowdrop-accent-text);
+}
+
+/* Not see-through: faint text can be read in every theme. */
+.settings-item[data-dim] {
+  color: var(--snowdrop-text-faint);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+.settings-bar {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4) var(--snowdrop-space-3)
+    var(--snowdrop-space-3);
+  border-bottom: 1px solid var(--snowdrop-border);
+}
+
+.settings-close {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.settings-within {
+  padding: var(--snowdrop-space-8) var(--snowdrop-space-8) var(--snowdrop-space-9)
+    var(--snowdrop-space-9);
+}
+
+.settings[data-alone] .settings-within {
+  padding: var(--snowdrop-space-5) var(--snowdrop-space-5) var(--snowdrop-space-9);
+}
+
+.settings-found {
+  margin-bottom: var(--snowdrop-space-7);
+  color: var(--snowdrop-text-muted);
+}
+
+.settings-nothing {
+  gap: var(--snowdrop-space-3);
+  padding-top: var(--snowdrop-space-9);
+  color: var(--snowdrop-text-muted);
+}
+
+.settings-nothing-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.settings-page[data-found]:not(:first-child) {
+  margin-top: var(--snowdrop-space-9);
+  padding-top: var(--snowdrop-space-7);
+  border-top: 1px solid var(--snowdrop-border);
+}
+
+.settings-page-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-title);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.settings-page-heading:focus-visible {
+  outline-offset: 4px;
+}
+
+.settings-page-about {
+  margin-top: var(--snowdrop-space-2);
+  margin-bottom: var(--snowdrop-space-7);
+  color: var(--snowdrop-text-muted);
+  line-height: 1.5;
+}
+
+/* What a page is made of. */
+.setting-sections {
+  gap: var(--snowdrop-space-8);
+}
+
+.setting-section {
+  gap: var(--snowdrop-space-3);
+}
+
+.setting-heading {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.setting-row {
+  padding: var(--snowdrop-space-5) 0;
+  border-bottom: 1px solid var(--snowdrop-border);
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+.setting-text {
+  gap: var(--snowdrop-space-2);
+}
+
+.setting-label {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.setting-about {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.45;
+}
+
+.setting-note {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.45;
+}
+
+.setting-note[data-warning] {
+  box-shadow: inset 3px 0 0 var(--snowdrop-warning);
+  color: var(--snowdrop-text);
+}
+
+.slider {
+  gap: var(--snowdrop-space-4);
+  min-width: 220px;
+}
+
+.slider-value {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A colour. */
+.colour-presets {
+  margin-right: 10px;
+  padding: 4px 0 0 4px;
+}
+
+.colour-dot {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--snowdrop-radius-full);
+}
+
+.hue-choice[data-checked] .colour-dot {
+  box-shadow:
+    0 0 0 2px var(--snowdrop-bg-chat),
+    0 0 0 4px var(--snowdrop-text-strong);
+}
+
+.colour-custom {
+  gap: var(--snowdrop-space-3);
+  min-height: 34px;
+  padding: 0 var(--snowdrop-space-3) 0 4px;
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+}
+
+.colour-custom[data-active] {
+  border-color: var(--snowdrop-text-strong);
+}
+
+.colour-custom[data-invalid] {
+  border-color: var(--snowdrop-danger);
+}
+
+.colour-picker,
+.colour-picked {
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.colour-picked {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.colour-hex {
+  color: var(--snowdrop-text-strong);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+/* Themes. */
+.theme-picking {
+  gap: var(--snowdrop-space-4);
+}
+
+.theme-picker {
+  min-height: 34px;
+  padding: var(--snowdrop-space-1) var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-input);
+  color: var(--snowdrop-text-strong);
+}
+
+.theme-picker:hover {
+  border-color: var(--snowdrop-text-faint);
+}
+
+.theme-picker-line {
+  gap: var(--snowdrop-space-4);
+}
+
+.theme-picker-kind {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.theme-picker .icon {
+  color: var(--snowdrop-text-muted);
+  transition: transform var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.theme-picker[data-open] .icon {
+  transform: rotate(180deg);
+}
+
+.theme-swatch {
+  min-width: 34px;
+  min-height: 18px;
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-xs);
+}
+
+.theme-groups {
+  gap: var(--snowdrop-space-6);
+}
+
+.theme-group {
+  gap: var(--snowdrop-space-3);
+}
+
+.theme-family {
+  padding: 0 var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+  letter-spacing: var(--snowdrop-tracking-label);
+}
+
+.theme-card {
+  padding: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-md);
+}
+
+.theme-card:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.theme-card:focus-visible {
+  outline-offset: 2px;
+}
+
+.theme-inside {
+  gap: var(--snowdrop-space-3);
+}
+
+.theme-preview {
+  min-height: 104px;
+  border-radius: var(--snowdrop-radius-sm);
+  box-shadow: 0 0 0 1px var(--snowdrop-border-strong);
+  transition: box-shadow var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.theme-card[data-checked] .theme-preview {
+  box-shadow:
+    0 0 0 2px var(--snowdrop-bg-chat),
+    0 0 0 4px var(--snowdrop-accent);
+}
+
+.theme-text {
+  gap: var(--snowdrop-space-3);
+  padding: 0 var(--snowdrop-space-2) var(--snowdrop-space-1);
+}
+
+.theme-name {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.theme-card[data-checked] .theme-name {
+  color: var(--snowdrop-accent-text);
+}
+
+.theme-kind {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+/* Two messages as they look now. */
+.look-preview {
+  gap: var(--snowdrop-space-2);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border);
+}
+
+.look-message {
+  gap: var(--snowdrop-space-3);
+}
+
+/* It keeps its width with or without a picture, so the text never moves. */
+.look-gutter {
+  min-width: 40px;
+}
+
+.look-body {
+  gap: 2px;
+}
+
+.look-head {
+  gap: 4px;
+}
+
+.look-name {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.look-time {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.look-text {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-message);
+  line-height: var(--snowdrop-line-height-message);
+}

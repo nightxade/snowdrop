@@ -93,3 +93,5 @@ These are in both. Changing one is a decision of its own.
   own, a little narrower.
 - The choices of a group's permissions open as a list of GTK's. With the keyboard on one the arrows don't change it
   without opening it.
+- Settings: any other accent colour is picked in GTK's colour dialog, and takes effect when that is confirmed. The web's
+  picker changes the colour while it is dragged.

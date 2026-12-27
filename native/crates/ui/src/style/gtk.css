@@ -116,6 +116,7 @@ text > placeholder {
 .switch-row > check,
 .poll-choice > check,
 .segment > radio,
+.theme-card > radio,
 .hue-choice > radio {
   -gtk-icon-size: 0;
   outline: none;
@@ -155,6 +156,42 @@ text > placeholder {
 
 .theatre scale slider {
   background: #fff;
+}
+
+/* A setting between two ends. */
+.slider scale {
+  min-height: 20px;
+}
+
+.slider scale trough {
+  min-height: 6px;
+  border-radius: 99px;
+  background: var(--snowdrop-bg-selected);
+}
+
+.slider scale highlight {
+  min-height: 6px;
+  border-radius: 99px;
+  background: var(--snowdrop-accent);
+}
+
+.slider scale slider {
+  min-width: 12px;
+  min-height: 12px;
+  margin: -6px 0;
+  border: 3px solid var(--snowdrop-accent);
+  border-radius: 99px;
+  background: var(--snowdrop-text-on-avatar);
+}
+
+.slider scale:focus-visible slider {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: 2px;
+}
+
+.setting-about link {
+  color: var(--snowdrop-text-link);
+  text-decoration: underline;
 }
 
 /* The rows have their own look, and their own box to put the focus on. */

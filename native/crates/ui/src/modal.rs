@@ -223,7 +223,8 @@ impl Modals {
         let stores = &context.app.stores;
         let this = Rc::downgrade(&layer);
         let modal = stores.ui.watch(
-            |ui| ui.modal().cloned(),
+            // The settings are no dialog, but a place of their own.
+            |ui| ui.modal().filter(|modal| !modal.is_full_screen()).cloned(),
             move |modal| {
                 if let Some(this) = this.upgrade() {
                     this.show(modal.as_ref());

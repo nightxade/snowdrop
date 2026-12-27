@@ -443,6 +443,15 @@ impl Switch {
         }
     }
 
+    /// One whose name is said beside it.
+    pub fn alone(label: &str, on: bool) -> Self {
+        let switch = Self::new(label, on);
+        if let Some(words) = switch.about.parent() {
+            words.set_visible(false);
+        }
+        switch
+    }
+
     /// A word on how it is now, below its name.
     pub fn describe(&self, about: &str) {
         self.about.set_text(about);
@@ -518,38 +527,64 @@ pub fn hue_picker(
 }
 
 /// One of a few, side by side. The arrows go from one to the next, and take it.
-pub fn segments<T: Copy + PartialEq + 'static>(
-    label: &str,
-    choices: &[(T, &str)],
-    current: T,
-    picked: impl Fn(T) + 'static,
-) -> gtk::Box {
-    let line = gtk::Box::builder()
-        .css_classes(["segmented"])
-        .accessible_role(gtk::AccessibleRole::RadioGroup)
-        .build();
-    name(&line, label);
-    let picked = Rc::new(picked);
-    let mut first: Option<gtk::CheckButton> = None;
-    for &(value, label) in choices {
-        let says = gtk::Label::builder().label(label).hexpand(true).build();
-        let choice = gtk::CheckButton::builder()
-            .child(&says)
-            .css_classes(["segment"])
-            .active(value == current)
+pub struct Segments<T> {
+    pub root: gtk::Box,
+    choices: Rc<[(T, gtk::CheckButton)]>,
+    /// It is being drawn: that is not the user.
+    drawing: Rc<Cell<bool>>,
+}
+
+impl<T: Copy + PartialEq + 'static> Segments<T> {
+    pub fn new(label: &str, choices: &[(T, &str)], current: T) -> Self {
+        let root = gtk::Box::builder()
+            .css_classes(["segmented"])
+            .accessible_role(gtk::AccessibleRole::RadioGroup)
             .build();
-        choice.mark("checked", value == current);
-        name(&choice, label);
-        choice.set_group(first.as_ref());
-        first.get_or_insert_with(|| choice.clone());
-        let picked = Rc::clone(&picked);
-        choice.connect_toggled(move |choice| {
-            choice.mark("checked", choice.is_active());
-            if choice.is_active() {
-                picked(value);
-            }
+        name(&root, label);
+        let mut first: Option<gtk::CheckButton> = None;
+        let choices = choices.iter().map(|&(value, label)| {
+            let says = gtk::Label::builder().label(label).hexpand(true).build();
+            let choice = gtk::CheckButton::builder()
+                .child(&says)
+                .css_classes(["segment"])
+                .active(value == current)
+                .build();
+            choice.mark("checked", value == current);
+            name(&choice, label);
+            choice.set_group(first.as_ref());
+            first.get_or_insert_with(|| choice.clone());
+            choice.connect_toggled(|choice| choice.mark("checked", choice.is_active()));
+            root.append(&choice);
+            (value, choice)
         });
-        line.append(&choice);
+        let choices = choices.collect();
+        Self {
+            root,
+            choices,
+            drawing: Rc::default(),
+        }
     }
-    line
+
+    pub fn on_change(&self, changed: impl Fn(T) + 'static) {
+        let changed = Rc::new(changed);
+        for (value, choice) in &*self.choices {
+            let (value, drawing) = (*value, Rc::clone(&self.drawing));
+            let changed = Rc::clone(&changed);
+            choice.connect_toggled(move |choice| {
+                if choice.is_active() && !drawing.get() {
+                    changed(value);
+                }
+            });
+        }
+    }
+
+    pub fn set(&self, value: T) {
+        self.drawing.set(true);
+        for (one, choice) in &*self.choices {
+            if *one == value {
+                choice.set_active(true);
+            }
+        }
+        self.drawing.set(false);
+    }
 }

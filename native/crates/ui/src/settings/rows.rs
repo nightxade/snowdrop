@@ -1,0 +1,327 @@
+//! What a page of the settings is made of: sections of rows, each row one setting.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use gtk::accessible::Property;
+use gtk::prelude::*;
+use snowdrop_core::stores::settings::Settings;
+use snowdrop_view::settings::pages::label_of;
+
+use crate::arrange::{Beside, CONTROL, arranged};
+use crate::context::Context;
+use crate::controls::{Segments, Switch};
+use crate::select::Select;
+use crate::style::Mark;
+
+/// How many letters a line of a description has at most.
+const LINE: i32 = 62;
+
+/// One setting. Cheap to clone.
+#[derive(Clone)]
+pub struct Row(Rc<Inner>);
+
+struct Inner {
+    id: String,
+    root: gtk::Box,
+    label: gtk::Label,
+    about: gtk::Label,
+    note: gtk::Label,
+}
+
+/// How a note under a setting is meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Warning,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// The control beside what it is called, where there is room.
+    Beside,
+    /// The same, but at the top: what is said changes with it, and it must not move.
+    Top,
+    Below,
+}
+
+fn words(class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes([class])
+        .xalign(0.0)
+        .wrap(true)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .max_width_chars(LINE)
+        .halign(gtk::Align::Start)
+        .build()
+}
+
+impl Row {
+    /// `id` is that of an entry the search knows, which also has its name.
+    pub fn new(context: &Context, id: &str, way: Way) -> Self {
+        let label = label_of(id);
+        debug_assert!(label.is_some(), "no search would find {id}");
+        Self::called(context, id, label.unwrap_or_default(), way)
+    }
+
+    pub fn called(context: &Context, id: &str, name: &str, way: Way) -> Self {
+        let with = context.clone();
+        let root = arranged(
+            "setting-row",
+            Beside {
+                stacked: way == Way::Below,
+                top: way == Way::Top,
+                scale: Rc::new(move || with.scale()),
+            },
+        );
+        let text = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["setting-text"])
+            .build();
+        let label = words("setting-label");
+        label.set_text(name);
+        let about = words("setting-about");
+        about.set_visible(false);
+        text.append(&label);
+        text.append(&about);
+        root.append(&text);
+        let note = words("setting-note");
+        note.set_max_width_chars(1);
+        note.set_halign(gtk::Align::Fill);
+        note.set_visible(false);
+        let with = context.clone();
+        about.connect_activate_link(move |_, link| {
+            (with.open_link)(link);
+            gtk::glib::Propagation::Stop
+        });
+        Self(Rc::new(Inner {
+            id: id.to_owned(),
+            root,
+            label,
+            about,
+            note,
+        }))
+    }
+
+    pub fn about(self, text: &str) -> Self {
+        self.say(text);
+        self
+    }
+
+    /// Says something else about it.
+    pub fn say(&self, text: &str) {
+        self.0.about.set_text(text);
+        self.0.about.set_visible(!text.is_empty());
+    }
+
+    /// The same with links and code in it.
+    pub fn say_markup(&self, markup: &str) {
+        self.0.about.set_markup(markup);
+        self.0.about.set_visible(!markup.is_empty());
+    }
+
+    /// What it is changed with.
+    pub fn with(self, control: &impl IsA<gtk::Widget>) -> Self {
+        let place = gtk::Box::builder().css_classes([CONTROL]).build();
+        place.append(control);
+        self.0.root.append(&place);
+        control.upcast_ref::<gtk::Widget>().update_property(&[
+            Property::Label(&self.0.label.text()),
+            Property::Description(&self.0.about.text()),
+        ]);
+        // A click on the name is one on the control.
+        let click = gtk::GestureClick::new();
+        let control = control.clone().upcast::<gtk::Widget>().downgrade();
+        click.connect_released(move |_, _, _, _| {
+            let Some(control) = control.upgrade() else {
+                return;
+            };
+            control.grab_focus();
+            if control.is::<gtk::CheckButton>() {
+                control.activate();
+            }
+        });
+        self.0.label.add_controller(click);
+        self
+    }
+
+    /// More, below.
+    pub fn add(&self, more: &impl IsA<gtk::Widget>) {
+        self.0.root.append(more);
+    }
+
+    pub fn note(&self, tone: Tone, text: Option<&str>) {
+        let note = &self.0.note;
+        if note.parent().is_none() {
+            self.0.root.append(note);
+        }
+        note.set_text(text.unwrap_or_default());
+        note.mark("warning", tone == Tone::Warning);
+        note.set_accessible_role(match tone {
+            Tone::Info => gtk::AccessibleRole::Label,
+            Tone::Warning => gtk::AccessibleRole::Status,
+        });
+        note.set_visible(text.is_some());
+    }
+
+    pub fn root(&self) -> &gtk::Box {
+        &self.0.root
+    }
+
+    fn find(&self, found: Option<&HashSet<String>>) {
+        let is_found = found.is_none_or(|found| found.contains(&self.0.id));
+        self.0.root.set_visible(is_found);
+    }
+}
+
+/// Rows that belong together. It shows as long as one of them does.
+pub struct Section {
+    root: gtk::Box,
+    lines: gtk::Box,
+    rows: RefCell<Vec<Row>>,
+}
+
+impl Section {
+    fn new(title: Option<&str>) -> Self {
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["setting-section"])
+            .accessible_role(gtk::AccessibleRole::Region)
+            .build();
+        if let Some(title) = title {
+            let heading = words("setting-heading");
+            heading.set_text(title);
+            heading.set_accessible_role(gtk::AccessibleRole::Heading);
+            root.append(&heading);
+            root.update_property(&[Property::Label(title)]);
+        }
+        let lines = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        root.append(&lines);
+        Self {
+            root,
+            lines,
+            rows: RefCell::default(),
+        }
+    }
+
+    pub fn add(&self, row: &Row) {
+        self.lines.append(row.root());
+        self.rows.borrow_mut().push(row.clone());
+        let (section, lines) = (self.root.downgrade(), self.lines.downgrade());
+        row.root().connect_visible_notify(move |_| {
+            if let (Some(section), Some(lines)) = (section.upgrade(), lines.upgrade()) {
+                let rows = std::iter::successors(lines.first_child(), WidgetExt::next_sibling);
+                section.set_visible(rows.into_iter().any(|row| row.get_visible()));
+            }
+        });
+    }
+}
+
+/// What is on one page, and what keeps it up to date.
+pub struct Content {
+    pub root: gtk::Box,
+    sections: Vec<Rc<Section>>,
+    held: Vec<Box<dyn Any>>,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Self {
+            root: gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .css_classes(["setting-sections"])
+                .build(),
+            sections: Vec::new(),
+            held: Vec::new(),
+        }
+    }
+
+    pub fn section(&mut self, title: Option<&str>) -> Rc<Section> {
+        let section = Rc::new(Section::new(title));
+        self.root.append(&section.root);
+        self.sections.push(Rc::clone(&section));
+        section
+    }
+
+    /// Keeps it as long as the page is there.
+    pub fn hold(&mut self, held: impl Any) {
+        self.held.push(Box::new(held));
+    }
+
+    /// Shows only what was found; everything without a search.
+    pub fn find(&self, found: Option<&HashSet<String>>) {
+        for section in &self.sections {
+            for row in &*section.rows.borrow() {
+                row.find(found);
+            }
+        }
+    }
+
+    /// `draw` hears what `select` gives, now and after each change.
+    pub fn watch<T: PartialEq + 'static>(
+        &mut self,
+        context: &Context,
+        select: impl Fn(&Settings) -> T + 'static,
+        draw: impl Fn(&T) + 'static,
+    ) {
+        self.hold(context.app.stores.settings.watch(select, draw));
+    }
+
+    /// A row with a switch for one of the settings.
+    pub fn switch(
+        &mut self,
+        context: &Context,
+        id: &str,
+        about: &str,
+        get: fn(&Settings) -> bool,
+        set: fn(&mut Settings, bool),
+    ) -> Row {
+        let switch = Switch::alone("", false);
+        let row = Row::new(context, id, Way::Beside)
+            .about(about)
+            .with(&switch.root);
+        let store = context.app.stores.settings.clone();
+        switch.on_change(move |on| store.update(|settings| set(settings, on)));
+        self.watch(context, get, move |&on| switch.set(on));
+        row
+    }
+
+    /// A row with a few choices side by side.
+    pub fn segments<T: Copy + PartialEq + 'static>(
+        &mut self,
+        context: &Context,
+        row: Row,
+        choices: &[(T, &str)],
+        get: fn(&Settings) -> T,
+        set: fn(&mut Settings, T),
+    ) -> Row {
+        let current = get(&context.app.stores.settings.get());
+        let segments = Segments::new("", choices, current);
+        let row = row.with(&segments.root);
+        let store = context.app.stores.settings.clone();
+        segments.on_change(move |value| store.update(|settings| set(settings, value)));
+        self.watch(context, get, move |value| segments.set(*value));
+        row
+    }
+
+    /// A row with a list that opens.
+    pub fn select<T: Copy + PartialEq + 'static>(
+        &mut self,
+        context: &Context,
+        row: Row,
+        choices: &[(T, &str)],
+        get: fn(&Settings) -> T,
+        set: fn(&mut Settings, T),
+    ) -> Row {
+        let select = Select::new("", "", choices);
+        let row = row.with(&select.root);
+        let store = context.app.stores.settings.clone();
+        select.on_change(move |value| store.update(|settings| set(settings, value)));
+        self.watch(context, get, move |value| select.set(*value));
+        row
+    }
+}

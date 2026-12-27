@@ -728,6 +728,7 @@ fn main() -> glib::ExitCode {
             // Nor be heard.
             sound: Sound::Nowhere,
             order: TitleOrder::new("en-GB").expect("a locale"),
+            has_tray: false,
             safe_mode: false,
         };
         let opened = Window::new(application, &app, options).expect("each command is there once");

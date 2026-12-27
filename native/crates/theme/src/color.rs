@@ -175,6 +175,23 @@ pub fn with_alpha(hex: &str, alpha: f64) -> String {
     format!("rgba({}, {}, {}, {})", c(r), c(g), c(b), js::number(alpha))
 }
 
+/// `share` of `a` and the rest of `b`, mixed as `color-mix(in oklab, …)` does.
+pub fn mix(a: &str, b: &str, share: f64) -> Option<String> {
+    let [a, b] = [a, b].map(|hex| parse_hex(hex).map(rgb_to_oklch));
+    let lab = |lch: Oklch| {
+        let hue = lch.h.to_radians();
+        [lch.l, lch.c * hue.cos(), lch.c * hue.sin()]
+    };
+    let (one, other) = (lab(a?), lab(b?));
+    let [l, a, b]: [f64; 3] =
+        std::array::from_fn(|at| share.mul_add(one[at], (1.0 - share) * other[at]));
+    Some(to_hex(oklch_to_rgb(Oklch {
+        l,
+        c: a.hypot(b),
+        h: b.atan2(a).to_degrees(),
+    })))
+}
+
 pub fn relative_luminance(Rgb { r, g, b }: Rgb) -> f64 {
     0.2126 * to_linear(r) + 0.7152 * to_linear(g) + 0.0722 * to_linear(b)
 }
@@ -271,4 +288,19 @@ pub fn composite_over(top: &str, base: &str) -> Option<String> {
         g: mix(top.rgb.g, base.g),
         b: mix(top.rgb.b, base.b),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mix;
+
+    #[test]
+    fn a_mix_is_between_the_two() {
+        let of = |share| mix("#ffffff", "#000000", share);
+        assert_eq!(of(0.0).as_deref(), Some("#000000"));
+        assert_eq!(of(1.0).as_deref(), Some("#ffffff"));
+        // Half as light to the eye, not half the number.
+        assert_eq!(of(0.5).as_deref(), Some("#636363"));
+        assert_eq!(mix("white", "#000000", 0.5), None);
+    }
 }

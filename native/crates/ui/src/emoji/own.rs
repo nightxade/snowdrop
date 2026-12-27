@@ -15,7 +15,7 @@ use snowdrop_pictures::Room;
 use snowdrop_view::emoji::Collection;
 
 use crate::context::Context;
-use crate::controls::{Variant, button, segments};
+use crate::controls::{Segments, Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name};
 use crate::picking::{Wanted, read_picture};
@@ -141,15 +141,16 @@ impl Inner {
         let form = vertical("own-emoji-form");
         let this = Rc::downgrade(self);
         let kinds = [(Kind::Image, "Image"), (Kind::Text, "Text")];
-        let kinds = segments("Emoji kind", &kinds, Kind::Image, move |kind| {
+        let kinds = Segments::new("Emoji kind", &kinds, Kind::Image);
+        kinds.on_change(move |kind| {
             if let Some(this) = this.upgrade() {
                 this.kind.set(kind);
                 this.say(None);
                 this.draw_form();
             }
         });
-        kinds.set_halign(gtk::Align::Start);
-        form.append(&kinds);
+        kinds.root.set_halign(gtk::Align::Start);
+        form.append(&kinds.root);
         self.name
             .set_max_length(i32::try_from(CUSTOM_EMOJI_NAME_MAX).unwrap_or(0));
         self.text
