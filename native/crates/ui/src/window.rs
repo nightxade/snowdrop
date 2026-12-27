@@ -15,7 +15,7 @@ use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::{Files, Overview, Voices};
 
-use crate::chat::{Chat, Handle};
+use crate::chat::{Chat, Handle, MembersHandle};
 use crate::context::Context;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
@@ -90,6 +90,7 @@ impl Window {
             order,
             open_link: options.open_link.into(),
             chat: Handle::default(),
+            members: MembersHandle::default(),
             viewer: viewer::Handle::default(),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
             microphone: Rc::new(Recorder(match options.sound {

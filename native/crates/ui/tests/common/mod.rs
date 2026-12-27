@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use snowdrop_journey::{App, Button, Display, Node};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 pub const ROW: &str = ".sd-conversation-row";
 pub const ITEM: &str = ".menu-item";
@@ -70,4 +70,53 @@ pub fn open(app: &mut App<'_>, title: &str) {
     let row = row(app, title);
     app.click_on(&row, Button::Left).unwrap();
     app.wait_until(OPEN_ROW, |open| texts(open) == [title]);
+    // The row says so before the messages are there, and a wheel turned until then is lost.
+    app.wait_until(".message-row", |rows| !rows.is_empty());
+}
+
+/// Hides the members of the open group, so that its messages have the whole width.
+pub fn without_members(app: &mut App<'_>) {
+    app.click(".sd-member-toggle").unwrap();
+    app.wait_until(".members", <[Node]>::is_empty);
+}
+
+/// Goes from the message with the focus into it, to its first button.
+pub fn enter_message(app: &mut App<'_>) {
+    app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".message-row .", |all| all.iter().any(|part| part.focused));
+}
+
+/// Turns the wheel, by `lines` a time, until `there` takes the widgets that match.
+#[track_caller]
+pub fn scroll_until(
+    app: &mut App<'_>,
+    lines: i32,
+    selector: &str,
+    there: impl Fn(&[Node]) -> bool,
+) {
+    for _ in 0..60 {
+        if there(&app.find(selector).unwrap()) {
+            return;
+        }
+        app.display.scroll(lines).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    panic!("scrolling does not come to {selector}");
+}
+
+/// Presses Tab until `there` takes the widgets that match. The focus is to be at rest
+/// before, and each press waits for the last one to arrive: under load it would go past what it
+/// looks for.
+#[track_caller]
+pub fn tab_to(app: &mut App<'_>, selector: &str, there: impl Fn(&[Node]) -> bool) {
+    let focus = |all: &[Node]| all.iter().find(|node| node.focused).cloned();
+    for _ in 0..30 {
+        if there(&app.find(selector).unwrap()) {
+            return;
+        }
+        let before = focus(&app.find(".").unwrap());
+        app.display.key(Key::TAB, Modifiers::NONE).unwrap();
+        app.wait_until(".", |all| focus(all) != before);
+    }
+    panic!("Tab does not come to {selector}");
 }

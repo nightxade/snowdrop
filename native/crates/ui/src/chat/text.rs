@@ -11,6 +11,7 @@ use snowdrop_view::body::{Body, Code, Piece};
 use super::Here;
 use crate::icon::{Icon, Shape};
 use crate::parts::name;
+use crate::popover::{At, GAP};
 use crate::prose::{Pressed, Prose};
 use crate::style::Mark;
 
@@ -163,23 +164,25 @@ impl Inner {
         self.parts.replace(parts);
     }
 
-    fn press(self: &Rc<Self>, pressed: Pressed) {
+    fn press(self: &Rc<Self>, pressed: Pressed, from: &gtk::Button) {
         match pressed {
             Pressed::Link(href) => (self.here.context.open_link)(&href),
             Pressed::Spoiler(which) => {
                 self.open.borrow_mut().insert(which);
                 self.draw();
             }
-            Pressed::Mention(_) => {}
+            Pressed::Mention(who) => {
+                super::message::show_author(&self.here, &who, from, At::Above(GAP));
+            }
         }
     }
 }
 
-fn pressed(inner: &Rc<Inner>) -> impl Fn(Pressed) + use<> {
+fn pressed(inner: &Rc<Inner>) -> impl Fn(Pressed, &gtk::Button) + use<> {
     let inner: Weak<Inner> = Rc::downgrade(inner);
-    move |pressed| {
+    move |pressed, from| {
         if let Some(inner) = inner.upgrade() {
-            inner.press(pressed);
+            inner.press(pressed, from);
         }
     }
 }

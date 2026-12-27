@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{ROW, demo, demo_with, item, open, picture, texts};
+use common::{ROW, demo, demo_with, item, open, picture, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MESSAGE: &str = ".message-row";
@@ -51,7 +51,7 @@ fn a_chat_shows_its_messages_from_the_newest() {
     // 24 px at nine tenths, which is what 100% is drawn at.
     assert!((end - last.y - last.height - 21.6).abs() <= 1.0, "{last:?}");
     // All text begins at the same place, below a name or not.
-    let names = app.find(".message-name").unwrap();
+    let names = app.find(".message-name-text").unwrap();
     let words = app.find(".sd-message-body .words").unwrap();
     assert!(names.len() > 2 && words.len() > names.len());
     for text in names.iter().chain(&words) {
@@ -85,6 +85,7 @@ fn a_selection_is_copied_without_what_is_hidden() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     open_in_space(&mut app, 0, "Orchard · Release Train");
+    without_members(&mut app);
     body(&mut app, "you are on the smoke tests");
     let covered = app.wait_for(".covered");
     #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]

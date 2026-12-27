@@ -6,8 +6,9 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use snowdrop_app::actions::Action;
 use snowdrop_core::stores::ui::Modal;
+use snowdrop_domain::ContactId;
 use snowdrop_domain::message::MessageStatus;
-use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
+use snowdrop_view::{Face, MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 
 use super::Here;
 use super::at_hand::AtHand;
@@ -21,6 +22,8 @@ use super::sticker::StickerCard;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::icon::{Icon, Shape};
 use crate::parts::{Avatar, color_class, name};
+use crate::popover::At;
+use crate::profile;
 use crate::style::Mark;
 use crate::wrap::wrapping;
 
@@ -44,7 +47,16 @@ pub struct Message {
     sticker: StickerCard,
     poll: PollCard,
     reactions: Reactions,
+    /// The face and the name of who wrote it, which open their card. They stay as long as those do.
+    author: RefCell<Option<Author>>,
     shown: RefCell<Option<MessageRow>>,
+}
+
+struct Author {
+    called: String,
+    looks: Face,
+    face: gtk::Button,
+    name: gtk::Button,
 }
 
 impl Message {
@@ -106,6 +118,7 @@ impl Message {
             sticker,
             poll,
             reactions,
+            author: RefCell::default(),
             shown: RefCell::default(),
         }
     }
@@ -122,6 +135,7 @@ impl Message {
         self.row.mark("failed", now.failed);
         self.row.mark("continuation", !now.opens);
 
+        let focus = self.focus_in_made();
         empty(&self.gutter);
         empty(&self.body);
         // The line itself stays: the focus may be on something in it.
@@ -135,13 +149,9 @@ impl Message {
         }
 
         if now.opens {
-            let face = Avatar::new(32);
-            face.draw(&now.face);
-            face.root.set_valign(gtk::Align::Start);
-            face.root.set_halign(gtk::Align::End);
-            face.root.set_hexpand(true);
-            self.gutter.append(&face.root);
-            self.body.append(&header(&now));
+            let (face, name) = self.author_of(&now);
+            self.gutter.append(&face);
+            self.body.append(&header(&now, &name));
         } else {
             let time = time(&now.clock, &now.sent, "gutter");
             time.set_halign(gtk::Align::End);
@@ -165,6 +175,14 @@ impl Message {
         self.reactions
             .draw(&now.id, &now.reactions, || self.at_hand.leave());
         self.at_hand.is_about(&now.id);
+        // What had the focus may be there again, or else the message has it.
+        if let Some(focus) = focus {
+            focus.set_can_focus(true);
+            focus.set_focusable(true);
+            if !focus.is_ancestor(&self.row) || !focus.grab_focus() {
+                self.at_hand.leave();
+            }
+        }
         self.shown.replace(Some(now));
     }
 
@@ -302,6 +320,64 @@ impl Message {
         root
     }
 
+    /// What has the focus in the part that is made again.
+    fn focus_in_made(&self) -> Option<gtk::Widget> {
+        let window = self.row.root().and_downcast::<gtk::Window>()?;
+        let focus = gtk::prelude::GtkWindowExt::focus(&window)?;
+        let is_there = focus.is_ancestor(&self.gutter) || focus.is_ancestor(&self.body);
+        is_there.then_some(focus)
+    }
+
+    fn author_of(&self, now: &MessageRow) -> (gtk::Button, gtk::Button) {
+        let mut author = self.author.borrow_mut();
+        let is_same = |author: &&mut Author| author.called == now.name && author.looks == now.face;
+        if let Some(author) = author.as_mut().filter(is_same) {
+            // It is in the header from before.
+            if let Some(before) = author.name.parent().and_downcast::<gtk::Box>() {
+                before.remove(&author.name);
+            }
+            return (author.face.clone(), author.name.clone());
+        }
+        let avatar = Avatar::new(32);
+        avatar.draw(&now.face);
+        let face = gtk::Button::builder()
+            .css_classes(["avatar-button"])
+            .child(&avatar.root)
+            .focusable(false)
+            .valign(gtk::Align::Start)
+            .halign(gtk::Align::End)
+            .hexpand(true)
+            .build();
+        name(&face, &format!("{}'s profile", now.name));
+        let says = gtk::Label::builder()
+            .css_classes(["message-name-text"])
+            .label(&now.name)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let called = gtk::Button::builder()
+            .css_classes(["message-name", &color_class(&now.color)])
+            .child(&says)
+            .tooltip_text(&now.name)
+            .focusable(false)
+            .valign(gtk::Align::Baseline)
+            .build();
+        name(&called, &now.name);
+        called.hook("message-author");
+        for button in [&face, &called] {
+            let (here, who) = (self.here.clone(), now.author.clone());
+            button.connect_clicked(move |button| {
+                show_author(&here, &who, button, At::Beside);
+            });
+        }
+        author.replace(Author {
+            called: now.name.clone(),
+            looks: now.face.clone(),
+            face: face.clone(),
+            name: called.clone(),
+        });
+        (face, called)
+    }
+
     // What went wrong
 
     fn notes(&self, now: &MessageRow) -> Option<gtk::Box> {
@@ -367,6 +443,14 @@ impl Message {
     }
 }
 
+/// Shows the card of someone in the chat, if they are known.
+pub fn show_author(here: &Here, who: &ContactId, from: &gtk::Button, at: At) {
+    let context = &here.context;
+    if context.app.stores.contacts.get().get(who).is_some() {
+        profile::open(context, who, Some(&here.chat), from.upcast_ref(), at, || {});
+    }
+}
+
 fn empty(parent: &gtk::Box) {
     while let Some(child) = parent.first_child() {
         parent.remove(&child);
@@ -374,17 +458,9 @@ fn empty(parent: &gtk::Box) {
 }
 
 /// Who wrote it, and when.
-fn header(now: &MessageRow) -> gtk::Box {
-    let who = gtk::Label::builder()
-        .css_classes(["message-name", &color_class(&now.color)])
-        .label(&now.name)
-        .tooltip_text(&now.name)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .valign(gtk::Align::Baseline)
-        .build();
-    who.hook("message-author");
+fn header(now: &MessageRow, who: &gtk::Button) -> gtk::Box {
     let header = gtk::Box::builder().css_classes(["message-header"]).build();
-    header.append(&who);
+    header.append(who);
     let when = time(&now.time, &now.sent, "header");
     when.set_valign(gtk::Align::Baseline);
     header.append(&when);

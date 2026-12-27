@@ -347,6 +347,11 @@ impl Inner {
         if let Some(content) = self.row.child() {
             for control in controls(&content) {
                 control.set_focusable(reachable);
+                // One of several to choose from takes Tab without being focusable, and it goes no
+                // further. The others may be given the focus before the message is entered.
+                if control.is::<gtk::CheckButton>() {
+                    control.set_can_focus(reachable);
+                }
             }
         }
     }

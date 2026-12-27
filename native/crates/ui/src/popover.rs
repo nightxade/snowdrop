@@ -4,10 +4,14 @@ use std::cell::Cell;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_view::menu::Item;
 
 use crate::context::Context;
+use crate::controls::{Variant, button};
+use crate::icon::Icon;
 use crate::keys;
-use crate::parts::{holds_focus, name};
+use crate::menu::shape_of;
+use crate::parts::{holds_focus, name, row};
 
 /// Between a menu and its button, in px.
 pub const GAP: i32 = 6;
@@ -70,6 +74,39 @@ pub fn sheet(label: &str, child: &impl IsA<gtk::Widget>) -> gtk::Popover {
         .build();
     name(&popover, label);
     popover
+}
+
+/// A button for `item` in `popover`, which it closes first where it opens something else.
+pub fn button_for(
+    popover: &gtk::Popover,
+    context: &Context,
+    item: &Item,
+    variant: Variant,
+    closes: bool,
+) -> gtk::Button {
+    let button = button("", variant);
+    let is_main = matches!(variant, Variant::Primary);
+    if !is_main {
+        button.add_css_class("small");
+    }
+    let line = row(&[]);
+    if let Some(icon) = item.icon {
+        let size = if is_main { 16 } else { 14 };
+        line.append(&Icon::new(shape_of(icon), size));
+    }
+    line.append(&gtk::Label::new(Some(&item.label)));
+    button.set_child(Some(&line));
+    name(&button, &item.label);
+    let (context, choice) = (context.clone(), item.choice.clone());
+    let popover = popover.downgrade();
+    button.connect_clicked(move |_| {
+        if let Some(popover) = popover.upgrade().filter(|_| closes) {
+            // First, so that a dialog gives the focus back to the chat and not to this.
+            popover.popdown();
+        }
+        context.choose(&choice);
+    });
+    button
 }
 
 /// Gives the first thing in an open popover the focus, unless GTK did. Says whether one has it.

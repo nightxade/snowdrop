@@ -195,6 +195,10 @@
 }
 
 /* The colour of the person, but always legible. */
+.message-name:hover {
+  text-decoration: underline;
+}
+
 .message-name {
   color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
   font-size: var(--snowdrop-font-size-message);
@@ -1935,4 +1939,220 @@ button.link-card:hover {
 .found-body {
   color: var(--snowdrop-text);
   font-size: var(--snowdrop-font-size-ui);
+}
+
+/* The members of a group. */
+.members {
+  min-width: var(--snowdrop-members-width);
+  background: var(--snowdrop-bg-sidebar);
+}
+
+.member-list {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-3) var(--snowdrop-space-5);
+}
+
+.add-members {
+  margin: var(--snowdrop-space-3) 0 0;
+}
+
+.add-members .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.members-heading {
+  margin: var(--snowdrop-space-6) var(--snowdrop-space-3) var(--snowdrop-space-2);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.member {
+  min-height: 40px;
+  margin: 1px 0;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.member:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.member[data-open] {
+  background: var(--snowdrop-bg-selected);
+}
+
+.member:focus-visible {
+  outline-offset: -2px;
+}
+
+.member .line {
+  gap: var(--snowdrop-space-4);
+}
+
+.member-name {
+  color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.member-label {
+  padding: 1px var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.member-emoji {
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.pending {
+  min-height: 40px;
+  padding: 1px var(--snowdrop-space-3);
+  gap: var(--snowdrop-space-3);
+}
+
+.pending-name {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+/* The card of a person. */
+.profile-head {
+  padding: var(--snowdrop-space-5);
+  border-bottom: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-md) var(--snowdrop-radius-md) 0 0;
+  background: color-mix(in oklab, var(--hue) 22%, var(--snowdrop-bg-floating));
+  gap: var(--snowdrop-space-4);
+}
+
+.profile-names {
+  gap: var(--snowdrop-space-1);
+}
+
+.profile-names .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.profile-name {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.profile-own-name {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.profile-role {
+  margin-top: var(--snowdrop-space-2);
+  padding: 2px var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.profile-body {
+  padding: var(--snowdrop-space-5);
+  gap: var(--snowdrop-space-5);
+}
+
+.profile-facts {
+  gap: var(--snowdrop-space-5);
+}
+
+.profile-about {
+  padding: var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: 1.45;
+}
+
+.profile-what {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.profile-value {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-actions {
+  gap: var(--snowdrop-space-3);
+}
+
+.profile-actions .line {
+  gap: var(--snowdrop-space-3);
+}
+
+.profile-actions .button.takes-away {
+  color: var(--snowdrop-danger);
+}
+
+.profile-note-part {
+  gap: var(--snowdrop-space-2);
+}
+
+.profile-note-part .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.profile-note-label {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.profile-note-hint {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.profile-note-field {
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--snowdrop-radius-xs);
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    border-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.profile-note-field:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.profile-note-field:focus-within {
+  border-color: var(--snowdrop-accent);
+  background: var(--snowdrop-bg-input);
+}
+
+.profile-note {
+  padding: var(--snowdrop-space-3);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.4;
+}
+
+.profile-note:focus-visible {
+  outline: none;
+}
+
+.profile-note-empty {
+  margin: calc(var(--snowdrop-space-3) + 1px);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.avatar-button {
+  border-radius: var(--snowdrop-radius-full);
 }

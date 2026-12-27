@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, open, picture, texts};
+use common::{demo_with, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TILE: &str = ".media-tile.data-state-ready";
@@ -97,13 +97,7 @@ fn from_the_keyboard_it_opens_and_closes_onto_the_same_picture() {
     display.move_pointer(5, 5).unwrap();
     key(&display, Key::ENTER);
     let on_it = |all: &[Node]| all.iter().any(|open| open.focused);
-    for _ in 0..8 {
-        if on_it(&app.find(".media-open").unwrap()) {
-            break;
-        }
-        key(&display, Key::TAB);
-        std::thread::sleep(std::time::Duration::from_millis(60));
-    }
+    tab_to(&mut app, ".media-open", on_it);
     key(&display, Key::ENTER);
     app.wait_for(PICTURE);
     key(&display, Key::ESCAPE);

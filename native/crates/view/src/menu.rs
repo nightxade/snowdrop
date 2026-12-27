@@ -89,6 +89,8 @@ pub enum Choice {
     PickFiles,
     WritePoll,
     RecordVoice,
+    /// Shows the card of someone in the open group.
+    ShowProfile(ContactId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,11 +116,13 @@ pub enum Glyph {
     FolderPlus,
     Forward,
     Hash,
+    IdCard,
     Info,
     Key,
     Link,
     ListPlus,
     LogOut,
+    MessageSquare,
     MessageSquareDot,
     Mic,
     Pencil,
@@ -128,12 +132,15 @@ pub enum Glyph {
     RotateCw,
     Rows,
     ShieldCheck,
+    ShieldOff,
     Smile,
     SmilePlus,
     Sticker,
     Timer,
     Trash,
+    UserMinus,
     UserPlus,
+    X,
 }
 
 impl Item {

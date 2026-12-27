@@ -11,7 +11,7 @@ use snowdrop_core::Subscription;
 use crate::context::Context;
 use crate::style::Mark;
 
-pub use header::space_options;
+pub use header::{space_options, with_keys};
 
 pub struct Sidebar {
     pub root: gtk::Box,

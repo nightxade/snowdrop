@@ -11,6 +11,7 @@ mod foot;
 mod found;
 mod header;
 mod lines;
+mod members;
 mod message;
 mod now_playing;
 mod pane;
@@ -44,6 +45,9 @@ use empty::Empty;
 pub use foot::Composer;
 use foot::{Below, Foot};
 use header::Header;
+pub use header::verified_badge;
+pub use members::Handle as MembersHandle;
+use members::Panel;
 use now_playing::NowPlaying;
 use pane::Pane;
 
@@ -107,6 +111,7 @@ pub struct Chat {
     open: Rc<RefCell<Option<Open>>>,
     _empty: Empty,
     _header: Header,
+    _members: Panel,
     _playing: NowPlaying,
     _watching: Subscription,
 }
@@ -137,9 +142,17 @@ impl Chat {
         let empty = Empty::new(context);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.append(&empty.root);
-        let area = gtk::Overlay::builder().child(&column).vexpand(true).build();
+        let area = gtk::Overlay::builder()
+            .child(&column)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
         dropping::take_files(&area, context);
-        root.append(&area);
+        let members = Panel::new(context, header.members());
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        body.append(&area);
+        body.append(&members.root);
+        root.append(&body);
         let (with, inside, shown) = (context.clone(), column, Rc::clone(&open));
         let nothing = empty.root.clone();
         let selected = |ui: &Ui| ui.selected().cloned();
@@ -171,6 +184,7 @@ impl Chat {
             open,
             _empty: empty,
             _header: header,
+            _members: members,
             _playing: playing,
             _watching: watching,
         }

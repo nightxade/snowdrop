@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, item, open, picture, texts};
+use common::{demo, enter_message, item, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -274,4 +274,40 @@ fn a_dialog_closes_over_a_bar_that_the_pointer_is_on() {
     app.wait_until(".modal", <[Node]>::is_empty);
     app.wait_until(".sd-hover-bar", |bars| bars.len() == 1);
     open(&mut app, "Priya Castellan");
+}
+
+#[test]
+fn tab_goes_past_the_messages() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    let words = app.wait_until(".sd-message-body .words", |all| all.len() > 3);
+    app.click_on(words.last().unwrap(), Button::Left).unwrap();
+    app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
+    display.key(Key::TAB, Modifiers::NONE).unwrap();
+    app.wait_until(".composer-text", |field| field[0].focused);
+}
+
+#[test]
+fn a_message_that_arrives_leaves_the_focus_on_its_author() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Book Nook");
+    app.click(COMPOSER).unwrap();
+    display.type_text("see you there").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    let words = message(&mut app, "see you there");
+    app.click_on(&words, Button::Left).unwrap();
+    app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
+    enter_message(&mut app);
+    let is_on = |names: &[Node]| names.iter().any(|name| name.focused);
+    tab_to(&mut app, ".message-name", is_on);
+    let sent = app.find(".message-mark.sd-message-status").unwrap();
+    let is_read = |mark: &Node| mark.classes.iter().any(|class| class == "data-status-read");
+    assert!(!is_read(sent.last().unwrap()));
+    // It is drawn again each time it came further.
+    app.wait_until(".message-header .message-mark.sd-message-status", |marks| {
+        marks.last().is_some_and(is_read)
+    });
+    app.wait_until(".message-name", is_on);
 }

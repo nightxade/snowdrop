@@ -286,7 +286,7 @@ impl Row {
             .build();
         let time = gtk::Label::builder().css_classes(["found-time"]).build();
         let head = row(&[author.upcast_ref(), time.upcast_ref()]);
-        let text = Prose::new(true, |_| {});
+        let text = Prose::new(true, |_, _| {});
         text.cut_after(LINES);
         text.add_css_class("found-body");
         // Nothing in it does anything by itself.

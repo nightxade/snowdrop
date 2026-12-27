@@ -23,6 +23,7 @@ mod picture;
 mod plan;
 mod platform;
 mod popover;
+mod profile;
 mod prose;
 mod rail;
 mod roving;

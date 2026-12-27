@@ -63,6 +63,12 @@ impl Inner {
                     self.list.grab_focus();
                 }
             }
+            // The focus was waiting here for the first of them.
+            (None, _) if self.list.is_focus() => {
+                if let Some(newest) = newest(now) {
+                    self.go_to(&newest, false);
+                }
+            }
             _ => self.set_current(newest(now)),
         }
     }

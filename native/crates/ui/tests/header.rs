@@ -31,10 +31,7 @@ fn press_action(app: &mut App<'_>, from_last: usize) {
 fn it_says_which_chat_is_open() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
-    app.wait_for(".chat-header");
-    // The mentions are there without a chat too.
-    let actions = app.find(".header-actions .icon-button").unwrap();
-    assert_eq!((actions.len(), app.find(TITLE).unwrap().len()), (1, 0));
+    assert!(app.find(".chat-header").unwrap().is_empty());
     open(&mut app, "Lucía Fenwick");
     says(&mut app, TITLE, &["Lucía Fenwick"]);
     picture(&mut app, "header.png");
@@ -100,7 +97,7 @@ fn a_pin_is_listed_and_leads_to_its_message() {
 fn a_mention_opens_its_chat_where_that_lives() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
-    app.wait_for(".chat-header");
+    open(&mut app, "Lucía Fenwick");
     press_action(&mut app, 0);
     let contexts = app.wait_until(".found-context", |all| !all.is_empty());
     app.wait_until(FOUND, |found| found[0].focused);

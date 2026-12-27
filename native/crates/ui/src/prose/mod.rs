@@ -52,8 +52,8 @@ glib::wrapper! {
 }
 
 impl Prose {
-    /// One that does not wrap keeps its lines, however long they are.
-    pub fn new(wraps: bool, pressed: impl Fn(Pressed) + 'static) -> Self {
+    /// One that does not wrap keeps its lines, however long they are. `pressed` is told where, too.
+    pub fn new(wraps: bool, pressed: impl Fn(Pressed, &gtk::Button) + 'static) -> Self {
         let prose: Self = glib::Object::new();
         let imp = prose.imp();
         imp.label.set_wrap(wraps);
@@ -97,7 +97,7 @@ mod imp {
     use super::Pressed;
     use super::shown::{Run, Shown, StandIn, Width};
 
-    type Tell = Rc<dyn Fn(Pressed)>;
+    type Tell = Rc<dyn Fn(Pressed, &gtk::Button)>;
 
     #[derive(Default)]
     #[allow(missing_debug_implementations, reason = "the wrapper type has one")]
@@ -297,14 +297,14 @@ mod imp {
             }
             if let Some(pressed) = Pressed::of(run) {
                 let prose = self.obj().downgrade();
-                button.connect_clicked(move |_| {
+                button.connect_clicked(move |button| {
                     let Some(prose) = prose.upgrade() else {
                         return;
                     };
                     // It may take the text away with the button.
                     let tell = prose.imp().pressed.borrow().clone();
                     if let Some(tell) = tell {
-                        tell(pressed.clone());
+                        tell(pressed.clone(), button);
                     }
                 });
             }

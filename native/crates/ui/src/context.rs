@@ -34,6 +34,7 @@ pub struct Context {
     pub order: Rc<TitleOrder>,
     pub open_link: Rc<dyn Fn(&str)>,
     pub chat: chat::Handle,
+    pub members: chat::MembersHandle,
     pub viewer: viewer::Handle,
     pub files: Files,
     pub voices: Voices,
@@ -68,6 +69,22 @@ impl Context {
         if matches!(action, Action::Message(_, _, OnMessage::Reply)) {
             self.chat.focus_below();
         }
+        if matches!(action, Action::OpenChatWith(_)) {
+            self.go_on_in_chat();
+        }
+    }
+
+    /// Gives the focus to the chat that was just opened, where the user wants it.
+    pub fn go_on_in_chat(&self) {
+        let writes = {
+            let settings = self.app.stores.settings.get();
+            settings.behaviour.focus_composer_on_open
+        };
+        if writes {
+            self.chat.focus_below();
+        } else if let Some(rows) = self.chat.rows() {
+            rows.focus_list();
+        }
     }
 
     /// Does what an entry of a menu is for.
@@ -90,6 +107,7 @@ impl Context {
             Choice::RecordVoice => {
                 self.on_composer(Composer::record);
             }
+            Choice::ShowProfile(who) => self.members.show_profile(who),
             Choice::PickReaction(message) => {
                 if let Some(rows) = self.chat.rows() {
                     rows.pick_reaction(message);

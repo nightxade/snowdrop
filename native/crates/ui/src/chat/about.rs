@@ -11,9 +11,8 @@ use snowdrop_view::{Details, Setting, ask_for_trust};
 
 use super::header::verified_badge;
 use crate::context::Context;
-use crate::controls::{Variant, button};
+use crate::controls::Variant;
 use crate::icon::{Icon, Shape};
-use crate::menu::shape_of;
 use crate::parts::{Avatar, line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::style::Mark;
@@ -212,24 +211,6 @@ impl About {
     }
 
     fn button(&self, item: &Item, variant: Variant, closes: bool) -> gtk::Button {
-        let button = button("", variant);
-        button.add_css_class("small");
-        let line = row(&[]);
-        if let Some(icon) = item.icon {
-            line.append(&Icon::new(shape_of(icon), 14));
-        }
-        line.append(&gtk::Label::new(Some(&item.label)));
-        button.set_child(Some(&line));
-        name(&button, &item.label);
-        let (context, choice) = (self.context.clone(), item.choice.clone());
-        let popover = self.popover.downgrade();
-        button.connect_clicked(move |_| {
-            if let Some(popover) = popover.upgrade().filter(|_| closes) {
-                // First, so that a dialog gives the focus back to the chat and not to this.
-                popover.popdown();
-            }
-            context.choose(&choice);
-        });
-        button
+        popover::button_for(&self.popover, &self.context, item, variant, closes)
     }
 }

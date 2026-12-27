@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, open, picture, texts};
+use common::{demo, demo_with, enter_message, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TILE: &str = ".media-tile";
@@ -104,15 +104,9 @@ fn the_keyboard_reaches_a_file_and_is_not_lost_with_its_button() {
     app.click_on(&cards[0], Button::Left).unwrap();
     let row = ".message-row.data-current";
     app.wait_until(row, |rows| rows.iter().any(|row| row.focused));
-    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    enter_message(&mut app);
     let is_there = |all: &[Node]| all.iter().any(|button| button.focused);
-    for _ in 0..12 {
-        if is_there(&app.find(".file-button").unwrap()) {
-            break;
-        }
-        display.key(Key::TAB, Modifiers::NONE).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(60));
-    }
+    tab_to(&mut app, ".file-button", is_there);
     picture(&mut app, "file-focus.png");
     // A file that is here now has a button in the same place: the focus stays.
     display.key(Key::ENTER, Modifiers::NONE).unwrap();

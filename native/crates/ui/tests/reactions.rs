@@ -7,7 +7,7 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{demo, open, picture, texts};
+use common::{demo, open, picture, tab_to, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ROW: &str = ".message-row.data-current";
@@ -108,6 +108,8 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     app.wait_until(".sd-conversation-row .title", |titles| {
         texts(titles).contains(&"Orchard · Engineering")
     });
+    open(&mut app, "Orchard · Engineering");
+    without_members(&mut app);
     at_message(&mut app, "Orchard · Engineering", "Quick summary");
     are(&mut app, &["👍*", "💯"]);
     // The buttons over it are above what is in view.
@@ -116,21 +118,16 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     let row = app.wait_until(ROW, |rows| rows.len() == 1 && rows[0].y > 100.0);
     app.hover_on(&row[0]).unwrap();
     react(&mut app, 1);
-    let pills = are(&mut app, &["👍", "💯", "❤️*"]);
+    are(&mut app, &["👍", "💯", "❤️*"]);
     picture(&mut app, "reactions.png");
     // Its own again, with the keyboard: into the message, and on past the bar and the text.
     press(&mut app, Key::ENTER);
     app.wait_until(".quick-reaction", |quick| {
         quick.first().is_some_and(|quick| quick.focused)
     });
-    let count = pills.len();
-    for _ in 0..20 {
-        if reactions(&mut app)[count - 1].2.focused {
-            break;
-        }
-        press(&mut app, Key::TAB);
-        sleep(Duration::from_millis(50));
-    }
+    tab_to(&mut app, ".reaction.data-mine", |own| {
+        own.iter().any(|pill| pill.focused)
+    });
     picture(&mut app, "reaction-focus.png");
     press(&mut app, Key::ENTER);
     let pills = are(&mut app, &["👍", "💯"]);

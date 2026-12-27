@@ -16,6 +16,7 @@ use snowdrop_domain::{ContactId, ConversationId};
 use crate::face::Face;
 use crate::look::Look;
 use crate::menu::{Choice, Glyph, Item, block};
+use crate::profile::ask_for_trust_in;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Header {
@@ -106,18 +107,13 @@ impl Header {
 
 /// Finds out whether the user verified the person of a direct chat, if that is not known yet.
 pub fn ask_for_trust(app: &Snowdrop, chat: &ConversationId) {
-    if !app.identities.available() {
-        return;
-    }
     let peer = {
         let look = Look::at(&app.app().runtime, &app.stores, &app.spaces);
         let chat = look.conversations.get(chat);
         chat.and_then(|chat| other(&look, chat)).cloned()
     };
-    let is_known = |peer: &ContactId| app.stores.identities.get().trust(peer).is_some();
-    if let Some(peer) = peer.filter(|peer| !is_known(peer)) {
-        let ask = app.identities.refresh_trust(peer);
-        app.app().runtime.spawn(ask).detach();
+    if let Some(peer) = peer {
+        ask_for_trust_in(app, &peer);
     }
 }
 

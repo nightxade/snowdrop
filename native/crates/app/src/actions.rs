@@ -11,11 +11,11 @@ use snowdrop_core::stores::local::Local;
 use snowdrop_core::stores::spaces::{
     CategoryId, FolderId, RailEntry, Space, SpaceId, SpacePatch, SpacesData,
 };
-use snowdrop_core::stores::ui::{Modal, NewToast, ToastAction, ToastId, ToastKind, Ui};
+use snowdrop_core::stores::ui::{Modal, NewToast, Place, ToastAction, ToastId, ToastKind, Ui};
 use snowdrop_core::stores::views::unread_conversations;
 use snowdrop_domain::conversation::MuteState;
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::{ConversationId, MessageId};
+use snowdrop_domain::{ContactId, ConversationId, MessageId};
 
 use crate::Snowdrop;
 use crate::commands::mark_read_now;
@@ -63,6 +63,9 @@ pub enum Action {
     Discard(ConversationId, String),
 
     Message(ConversationId, MessageId, OnMessage),
+
+    /// Opens the chat with someone, which may begin now.
+    OpenChatWith(ContactId),
 
     Open(Modal),
 }
@@ -138,6 +141,13 @@ impl Snowdrop {
             Action::Discard(chat, nonce) => self.discard(&chat, &nonce),
 
             Action::Message(chat, id, what) => self.on_message(&chat, &id, what),
+
+            Action::OpenChatWith(who) => {
+                if let Some(chat) = self.chat_with(&who) {
+                    let ui = &self.stores.ui;
+                    ui.update(|ui| ui.select_conversation(&chat, Some(Place::Home)));
+                }
+            }
 
             Action::Open(modal) => self.stores.ui.update(|ui| ui.open_modal(modal)),
         }

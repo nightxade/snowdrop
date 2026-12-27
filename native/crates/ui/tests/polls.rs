@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, open, picture, texts};
+use common::{demo_with, enter_message, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers};
 
 const CHOICE: &str = ".poll-choice";
@@ -48,17 +48,9 @@ fn the_keyboard_votes_and_stays_where_it_is() {
     app.wait_until(".message-row.data-current", |rows| {
         rows.iter().any(|row| row.focused)
     });
-    app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    enter_message(&mut app);
     let on = |app: &mut App<'_>, wanted: usize| {
-        for _ in 0..12 {
-            let choices = app.find(CHOICE).unwrap();
-            if choices[wanted].focused {
-                return;
-            }
-            display.key(Key::TAB, Modifiers::NONE).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(60));
-        }
-        panic!("Tab does not come to option {wanted}");
+        tab_to(app, CHOICE, |choices| choices[wanted].focused);
     };
     on(&mut app, 0);
     display.type_text(" ").unwrap();
@@ -96,4 +88,16 @@ fn its_author_sees_who_voted_and_ends_it() {
     let voted = app.wait_for(".poll-voted");
     assert!((voted.width - voted.height).abs() < 0.5);
     picture(&mut app, "poll-over.png");
+}
+
+#[test]
+fn tab_goes_past_a_poll() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = started(&display);
+    app.click(".poll-question").unwrap();
+    app.wait_until(".message-row.data-current", |rows| {
+        rows.iter().any(|row| row.focused)
+    });
+    display.key(Key::TAB, Modifiers::NONE).unwrap();
+    app.wait_until(".sd-composer .composer-text", |field| field[0].focused);
 }

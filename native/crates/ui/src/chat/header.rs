@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
+use snowdrop_core::commands::core_ids as ids;
 use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust};
@@ -14,11 +15,12 @@ use super::{about, found};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::parts::{Avatar, icon_button, line, name, set_expanded};
+use crate::sidebar::with_keys;
 use crate::style::Mark;
 
 pub struct Header {
     pub root: gtk::Box,
-    _inner: Rc<Inner>,
+    inner: Rc<Inner>,
     _watching: Vec<Subscription>,
 }
 
@@ -26,8 +28,6 @@ type Open = (ConversationId, Shown);
 
 struct Inner {
     context: Context,
-    /// All about the chat, while one is open.
-    chat: gtk::Box,
     title: gtk::Button,
     avatar: Avatar,
     hash: Icon,
@@ -39,6 +39,7 @@ struct Inner {
     timer: gtk::Box,
     timer_text: gtk::Label,
     pins: gtk::Button,
+    members: gtk::Button,
     actions: gtk::Box,
     root: gtk::Box,
     shown: RefCell<Option<Open>>,
@@ -61,6 +62,11 @@ pub fn verified_badge() -> gtk::Box {
 }
 
 impl Header {
+    /// The button that shows the members and hides them.
+    pub fn members(&self) -> &gtk::Button {
+        &self.inner.members
+    }
+
     pub fn new(context: &Context) -> Self {
         let inner = Rc::new(Inner::new(context));
         inner.listen();
@@ -84,8 +90,22 @@ impl Header {
                 }
             },
         );
+        let members = inner.members.clone();
+        let with = context.clone();
+        let list = stores.ui.watch(Ui::member_list_open, move |open| {
+            let label = if *open {
+                "Hide member list"
+            } else {
+                "Show member list"
+            };
+            name(&members, label);
+            let tooltip = with_keys(&with, label, ids::TOGGLE_MEMBER_LIST);
+            members.set_tooltip_text(Some(&tooltip));
+            members.mark("active", *open);
+        });
         let watching = vec![
             selected,
+            list,
             stores.conversations.subscribe(soon()),
             stores.contacts.subscribe(soon()),
             stores.identities.subscribe(soon()),
@@ -93,7 +113,7 @@ impl Header {
         ];
         Self {
             root: inner.root.clone(),
-            _inner: inner,
+            inner,
             _watching: watching,
         }
     }
@@ -156,6 +176,10 @@ impl Inner {
         let pins = icon_button(Shape::Pin, "Pinned messages", "");
         let mentions = icon_button(Shape::Inbox, "Mentions", "");
         opens(&mentions, context, |_| Some(What::Mentions));
+        let members = icon_button(Shape::Users, "", "");
+        members.hook("member-toggle");
+        let with = context.clone();
+        members.connect_clicked(move |_| with.execute(ids::TOGGLE_MEMBER_LIST));
         let actions = gtk::Box::builder()
             .css_classes(["header-actions"])
             .halign(gtk::Align::End)
@@ -164,17 +188,16 @@ impl Inner {
             timer.upcast_ref::<gtk::Widget>(),
             pins.upcast_ref(),
             mentions.upcast_ref(),
+            members.upcast_ref(),
         ] {
             actions.append(part);
         }
-        // It keeps its place while no chat is open.
         let root = gtk::Box::builder().css_classes(["chat-header"]).build();
         root.hook("chat-header");
         root.append(&chat);
         root.append(&actions);
         Self {
             context: context.clone(),
-            chat,
             title,
             avatar,
             hash,
@@ -186,6 +209,7 @@ impl Inner {
             timer,
             timer_text,
             pins,
+            members,
             actions,
             root,
             shown: RefCell::default(),
@@ -240,14 +264,8 @@ impl Inner {
     }
 
     fn show(&self, before: Option<Open>, now: Option<Open>) {
-        self.chat.set_visible(now.is_some());
-        // They stay at the end of the line.
-        self.actions.set_hexpand(now.is_none());
-        let Some((chat, shown)) = now else {
-            self.timer.set_visible(false);
-            self.pins.set_visible(false);
-            return;
-        };
+        self.root.set_visible(now.is_some());
+        let Some((chat, shown)) = now else { return };
         if before.is_none_or(|(before, _)| before != chat) {
             self.topic_open.set(false);
             ask_for_trust(&self.context.app, &chat);
@@ -261,6 +279,8 @@ impl Inner {
         }
         self.verified.set_visible(shown.verified);
         self.pins.set_visible(shown.has_pins);
+        // A person has a face, a group has members.
+        self.members.set_visible(shown.face.is_none());
         self.timer.set_visible(shown.timer.is_some());
         if let Some(Timer { short, label }) = &shown.timer {
             self.timer_text.set_text(short);
