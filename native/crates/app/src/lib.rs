@@ -13,6 +13,7 @@ pub mod unread;
 mod chats;
 mod follow;
 mod saved;
+mod scan;
 mod wiring;
 
 use std::cell::{Cell, RefCell};
@@ -21,9 +22,11 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures_util::future::LocalBoxFuture;
 use snowdrop_core::archive::Archive;
 use snowdrop_core::backend::Feature;
 use snowdrop_core::commands::Commands;
+use snowdrop_core::computer::Computer;
 use snowdrop_core::config::{ConfigFiles, ConfigSync};
 use snowdrop_core::error::Result;
 use snowdrop_core::records::{Records, load};
@@ -38,19 +41,21 @@ use snowdrop_core::services::profile::ProfileService;
 use snowdrop_core::services::send::SendService;
 use snowdrop_core::services::sync::Sync;
 use snowdrop_core::services::{App, Stores};
+use snowdrop_core::storage::Storage;
 use snowdrop_core::stores::settings::SettingsSchema;
 use snowdrop_core::stores::settings_tiers::PrivateSettingsSchema;
 use snowdrop_core::stores::spaces::Spaces;
 use snowdrop_core::stores::ui::{NewToast, ToastKind};
 use snowdrop_core::{Closing, Runtime, Store, Subscription};
 use snowdrop_domain::ids::Millis;
-use snowdrop_history::{Dropped, History, Scan, Usage};
+use snowdrop_history::{Dropped, History, Usage};
 use snowdrop_plugins::{Plugins, Slots};
 
 use actions::LastArchived;
 use commands::add_core_commands;
 use connections::{Connection, Environment, Opened, choose};
 use saved::{Saved, scope_of};
+use scan::scan;
 use wiring::Wiring;
 
 /// How long quitting waits for sends that were cut short to record that they may have gone out.
@@ -59,6 +64,24 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// Set when signing out could not clear the history: the next start does, before it connects, so
 /// that what it holds is never shown under another account.
 const PENDING_HISTORY_CLEAR: &str = "snowdrop.pendingHistoryClear";
+
+/// Shows what went wrong as a toast.
+fn complain(stores: &Stores) -> impl Fn(String) + use<> {
+    let ui = stores.ui.clone();
+    move |message| {
+        let toast = NewToast::new(ToastKind::Error, message);
+        ui.update(|ui| ui.push_toast(toast));
+    }
+}
+
+/// The log says as much as the settings ask for.
+fn log_as_set(computer: &Rc<dyn Computer>, stores: &Stores) -> Subscription {
+    let computer = Rc::clone(computer);
+    stores.settings.watch(
+        |settings| settings.behaviour.verbose_logging,
+        move |verbose| computer.log_verbosely(*verbose),
+    )
+}
 
 /// What the app is made of that is not its own.
 pub struct Parts {
@@ -72,6 +95,10 @@ pub struct Parts {
     pub desktop: Rc<dyn Desktop>,
     /// Previews of the links the user writes, where they can be made.
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
+    /// What keeps the data on this computer encrypted, where something does.
+    pub storage: Option<Rc<dyn Storage>>,
+    /// The computer it runs on.
+    pub computer: Option<Rc<dyn Computer>>,
     /// No plugin starts, so that one that breaks the app can be switched off.
     pub is_safe: bool,
     /// Where the history does its work.
@@ -85,7 +112,7 @@ impl fmt::Debug for Parts {
 }
 
 impl Parts {
-    /// Without link previews, and the history on a thread of its own.
+    /// Without link previews and encryption, and the history on a thread of its own.
     pub fn new(
         runtime: Runtime,
         records: Rc<dyn Records>,
@@ -100,6 +127,8 @@ impl Parts {
             connections,
             desktop,
             link_previews: None,
+            storage: None,
+            computer: None,
             is_safe: false,
             archive: Archive::on_a_thread,
         }
@@ -125,6 +154,8 @@ pub struct Snowdrop {
     pub profile: ProfileService,
     pub notifications: Rc<NotificationService>,
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
+    pub storage: Option<Rc<dyn Storage>>,
+    pub computer: Option<Rc<dyn Computer>>,
     pub plugins: Plugins,
 
     app: Rc<App>,
@@ -164,6 +195,8 @@ impl Snowdrop {
             connections,
             desktop,
             link_previews,
+            storage,
+            computer,
             is_safe,
             archive,
         } = parts;
@@ -181,11 +214,7 @@ impl Snowdrop {
             ..Stores::default()
         };
         // Before anything reads the settings.
-        let ui = stores.ui.clone();
-        let config = ConfigSync::new(&runtime, &stores.settings, config, move |message| {
-            let toast = NewToast::new(ToastKind::Error, message);
-            ui.update(|ui| ui.push_toast(toast));
-        });
+        let config = ConfigSync::new(&runtime, &stores.settings, config, complain(&stores));
         let spaces = Store::new(Spaces::new(spaces, Box::new(unique)));
         let saved = Saved::new(
             runtime.clone(),
@@ -228,7 +257,8 @@ impl Snowdrop {
         let plugins = Plugins::start(slots, &stores, news, &commands, &runtime, is_safe);
         services.add_steps(after_connect);
         let last_input = Rc::default();
-        let watching = services.watch(&last_input);
+        let mut watching = services.watch(&last_input);
+        watching.extend(computer.as_ref().map(|c| log_as_set(c, &stores)));
         Ok(Self {
             stores,
             spaces,
@@ -244,6 +274,8 @@ impl Snowdrop {
             profile: ProfileService::new(Rc::clone(&app)),
             notifications: services.notifications,
             link_previews,
+            storage,
+            computer,
             plugins,
             beside: services.beside,
             app,
@@ -351,7 +383,12 @@ impl Snowdrop {
         self.saved.resume();
     }
 
-    /// Everything is about to be erased: writes what is left, and never again.
+    /// Whether changes are still saved.
+    pub fn is_saving(&self) -> bool {
+        self.saved.is_saving()
+    }
+
+    /// Everything is about to be erased, or just was: writes what is left, and never again.
     pub fn stop_saving(&self) {
         self.config.take();
         self.saved.end();
@@ -374,21 +411,30 @@ impl Snowdrop {
         self.records.stored().await
     }
 
-    /// The space that the originals of sent photos take: all, or of those sent before `older_than`.
-    pub async fn sent_originals_usage(&self, older_than: Option<Millis>) -> Result<Usage> {
-        let archive = &self.app.archive;
-        archive
-            .run(move |h| h.sent_originals_usage(older_than, &mut Scan::default()))
-            .await
+    /// The space that the originals of sent photos take: all, or of those sent before `older_than`,
+    /// which takes a look at each message. `on_progress` hears the percents of that.
+    pub fn sent_originals_usage(
+        &self,
+        older_than: Option<Millis>,
+        on_progress: impl FnMut(u8) + 'static,
+    ) -> LocalBoxFuture<'static, Result<Usage>> {
+        scan(&self.app.archive, on_progress, move |history, scan| {
+            history.sent_originals_usage(older_than, scan)
+        })
     }
 
-    /// Removes the originals of sent photos: all, or of those sent before `older_than`.
-    pub async fn drop_sent_originals(&self, older_than: Option<Millis>) -> Result<Dropped> {
+    /// Removes the originals of sent photos: all, or of those sent before `older_than`. Dropping
+    /// it stops it.
+    pub async fn drop_sent_originals(
+        &self,
+        older_than: Option<Millis>,
+        on_progress: impl FnMut(u8) + 'static,
+    ) -> Result<Dropped> {
         let older_than = older_than.unwrap_or(Millis::MAX);
-        let archive = &self.app.archive;
-        let dropped = archive
-            .run(move |h| h.drop_sent_originals(older_than, &mut Scan::default()))
-            .await?;
+        let dropped = scan(&self.app.archive, on_progress, move |history, scan| {
+            history.drop_sent_originals(older_than, scan)
+        })
+        .await?;
         if !dropped.attachment_ids.is_empty() {
             let gone: HashSet<_> = dropped.attachment_ids.iter().map(String::as_str).collect();
             self.stores.messages.update(|m| m.forget_originals(&gone));

@@ -7,6 +7,7 @@ pub mod archive;
 pub mod backend;
 pub mod closing;
 pub mod commands;
+pub mod computer;
 pub mod config;
 pub mod data_url;
 pub mod emitter;
@@ -15,6 +16,7 @@ pub mod list;
 pub mod records;
 pub mod runtime;
 pub mod services;
+pub mod storage;
 pub mod store;
 pub mod stores;
 #[cfg(feature = "testing")]

@@ -1,0 +1,12 @@
+[
+{"input":{"reason":"keyringUnavailable","open":true},"output":{"title":"No keyring is available","body":"Snowdrop couldn’t reach a keyring service on this system.","again":"Check keyring again"}},
+{"input":{"reason":"keyringUnavailable","open":false},"output":{"title":"No keyring is available","body":"Snowdrop couldn’t reach a keyring service on this system. Without a recovery key or passphrase, the data on this computer can’t be opened.","again":"Check keyring again"}},
+{"input":{"reason":"keyringLocked","open":true},"output":{"title":"Your keyring is locked","body":"Unlock it, then try again — or unlock with your recovery key or passphrase below.","again":"Check keyring again"}},
+{"input":{"reason":"keyringLocked","open":false},"output":{"title":"Your keyring is locked","body":"Unlock it, then try again. There’s no recovery key or passphrase set up as a fallback, so until then, the data on this computer can’t be opened.","again":"Check keyring again"}},
+{"input":{"reason":"keyringSecretMissing","open":true},"output":{"title":"Your keyring doesn’t have Snowdrop’s key","body":"This happens after switching keyrings. Unlock with your recovery key or passphrase, and Snowdrop will save its key to your current keyring.","again":"Check keyring again"}},
+{"input":{"reason":"keyringSecretMissing","open":false},"output":{"title":"Your keyring doesn’t have Snowdrop’s key","body":"This happens after switching keyrings. Without a recovery key, the data on this computer can’t be opened.","again":"Check keyring again"}},
+{"input":{"reason":"passphraseRequired","open":true},"output":{"title":"Enter your passphrase","body":"Snowdrop is set up to ask for a passphrase at every launch.","again":"Try again"}},
+{"input":{"reason":"passphraseRequired","open":false},"output":{"title":"Enter your passphrase","body":"Snowdrop is set up to ask for a passphrase at every launch.","again":"Try again"}},
+{"input":{"reason":null,"open":true},"output":{"title":"Snowdrop is locked","body":"Unlock with your recovery key or passphrase to continue.","again":"Try again"}},
+{"input":{"reason":null,"open":false},"output":{"title":"Snowdrop is locked","body":"There’s no recovery key or passphrase set up, so the data on this computer can’t be opened.","again":"Try again"}}
+]

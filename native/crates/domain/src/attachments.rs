@@ -87,14 +87,29 @@ fn kind_of(content_type: &str) -> AttachmentKind {
     }
 }
 
-/// "812 B", "3.4 MB", "120 KB".
+const UNITS: [(&str, u64); 4] = [
+    ("KB", 1 << 10),
+    ("MB", 1 << 20),
+    ("GB", 1 << 30),
+    ("TB", 1 << 40),
+];
+
+/// The size of a file: "812 B", "3.4 MB", "120 KB".
 pub fn format_bytes(bytes: u64) -> String {
-    const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
+    size_in(&UNITS[..3], bytes)
+}
+
+/// Room on a disk, which can be a lot more.
+pub fn format_space(bytes: u64) -> String {
+    size_in(&UNITS, bytes)
+}
+
+fn size_in(units: &[(&str, u64)], bytes: u64) -> String {
     if bytes < 1024 {
         return format!("{bytes} B");
     }
-    let fits = UNITS.into_iter().rfind(|(_, unit)| bytes >= *unit);
-    let (name, unit) = fits.unwrap_or(UNITS[0]);
+    let fits = units.iter().rfind(|(_, unit)| bytes >= *unit);
+    let (name, unit) = *fits.unwrap_or(&UNITS[0]);
     // Halves are rounded up.
     let rounded = |parts: u64| (bytes.saturating_mul(2 * parts) + unit) / (2 * unit);
     if bytes < 10 * unit {

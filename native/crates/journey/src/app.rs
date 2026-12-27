@@ -15,6 +15,9 @@ const START_LIMIT: Duration = Duration::from_secs(15);
 /// How long something may take to appear before a journey fails.
 const WAIT_LIMIT: Duration = Duration::from_secs(5);
 
+/// How a program ends that could not free all of itself. It says what is left.
+const LEFT_SOMETHING: i32 = 86;
+
 /// The environment variable that tells a test build where to listen.
 const SOCKET_VARIABLE: &str = "SNOWDROP_INSPECT";
 
@@ -160,9 +163,26 @@ impl<'a> App<'a> {
 }
 
 impl Drop for App<'_> {
+    /// Asks it to end, as a desktop does.
+    ///
+    /// # Panics
+    /// When it does not, or was still holding on to something.
     fn drop(&mut self) {
+        let id = self.process.id().to_string();
+        let asked = Process::new("kill").args(["-TERM", &id]).status();
+        let ended = wait_for(WAIT_LIMIT, || self.process.try_wait().ok().flatten());
         let _ = self.process.kill();
         let _ = self.process.wait();
+        // One failure is enough, and a program may end before it is asked.
+        if std::thread::panicking() || !asked.is_ok_and(|status| status.success()) {
+            return;
+        }
+        let status = ended.expect("the app does not end");
+        assert_ne!(
+            status.code(),
+            Some(LEFT_SOMETHING),
+            "something of the app is left when it ends"
+        );
     }
 }
 

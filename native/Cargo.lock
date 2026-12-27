@@ -3239,6 +3239,7 @@ name = "snowdrop-app"
 version = "0.1.0"
 dependencies = [
  "fastrand",
+ "futures-channel",
  "futures-util",
  "indexmap",
  "jiff",
@@ -3276,6 +3277,7 @@ dependencies = [
  "snowdrop-history",
  "snowdrop-theme",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -3315,6 +3317,7 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "log",
+ "rustix",
  "serde_json",
  "snowdrop-app",
  "snowdrop-core",

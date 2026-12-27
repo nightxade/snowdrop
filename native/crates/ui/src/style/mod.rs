@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use gtk::gdk;
 use gtk::prelude::*;
 use snowdrop_core::stores::settings::{self, Settings};
 use snowdrop_core::{Store, Subscription};
@@ -34,9 +35,23 @@ const OF_TRIAL: &str = include_str!("trial.css");
 /// Above the `gtk.css` a user may have for all apps: Snowdrop has its own.
 const PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 1;
 
-/// The window's style. Dropping it stops following the settings.
+/// The window's style. Dropping it takes it off the display again.
 pub struct Style {
     _watching: Subscription,
+    display: gdk::Display,
+    providers: [gtk::CssProvider; 4],
+    desktop: gtk::Settings,
+    os_reduced_motion: bool,
+}
+
+impl Drop for Style {
+    fn drop(&mut self) {
+        for provider in &self.providers {
+            gtk::style_context_remove_provider_for_display(&self.display, provider);
+        }
+        self.desktop
+            .set_gtk_enable_animations(!self.os_reduced_motion);
+    }
 }
 
 impl fmt::Debug for Style {
@@ -109,7 +124,8 @@ impl Style {
         // As the desktop has it; from here on the window's own answer is in its place.
         let os_reduced_motion = !desktop.is_gtk_enable_animations();
 
-        let window = window.downgrade();
+        let providers = [&reset, &own, &provider, &trial].map(Clone::clone);
+        let (changes, window) = (desktop.clone(), window.downgrade());
         let given: Rc<RefCell<Vec<String>>> = Rc::default();
         let watching = settings.watch(
             move |settings| Chosen::of(settings, safe_mode),
@@ -131,11 +147,15 @@ impl Style {
                     ReducedMotion::On => true,
                     ReducedMotion::Off => false,
                 };
-                desktop.set_gtk_enable_animations(!still);
+                changes.set_gtk_enable_animations(!still);
             },
         );
         Self {
             _watching: watching,
+            display,
+            providers,
+            desktop,
+            os_reduced_motion,
         }
     }
 }

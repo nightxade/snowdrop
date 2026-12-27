@@ -35,6 +35,8 @@ pub(super) const COPY: &str = "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 
 pub(super) const DOWNLOAD: &str = "M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5";
 pub(super) const ELLIPSIS: &str = "M11 12a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM18 12a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM4 12a1 1 0 0 1 2 0a1 1 0 0 1 -2 0z";
 pub(super) const ELLIPSIS_VERTICAL: &str = "M11 12a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM11 5a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM11 19a1 1 0 0 1 2 0a1 1 0 0 1 -2 0z";
+pub(super) const EXTERNAL_LINK: &str =
+    "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6";
 pub(super) const EYE: &str = "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 0 1 6 0a3 3 0 0 1 -6 0z";
 pub(super) const FILE_CODE: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 12.5 8 15l2 2.5M14 12.5l2 2.5-2 2.5";
 pub(super) const FILE_TEXT: &str = "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8";
@@ -49,6 +51,7 @@ pub(super) const HARD_DRIVE: &str = "M10 16h.01M2.212 11.577a2 2 0 0 0-.212.896V
 pub(super) const HASH: &str = "M4 9L20 9M4 15L20 15M10 3L8 21M16 3L14 21";
 pub(super) const ID_CARD: &str = "M13 19a4 4 0 00-8 0M16 10h2M16 14h2M6 12a3 3 0 0 1 6 0a3 3 0 0 1 -6 0zM4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z";
 pub(super) const IMAGE: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 0 1 4 0a2 2 0 0 1 -4 0zM21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21";
+pub(super) const IMAGE_DOWN: &str = "M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21M14 19l3 3v-5.5M17 22l3-3M7 9a2 2 0 0 1 4 0a2 2 0 0 1 -4 0z";
 pub(super) const IMAGE_OFF: &str = "M2 2L22 22M10.41 10.41a2 2 0 1 1-2.83-2.83M13.5 13.5L6 21M18 12L21 15M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9";
 pub(super) const IMAGE_PLUS: &str = "M16 5h6M19 2v6M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21M7 9a2 2 0 0 1 4 0a2 2 0 0 1 -4 0z";
 pub(super) const IMAGES: &str = "M22 11l-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2M12 7a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM10 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z";
@@ -87,6 +90,7 @@ pub(super) const REPLY: &str = "M20 18v-2a4 4 0 0 0-4-4H4M9 17l-5-5 5-5";
 pub(super) const ROTATE_CCW: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5";
 pub(super) const ROTATE_CW: &str = "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5";
 pub(super) const ROWS_3: &str = "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM21 9H3M21 15H3";
+pub(super) const SAVE: &str = "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7";
 pub(super) const SEARCH: &str = "M21 21l-4.34-4.34M3 11a8 8 0 0 1 16 0a8 8 0 0 1 -16 0z";
 pub(super) const SEARCH_X: &str =
     "M13.5 8.5l-5 5M8.5 8.5l5 5M3 11a8 8 0 0 1 16 0a8 8 0 0 1 -16 0zM21 21l-4.3-4.3";

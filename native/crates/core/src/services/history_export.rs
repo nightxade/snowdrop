@@ -70,7 +70,7 @@ struct Sticker<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Exported<'a> {
+struct Entry<'a> {
     id: &'a MessageId,
     conversation_id: &'a ConversationId,
     author_id: &'a ContactId,
@@ -107,11 +107,11 @@ struct Exported<'a> {
 }
 
 /// `None` for a disappearing message.
-fn exported(m: &Message) -> Option<Exported<'_>> {
+fn exported(m: &Message) -> Option<Entry<'_>> {
     if m.expires_at.is_some() || m.expires_after_read_ms.is_some() {
         return None;
     }
-    Some(Exported {
+    Some(Entry {
         id: &m.id,
         conversation_id: &m.conversation_id,
         author_id: &m.author_id,
@@ -211,6 +211,11 @@ impl List {
     }
 }
 
+fn day(now: Millis) -> String {
+    let at = Timestamp::from_millisecond(now).unwrap_or_default();
+    at.strftime("%Y-%m-%d").to_string()
+}
+
 fn head(out: &mut impl Write, now: Millis, me: Option<&Contact>) -> io::Result<()> {
     let at = Timestamp::from_millisecond(now).unwrap_or_default();
     let account = me.map(|me| Account {
@@ -240,12 +245,15 @@ fn chat_head(out: &mut impl Write, chat: &Conversation) -> io::Result<()> {
     )
 }
 
-fn entries(out: &mut impl Write, list: &mut List, page: &[Message]) -> io::Result<()> {
+/// How many of them were written.
+fn entries(out: &mut impl Write, list: &mut List, page: &[Message]) -> io::Result<usize> {
+    let mut count = 0;
     for message in page.iter().filter_map(exported) {
         list.next(out)?;
         out.write_all(json(&message, list.depth + 1)?.as_bytes())?;
+        count += 1;
     }
-    Ok(())
+    Ok(count)
 }
 
 fn tail(out: &mut impl Write, contacts: &[Rc<Contact>]) -> io::Result<()> {
@@ -269,13 +277,22 @@ fn failed(error: &io::Error) -> Error {
     Error::new(ErrorKind::Io, error.to_string())
 }
 
-/// Writes every chat's stored history, oldest first, to `out` and hands it back. `on_progress`
+/// What was exported.
+#[derive(Debug)]
+pub struct Exported<W> {
+    pub out: W,
+    pub messages: usize,
+    /// The day, as in "2026-09-30".
+    pub day: String,
+}
+
+/// Writes every chat's stored history, oldest first, to `out`, which comes back. `on_progress`
 /// hears how many chats of how many are done.
 pub fn export_history<W: Write + Send + 'static, P: FnMut(usize, usize) + 'static>(
     app: &Rc<App>,
     mut out: W,
     mut on_progress: P,
-) -> impl Future<Output = Result<W>> + use<W, P> {
+) -> impl Future<Output = Result<Exported<W>>> + use<W, P> {
     let app = Rc::clone(app);
     let now = app.runtime.now();
     async move {
@@ -283,7 +300,7 @@ pub fn export_history<W: Write + Send + 'static, P: FnMut(usize, usize) + 'stati
         let me = app.stores.session.get().me.clone();
         head(&mut out, now, me.as_ref()).map_err(|e| failed(&e))?;
         let mut listed = List::open(&mut out, 1).map_err(|e| failed(&e))?;
-        let total = chats.len();
+        let (total, mut count) = (chats.len(), 0);
         for (done, chat) in chats.into_iter().enumerate() {
             listed
                 .next(&mut out)
@@ -302,11 +319,13 @@ pub fn export_history<W: Write + Send + 'static, P: FnMut(usize, usize) + 'stati
                             .last()
                             .and_then(|m| m.seq)
                             .filter(|_| page.len() == PAGE);
-                        Ok((out, messages, written.map(|()| next)))
+                        Ok((out, messages, written.map(|written| (written, next))))
                     })
                     .await?;
                 (out, messages) = (returned, still_open);
-                match written.map_err(|e| failed(&e))? {
+                let (written, next) = written.map_err(|e| failed(&e))?;
+                count += written;
+                match next {
                     Some(last) => from = From::After(last),
                     None => break,
                 }
@@ -322,6 +341,10 @@ pub fn export_history<W: Write + Send + 'static, P: FnMut(usize, usize) + 'stati
             .close(&mut out)
             .and_then(|()| tail(&mut out, &contacts))
             .map_err(|e| failed(&e))?;
-        Ok(out)
+        Ok(Exported {
+            out,
+            messages: count,
+            day: day(now),
+        })
     }
 }

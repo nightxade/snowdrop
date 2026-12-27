@@ -12,9 +12,8 @@ use snowdrop_view::settings::pages::label_of;
 
 use crate::arrange::{Beside, CONTROL, arranged};
 use crate::context::Context;
-use crate::controls::{Segments, Switch, Variant, button};
+use crate::controls::{Segments, Switch};
 use crate::icon::{Icon, Shape};
-use crate::parts::name;
 use crate::select::Select;
 use crate::style::Mark;
 
@@ -68,6 +67,17 @@ fn words(class: &str) -> gtk::Label {
 }
 
 impl Row {
+    /// Hears each press of a button. What is given is this row: a button in it that kept it by
+    /// itself would never be freed.
+    pub fn on_press(&self, button: &gtk::Button, act: impl Fn(&Self) + 'static) {
+        let this = Rc::downgrade(&self.0);
+        button.connect_clicked(move |_| {
+            if let Some(this) = this.upgrade() {
+                act(&Self(this));
+            }
+        });
+    }
+
     /// `id` is that of an entry the search knows, which also has its name.
     pub fn new(context: &Context, id: &str, way: Way) -> Self {
         let label = label_of(id);
@@ -178,6 +188,13 @@ impl Row {
     }
 
     pub fn note(&self, tone: Tone, text: Option<&str>) {
+        if let Some(gone) = self.0.note_icon.take() {
+            self.0.note.remove(&gone);
+        }
+        self.write_note(tone, text);
+    }
+
+    fn write_note(&self, tone: Tone, text: Option<&str>) {
         let note = &self.0.note;
         if note.parent().is_none() {
             self.0.root.append(note);
@@ -201,7 +218,7 @@ impl Row {
         if let Some(gone) = self.0.note_icon.replace(Some(icon)) {
             self.0.note.remove(&gone);
         }
-        self.note(tone, text);
+        self.write_note(tone, text);
     }
 
     pub fn root(&self) -> &gtk::Box {
@@ -228,17 +245,6 @@ impl Row {
         self.0.text.set_visible(false);
         self
     }
-}
-
-/// A button with a picture before its word.
-pub fn with_icon(shape: Shape, label: &str) -> gtk::Button {
-    let button = button("", Variant::Secondary);
-    let line = gtk::Box::builder().css_classes(["with-icon"]).build();
-    line.append(&Icon::new(shape, 16));
-    line.append(&gtk::Label::new(Some(label)));
-    button.set_child(Some(&line));
-    name(&button, label);
-    button
 }
 
 /// Rows that belong together. It shows as long as one of them does.
@@ -276,6 +282,16 @@ impl Section {
             lines,
             rows: RefCell::default(),
         }
+    }
+
+    /// Something before its rows.
+    pub fn lead(&self, widget: &impl IsA<gtk::Widget>) {
+        self.root.insert_child_after(widget, Some(&self.about));
+    }
+
+    /// Something after its rows.
+    pub fn end(&self, widget: &impl IsA<gtk::Widget>) {
+        self.root.append(widget);
     }
 
     /// Something about all of it.

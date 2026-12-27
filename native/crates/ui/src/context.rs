@@ -70,6 +70,9 @@ pub struct Context {
     pub profile: ProfileEdits,
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
+    /// How far the export of the history is, while there is one.
+    pub exporting: Store<Option<String>>,
+    pub start_over: Rc<dyn Fn()>,
     pub sound: Output,
     /// The dialogs over the settings.
     pub over: crate::front::Handle,

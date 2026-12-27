@@ -104,3 +104,7 @@ These are in both. Changing one is a decision of its own.
 - Settings, Custom CSS: what GTK has no counterpart for is listed below the editor, and likewise after a theme is
   imported. After Esc, Shift+Tab leaves the editor backwards; the TypeScript indents instead. Going back to the CSS
   that was kept can be undone with Ctrl+Z. The bar that asks whether to keep a look is always dark.
+- Settings, Encryption: the recovery key is one text with dashes, not a box for each group. Copying it cannot fail, so
+  nothing is said about that.
+- Settings, Data & storage: how far an export is can still be seen after a look at another page, and room is also counted
+  in TB.

@@ -70,11 +70,22 @@ pub fn app_with(
     features: impl IntoIterator<Item = Feature>,
     link_previews: Option<Rc<dyn LinkPreviews>>,
 ) -> (Rc<Snowdrop>, Rc<FakeBackend>) {
+    app_on(time, spaces, features, |parts| {
+        parts.link_previews = link_previews;
+    })
+}
+
+/// The same, with other parts.
+pub fn app_on(
+    time: &TestRuntime,
+    spaces: &Value,
+    features: impl IntoIterator<Item = Feature>,
+    change: impl FnOnce(&mut Parts),
+) -> (Rc<Snowdrop>, Rc<FakeBackend>) {
     let backend = FakeBackend::new(me(), features);
     let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(Fake(Rc::clone(&backend)))]);
-    let parts = Parts {
+    let mut parts = Parts {
         archive: |history| Ok(Archive::here(history)),
-        link_previews,
         ..Parts::new(
             time.runtime.clone(),
             Rc::new(MemoryRecords::default()),
@@ -83,6 +94,7 @@ pub fn app_with(
             Rc::new(Silent),
         )
     };
+    change(&mut parts);
     let app = Snowdrop::new(parts).expect("everything is in place");
     let record = json!({ "v": SpacesSchema.version(), "data": spaces });
     let records = MemoryRecords::from([(SpacesSchema.key(), record.to_string().as_str())]);

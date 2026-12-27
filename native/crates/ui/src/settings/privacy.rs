@@ -10,6 +10,7 @@ use snowdrop_core::stores::ui::Modal;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::dialog::{Question, answer};
 use snowdrop_view::settings::blocked::{Blocked, Entry};
+use snowdrop_view::settings::encryption::Encryption;
 use snowdrop_view::settings::phone::PhoneSetting;
 
 use super::behaviour::followed;
@@ -19,12 +20,15 @@ use crate::context::Context;
 use crate::controls::{Switch, Variant, button};
 use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::icon::Shape;
-use crate::parts::{empty_state, line, name};
+use crate::parts::{bullets, empty_state, line, name};
 
 const CLEAR_URLS: &str = "clear-urls";
 
 pub fn page(context: &Context) -> Content {
     let mut page = Content::new();
+    if let Some(encryption) = Encryption::of(&context.app) {
+        super::encryption::add(context, &mut page, encryption);
+    }
     let section = page.section(Some("What others see"));
     section.add(&followed(
         context,
@@ -118,12 +122,7 @@ fn facts(context: &Context) -> gtk::Box {
         "Message history is kept encrypted on this computer, and signal-cli’s own data sits in an \
          encrypted vault. Export or clear it under Data &amp; storage."
     };
-    let all = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["facts"])
-        .accessible_role(gtk::AccessibleRole::List)
-        .build();
-    for fact in [
+    bullets(&[
         "Spaces, folders and categories are only on this device. Nobody sees how you organise them.",
         "Private notes about people, pins, mutes and drafts never leave this computer.",
         kept,
@@ -133,30 +132,7 @@ fn facts(context: &Context) -> gtk::Box {
          link previews contact the linked site from this device (or your HTTPS_PROXY), which shows \
          it your IP address, and you can turn them off under Behaviour. Downloading signal-cli the \
          first time contacts github.com once.",
-    ] {
-        let item = gtk::Box::builder()
-            .css_classes(["fact"])
-            .accessible_role(gtk::AccessibleRole::ListItem)
-            .build();
-        let dot = gtk::Label::builder()
-            .label("•")
-            .css_classes(["fact-dot"])
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let text = gtk::Label::builder()
-            .label(fact)
-            .use_markup(true)
-            .xalign(0.0)
-            .wrap(true)
-            .natural_wrap_mode(gtk::NaturalWrapMode::None)
-            .max_width_chars(64)
-            .build();
-        item.append(&dot);
-        item.append(&text);
-        all.append(&item);
-    }
-    all
+    ])
 }
 
 struct Line {

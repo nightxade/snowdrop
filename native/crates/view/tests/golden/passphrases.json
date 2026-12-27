@@ -1,0 +1,23 @@
+[
+{"input":"","output":{"strength":"weak","problem":"Enter a passphrase.","confirmed":"Enter a passphrase.","other":"Enter a passphrase."}},
+{"input":" ","output":{"strength":"weak","problem":"Use more than spaces.","confirmed":"Use more than spaces.","other":"Use more than spaces."}},
+{"input":"         ","output":{"strength":"fair","problem":"Use more than spaces.","confirmed":"Use more than spaces.","other":"Use more than spaces."}},
+{"input":"  ﻿","output":{"strength":"weak","problem":"Use more than spaces.","confirmed":"Use more than spaces.","other":"Use more than spaces."}},
+{"input":"a","output":{"strength":"weak","problem":"Use at least 8 characters.","confirmed":"Use at least 8 characters.","other":"Use at least 8 characters."}},
+{"input":"abcdefg","output":{"strength":"weak","problem":"Use at least 8 characters.","confirmed":"Use at least 8 characters.","other":"Use at least 8 characters."}},
+{"input":"abcdefgh","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"Abcdefg1","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"12345678901","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"abcdefghijkl","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"abcdefghijk1","output":{"strength":"good","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"ABCDEFGHIJKL","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"abcdefghijklmno","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"abcdefghijklmnop","output":{"strength":"good","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"ääääääää","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"ääääääääääää","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"🎉🎉🎉","output":{"strength":"weak","problem":"Use at least 8 characters.","confirmed":"Use at least 8 characters.","other":"Use at least 8 characters."}},
+{"input":"🎉🎉🎉🎉","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"🎉🎉🎉🎉🎉🎉","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":"correct horse","output":{"strength":"good","problem":null,"confirmed":null,"other":"That doesn't match."}},
+{"input":" padded  ","output":{"strength":"fair","problem":null,"confirmed":null,"other":"That doesn't match."}}
+]

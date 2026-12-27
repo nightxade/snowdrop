@@ -12,10 +12,11 @@ use snowdrop_view::settings::themes::{Outcome, Report, ThemeImport, export};
 use snowdrop_view::settings::trial::TRIAL_SECONDS;
 
 use super::plugins::{safe_mode, safe_mode_hint};
-use super::rows::{Content, Row, Tone, Way, with_icon};
+use super::rows::{Content, Row, Tone, Way};
 use super::themes::Cards;
 use super::trial::TrialBar;
 use crate::context::Context;
+use crate::controls::with_icon;
 use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::downloads;
 use crate::icon::Shape;

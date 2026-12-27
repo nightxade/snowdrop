@@ -10,6 +10,7 @@ pub mod dialog;
 pub mod dropped;
 mod elsewhere;
 pub mod emoji;
+pub mod encryption;
 mod face;
 mod files;
 mod foot;

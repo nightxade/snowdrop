@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 indexmap = "2"
 fastrand = "2.5.0"
+futures-channel = "0.3.34"
 futures-util = "0.3.34"
 log = "0.4"
 snowdrop-core = { path = "../core" }

@@ -7,6 +7,8 @@ mod code_editor;
 mod colour;
 mod custom_css;
 mod custom_emoji;
+mod data;
+mod encryption;
 mod foot;
 mod keep_focus;
 mod keybinds;
@@ -277,8 +279,13 @@ impl Main {
 impl Main {
     fn add_foot(&self, foot: &gtk::Box) {
         self.feet.append(foot);
-        let (feet, pages) = (self.feet.clone(), self.pages.clone());
-        foot.connect_visible_notify(move |_| make_room(&feet, &pages));
+        // It is in the one and beside the other.
+        let (feet, pages) = (self.feet.downgrade(), self.pages.downgrade());
+        foot.connect_visible_notify(move |_| {
+            if let Some((feet, pages)) = feet.upgrade().zip(pages.upgrade()) {
+                make_room(&feet, &pages);
+            }
+        });
     }
 
     fn make_room(&self) {

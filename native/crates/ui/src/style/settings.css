@@ -849,17 +849,31 @@
   font-size: var(--snowdrop-font-size-sm);
 }
 
-.facts {
+.bullets {
   gap: var(--snowdrop-space-3);
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-sm);
   line-height: 1.5;
 }
 
-.fact {
+.bullet {
   gap: var(--snowdrop-space-4);
 }
 
-.fact-dot {
+.bullet-dot {
   color: var(--snowdrop-accent-text);
+}
+
+.setting-reminder {
+  gap: var(--snowdrop-space-4);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-sidebar);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.5;
+}
+
+.setting-buttons {
+  gap: var(--snowdrop-space-3);
 }

@@ -1003,13 +1003,13 @@ fn removed_originals_are_gone_from_the_photos_on_screen_too() {
         files.filter(|a| a.original).count()
     };
     let usage = |f: &mut Fixture| {
-        f.wait(|app| async move { app.sent_originals_usage(None).await })
+        f.wait(|app| async move { app.sent_originals_usage(None, |_| ()).await })
             .unwrap()
             .photos
     };
     assert_eq!((originals(&f), usage(&mut f)), (1, 1));
     let drop_before = |f: &mut Fixture, at| {
-        f.wait(move |app| async move { app.drop_sent_originals(at).await })
+        f.wait(move |app| async move { app.drop_sent_originals(at, |_| ()).await })
             .unwrap()
     };
     drop_before(&mut f, Some(1));

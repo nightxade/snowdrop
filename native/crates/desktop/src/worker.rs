@@ -15,6 +15,10 @@ impl Worker {
         Self(threads)
     }
 
+    pub(crate) fn threads(&self) -> &Handle {
+        &self.0
+    }
+
     /// Starts `work` now. It runs to its end, whether or not the answer is waited for.
     pub fn run<T, W>(&self, work: W) -> impl Future<Output = T> + use<T, W>
     where

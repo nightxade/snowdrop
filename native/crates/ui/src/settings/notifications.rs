@@ -8,9 +8,9 @@ use snowdrop_core::stores::settings::NotificationMode;
 use snowdrop_view::settings::pages::Page;
 
 use super::page::Go;
-use super::rows::{Content, Row, Tone, Way, with_icon};
+use super::rows::{Content, Row, Tone, Way};
 use crate::context::Context;
-use crate::controls::{Variant, button};
+use crate::controls::{Variant, button, with_icon};
 use crate::icon::Shape;
 
 pub fn page(context: &Context, go: Go) -> Content {
@@ -20,9 +20,9 @@ pub fn page(context: &Context, go: Go) -> Content {
     let row = Row::new(context, "notifications.permission", Way::Beside)
         .about("Allowed. Snowdrop can show desktop notifications.")
         .with(&send);
-    let (app, says) = (Rc::clone(&context.app), row.clone());
+    let app = Rc::clone(&context.app);
     let latest = Rc::new(Cell::new(0_u32));
-    send.connect_clicked(move |_| {
+    row.on_press(&send, move |says| {
         says.note(Tone::Success, None);
         let test = app.notifications.test();
         let (says, latest) = (says.clone(), Rc::clone(&latest));

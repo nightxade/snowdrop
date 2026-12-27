@@ -21,6 +21,9 @@ snowdrop-shell = { path = "../shell" }
 snowdrop-signal-cli = { path = "../signal-cli" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 snowdrop-core = { path = "../core", features = ["testing"] }
 snowdrop-domain.workspace = true

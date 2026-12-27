@@ -42,6 +42,75 @@ pub fn set_busy(widget: &impl IsA<gtk::Widget>, busy: bool) {
     widget.update_state(&[State::Busy(busy)]);
 }
 
+/// A button with a picture before its word.
+pub fn with_icon(shape: Shape, label: &str) -> gtk::Button {
+    Doer::new(shape, label, Variant::Secondary).button
+}
+
+/// A button whose picture turns while what it does takes time.
+#[derive(Clone)]
+pub struct Doer {
+    pub button: gtk::Button,
+    shape: Shape,
+    icon: Icon,
+    label: gtk::Label,
+}
+
+impl Doer {
+    pub fn new(shape: Shape, label: &str, variant: Variant) -> Self {
+        let button = button("", variant);
+        let line = gtk::Box::builder().css_classes(["with-icon"]).build();
+        let (icon, text) = (Icon::new(shape, 16), gtk::Label::new(Some(label)));
+        line.append(&icon);
+        line.append(&text);
+        button.set_child(Some(&line));
+        name(&button, label);
+        Self {
+            button,
+            shape,
+            icon,
+            label: text,
+        }
+    }
+
+    /// Hears each press while it does nothing yet. What is given is this button: one that `act`
+    /// kept by itself would never be freed.
+    pub fn on_press(&self, act: impl Fn(&Self) + 'static) {
+        let (shape, icon, label) = (self.shape, self.icon.downgrade(), self.label.downgrade());
+        self.button.connect_clicked(move |button| {
+            let (Some(icon), Some(label)) = (icon.upgrade(), label.upgrade()) else {
+                return;
+            };
+            let button = button.clone();
+            let this = Self {
+                button,
+                shape,
+                icon,
+                label,
+            };
+            if !this.is_busy() {
+                act(&this);
+            }
+        });
+    }
+
+    pub fn say(&self, label: &str) {
+        self.label.set_text(label);
+        name(&self.button, label);
+    }
+
+    pub fn set_busy(&self, busy: bool) {
+        let shape = if busy { Shape::Loader } else { self.shape };
+        self.icon.set_shape(shape);
+        self.icon.mark("spinning", busy);
+        set_busy(&self.button, busy);
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.button.has_css_class("data-busy")
+    }
+}
+
 /// Why something did not work. It is read out, and takes no room while there is nothing to say.
 #[derive(Clone, Debug)]
 pub struct Alert(pub gtk::Label);

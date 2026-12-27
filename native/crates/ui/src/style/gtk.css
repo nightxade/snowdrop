@@ -252,3 +252,16 @@ dropdown.select > popover listview > row:focus {
   background: var(--snowdrop-bg-selected);
   color: var(--snowdrop-text-strong);
 }
+
+.meter trough {
+  min-height: 8px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: var(--snowdrop-bg-selected);
+}
+
+.meter progress {
+  min-height: 8px;
+  border-radius: 99px;
+  background: var(--snowdrop-accent);
+}

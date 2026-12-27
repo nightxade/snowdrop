@@ -201,6 +201,51 @@ fn keys_of(label: &str) -> Vec<String> {
     keys.chain(plus).map(str::to_owned).collect()
 }
 
+/// Lines of markup, each with a dot before it.
+pub fn bullets(lines: &[&str]) -> gtk::Box {
+    let all = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["bullets"])
+        .accessible_role(gtk::AccessibleRole::List)
+        .build();
+    for line in lines {
+        let item = gtk::Box::builder()
+            .css_classes(["bullet"])
+            .accessible_role(gtk::AccessibleRole::ListItem)
+            .build();
+        let dot = gtk::Label::builder()
+            .label("•")
+            .css_classes(["bullet-dot"])
+            .valign(gtk::Align::Start)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        let text = gtk::Label::builder()
+            .label(*line)
+            .use_markup(true)
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .natural_wrap_mode(gtk::NaturalWrapMode::None)
+            .max_width_chars(64)
+            .build();
+        item.append(&dot);
+        item.append(&text);
+        all.append(&item);
+    }
+    all
+}
+
+/// A quiet word below something.
+pub fn muted_note(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(["muted-note"])
+        .xalign(0.0)
+        .wrap(true)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .build()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

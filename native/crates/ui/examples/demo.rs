@@ -12,13 +12,15 @@
 //! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
+//! With `encrypted` there is storage to look after, as on a desktop, and with `stubborn` some of it
+//! can't be deleted.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
-use std::cell::OnceCell;
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
@@ -28,6 +30,7 @@ use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::commands::{message_ids, navigation_ids};
+use snowdrop_core::computer::DiskUse;
 use snowdrop_core::records::{Json, MemoryRecords};
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
@@ -37,7 +40,7 @@ use snowdrop_core::stores::conversations::compute_unread;
 use snowdrop_core::stores::custom_emoji::CustomEmoji;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
-use snowdrop_core::testing::MemoryConfig;
+use snowdrop_core::testing::{FakeComputer, FakeStorage, MemoryConfig};
 use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
@@ -207,8 +210,11 @@ fn leave(application: &gtk::Application, window: &gtk::Window) {
     let keys = || {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (other, window) = (other.clone(), window.clone());
+        let (other, window) = (other.downgrade(), window.downgrade());
         keys.connect_key_pressed(move |_, key, _, _| {
+            let Some((other, window)) = other.upgrade().zip(window.upgrade()) else {
+                return glib::Propagation::Proceed;
+            };
             let is_f7 = key == gdk::Key::F7;
             if is_f7 && other.is_visible() {
                 other.set_visible(false);
@@ -699,14 +705,16 @@ async fn prepare(app: &Snowdrop) {
     }
 }
 
-fn main() -> glib::ExitCode {
-    let application = gtk::Application::new(
-        Some("local.snowdrop.demo"),
-        gio::ApplicationFlags::NON_UNIQUE,
-    );
-    let window: Rc<OnceCell<Window>> = Rc::default();
-    application.connect_activate(move |application| {
-        snowdrop_inspector::start().expect("the socket is ours alone");
+/// What is there of the app at a time, and what stays when it starts over.
+#[derive(Default)]
+struct Shown {
+    records: Rc<MemoryRecords>,
+    config: Rc<MemoryConfig>,
+    now: RefCell<Option<(Rc<Snowdrop>, Window)>>,
+}
+
+impl Shown {
+    fn open(self: &Rc<Self>, application: &gtk::Application) {
         let runtime = Runtime::new(Afternoon::new());
         let demo = Demo(snowdrop_demo::Options {
             zone: jiff::tz::TimeZone::UTC,
@@ -717,12 +725,29 @@ fn main() -> glib::ExitCode {
         let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(demo)]);
         let parts = Parts::new(
             runtime.clone(),
-            Rc::new(MemoryRecords::default()),
-            Rc::new(MemoryConfig::default()),
+            Rc::clone(&self.records) as _,
+            Rc::clone(&self.config) as _,
             connections,
             Rc::new(Silent),
         );
         let app = Snowdrop::new(Parts {
+            storage: is_asked_for("encrypted").then(|| {
+                let storage = FakeStorage::default();
+                if is_asked_for("stubborn") {
+                    let stays = "~/.config/snowdrop-native: permission denied";
+                    storage.stays.replace(vec![stays.to_owned()]);
+                }
+                Rc::new(storage) as _
+            }),
+            computer: is_asked_for("encrypted").then(|| {
+                let computer = FakeComputer::default();
+                computer.disk.set(DiskUse {
+                    used: 3 << 30,
+                    available: 12 << 30,
+                });
+                computer.log.replace("12:00 INFO made up".to_owned());
+                Rc::new(computer) as _
+            }),
             link_previews: is_asked_for("previews").then(|| Rc::new(MadeUp) as _),
             ..parts
         });
@@ -754,6 +779,14 @@ fn main() -> glib::ExitCode {
             // Nor be heard.
             sound: Sound::Nowhere,
             order: TitleOrder::new("en-GB").expect("a locale"),
+            start_over: Box::new({
+                let (this, application) = (Rc::downgrade(self), application.clone());
+                move || {
+                    if let Some(this) = this.upgrade() {
+                        this.start_over(&application);
+                    }
+                }
+            }),
             has_tray: false,
             safe_mode: false,
         };
@@ -770,16 +803,85 @@ fn main() -> glib::ExitCode {
             demote(opened.root.upcast_ref(), &app);
         }
         let root = opened.root.downgrade();
-        assert!(window.set(opened).is_ok(), "it is activated once");
+        self.now.replace(Some((Rc::clone(&app), opened)));
         runtime
             .spawn(async move {
-                app.start().await.expect("the demo starts");
+                // Only an end, or starting over, cuts it short.
+                if app.start().await.is_err() {
+                    return;
+                }
                 prepare(&app).await;
                 if let Some(root) = root.upgrade() {
                     root.add_css_class("demo-ready");
                 }
             })
             .detach();
+    }
+
+    fn start_over(self: &Rc<Self>, application: &gtk::Application) {
+        let (this, application) = (Rc::clone(self), application.clone());
+        glib::spawn_future_local(async move {
+            let Some((old, root)) = this.close().await else {
+                return;
+            };
+            this.open(&application);
+            root.destroy();
+            drop(root);
+            // A journey looks whether anything still holds the old one.
+            while old.strong_count() > 0 {
+                glib::timeout_future(Duration::from_millis(20)).await;
+            }
+            if let Some((_, window)) = &*this.now.borrow() {
+                window.root.add_css_class("demo-tidy");
+            }
+        });
+    }
+
+    /// The window is all that is left, without its look.
+    async fn close(&self) -> Option<(Weak<Snowdrop>, gtk::ApplicationWindow)> {
+        let (app, window) = self.now.take()?;
+        app.close().await;
+        Some((Rc::downgrade(&app), window.root.clone()))
+    }
+
+    /// Ends it all, and says what still holds the app.
+    async fn end(&self) {
+        let Some((old, root)) = self.close().await else {
+            return;
+        };
+        root.destroy();
+        drop(root);
+        for _ in 0..50 {
+            if old.strong_count() == 0 {
+                std::process::exit(0);
+            }
+            glib::timeout_future(Duration::from_millis(20)).await;
+        }
+        eprintln!("{} still hold the app", old.strong_count());
+        std::process::exit(HELD);
+    }
+}
+
+/// How the demo ends if something of it could not be freed.
+const HELD: i32 = 86;
+/// The signal that asks a program to end.
+const TERM: i32 = 15;
+
+fn main() -> glib::ExitCode {
+    let application = gtk::Application::new(
+        Some("local.snowdrop.demo"),
+        gio::ApplicationFlags::NON_UNIQUE,
+    );
+    let shown = Rc::new(Shown::default());
+    let ends = Rc::clone(&shown);
+    glib::unix_signal_add_local(TERM, move || {
+        let ends = Rc::clone(&ends);
+        glib::spawn_future_local(async move { ends.end().await });
+        glib::ControlFlow::Break
+    });
+    application.connect_activate(move |application| {
+        snowdrop_inspector::start().expect("the socket is ours alone");
+        shown.open(application);
     });
     // The arguments are the example's own.
     application.run_with_args(&["demo"])

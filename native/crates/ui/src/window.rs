@@ -54,6 +54,8 @@ pub struct Options {
     pub choose_files: Box<ChooseFiles>,
     /// Where files from chats are kept when the user asks for that.
     pub downloads: PathBuf,
+    /// Closes the app, and opens it anew in a new window.
+    pub start_over: Box<dyn Fn()>,
     /// Where sounds go. Where they go nowhere no microphone is listened to either.
     pub sound: Output,
     /// There is a tray the app can go on in without its window.
@@ -235,6 +237,8 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         profile: ProfileEdits::new(app),
         choose_files: options.choose_files.into(),
         downloads: options.downloads.into(),
+        exporting: Store::default(),
+        start_over: options.start_over.into(),
         sound: options.sound,
         over: front::Handle::default(),
         top: settings::trial::Top::default(),

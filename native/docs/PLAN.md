@@ -86,8 +86,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
       member. Safety numbers: comparing one, and what to do when some changed.
-      The settings: their window, search, and the pages My profile, Privacy & security (without encryption), Appearance, Accessibility, Notifications,
+      The settings: their window, search, and the pages My profile, Privacy & security with its encryption, Data & storage, Appearance, Accessibility, Notifications,
       Keybinds, Behaviour, Custom emoji, Plugins, Themes and Custom CSS. The other pages are empty.
+      For the real program's assembly: erasing in the shell knows nothing of the native history and records yet, and must
+      delete them too. `Options::start_over` closes the app and opens it anew, as the demo does.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the crates.

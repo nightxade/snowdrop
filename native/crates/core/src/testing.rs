@@ -1,7 +1,9 @@
 //! Time that moves only when told to, a backend that does as told, and made-up data.
 
 mod backend;
+mod computer;
 mod config;
+mod storage;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -23,7 +25,9 @@ use crate::runtime::{Platform, Runtime};
 use crate::services::{App, Stores};
 
 pub use backend::{Answers, FakeBackend};
+pub use computer::FakeComputer;
 pub use config::MemoryConfig;
+pub use storage::FakeStorage;
 
 type Due = BTreeMap<(Millis, u64), Box<dyn FnOnce()>>;
 

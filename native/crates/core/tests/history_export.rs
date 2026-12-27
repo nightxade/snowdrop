@@ -57,7 +57,7 @@ fn holding(now: Millis, chats: impl IntoIterator<Item = Chat>) -> (TestRuntime, 
 
 fn export(time: &mut TestRuntime, app: &Rc<App>) -> String {
     let written = export_history(app, Vec::new(), |_, _| {});
-    String::from_utf8(time.block_on(written).unwrap()).unwrap()
+    String::from_utf8(time.block_on(written).unwrap().out).unwrap()
 }
 
 /// Byte for byte what `JSON.stringify(data, null, 2)` gives the current app.
@@ -235,7 +235,9 @@ fn writes_a_long_chat_whole_and_in_order_and_says_how_far_it_is() {
     let written = export_history(&app, Vec::new(), move |done, total| {
         hears.borrow_mut().push((done, total));
     });
-    let data = parsed(&String::from_utf8(time.block_on(written).unwrap()).unwrap());
+    let written = time.block_on(written).unwrap();
+    assert_eq!((written.messages, &*written.day), (1201, "1970-01-01"));
+    let data = parsed(&String::from_utf8(written.out).unwrap());
     let sent: Vec<i64> = data["conversations"][0]["messages"]
         .as_array()
         .unwrap()

@@ -26,10 +26,13 @@ impl Numbers {
             .map_err(|_| DateFormatError::Unsupported)
     }
 
+    pub fn number(&self, number: usize) -> String {
+        self.0.format(&Decimal::from(number)).to_string()
+    }
+
     /// "1 word", or "1,204 words".
     pub fn count(&self, count: usize, unit: &str) -> String {
-        let count_of = Decimal::from(count);
-        let number = self.0.format(&count_of);
+        let number = self.number(count);
         let s = if count == 1 { "" } else { "s" };
         format!("{number} {unit}{s}")
     }

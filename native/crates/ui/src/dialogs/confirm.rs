@@ -30,7 +30,14 @@ pub enum Manner {
     Danger,
 }
 
-type Run = Box<dyn Fn() -> LocalBoxFuture<'static, Result<(), String>>>;
+/// What comes after it was done.
+pub enum Next {
+    Close,
+    Open(Rc<dyn Dialog>),
+    /// Everything ends with it: nothing can be done here until then.
+    End,
+}
+type Run = Box<dyn Fn() -> LocalBoxFuture<'static, Result<Next, String>>>;
 
 pub struct Confirm {
     context: Context,
@@ -48,6 +55,18 @@ pub fn ask(
     context: &Context,
     ask: &Ask<'_>,
     run: impl Fn() -> LocalBoxFuture<'static, Result<(), String>> + 'static,
+) {
+    ask_then(context, ask, move || {
+        let done = run();
+        Box::pin(async move { done.await.map(|()| Next::Close) })
+    });
+}
+
+/// The same, where it can lead to another dialog.
+pub fn ask_then(
+    context: &Context,
+    ask: &Ask<'_>,
+    run: impl Fn() -> LocalBoxFuture<'static, Result<Next, String>> + 'static,
 ) {
     let (role, variant) = if ask.manner == Manner::Danger {
         (gtk::AccessibleRole::AlertDialog, Variant::Danger)
@@ -101,9 +120,17 @@ impl Confirm {
         let (this, work) = (Rc::clone(self), (self.run)());
         let work = async move {
             let done = work.await;
+            if matches!(done, Ok(Next::End)) {
+                return;
+            }
             this.set_busy(false);
             match done {
-                Ok(()) => this.context.over.close(),
+                Ok(next) => {
+                    this.context.over.close();
+                    if let Next::Open(next) = next {
+                        this.context.over.open(next);
+                    }
+                }
                 Err(why) => this.error.say(Some(&why)),
             }
         };

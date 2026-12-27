@@ -8,10 +8,10 @@ use snowdrop_view::menu::Choice;
 use snowdrop_view::settings::profile::{Field, ProfileEdits, Shown};
 
 use super::foot::Unsaved;
-use super::rows::{Content, Row, Way, with_icon};
+use super::rows::{Content, Row, Way};
 use crate::arrange::{AtMost, arranged};
 use crate::context::Context;
-use crate::controls::{Alert, Line, heading, on_enter, set_busy};
+use crate::controls::{Alert, Line, heading, on_enter, set_busy, with_icon};
 use crate::emoji;
 use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name};

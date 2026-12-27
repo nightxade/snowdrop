@@ -2,6 +2,8 @@
 
 pub mod blocked;
 pub mod css;
+pub mod data;
+pub mod encryption;
 pub mod keys;
 pub mod look;
 pub mod pages;

@@ -72,18 +72,32 @@ fn plain(name: &str) -> String {
     format!("{}{ending}", &stem[..end])
 }
 
-/// Saves a file that the user asked to keep. Only a failure is told.
-pub fn keep(context: &Context, name: Option<String>, media: Media) {
-    let (app, folder) = (Rc::clone(&context.app), context.downloads.to_path_buf());
-    glib::spawn_future_local(async move {
+/// Writes a file the user asked for. Why it could not is in words.
+pub fn write(
+    context: &Context,
+    name: Option<String>,
+    media: Media,
+) -> impl Future<Output = Result<(), String>> + use<> {
+    let folder = context.downloads.to_path_buf();
+    async move {
         let save = move || save(&folder, name.as_deref(), &media.bytes);
         let failed = match gio::spawn_blocking(save).await {
-            Ok(Ok(_)) => return,
+            Ok(Ok(_)) => return Ok(()),
             Ok(Err(error)) => error.kind().to_string(),
             Err(_) => "it stopped".to_owned(),
         };
         log::warn!("a file was not saved: {failed}");
-        app.tell(ToastKind::Error, "Couldn’t save the file".to_owned());
+        Err("Couldn’t save the file".to_owned())
+    }
+}
+
+/// Saves a file that the user asked to keep. Only a failure is told.
+pub fn keep(context: &Context, name: Option<String>, media: Media) {
+    let (app, written) = (Rc::clone(&context.app), write(context, name, media));
+    glib::spawn_future_local(async move {
+        if let Err(why) = written.await {
+            app.tell(ToastKind::Error, why);
+        }
     });
 }
 

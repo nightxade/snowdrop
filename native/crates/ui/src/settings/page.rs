@@ -9,7 +9,7 @@ use snowdrop_view::settings::pages::Page;
 
 use super::rows::Content;
 use super::{
-    accessibility, appearance, behaviour, custom_css, custom_emoji, keybinds, notifications,
+    accessibility, appearance, behaviour, custom_css, custom_emoji, data, keybinds, notifications,
     plugins, privacy, profile, theme_page,
 };
 use crate::context::Context;
@@ -90,6 +90,7 @@ impl PageView {
             Page::CustomEmoji => custom_emoji::page(context),
             Page::Themes => theme_page::page(context),
             Page::CustomCss => custom_css::page(context),
+            Page::Data => data::page(context),
             // Not built yet.
             _ => Content::new(),
         };

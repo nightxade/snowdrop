@@ -1,0 +1,7 @@
+[
+{"input":"","output":[]},
+{"input":"0123-4567-89AB-CDEF-GHJK-MNPQ-RSTV-WXYZ-7K2M","output":["0123","4567","89AB","CDEF","GHJK","MNPQ","RSTV","WXYZ","7K2M"]},
+{"input":"0123456789abcdefghjkmnpqrstvwxyz7k2m","output":["0123","4567","89AB","CDEF","GHJK","MNPQ","RSTV","WXYZ","7K2M"]},
+{"input":" ab-c d_e·f ","output":["ABCD","EF"]},
+{"input":"abcde","output":["ABCD","E"]}
+]
