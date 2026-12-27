@@ -163,6 +163,13 @@ impl Snowdrop {
         )
     }
 
+    /// The keys of a command, for people.
+    pub fn shortcut(&self, command: &str) -> Option<String> {
+        let settings = self.stores.settings.get();
+        let keys = self.commands.shortcut(command, &settings.keybinds)?;
+        Some(keys.label())
+    }
+
     /// Says something about what the user just did.
     pub fn tell(&self, kind: ToastKind, message: impl Into<String>) {
         let toast = NewToast::new(kind, message);

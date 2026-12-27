@@ -1,5 +1,6 @@
 //! Where messages are written.
 
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -9,9 +10,10 @@ use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
 use snowdrop_core::backend::{Feature, OutgoingPoll};
 use snowdrop_core::stores::ui::Modal;
-use snowdrop_view::compose::{Around, Composer as Model, Escaped};
+use snowdrop_view::compose::{Around, Composer as Model, Escaped, Outcome, Phase};
 use snowdrop_view::menu::composer_menu;
 
+use super::recorder::{Does, DraftBar, RecorderBar};
 use super::tray::Tray;
 
 use crate::chat::Here;
@@ -19,7 +21,7 @@ use crate::chat::writing::{Field, LinkBar, Press};
 use crate::emoji;
 use crate::icon::Shape;
 use crate::menu::{self, Menu, Side};
-use crate::parts::{color_class, icon_button, set_expanded};
+use crate::parts::{color_class, holds_focus, icon_button, set_expanded};
 use crate::picking::{Pasted, as_file, is_web_page, look_at, pasted};
 use crate::popover::At;
 use crate::stickers;
@@ -51,6 +53,29 @@ struct Inner {
     stickers: gtk::Button,
     emoji: gtk::Button,
     typing: Typing,
+    /// The field with its buttons.
+    line: gtk::Box,
+    space: gtk::Box,
+    voice: RefCell<Voice>,
+}
+
+/// What a voice note puts in place of the field.
+#[derive(Default)]
+enum Voice {
+    #[default]
+    Nothing,
+    Recorder(Box<RecorderBar>),
+    Draft(Box<DraftBar>),
+}
+
+impl Voice {
+    fn root(&self) -> Option<&gtk::Box> {
+        match self {
+            Self::Nothing => None,
+            Self::Recorder(bar) => Some(&bar.root),
+            Self::Draft(bar) => Some(&bar.root),
+        }
+    }
 }
 
 struct ReplyBar {
@@ -112,12 +137,31 @@ impl Typing {
     }
 }
 
+fn error_line() -> gtk::Label {
+    gtk::Label::builder()
+        .css_classes(["composer-error"])
+        .accessible_role(gtk::AccessibleRole::Alert)
+        .wrap(true)
+        .xalign(0.0)
+        .visible(false)
+        .build()
+}
+
+/// A button beside the text.
+fn tool(shape: Shape, label: &str, class: &str) -> gtk::Button {
+    let button = icon_button(shape, label, "composer-button");
+    button.add_css_class(class);
+    button.set_valign(gtk::Align::End);
+    button
+}
+
 impl Composer {
     pub fn new(here: &Here) -> Self {
         let context = &here.context;
         let order = Rc::clone(&context.order);
         let staging = context.staging.clone();
-        let model = Model::new(&context.app, here.chat.clone(), order, staging);
+        let microphone = Rc::clone(&context.microphone);
+        let model = Model::new(&context.app, here.chat.clone(), order, staging, microphone);
         let line = gtk::Box::builder().css_classes(["composer-field"]).build();
         let space = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -126,23 +170,13 @@ impl Composer {
         space.append(&line);
         let field = Rc::new(Field::new(context, &model.writing, &space, TALLEST));
         field.root.hook("composer-input");
-        let emoji = icon_button(Shape::Smile, "Emoji", "composer-button");
-        emoji.set_valign(gtk::Align::End);
-        emoji.add_css_class("composer-emoji");
-        let stickers = icon_button(Shape::Sticker, "Stickers", "composer-button");
-        stickers.set_valign(gtk::Align::End);
-        stickers.add_css_class("composer-stickers");
+        let emoji = tool(Shape::Smile, "Emoji", "composer-emoji");
+        let stickers = tool(Shape::Sticker, "Stickers", "composer-stickers");
         stickers.set_visible(context.app.app().can(Feature::Stickers));
         line.append(&field.root);
         line.append(&stickers);
         line.append(&emoji);
-        let more = icon_button(Shape::Ellipsis, "More options", "composer-button");
-        more.set_valign(gtk::Align::End);
-        more.add_css_class("composer-more");
-        let (app, chat) = (Rc::clone(&context.app), here.chat.clone());
-        menu::on_click(&more, context, Side::TopEnd, move |_| {
-            Menu::new("More options", composer_menu(&app, &chat))
-        });
+        let more = tool(Shape::Ellipsis, "More options", "composer-more");
         line.append(&more);
         let reply = ReplyBar::new();
         let shell = gtk::Box::builder()
@@ -158,13 +192,7 @@ impl Composer {
         });
         shell.append(&preview.root);
         shell.append(&space);
-        let error = gtk::Label::builder()
-            .css_classes(["composer-error"])
-            .accessible_role(gtk::AccessibleRole::Alert)
-            .wrap(true)
-            .xalign(0.0)
-            .visible(false)
-            .build();
+        let error = error_line();
         let typing = Typing::new();
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -175,6 +203,9 @@ impl Composer {
         root.append(&typing.root);
         let inner = Rc::new(Inner {
             here: here.clone(),
+            line,
+            space,
+            voice: RefCell::default(),
             model,
             field,
             shell,
@@ -194,7 +225,15 @@ impl Composer {
                 this.model.detach(id);
             }
         });
-        space.prepend(&tray.root);
+        inner.space.prepend(&tray.root);
+        let this = Rc::downgrade(&inner);
+        menu::on_click(&more, context, Side::TopEnd, move |_| {
+            let entries = this.upgrade().map(|this| {
+                let Here { context, chat, .. } = &this.here;
+                composer_menu(&context.app, chat, this.model.can_record())
+            });
+            Menu::new("More options", entries.unwrap_or_default())
+        });
         let this = Rc::downgrade(&inner);
         let around = inner.model.around.watch(Around::clone, move |around| {
             if let Some(this) = this.upgrade() {
@@ -207,17 +246,22 @@ impl Composer {
         let linked = inner.model.link.card.watch(Option::is_some, move |shown| {
             marked.mark("link", *shown);
         });
-        // Drawn first above, when there was no one to upgrade to.
+        let voices = inner.follow_voice();
         Self {
             root,
             inner,
             _tray: tray,
-            _watching: vec![around, went, linked],
+            _watching: [around, went, linked].into_iter().chain(voices).collect(),
         }
     }
 
     pub fn focus(&self) -> bool {
-        self.inner.field.focus()
+        self.inner.focus()
+    }
+
+    /// Records a voice note, if there is nothing else to send.
+    pub fn record(&self) {
+        self.inner.model.record();
     }
 
     /// The address of a web page is written, as text would be.
@@ -261,6 +305,112 @@ impl Composer {
 }
 
 impl Inner {
+    fn focus(&self) -> bool {
+        match &*self.voice.borrow() {
+            Voice::Nothing => self.field.focus(),
+            Voice::Recorder(bar) => bar.focus(),
+            Voice::Draft(bar) => bar.focus(),
+        }
+    }
+
+    // Voice notes
+
+    fn follow_voice(self: &Rc<Self>) -> [Subscription; 2] {
+        let draws = || {
+            let this = Rc::downgrade(self);
+            move || {
+                if let Some(this) = this.upgrade() {
+                    this.draw_voice();
+                }
+            }
+        };
+        let (staged, draw) = (draws(), draws());
+        let staging = &self.model.staging;
+        [
+            self.model.recording.subscribe(draw),
+            staging.watch(&self.here.chat, move |_| staged()),
+        ]
+    }
+
+    fn draw_voice(self: &Rc<Self>) {
+        let now = self.model.recording.get();
+        let staged = self.model.staging.voice(&self.here.chat);
+        match (&*self.voice.borrow(), &staged) {
+            (Voice::Recorder(bar), _) if now.phase != Phase::Idle => {
+                bar.draw(&now);
+                return;
+            }
+            (Voice::Draft(bar), Some(staged)) if bar.id == staged.id => return,
+            (Voice::Nothing, None) if now.phase == Phase::Idle => return,
+            _ => {}
+        }
+        let window = self.space.root().and_downcast::<gtk::Window>();
+        let next = match (window, staged) {
+            (Some(window), _) if now.phase != Phase::Idle => {
+                let bar = RecorderBar::new(&self.here.context, &window, &self.does_recording());
+                bar.draw(&now);
+                Voice::Recorder(Box::new(bar))
+            }
+            (_, Some(staged)) => {
+                let Here { context, chat, .. } = &self.here;
+                let bar = DraftBar::new(context, chat, &staged, &self.does_draft());
+                bar.map_or(Voice::Nothing, |bar| Voice::Draft(Box::new(bar)))
+            }
+            _ => Voice::Nothing,
+        };
+        drop(now);
+        // The focus goes along, and to a recording that begins from wherever it was.
+        let takes_focus = matches!(next, Voice::Recorder(_)) || holds_focus(&self.space);
+        let has_field = matches!(next, Voice::Nothing);
+        if let Some(root) = next.root() {
+            self.space.append(root);
+        }
+        let before = self.voice.replace(next);
+        if has_field {
+            self.line.set_visible(true);
+        }
+        if takes_focus {
+            self.focus();
+        }
+        if !has_field {
+            self.line.set_visible(false);
+        }
+        if let Some(root) = before.root() {
+            self.space.remove(root);
+        }
+    }
+
+    /// What a button does with the composer.
+    fn does(self: &Rc<Self>, what: fn(&Self)) -> Rc<dyn Fn()> {
+        let this = Rc::downgrade(self);
+        Rc::new(move || {
+            if let Some(this) = this.upgrade() {
+                what(&this);
+            }
+        })
+    }
+
+    fn does_recording(self: &Rc<Self>) -> Does {
+        Does {
+            cancel: self.does(|this| this.model.cancel_recording()),
+            send: self.does(|this| this.model.finish_recording(Outcome::Send)),
+            leave: self.does(|this| this.model.finish_recording(Outcome::Keep)),
+        }
+    }
+
+    fn does_draft(self: &Rc<Self>) -> Does {
+        Does {
+            cancel: self.does(|this| {
+                let voice = this.model.staging.voice(&this.here.chat);
+                if let Some(voice) = voice {
+                    this.model.detach(voice.id);
+                }
+            }),
+            send: self.does(|this| this.model.send()),
+            leave: Rc::new(|| {}),
+        }
+    }
+
     /// Nothing comes of it if the user goes to another chat before the files were looked at.
     fn attach(self: &Rc<Self>, files: Vec<gio::File>) {
         self.field.focus();

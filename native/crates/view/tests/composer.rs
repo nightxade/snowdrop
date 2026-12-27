@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use common::app::app_of;
+use common::cassette::Cassette;
 use serde_json::json;
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
@@ -22,7 +23,9 @@ use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::StickerContent;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::Foot;
-use snowdrop_view::compose::{Composer, Edit, Escaped, Picked, Staging, Suggestion};
+use snowdrop_view::compose::{
+    Composer, Edit, Escaped, Hears, NotRecorded, Outcome, Phase, Picked, Staging, Suggestion,
+};
 
 const NOW: Millis = 1_790_770_800_000;
 
@@ -32,6 +35,7 @@ struct Here {
     backend: Rc<FakeBackend>,
     chat: ConversationId,
     staging: Staging,
+    microphone: Rc<Cassette>,
 }
 
 impl Here {
@@ -53,6 +57,7 @@ impl Here {
         app.stores.contacts.update(|c| c.upsert_many(people));
         Self {
             staging: Staging::new(&app),
+            microphone: Rc::default(),
             time,
             app,
             backend,
@@ -62,7 +67,13 @@ impl Here {
 
     fn composer(&self) -> Composer {
         let order = Rc::new(TitleOrder::new("en").unwrap());
-        Composer::new(&self.app, self.chat.clone(), order, self.staging.clone())
+        Composer::new(
+            &self.app,
+            self.chat.clone(),
+            order,
+            self.staging.clone(),
+            Rc::clone(&self.microphone) as _,
+        )
     }
 
     /// Someone wrote this.
@@ -604,4 +615,230 @@ fn a_poll_goes_out_unless_the_connection_has_none() {
     let shown = here.shown();
     assert!(shown.iter().any(|message| message.poll.is_some()));
     assert_eq!(here.draft(), "still here");
+}
+
+// Voice notes
+
+const ALONE: &str = "A voice message must have only one attachment.";
+
+fn error(composer: &Composer) -> Option<String> {
+    composer.around.get().error.clone()
+}
+
+fn phase(composer: &Composer) -> Phase {
+    composer.recording.get().phase
+}
+
+fn note() -> Picked {
+    Picked {
+        bytes: 3,
+        file: OutgoingFile {
+            name: "a.txt".to_owned(),
+            content_type: "text/plain".to_owned(),
+            data: FileData::Memory(b"abc"[..].into()),
+            size: None,
+            voice_note: false,
+        },
+    }
+}
+
+impl Here {
+    /// It records already.
+    fn recording(&mut self) -> Composer {
+        self.open_window();
+        let composer = self.composer();
+        composer.record();
+        self.time.settle();
+        assert_eq!(phase(&composer), Phase::Recording);
+        composer
+    }
+
+    fn voice_notes(&self) -> Vec<Rc<Message>> {
+        let mut shown = self.shown();
+        shown.retain(|m| m.attachments.iter().any(|file| file.voice_note));
+        shown
+    }
+}
+
+#[test]
+fn a_voice_note_is_recorded_and_sent() {
+    let mut here = Here::new();
+    here.open_window();
+    let theirs = here.wrote("bo", "how was it?", 1000);
+    let composer = here.composer();
+    here.answer(&theirs);
+    composer.record();
+    assert_eq!(phase(&composer), Phase::Starting);
+    here.time.settle();
+    assert_eq!(
+        composer.recording.get().since,
+        Some(here.app.app().runtime.now())
+    );
+    here.microphone.speaks(1);
+    here.microphone.speaks(2);
+    assert_eq!(composer.recording.get().levels, [120, 120]);
+    composer.finish_recording(Outcome::Send);
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert_eq!(phase(&composer), Phase::Idle);
+    let sent = here.voice_notes().remove(0);
+    assert!(sent.quote.is_some());
+    assert_eq!(sent.body, "");
+    let file = &sent.attachments[0];
+    assert_eq!(file.file_name.as_deref(), Some("voice-note.mp3"));
+    assert_eq!(file.content_type, "audio/mpeg");
+    assert!(here.staging.files(&here.chat).is_empty());
+}
+
+#[test]
+fn a_recording_that_is_kept_waits_alone_and_is_sent_later() {
+    let mut here = Here::new();
+    let composer = here.recording();
+    here.microphone.speaks(3);
+    composer.finish_recording(Outcome::Keep);
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    let kept = here.staging.voice(&here.chat).unwrap();
+    assert_eq!(kept.wave.unwrap().levels, [10, 200]);
+    // Nothing goes with it, and no other takes its place.
+    composer.attach(vec![note()]);
+    assert_eq!(error(&composer).as_deref(), Some(ALONE));
+    composer.record();
+    here.time.settle();
+    assert_eq!(phase(&composer), Phase::Idle);
+    assert_eq!(here.staging.files(&here.chat).len(), 1);
+    composer.send();
+    here.time.settle();
+    assert_eq!(here.voice_notes().len(), 1);
+    assert!(here.staging.files(&here.chat).is_empty());
+    assert_eq!(error(&composer), None);
+}
+
+#[test]
+fn a_recording_is_thrown_away() {
+    let mut here = Here::new();
+    let composer = here.recording();
+    here.microphone.speaks(5);
+    composer.cancel_recording();
+    assert!(!here.microphone.is_on());
+    assert_eq!(phase(&composer), Phase::Idle);
+    // Before the microphone was on.
+    composer.record();
+    composer.cancel_recording();
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert_eq!(phase(&composer), Phase::Idle);
+    // Before it was finished.
+    composer.record();
+    here.time.settle();
+    here.microphone.speaks(5);
+    composer.finish_recording(Outcome::Send);
+    assert_eq!(phase(&composer), Phase::Finishing);
+    composer.cancel_recording();
+    here.time.settle();
+    // A slip of the hand.
+    composer.record();
+    here.time.settle();
+    composer.finish_recording(Outcome::Send);
+    here.time.settle();
+    assert_eq!(phase(&composer), Phase::Idle);
+    assert!(here.voice_notes().is_empty());
+    assert!(here.staging.files(&here.chat).is_empty());
+    assert_eq!(error(&composer), None);
+}
+
+#[test]
+fn whoever_goes_to_another_chat_is_not_listened_to() {
+    let mut here = Here::new();
+    let composer = here.recording();
+    here.microphone.speaks(5);
+    drop(composer);
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert!(here.staging.files(&here.chat).is_empty());
+}
+
+#[test]
+fn after_an_hour_the_recording_is_kept() {
+    let mut here = Here::new();
+    let composer = here.recording();
+    here.microphone.speaks(3599);
+    assert!(here.microphone.is_on());
+    here.microphone.speaks(3600);
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert!(here.staging.voice(&here.chat).is_some());
+    let says = "Recording stopped at the one hour limit. Send it or cancel.";
+    assert_eq!(error(&composer).as_deref(), Some(says));
+}
+
+#[test]
+fn what_keeps_it_from_being_recorded_is_said() {
+    let mut here = Here::new();
+    let composer = here.recording();
+    here.microphone.speaks(5);
+    here.microphone.hears(Hears::Broke);
+    assert!(!here.microphone.is_on());
+    assert_eq!(phase(&composer), Phase::Idle);
+    let says = "The voice recorder stopped working. Try again.";
+    assert_eq!(error(&composer).as_deref(), Some(says));
+
+    here.microphone
+        .fails
+        .replace(Some(NotRecorded::NoMicrophone));
+    composer.record();
+    here.time.settle();
+    assert_eq!(phase(&composer), Phase::Idle);
+    let says = "No microphone found. Connect one and try again.";
+    assert_eq!(error(&composer).as_deref(), Some(says));
+}
+
+#[test]
+fn nothing_is_recorded_over_what_is_there() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    types(&composer, "hello");
+    composer.record();
+    assert_eq!(phase(&composer), Phase::Idle);
+    assert_eq!(error(&composer), None);
+    composer.writing.edit(Edit {
+        at: 0,
+        removed: 5,
+        inserted: "",
+        brings_back: false,
+    });
+    composer.attach(vec![note()]);
+    composer.record();
+    assert_eq!(phase(&composer), Phase::Idle);
+    assert_eq!(error(&composer).as_deref(), Some(ALONE));
+    let first = here.staging.files(&here.chat)[0].id;
+    composer.detach(first);
+    composer.record();
+    here.time.settle();
+    composer.attach(vec![note()]);
+    assert!(here.staging.files(&here.chat).is_empty());
+    assert_eq!(phase(&composer), Phase::Recording);
+}
+
+#[test]
+fn a_recording_is_not_lost_with_the_message_it_answers() {
+    let mut here = Here::new();
+    here.open_window();
+    let theirs = here.wrote("bo", "how was it?", 1000);
+    let composer = here.composer();
+    here.answer(&theirs);
+    composer.record();
+    here.time.settle();
+    here.microphone.speaks(4);
+    // Deleted with nobody looking.
+    here.app
+        .stores
+        .ui
+        .update(|ui| ui.set_reply(&here.chat, Some(MessageId::pending("gone")), None));
+    composer.finish_recording(Outcome::Send);
+    here.time.settle();
+    assert!(here.voice_notes().is_empty());
+    assert!(here.staging.voice(&here.chat).is_some());
+    assert!(error(&composer).unwrap().contains("is gone"));
 }

@@ -1,0 +1,105 @@
+//! Voice notes that are recorded with real keys and clicks. What is recorded is a tone the app
+//! makes itself: no test listens to a microphone, or is heard.
+
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
+mod common;
+
+use common::{demo, demo_with, item, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+
+const COMPOSER: &str = ".sd-composer .composer-text";
+const RECORDER: &str = ".recorder";
+const TIMER: &str = ".recorder-timer";
+const SEND: &str = ".recorder .primary";
+const NOTES: &str = ".message-row .voice-player";
+
+fn begins(app: &mut App<'_>) {
+    app.click(".composer-more").unwrap();
+    let entry = item(app, "Voice message");
+    app.click_on(&entry, Button::Left).unwrap();
+    app.wait_until(RECORDER, |bar| bar.len() == 1 && bar[0].focused);
+}
+
+/// Shorter ones are thrown away.
+fn has_a_second(app: &mut App<'_>) {
+    app.wait_until(TIMER, |timer| texts(timer) == ["0:01"]);
+}
+
+#[test]
+fn a_voice_note_is_recorded_and_sent() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Rafferty Obi");
+    app.click(".composer-more").unwrap();
+    app.wait_until(".menu-item .hint", |hints| texts(hints) == ["Ctrl+Shift+Y"]);
+    picture(&mut app, "voice-menu.png");
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    begins(&mut app);
+    has_a_second(&mut app);
+    picture(&mut app, "recording.png");
+    assert!(app.find(COMPOSER).unwrap().is_empty());
+    app.click(SEND).unwrap();
+    app.wait_until(RECORDER, <[Node]>::is_empty);
+    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+    let note = app.wait_until(NOTES, |notes| notes.len() == 1);
+    assert!(note[0].width > 100.0);
+    app.wait_until(".message-row .voice-time", |time| texts(time) == ["0:01"]);
+    picture(&mut app, "recorded.png");
+}
+
+#[test]
+fn escape_throws_it_away() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Rafferty Obi");
+    let shortcut = || display.key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT);
+    let press = |key| display.key(key, Modifiers::NONE).unwrap();
+    shortcut().unwrap();
+    app.wait_until(RECORDER, |bar| bar.len() == 1 && bar[0].focused);
+    has_a_second(&mut app);
+    // From a button of it too.
+    press(Key::TAB);
+    app.wait_until(".recorder .ghost", |cancel| cancel[0].focused);
+    press(Key::ESCAPE);
+    app.wait_until(RECORDER, <[Node]>::is_empty);
+    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+    // There is something else to send.
+    display.type_text("hello").unwrap();
+    shortcut().unwrap();
+    app.click(".composer-more").unwrap();
+    app.wait_until(".menu-item", |items| items.len() == 1);
+    assert!(app.find(RECORDER).unwrap().is_empty());
+    assert!(app.find(NOTES).unwrap().is_empty());
+}
+
+#[test]
+fn whoever_goes_to_another_app_finds_the_recording_there() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["other-window"]);
+    open(&mut app, "Rafferty Obi");
+    let press = |key| display.key(key, Modifiers::NONE).unwrap();
+    let is_draft = |app: &mut App<'_>| {
+        app.wait_until(".recorder .voice-player", |player| player.len() == 1);
+    };
+    begins(&mut app);
+    has_a_second(&mut app);
+    press(Key::F7);
+    is_draft(&mut app);
+    assert!(app.find(TIMER).unwrap().is_empty());
+    press(Key::F7);
+    // It can be listened to, and has no name to say whose it is.
+    app.wait_until(".voice-toggle", |toggle| toggle[0].focused);
+    press(Key::ENTER);
+    app.wait_until(".playing-title", |title| texts(title) == ["Voice message"]);
+    picture(&mut app, "voice-draft.png");
+    // It is still there after a look at another chat, and silent.
+    open(&mut app, "Priya Castellan");
+    app.wait_until(COMPOSER, |field| field.len() == 1);
+    app.wait_until(".now-playing", <[Node]>::is_empty);
+    open(&mut app, "Rafferty Obi");
+    is_draft(&mut app);
+    app.click(SEND).unwrap();
+    app.wait_until(NOTES, |notes| notes.len() == 1);
+    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+}

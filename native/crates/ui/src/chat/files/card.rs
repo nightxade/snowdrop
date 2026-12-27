@@ -12,7 +12,7 @@ use snowdrop_domain::message::Attachment;
 use snowdrop_player::{Phase, Player};
 use snowdrop_view::{Attached, File, FileState, Offer, VoiceNote};
 
-use super::voice::Voice;
+use super::voice::{Kind, Voice};
 use super::{Settled, offer_icon};
 use crate::context::Context;
 use crate::downloads;
@@ -34,7 +34,7 @@ impl Entry {
         VoiceNote {
             chat: self.all.chat.clone(),
             id: self.message.clone(),
-            message: self.all.message.clone(),
+            message: Some(self.all.message.clone()),
             file: self.file.clone(),
         }
     }
@@ -213,6 +213,7 @@ impl Inner {
                 media,
                 size,
                 self.settled.clone(),
+                Kind::Sent,
             );
             let row = gtk::Box::builder().css_classes(["voice"]).build();
             let button = keep_button(&Icon::new(Shape::Download, 18));

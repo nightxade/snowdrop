@@ -74,3 +74,5 @@ These are in both. Changing one is a decision of its own.
 - Letters are drawn without hinting, unless the desktop has font settings of its own: GTK cuts the tops off small
   hinted ones.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.
+- A voice note that was just recorded is kept if the message it answers is gone; on the web it is lost. The waveform of
+  one that was sent is worked out from the file again.

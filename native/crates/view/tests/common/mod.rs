@@ -2,6 +2,7 @@
 #![allow(dead_code, reason = "each test uses its part")]
 
 pub mod app;
+pub mod cassette;
 
 use std::rc::Rc;
 

@@ -71,8 +71,10 @@ impl Tray {
         let (context, held, of) = (context.clone(), staging.clone(), chat.clone());
         let (shown, remove) = (root.clone(), Rc::new(remove) as Rc<dyn Fn(StagedId)>);
         let watching = staging.watch(chat, move |files| {
-            shown.set_visible(!files.is_empty());
-            let files = files.iter().map(|file| (file.id, file));
+            // A voice note has a place of its own.
+            let files = files.iter().filter(|file| file.wave.is_none());
+            let mut files = files.map(|file| (file.id, file)).peekable();
+            shown.set_visible(files.peek().is_some());
             tiles
                 .borrow_mut()
                 .show(files, |file| Tile::new(&context, &held, &of, file, &remove));

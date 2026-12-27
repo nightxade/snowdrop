@@ -195,6 +195,11 @@ impl Commands {
         }
     }
 
+    /// The keys that run a command, if any do.
+    pub fn shortcut(&self, id: &str, overrides: &IndexMap<String, String>) -> Option<Keybind> {
+        effective(&*self.get(id)?, overrides)
+    }
+
     /// The command a key press is for. The window runs it, after closing any menu.
     pub fn for_press(
         &self,

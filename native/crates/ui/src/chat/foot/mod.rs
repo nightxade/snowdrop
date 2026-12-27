@@ -1,6 +1,8 @@
 //! What stands below the messages of the open chat.
 
 mod composer;
+mod levels;
+mod recorder;
 mod request;
 mod tray;
 

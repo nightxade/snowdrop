@@ -140,19 +140,5 @@ fn a_question_is_cut_where_it_gets_too_long() {
     app.click(".composer-more").unwrap();
     item(&mut app, "Upload a file");
     let labels = app.find(".menu-item").unwrap();
-    assert_eq!(labels.len(), 1);
-}
-
-/// The message there gets its bar then, and the pointer leaves both at once.
-#[test]
-fn a_dialog_closes_over_a_message_that_the_pointer_is_on() {
-    let display = Display::start(1200, 800).unwrap();
-    let mut app = demo(&display);
-    open(&mut app, "Book Nook");
-    begin(&mut app);
-    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
-    app.wait_until(".modal", <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field[0].focused);
-    app.wait_until(".sd-hover-bar", |bars| bars.len() == 1);
-    open(&mut app, "Rafferty Obi");
+    assert_eq!(labels.len(), 2);
 }

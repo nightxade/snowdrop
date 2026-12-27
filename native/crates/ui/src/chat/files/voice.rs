@@ -18,7 +18,24 @@ use crate::icon::{Icon, Shape};
 use crate::parts::{name, set_label};
 use crate::style::Mark;
 
-const BARS: usize = 47;
+/// Where a voice note is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// In a message, which is entered before the keys reach it.
+    Sent,
+    /// In the composer.
+    Unsent,
+}
+
+impl Kind {
+    const fn bars(self) -> usize {
+        match self {
+            Self::Sent => 47,
+            Self::Unsent => 64,
+        }
+    }
+}
+
 /// A press on the first of them goes to the very start.
 const REWIND: f64 = 2.0 / 47.0;
 const STEP: f64 = 1.0;
@@ -46,6 +63,7 @@ struct Inner {
     begin_at: Cell<Option<f64>>,
     shown: RefCell<Option<Shown>>,
     settled: Settled,
+    kind: Kind,
     listening: RefCell<Option<Task>>,
     playback: RefCell<Option<Subscription>>,
 }
@@ -94,13 +112,15 @@ impl Voice {
         media: Media,
         size: String,
         settled: Settled,
+        kind: Kind,
     ) -> Self {
+        let reachable = kind == Kind::Unsent;
         let shape = Icon::new(Shape::Play, 18).filled();
         let toggle = gtk::Button::builder()
             .css_classes(["voice-toggle"])
             .child(&shape)
             .valign(gtk::Align::Center)
-            .focusable(false)
+            .focusable(reachable)
             .build();
         let (all, played) = (Bars::new("voice-bars"), Bars::new("voice-bars"));
         played.mark("played", true);
@@ -126,7 +146,7 @@ impl Voice {
         let rate = gtk::Button::builder()
             .css_classes(["voice-rate"])
             .valign(gtk::Align::Center)
-            .focusable(false)
+            .focusable(reachable)
             .build();
         let meta = gtk::Box::builder()
             .css_classes(["voice-meta"])
@@ -145,6 +165,7 @@ impl Voice {
             .hexpand(true)
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
+        root.mark("unsent", reachable);
         name(&root, "Voice message");
         root.append(&toggle);
         root.append(&scrubber);
@@ -167,6 +188,7 @@ impl Voice {
             begin_at: Cell::default(),
             shown: RefCell::default(),
             settled,
+            kind,
             listening: RefCell::default(),
             playback: RefCell::default(),
         });
@@ -178,6 +200,10 @@ impl Voice {
 
     pub fn root(&self) -> &gtk::Box {
         &self.0.root
+    }
+
+    pub fn focus(&self) -> bool {
+        self.0.toggle.grab_focus()
     }
 
     pub fn draw(&self) {
@@ -255,16 +281,17 @@ impl Inner {
         let part = self.part(active, length);
 
         let wave = self.context.voices.known_wave(&self.note());
-        let bars = bars(wave.as_ref().map_or(&[], |wave| &wave.levels), BARS);
+        let count = self.kind.bars();
+        let bars = bars(wave.as_ref().map_or(&[], |wave| &wave.levels), count);
         #[allow(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "from none to all of a few bars"
         )]
-        let played = (part * BARS as f64).round() as usize;
+        let played = (part * count as f64).round() as usize;
         self.played.draw(&bars, 0..played, now.scale);
-        self.all.draw(&bars, played..BARS, now.scale);
+        self.all.draw(&bars, played..count, now.scale);
         self.scrubber.mark("pending", !now.is_wave_known);
 
         let position = length.map(|length| length.mul_f64(part));
@@ -302,8 +329,12 @@ impl Inner {
         }
         let (this, note, media) = (Rc::downgrade(self), self.note(), self.media.clone());
         let work = async move {
-            voices.wave(&note, &media).await;
+            let wave = voices.wave(&note, &media).await;
             if let Some(this) = this.upgrade() {
+                // Its message may have gone out meanwhile, and it has another name.
+                if let Some(wave) = wave {
+                    voices.know_wave(&this.note(), wave);
+                }
                 this.draw();
             }
         };
@@ -411,6 +442,6 @@ impl Inner {
         });
         self.scrubber.add_controller(drag);
         // It is reached once the message is entered, like the buttons.
-        self.scrubber.set_focusable(false);
+        self.scrubber.set_focusable(self.kind == Kind::Unsent);
     }
 }

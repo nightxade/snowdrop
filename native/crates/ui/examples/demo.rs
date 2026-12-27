@@ -6,6 +6,7 @@
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
 //! With `previews` the links the user writes get one.
 //! With `copied-files` or `copied-picture` there is something to paste.
+//! With `other-window` F7 opens one that takes the focus, and closes it again.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
@@ -118,6 +119,32 @@ fn drag(window: &gtk::Widget) {
         glib::Propagation::Stop
     });
     window.add_controller(keys);
+}
+
+/// Another app, as far as the window can tell.
+fn leave(application: &gtk::Application, window: &gtk::Window) {
+    let other = gtk::Window::builder()
+        .application(application)
+        .hide_on_close(true)
+        .build();
+    let keys = || {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let (other, window) = (other.clone(), window.clone());
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let is_f7 = key == gdk::Key::F7;
+            if is_f7 && other.is_visible() {
+                other.set_visible(false);
+                window.present();
+            } else if is_f7 {
+                other.present();
+            }
+            is_f7.into()
+        });
+        keys
+    };
+    window.add_controller(keys());
+    other.add_controller(keys());
 }
 
 /// Something was copied in another app before.
@@ -429,6 +456,49 @@ async fn fall_behind(app: &Snowdrop) {
     });
 }
 
+/// What the journey asked for.
+async fn prepare(app: &Snowdrop) {
+    if is_asked_for("files") {
+        receive_files(app, "Lucía").await;
+        receive_files(app, "Marlowe").await;
+    }
+    if is_asked_for("cards") {
+        receive_cards(app, "Lucía").await;
+        receive_cards(app, "Marlowe").await;
+    }
+    if is_asked_for("voice") {
+        receive_voice(app).await;
+    }
+    if is_asked_for("poll") {
+        ask(app).await;
+    }
+    if is_asked_for("offline") {
+        app.app()
+            .backend
+            .disconnect()
+            .await
+            .expect("it goes offline");
+    }
+    if is_asked_for("folder") {
+        app.spaces.update(|spaces| {
+            let ids: Vec<_> = spaces.data().ordered_ids().take(2).cloned().collect();
+            let folder = spaces.create_folder(&ids[0], &ids[1], Some("Club"));
+            spaces.toggle_folder(&folder.expect("two spaces make one"));
+        });
+    }
+    if is_asked_for("link") {
+        let text = "All of it is at https://example.com/route now";
+        let draft = OutgoingDraft::text(chat_with_lucia(app), text);
+        app.send.send(draft).await.expect("it goes out");
+    }
+    if is_asked_for("refused") {
+        refuse_annika(app).await;
+    }
+    if is_asked_for("behind") {
+        fall_behind(app).await;
+    }
+}
+
 fn main() -> glib::ExitCode {
     let application = gtk::Application::new(
         Some("local.snowdrop.demo"),
@@ -481,6 +551,9 @@ fn main() -> glib::ExitCode {
         let opened = Window::new(application, &app, options).expect("each command is there once");
         opened.root.present();
         copy(&opened.root.clipboard());
+        if is_asked_for("other-window") {
+            leave(application, opened.root.upcast_ref());
+        }
         if is_asked_for("dragged-files") {
             drag(opened.root.upcast_ref());
         }
@@ -489,45 +562,7 @@ fn main() -> glib::ExitCode {
         runtime
             .spawn(async move {
                 app.start().await.expect("the demo starts");
-                if is_asked_for("files") {
-                    receive_files(&app, "Lucía").await;
-                    receive_files(&app, "Marlowe").await;
-                }
-                if is_asked_for("cards") {
-                    receive_cards(&app, "Lucía").await;
-                    receive_cards(&app, "Marlowe").await;
-                }
-                if is_asked_for("voice") {
-                    receive_voice(&app).await;
-                }
-                if is_asked_for("poll") {
-                    ask(&app).await;
-                }
-                if is_asked_for("offline") {
-                    app.app()
-                        .backend
-                        .disconnect()
-                        .await
-                        .expect("it goes offline");
-                }
-                if is_asked_for("folder") {
-                    app.spaces.update(|spaces| {
-                        let ids: Vec<_> = spaces.data().ordered_ids().take(2).cloned().collect();
-                        let folder = spaces.create_folder(&ids[0], &ids[1], Some("Club"));
-                        spaces.toggle_folder(&folder.expect("two spaces make one"));
-                    });
-                }
-                if is_asked_for("link") {
-                    let text = "All of it is at https://example.com/route now";
-                    let draft = OutgoingDraft::text(chat_with_lucia(&app), text);
-                    app.send.send(draft).await.expect("it goes out");
-                }
-                if is_asked_for("refused") {
-                    refuse_annika(&app).await;
-                }
-                if is_asked_for("behind") {
-                    fall_behind(&app).await;
-                }
+                prepare(&app).await;
                 if let Some(root) = root.upgrade() {
                     root.add_css_class("demo-ready");
                 }

@@ -134,7 +134,10 @@ fn choose(app: &Snowdrop, pick: &Pick, asked: &mut Vec<Value>) -> Option<String>
                         app.tell(ToastKind::Success, format!("Copied {what}"));
                         asked.push(json!(["copy", text]));
                     }
-                    Choice::PickReaction(_) | Choice::PickFiles | Choice::WritePoll => {
+                    Choice::PickReaction(_)
+                    | Choice::PickFiles
+                    | Choice::WritePoll
+                    | Choice::RecordVoice => {
                         panic!("no chat has this")
                     }
                 }

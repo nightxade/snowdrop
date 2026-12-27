@@ -288,7 +288,7 @@ fn note(message: &Message) -> VoiceNote {
     VoiceNote {
         chat: message.conversation_id.clone(),
         id: message.id.clone(),
-        message: MessageRef::to(message),
+        message: Some(MessageRef::to(message)),
         file: message.attachments[0].clone(),
     }
 }
@@ -599,4 +599,26 @@ fn a_waveform_is_worked_out_once() {
         assert!(here.time.block_on(wave).is_some());
     }
     assert_eq!(here.tapes.waves.get(), 1);
+}
+
+#[test]
+fn a_recording_is_heard_before_it_is_sent_and_nothing_follows_it() {
+    let mut here = here();
+    here.show(here.notes(), false);
+    let draft = VoiceNote::unsent(here.chat.clone(), 1);
+    assert_eq!(here.voices.speaker(&draft), "Voice message");
+    assert!(!here.voices.is_unplayed(&draft));
+    here.voices.play(&draft, Some(some_bytes()), None);
+    here.last_is(SoundState::Ready);
+    assert!(here.active().is_some());
+    here.last_is(SoundState::Ended);
+    assert_eq!(here.active(), None);
+
+    // Only it is silenced when it goes.
+    here.voices.play(&draft, Some(some_bytes()), None);
+    here.voices
+        .silence(&VoiceNote::unsent(here.chat.clone(), 2));
+    assert!(here.active().is_some());
+    here.voices.silence(&draft);
+    assert_eq!(here.active(), None);
 }

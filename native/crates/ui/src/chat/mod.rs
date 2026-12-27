@@ -187,6 +187,23 @@ impl Chat {
             let stores = stores.clone();
             jump.when(move || stores.ui.get().selected().is_some())
         };
+        let with = context.clone();
+        let record = Command {
+            category: Some("Conversation"),
+            keybind: default_keybind(ids::RECORD_VOICE_NOTE),
+            allow_in_inputs: true,
+            ..Command::new(
+                ids::RECORD_VOICE_NOTE,
+                "Record a voice message",
+                move || {
+                    with.on_composer(Composer::record);
+                },
+            )
+        };
+        let record = {
+            let stores = stores.clone();
+            record.when(move || stores.ui.get().selected().is_some())
+        };
         let app = Rc::downgrade(&context.app);
         let mark = Command {
             category: Some("Conversation"),
@@ -216,6 +233,7 @@ impl Chat {
         let commands = &context.app.commands;
         Ok(vec![
             commands.register(jump, "core")?,
+            commands.register(record, "core")?,
             commands.register(mark, "core")?,
         ])
     }

@@ -839,6 +839,13 @@
   background: var(--snowdrop-bg-elevated);
 }
 
+.voice-player[data-unsent] {
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
 .voice-toggle,
 .playing-toggle {
   border-radius: var(--snowdrop-radius-full);
@@ -1564,6 +1571,62 @@ button.link-card:hover {
   border-radius: var(--snowdrop-radius-xs);
   background: var(--snowdrop-bg-elevated);
   color: var(--snowdrop-text-muted);
+}
+
+.recorder {
+  gap: var(--snowdrop-space-4);
+  /* 44px with its padding. */
+  min-height: 32px;
+  padding: 6px var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-md);
+}
+
+.recorder:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--snowdrop-focus-ring);
+}
+
+.recorder-dot {
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-danger);
+  animation: pulse 1.6s var(--snowdrop-ease) infinite;
+}
+
+.recorder[data-starting] .recorder-dot {
+  opacity: 0.4;
+  animation: none;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.recorder-timer {
+  min-width: 44px;
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.recorder-levels {
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-chat);
+  color: var(--snowdrop-text-faint);
+}
+
+.recorder-actions {
+  gap: var(--snowdrop-space-2);
+}
+
+.recorder-limits {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4) var(--snowdrop-space-3);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
 }
 
 /* In place of the composer. */

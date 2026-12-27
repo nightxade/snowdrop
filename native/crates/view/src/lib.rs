@@ -53,5 +53,6 @@ pub use sections::{ChatList, Section, SectionId, ShownSection};
 pub use start::{Intro, Start};
 pub use timeline::{Line, OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
 pub use voice::{
-    Active, Going, Levels, Playback, Rate, Sound, SoundState, Sounds, VoiceNote, Voices, Wave, bars,
+    Active, Going, Levels, Playback, Rate, Sound, SoundState, Sounds, VoiceNote, Voices, Wave,
+    bars, loudness,
 };

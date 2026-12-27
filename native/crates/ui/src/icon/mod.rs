@@ -74,6 +74,7 @@ icons! {
     Megaphone = MEGAPHONE,
     MessageSquareDot = MESSAGE_SQUARE_DOT,
     MessageSquareText = MESSAGE_SQUARE_TEXT,
+    Mic = MIC,
     Pencil = PENCIL,
     PenLine = PEN_LINE,
     Pin = PIN,

@@ -16,6 +16,14 @@ pub struct Wave {
     pub length: Option<Duration>,
 }
 
+/// How loud these samples are, from 0 to 255.
+pub fn loudness(samples: &[f32]) -> u8 {
+    let squares: f64 = samples.iter().map(|s| f64::from(*s).powi(2)).sum();
+    #[allow(clippy::cast_precision_loss, reason = "a mean")]
+    let mean = squares / samples.len().max(1) as f64;
+    level(mean)
+}
+
 fn level(power: f64) -> u8 {
     if power <= 0.0 {
         return 0;

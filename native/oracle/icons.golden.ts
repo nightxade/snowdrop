@@ -51,6 +51,7 @@ const NAMES = [
   'megaphone',
   'message-square-dot',
   'message-square-text',
+  'mic',
   'pen-line',
   'pencil',
   'pin',

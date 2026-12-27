@@ -22,11 +22,14 @@ use snowdrop_domain::{ConversationId, Message, MessageId};
 use super::link::Link;
 use super::mentions::Written;
 use super::quote::quote_of;
-use super::staging::{Picked, StagedId, Staging};
+use super::recording::{Ended, Microphone, Outcome, Recorded, Recorder, Recording};
+use super::staging::{Picked, StagedFile, StagedId, Staging, VOICE_ALONE};
 use super::writing::Writing;
 use crate::look::Look;
 
 const REPLY_GONE: &str = "The message you were replying to is gone. Your reply was cancelled.";
+
+const RECORDED_ENOUGH: &str = "Recording stopped at the one hour limit. Send it or cancel.";
 
 const NO_POLLS: &str = "This connection can't send polls.";
 
@@ -81,6 +84,8 @@ pub struct Composer {
     pub staging: Staging,
     /// Something was sent, or could not be: the end of the chat is where that shows.
     pub went: Emitter<()>,
+    /// The voice note that is recorded.
+    pub recording: Store<Recording>,
     inner: Rc<Inner>,
     _watching: Vec<Subscription>,
 }
@@ -91,6 +96,7 @@ struct Inner {
     writing: Rc<Writing>,
     link: Rc<Link>,
     staging: Staging,
+    recorder: Recorder,
     error: Store<Option<String>>,
     went: Emitter<()>,
 }
@@ -113,6 +119,7 @@ impl Composer {
         chat: ConversationId,
         order: Rc<TitleOrder>,
         staging: Staging,
+        microphone: Rc<dyn Microphone>,
     ) -> Self {
         let written = {
             let local = app.stores.local.get();
@@ -125,6 +132,7 @@ impl Composer {
             chat,
             link: Rc::new(Link::new(app, &writing)),
             staging: staging.clone(),
+            recorder: Recorder::new(app.app().runtime.clone(), microphone),
             writing,
             error: Store::new(None),
             went: Emitter::default(),
@@ -138,6 +146,7 @@ impl Composer {
             link: Rc::clone(&inner.link),
             staging,
             went: inner.went.clone(),
+            recording: inner.recorder.now().clone(),
             inner,
             _watching: watching,
         }
@@ -193,7 +202,9 @@ impl Composer {
 
     /// Adds files to the message. Those that can't be sent are named instead.
     pub fn attach(&self, picked: Vec<Picked>) {
-        if let Some(why) = self.inner.staging.add(&self.inner.chat, picked) {
+        if !self.inner.recorder.is_idle() {
+            self.say(VOICE_ALONE);
+        } else if let Some(why) = self.inner.staging.add(&self.inner.chat, picked) {
             self.say(why);
         }
     }
@@ -202,50 +213,46 @@ impl Composer {
         self.inner.staging.remove(&self.inner.chat, id);
     }
 
+    // Voice notes
+
+    /// Starts to record, if there is nothing written that it would take the place of.
+    pub fn record(&self) {
+        let this = &self.inner;
+        if !this.writing.is_empty() {
+            return;
+        }
+        if this.staging.files(&this.chat).is_empty() {
+            this.recorder.start();
+        } else {
+            self.say(VOICE_ALONE);
+        }
+    }
+
+    /// There is nothing to send, so a voice note can be recorded.
+    pub fn can_record(&self) -> bool {
+        self.inner.is_empty() && self.inner.recorder.is_idle()
+    }
+
+    pub fn finish_recording(&self, outcome: Outcome) {
+        self.inner.recorder.finish(outcome);
+    }
+
+    /// Throws away what is recorded.
+    pub fn cancel_recording(&self) {
+        self.inner.recorder.cancel();
+    }
+
     // Sending
 
     pub fn say(&self, error: impl Into<String>) {
-        self.inner.error.update(|e| *e = Some(error.into()));
+        self.inner.say(error);
     }
 
     /// Sends what is written. If it does not go out it comes back, unless something else was
     /// written meanwhile.
     pub fn send(&self) {
-        let this = &self.inner;
-        let (text, mentions) = this.writing.outgoing();
-        let text = trim(&text);
-        if text.is_empty() && this.staging.files(&this.chat).is_empty() {
-            return;
-        }
-        let Ok(answers) = this.take_answer() else {
-            self.say(REPLY_GONE);
-            return;
-        };
-        let files = this.staging.take(&this.chat);
-        let draft = OutgoingDraft {
-            mentions,
-            files: files.iter().map(|staged| staged.file.clone()).collect(),
-            quote: answers.as_deref().map(quote_of),
-            // Before the text goes, and the preview with it.
-            preview: this.link.found(),
-            ..OutgoingDraft::text(this.chat.clone(), text)
-        };
-        let before = this.writing.replace(Written::default());
-        this.store_draft();
-        this.error.update(|error| *error = None);
-        this.app.send.set_typing(&this.chat, false);
-
-        let staging = this.staging.clone();
-        this.deliver(
-            "Could not send the message",
-            // A message that failed is in the chat, where it can be sent again.
-            |app| async move { Ok(app.send.send(draft).await?.is_some()) },
-            move |this| {
-                this.bring_back(&before);
-                this.bring_back_answer(answers);
-                staging.put_back(&this.chat, &files);
-            },
-        );
+        let files = self.inner.staging.files(&self.inner.chat);
+        self.inner.send(files);
     }
 
     /// Sends a sticker at once. The draft stays as it is; only the answer goes with it.
@@ -325,8 +332,15 @@ fn watch(inner: &Rc<Inner>, around: &Store<Around>) -> Vec<Subscription> {
             this.changed();
         }
     });
+    let this = Rc::downgrade(inner);
+    let recorded = inner.recorder.ended().subscribe(move |ended| {
+        if let Some(this) = this.upgrade() {
+            this.recorded(ended);
+        }
+    });
     vec![
         drafts,
+        recorded,
         written,
         stores.messages.subscribe(checks()),
         stores.ui.subscribe(checks()),
@@ -339,6 +353,65 @@ fn watch(inner: &Rc<Inner>, around: &Store<Around>) -> Vec<Subscription> {
 }
 
 impl Inner {
+    /// Sends what is written, with these files.
+    fn send(self: &Rc<Self>, files: Rc<[StagedFile]>) {
+        let (text, mentions) = self.writing.outgoing();
+        let text = trim(&text);
+        if text.is_empty() && files.is_empty() {
+            return;
+        }
+        let Ok(answers) = self.take_answer() else {
+            // One that was just recorded is nowhere else.
+            self.staging.put_back(&self.chat, &files);
+            self.say(REPLY_GONE);
+            return;
+        };
+        self.staging.clear(&self.chat);
+        let draft = OutgoingDraft {
+            mentions,
+            files: files.iter().map(|staged| staged.file.clone()).collect(),
+            quote: answers.as_deref().map(quote_of),
+            // Before the text goes, and the preview with it.
+            preview: self.link.found(),
+            ..OutgoingDraft::text(self.chat.clone(), text)
+        };
+        let before = self.writing.replace(Written::default());
+        self.store_draft();
+        self.error.update(|error| *error = None);
+        self.app.send.set_typing(&self.chat, false);
+
+        let staging = self.staging.clone();
+        self.deliver(
+            "Could not send the message",
+            // A message that failed is in the chat, where it can be sent again.
+            |app| async move { Ok(app.send.send(draft).await?.is_some()) },
+            move |this| {
+                this.bring_back(&before);
+                this.bring_back_answer(answers);
+                staging.put_back(&this.chat, &files);
+            },
+        );
+    }
+
+    fn say(&self, error: impl Into<String>) {
+        self.error.update(|e| *e = Some(error.into()));
+    }
+
+    fn recorded(self: &Rc<Self>, ended: &Ended) {
+        let voice = |recorded: &Recorded| self.staging.voice_note(recorded);
+        match ended {
+            Ended::Recorded(recorded, Outcome::Send) => self.send([voice(recorded)].into()),
+            Ended::Recorded(recorded, Outcome::Keep) => {
+                self.staging.keep(&self.chat, voice(recorded));
+            }
+            Ended::Full(recorded) => {
+                self.staging.keep(&self.chat, voice(recorded));
+                self.say(RECORDED_ENOUGH);
+            }
+            Ended::Failed(why) => self.say(why.says()),
+        }
+    }
+
     /// Sends in the present of the chat. `back` runs if no message came of it.
     fn deliver<F>(
         self: &Rc<Self>,

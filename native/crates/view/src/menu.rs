@@ -9,6 +9,7 @@ use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::commands::sign_out_label;
 use snowdrop_core::backend::Feature;
+use snowdrop_core::commands::core_ids;
 use snowdrop_core::stores::conversations::is_muted;
 use snowdrop_core::stores::spaces::{CategoryId, FolderId, RailEntry, Space, SpaceId, SpacesData};
 use snowdrop_core::stores::ui::Modal;
@@ -55,6 +56,8 @@ pub enum Entry {
 pub struct Item {
     pub label: String,
     pub icon: Option<Glyph>,
+    /// The keys that do the same.
+    pub hint: Option<String>,
     /// Whether it is the one in use, for an entry that says so.
     pub checked: Option<bool>,
     /// Takes something away.
@@ -85,6 +88,7 @@ pub enum Choice {
     /// Has the user choose files for the message they write.
     PickFiles,
     WritePoll,
+    RecordVoice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +118,7 @@ pub enum Glyph {
     ListPlus,
     LogOut,
     MessageSquareDot,
+    Mic,
     Pencil,
     Pin,
     PinOff,
@@ -132,6 +137,7 @@ impl Item {
         Self {
             label: label.into(),
             icon: None,
+            hint: None,
             checked: None,
             danger: false,
             disabled: false,
@@ -184,15 +190,21 @@ fn submenu(label: &'static str, icon: Glyph, entries: Vec<Entry>) -> Submenu {
 }
 
 /// Everything that goes with a message and isn't its text.
-pub fn composer_menu(app: &Snowdrop, chat: &ConversationId) -> Vec<Entry> {
+/// A voice note takes the place of anything else, so there must be nothing.
+pub fn composer_menu(app: &Snowdrop, chat: &ConversationId, is_empty: bool) -> Vec<Entry> {
     let upload = Item::new("Upload a file", Choice::PickFiles).icon(Glyph::FileUp);
     let conversations = app.stores.conversations.get();
     let kind = conversations.get(chat).map(|chat| chat.kind);
     // In groups only, as in Signal's own app.
     let has_polls = kind == Some(ConversationKind::Group) && app.app().can(Feature::Polls);
     let poll = Item::new("Poll", Choice::WritePoll).icon(Glyph::ChartBar);
+    let voice = Item {
+        hint: app.shortcut(core_ids::RECORD_VOICE_NOTE),
+        ..Item::new("Voice message", Choice::RecordVoice).icon(Glyph::Mic)
+    };
     std::iter::once(upload)
         .chain(has_polls.then_some(poll))
+        .chain(is_empty.then_some(voice))
         .map(Entry::from)
         .collect()
 }

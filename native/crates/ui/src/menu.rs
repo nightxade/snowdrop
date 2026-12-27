@@ -7,7 +7,7 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::Timer;
-use snowdrop_view::menu::{Choice, Entry, Glyph};
+use snowdrop_view::menu::{Choice, Entry, Glyph, Item};
 
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
@@ -234,7 +234,7 @@ impl Level {
                         continue;
                     }
                     Entry::Item(item) => {
-                        let button = button(&item.label, item.icon, item.checked);
+                        let button = button(&item);
                         button.set_sensitive(!item.disabled);
                         button.mark("danger", item.danger);
                         let (this, choice) = (Weak::clone(this), item.choice);
@@ -503,21 +503,25 @@ fn picture(shape: Shape, class: &str) -> gtk::Widget {
     icon.upcast()
 }
 
-fn button(label: &str, icon: Option<Glyph>, checked: Option<bool>) -> gtk::Button {
-    let mut parts: Vec<gtk::Widget> = vec![text(label).upcast()];
-    parts.extend(icon.map(|glyph| picture(shape(glyph), "icon")));
-    if let Some(checked) = checked {
+fn button(of: &Item) -> gtk::Button {
+    let mut parts: Vec<gtk::Widget> = vec![text(&of.label).upcast()];
+    parts.extend(of.hint.as_deref().map(|hint| {
+        let hint = gtk::Label::builder().label(hint).css_classes(["hint"]);
+        hint.build().upcast()
+    }));
+    parts.extend(of.icon.map(|glyph| picture(shape(glyph), "icon")));
+    if let Some(checked) = of.checked {
         let check = picture(Shape::Check, "check");
         // It keeps its room.
         check.set_opacity(if checked { 1.0 } else { 0.0 });
         parts.push(check);
     }
-    let role = match checked {
+    let role = match of.checked {
         Some(_) => gtk::AccessibleRole::MenuItemCheckbox,
         None => gtk::AccessibleRole::MenuItem,
     };
     let button = item(role, &parts);
-    if let Some(checked) = checked {
+    if let Some(checked) = of.checked {
         set_checked(&button, checked);
     }
     button
@@ -552,6 +556,7 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::Bell => Shape::Bell,
         Glyph::BellOff => Shape::BellOff,
         Glyph::ChartBar => Shape::ChartBar,
+        Glyph::Mic => Shape::Mic,
         Glyph::Check => Shape::Check,
         Glyph::ChevronsDownUp => Shape::ChevronsDownUp,
         Glyph::ChevronsUpDown => Shape::ChevronsUpDown,

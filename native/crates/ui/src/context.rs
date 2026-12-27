@@ -16,7 +16,7 @@ use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
-use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
+use snowdrop_view::compose::{Microphone, PollDrafts, Staging, StickerShelf};
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview, Voices};
 
@@ -37,6 +37,7 @@ pub struct Context {
     pub viewer: viewer::Handle,
     pub files: Files,
     pub voices: Voices,
+    pub microphone: Rc<dyn Microphone>,
     /// The files that wait to be sent.
     pub staging: Staging,
     /// The polls that are half written.
@@ -85,6 +86,9 @@ impl Context {
             }
             Choice::WritePoll => {
                 self.on_composer(Composer::write_poll);
+            }
+            Choice::RecordVoice => {
+                self.on_composer(Composer::record);
             }
             Choice::PickReaction(message) => {
                 if let Some(rows) = self.chat.rows() {

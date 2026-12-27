@@ -19,7 +19,8 @@ const PAGES: usize = 10;
 pub struct VoiceNote {
     pub chat: ConversationId,
     pub id: MessageId,
-    pub message: MessageRef,
+    /// None for one that was only recorded.
+    pub message: Option<MessageRef>,
     pub file: Attachment,
 }
 
@@ -37,9 +38,24 @@ impl VoiceNote {
         Some(Self {
             chat: message.conversation_id.clone(),
             id: message.id.clone(),
-            message: MessageRef::to(message),
+            message: Some(MessageRef::to(message)),
             file: file.clone(),
         })
+    }
+
+    /// A recording that waits to be sent. No message has such an id.
+    pub fn unsent(chat: ConversationId, number: u64) -> Self {
+        let id = format!("draft:{number}");
+        Self {
+            chat,
+            id: MessageId::pending(&id),
+            message: None,
+            file: Attachment {
+                id,
+                voice_note: true,
+                ..Attachment::default()
+            },
+        }
     }
 
     pub fn is(&self, other: &Self) -> bool {
@@ -47,8 +63,9 @@ impl VoiceNote {
     }
 
     /// Under what it is remembered that the user has played it.
-    pub(super) fn played_key(&self) -> String {
-        format!("{}\0{}", self.message.author, self.message.sent_at)
+    pub(super) fn played_key(&self) -> Option<String> {
+        let message = self.message.as_ref()?;
+        Some(format!("{}\0{}", message.author, message.sent_at))
     }
 
     /// The next message with one, whatever is between.

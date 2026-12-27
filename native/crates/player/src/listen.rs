@@ -34,7 +34,7 @@ pub async fn listen(
 }
 
 /// Stops the pipeline wherever this ends.
-struct Running(gst::Pipeline);
+pub(crate) struct Running(pub gst::Pipeline);
 
 impl Drop for Running {
     fn drop(&mut self) {

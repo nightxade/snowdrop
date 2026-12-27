@@ -11,12 +11,13 @@ use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
-use snowdrop_player::Output;
+use snowdrop_player::{Input, Output};
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::{Files, Overview, Voices};
 
 use crate::chat::{Chat, Handle};
 use crate::context::Context;
+use crate::microphone::Recorder;
 use crate::modal::Modals;
 use crate::rail::Rail;
 use crate::sidebar::Sidebar;
@@ -39,6 +40,7 @@ pub struct Options {
     pub choose_files: Box<ChooseFiles>,
     /// Where files from chats are kept when the user asks for that.
     pub downloads: PathBuf,
+    /// Where sounds go. Where they go nowhere no microphone is listened to either.
     pub sound: Output,
     /// Leaves out the user's own CSS and themes.
     pub safe_mode: bool,
@@ -90,6 +92,10 @@ impl Window {
             chat: Handle::default(),
             viewer: viewer::Handle::default(),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
+            microphone: Rc::new(Recorder(match options.sound {
+                Output::Speakers => Input::Microphone,
+                Output::Nowhere => Input::Tone,
+            })),
             files,
             staging: Staging::new(app),
             polls: PollDrafts::default(),

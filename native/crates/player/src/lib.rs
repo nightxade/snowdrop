@@ -1,9 +1,10 @@
-//! Plays sounds and videos that are in memory, and are never written anywhere.
+//! Plays sounds and videos that are in memory, and are never written anywhere, and records.
 //!
 //! The formats are those of the GStreamer that is installed. Everything here belongs on the thread
 //! the window is on; GStreamer works on threads of its own.
 
 mod listen;
+mod record;
 mod source;
 mod still;
 
@@ -18,6 +19,7 @@ use gstreamer as gst;
 use gtk::{gdk, gio};
 
 pub use listen::{Heard, listen};
+pub use record::{Input, NoRecording, RECORDED_RATE, Recording};
 pub use still::first_picture;
 
 /// Where the sound goes.

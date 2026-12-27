@@ -13,6 +13,7 @@ mod icon;
 mod keyed;
 mod keys;
 mod menu;
+mod microphone;
 mod modal;
 mod navigation;
 mod parts;

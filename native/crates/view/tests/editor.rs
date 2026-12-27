@@ -4,6 +4,8 @@
 
 mod common;
 
+use common::cassette::Cassette;
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -425,7 +427,13 @@ fn a_message_with_files_has_no_preview() {
 fn a_new_message_takes_the_preview_of_its_first_link_along() {
     let mut here = Here::new();
     let order = Rc::new(TitleOrder::new("en").unwrap());
-    let composer = Composer::new(&here.app, here.chat.clone(), order, Staging::new(&here.app));
+    let composer = Composer::new(
+        &here.app,
+        here.chat.clone(),
+        order,
+        Staging::new(&here.app),
+        Rc::new(Cassette::default()),
+    );
     writes(&composer.writing, "https://example.com/nothing");
     here.time.advance(REST);
     here.time.settle();

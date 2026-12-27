@@ -8,6 +8,7 @@ mod mentions;
 mod names;
 mod poll;
 mod quote;
+mod recording;
 mod staging;
 mod stickers;
 mod suggest;
@@ -22,6 +23,7 @@ pub use mentions::{Edit, Written};
 pub use names::search as emoji_named;
 pub use poll::{OptionId, PollDraft, PollDrafts, PollOption, poll_problem_text};
 pub use quote::quote_of;
+pub use recording::{Hears, Microphone, NotRecorded, Outcome, Phase, Recorded, Recording, Tape};
 pub use staging::{Picked, StagedFile, StagedId, Staging};
 pub use stickers::{
     Packs, STICKER_COLUMNS, Step, StickerCell, StickerPicker, StickerShelf, StickerTab,

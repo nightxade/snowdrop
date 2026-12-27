@@ -41,6 +41,11 @@
   opacity: 0.45;
 }
 
+.menu-item .hint {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
 .menu-item .icon,
 .menu-item .chevron {
   color: var(--snowdrop-text-muted);

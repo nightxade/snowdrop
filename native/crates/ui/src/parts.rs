@@ -7,6 +7,14 @@ use snowdrop_view::{Face, Shape as FaceShape};
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
 
+/// Whether something in there has the focus of the window, also while the user is in another app:
+/// there is no focus child then.
+pub fn holds_focus(root: &impl IsA<gtk::Widget>) -> bool {
+    let window = root.root().and_downcast::<gtk::Window>();
+    let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
+    focus.is_some_and(|focus| focus.is_ancestor(root))
+}
+
 /// Calls the widget `label` for a screen reader.
 pub fn name(widget: &impl IsA<gtk::Accessible>, label: &str) {
     widget.update_property(&[Property::Label(label)]);

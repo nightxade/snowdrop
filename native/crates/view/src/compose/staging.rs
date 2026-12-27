@@ -5,18 +5,30 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use snowdrop_app::Snowdrop;
-use snowdrop_core::backend::OutgoingFile;
+use snowdrop_core::backend::{FileData, OutgoingFile};
 use snowdrop_core::{Store, Subscription};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::limits::{
     AttachmentProblem, MAX_ATTACHMENTS, attachment_problem, rejected_files_message,
 };
 
+use super::recording::Recorded;
+use crate::voice::Wave;
+
+pub(super) const VOICE_ALONE: &str = "A voice message must have only one attachment.";
+
 /// Tells a staged file from the others, also from another one with its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StagedId(u64);
+
+impl StagedId {
+    pub const fn number(self) -> u64 {
+        self.0
+    }
+}
 
 /// A file the user chose.
 #[derive(Clone, PartialEq, Eq)]
@@ -30,6 +42,8 @@ pub struct StagedFile {
     pub id: StagedId,
     pub file: OutgoingFile,
     pub bytes: u64,
+    /// Of a voice note, which goes alone.
+    pub wave: Option<Rc<Wave>>,
 }
 
 /// Quiet about what it is.
@@ -112,9 +126,45 @@ impl Staging {
         });
     }
 
+    fn new_id(&self) -> StagedId {
+        let id = self.0.made.get();
+        self.0.made.set(id + 1);
+        StagedId(id)
+    }
+
+    /// The recording that waits to be sent.
+    pub fn voice(&self, chat: &ConversationId) -> Option<StagedFile> {
+        let files = self.files(chat);
+        files.iter().find(|file| file.wave.is_some()).cloned()
+    }
+
+    /// A recording as a file, which waits for nothing yet.
+    pub(super) fn voice_note(&self, recorded: &Recorded) -> StagedFile {
+        StagedFile {
+            id: self.new_id(),
+            bytes: recorded.mp3.len() as u64,
+            file: OutgoingFile {
+                name: "voice-note.mp3".to_owned(),
+                content_type: "audio/mpeg".to_owned(),
+                data: FileData::Memory(Arc::clone(&recorded.mp3)),
+                size: None,
+                voice_note: true,
+            },
+            wave: Some(Rc::new(recorded.wave())),
+        }
+    }
+
+    /// It is in place of all the others.
+    pub(super) fn keep(&self, chat: &ConversationId, voice: StagedFile) {
+        self.set(chat, vec![voice]);
+    }
+
     /// Adds the files that can be sent. The answer says why the others can't.
     pub(super) fn add(&self, chat: &ConversationId, picked: Vec<Picked>) -> Option<String> {
         let mut files = self.files(chat).to_vec();
+        if self.voice(chat).is_some() && !picked.is_empty() {
+            return Some(VOICE_ALONE.to_owned());
+        }
         let mut refused = Vec::new();
         for Picked { file, bytes } in picked {
             let is_full = files.len() >= MAX_ATTACHMENTS;
@@ -124,9 +174,13 @@ impl Staging {
                 refused.push((file.name, problem));
                 continue;
             }
-            let id = StagedId(self.0.made.get());
-            self.0.made.set(id.0 + 1);
-            files.push(StagedFile { id, file, bytes });
+            let id = self.new_id();
+            files.push(StagedFile {
+                id,
+                file,
+                bytes,
+                wave: None,
+            });
         }
         self.set(chat, files);
         let refused: Vec<_> = refused.iter().map(|(name, why)| (&**name, *why)).collect();
@@ -150,13 +204,11 @@ impl Staging {
         }
     }
 
-    /// Takes them all, to be sent.
-    pub(super) fn take(&self, chat: &ConversationId) -> Rc<[StagedFile]> {
-        let files = self.files(chat);
-        if !files.is_empty() {
+    /// They are sent.
+    pub(super) fn clear(&self, chat: &ConversationId) {
+        if !self.files(chat).is_empty() {
             self.set(chat, Vec::new());
         }
-        files
     }
 
     /// Unless the user chose others meanwhile.

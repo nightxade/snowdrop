@@ -7,6 +7,7 @@ mod common;
 use common::{demo, item, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
+const COMPOSER: &str = ".sd-composer .composer-text";
 const WORDS: &str = ".sd-message-body .words";
 
 /// The words of a message that has `part` in them.
@@ -246,4 +247,31 @@ fn the_bar_comes_with_the_pointer() {
     app.wait_until(".menu-item", |items| items.len() > 5);
     app.wait_for(BAR);
     picture(&mut app, "more-menu.png");
+}
+
+/// The message under it gets its bar then, and the pointer leaves both at once.
+#[test]
+fn a_dialog_closes_over_a_bar_that_the_pointer_is_on() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    let press = |key| display.key(key, Modifiers::NONE).unwrap();
+    open(&mut app, "Rafferty Obi");
+    // A letter goes to the composer, and Escape leaves that for the messages.
+    display.type_text("x").unwrap();
+    app.wait_until(COMPOSER, |field| field[0].focused);
+    press(Key::BACKSPACE);
+    let last = app.wait_until(WORDS, |all| all.len() > 5).pop().unwrap();
+    app.hover_on(&last).unwrap();
+    let button = app.wait_until(".quick-reaction", |buttons| buttons.len() == 3);
+    app.hover_on(&button[1]).unwrap();
+    press(Key::ESCAPE);
+    press(Key::UP);
+    press(Key::UP);
+    press(Key::DELETE);
+    app.wait_until(".modal", |modals| modals.len() == 1);
+    app.wait_until(".sd-hover-bar", <[Node]>::is_empty);
+    press(Key::ESCAPE);
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(".sd-hover-bar", |bars| bars.len() == 1);
+    open(&mut app, "Priya Castellan");
 }

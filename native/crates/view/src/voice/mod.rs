@@ -20,7 +20,7 @@ use snowdrop_core::{Store, Subscription, Task, Timer};
 use crate::Files;
 
 pub use note::VoiceNote;
-pub use waveform::{Levels, Wave, bars};
+pub use waveform::{Levels, Wave, bars, loudness};
 
 /// How often it is looked how far a note is.
 const TICK: Duration = Duration::from_millis(100);
@@ -256,11 +256,14 @@ impl Voices {
 
     /// Whose voice it is.
     pub fn speaker(&self, note: &VoiceNote) -> String {
+        let Some(message) = &note.message else {
+            return "Voice message".to_owned();
+        };
         if self.inner.is_own(note) {
             return "You".to_owned();
         }
         let contacts = self.inner.app.stores.contacts.get();
-        let contact = contacts.get(&note.message.author);
+        let contact = contacts.get(&message.author);
         contact.map_or_else(
             || "Unknown contact".to_owned(),
             |contact| contact.name.clone(),
@@ -270,7 +273,21 @@ impl Voices {
     /// Whether it is someone else's that the user has not heard.
     pub fn is_unplayed(&self, note: &VoiceNote) -> bool {
         let stores = &self.inner.app.stores;
-        !self.inner.is_own(note) && !stores.local.get().voice_note_played(&note.played_key())
+        let local = stores.local.get();
+        let is_new = |key: String| !local.voice_note_played(&key);
+        !self.inner.is_own(note) && note.played_key().is_some_and(is_new)
+    }
+
+    /// Remembers a waveform that is known without listening.
+    pub fn know_wave(&self, note: &VoiceNote, wave: Rc<Wave>) {
+        self.inner.know(note, wave);
+    }
+
+    /// Silences a note, if it is the one that plays.
+    pub fn silence(&self, note: &VoiceNote) {
+        if self.playback.get().of(note).is_some() {
+            self.stop();
+        }
     }
 
     /// The waveform of a note, if it was worked out before.
@@ -286,11 +303,7 @@ impl Voices {
         let turn = self.inner.listening.take().await?;
         let wave = Rc::new(self.inner.sounds.wave(Arc::clone(&media.bytes)).await);
         drop(turn);
-        let mut waves = self.inner.waves.borrow_mut();
-        waves.insert(note.file.id.clone(), Rc::clone(&wave));
-        if waves.len() > WAVES {
-            waves.shift_remove_index(0);
-        }
+        self.inner.know(note, Rc::clone(&wave));
         Some(wave)
     }
 }
@@ -332,8 +345,18 @@ impl Inner {
         playback.active.as_ref().map(|a| Rc::clone(&a.note))
     }
 
+    fn know(&self, note: &VoiceNote, wave: Rc<Wave>) {
+        let mut waves = self.waves.borrow_mut();
+        waves.insert(note.file.id.clone(), wave);
+        if waves.len() > WAVES {
+            waves.shift_remove_index(0);
+        }
+    }
+
     fn is_own(&self, note: &VoiceNote) -> bool {
-        self.app.stores.session.get().self_id() == Some(&note.message.author)
+        let session = self.app.stores.session.get();
+        let author = note.message.as_ref().map(|message| &message.author);
+        author.is_none() || session.self_id() == author
     }
 
     fn is_going(&self, going: Going) -> bool {
@@ -450,10 +473,11 @@ impl Inner {
     }
 
     fn was_played(&self) {
-        if let Some(note) = self.note().filter(|note| !self.is_own(note)) {
+        let note = self.note().filter(|note| !self.is_own(note));
+        if let Some(key) = note.and_then(|note| note.played_key()) {
             let now = self.app.app().runtime.now();
             let local = &self.app.stores.local;
-            local.update(|l| l.mark_voice_note_played(&note.played_key(), now));
+            local.update(|l| l.mark_voice_note_played(&key, now));
         }
     }
 
@@ -514,7 +538,8 @@ impl Inner {
                 return;
             };
             // A stranger's is not fetched before the user asks for it.
-            if this.files.may_fetch(&next.chat, &next.message, &next.file) {
+            let message = next.message.as_ref();
+            if message.is_some_and(|m| this.files.may_fetch(&next.chat, m, &next.file)) {
                 this.start(Rc::new(next), None, None);
             }
         };

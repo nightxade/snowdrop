@@ -12,7 +12,7 @@ use snowdrop_view::{Active, Going, VoiceNote, player_time, spoken_time};
 use super::files::voice::{set_rate, set_toggle};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{name, set_label};
+use crate::parts::{holds_focus, name, set_label};
 
 pub struct NowPlaying {
     pub root: gtk::Box,
@@ -119,7 +119,7 @@ impl NowPlaying {
 impl Inner {
     fn draw(&self, active: Option<&Active>) {
         let Some(active) = active else {
-            let had_focus = self.root.focus_child().is_some();
+            let had_focus = holds_focus(&self.root);
             self.root.set_visible(false);
             let note = self.note.take();
             if let Some(note) = note.filter(|_| had_focus) {
