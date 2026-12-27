@@ -12,10 +12,15 @@ use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_list::{Align, List, RowKey};
-use snowdrop_view::{Line, OpenChat, Opening, Position, Reading, Shows, pages_wanted};
+use snowdrop_view::{
+    Announcer, Around, Divider, Goal, Line, OpenChat, Opening, Pills, Position, Reading, Shows,
+    Start, began_to_send, pages_wanted,
+};
 
 use super::Here;
 use super::lines::Row;
+use super::pills::{Floating, Presses};
+use super::start::Top;
 use crate::context::Context;
 use crate::style::Mark;
 
@@ -26,9 +31,13 @@ const FLASH: Duration = Duration::from_millis(1600);
 /// Free below the newest message, in px at 100%.
 const BELOW_LAST: f64 = 24.0;
 
+/// The row above the first message.
+const TOP: &str = "top";
+
 pub struct Pane {
-    pub root: gtk::ScrolledWindow,
+    pub root: gtk::Overlay,
     inner: Rc<Inner>,
+    _announcer: Announcer,
     _watching: Vec<Subscription>,
 }
 
@@ -47,13 +56,16 @@ struct Inner {
     list: List,
     /// The rows that have a widget.
     rows: RefCell<HashMap<RowKey, Rc<Row>>>,
+    /// As they were drawn last.
+    drawn: RefCell<Vec<Line>>,
     reading: Reading,
+    around: Around,
     /// It went to where it opens, which takes the first messages to be there.
     opened: Cell<bool>,
     /// It moved, and what follows from that is still to be done.
     moved: Cell<bool>,
-    /// The message to go to, once it is loaded.
-    target: RefCell<Option<MessageId>>,
+    /// The message to go to, once it is loaded, and whether it then stands out.
+    target: RefCell<Option<(MessageId, bool)>>,
     /// The row to show which one it is, once it is there, and until when one does.
     flash: RefCell<Option<RowKey>>,
     flashing: RefCell<Option<Timer>>,
@@ -89,7 +101,9 @@ impl Pane {
                     safety,
                     id.clone(),
                 ),
+                drawn: RefCell::default(),
                 reading: Reading::new(app, id.clone()),
+                around: Around::new(app, Rc::clone(&context.dates), id.clone()),
                 list,
                 rows: RefCell::default(),
                 opened: Cell::default(),
@@ -101,12 +115,23 @@ impl Pane {
         });
         let label = format!("Messages in {}", context.title(id));
         crate::parts::name(&inner.list, &label);
-        let root = gtk::ScrolledWindow::builder()
+        let scroller = gtk::ScrolledWindow::builder()
             .child(&inner.list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .build();
+        let floating = Floating::new(inner.presses());
+        let root = gtk::Overlay::builder().child(&scroller).build();
+        root.add_overlay(&floating.news);
+        root.add_overlay(&floating.latest);
         root.hook("message-pane");
+        let list = inner.list.clone();
+        let announcer = Announcer::new(app, id.clone(), move |text| {
+            list.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        });
+        let pills = inner.around.pills.watch(Pills::clone, move |now| {
+            floating.draw(now);
+        });
 
         let this = Rc::downgrade(&inner);
         inner.list.connect_moved(move |_| {
@@ -132,8 +157,13 @@ impl Pane {
         Self {
             root,
             inner,
-            _watching: vec![changed, zoomed],
+            _announcer: announcer,
+            _watching: vec![changed, zoomed, pills],
         }
+    }
+
+    pub fn go_to_latest(&self) {
+        self.inner.go_to_latest();
     }
 
     /// The text selected in one of the messages.
@@ -144,7 +174,33 @@ impl Pane {
 }
 
 impl Inner {
+    fn presses(self: &Rc<Self>) -> Presses {
+        let does = |run: fn(&Rc<Self>)| -> Rc<dyn Fn()> {
+            let this = Rc::downgrade(self);
+            Rc::new(move || {
+                if let Some(this) = this.upgrade() {
+                    run(&this);
+                }
+            })
+        };
+        Presses {
+            go_to_news: does(Self::go_to_news),
+            mark_read: does(|this| this.around.mark_read()),
+            go_to_latest: does(Self::go_to_latest),
+        }
+    }
+
     fn make_row(&self, key: &RowKey) -> gtk::Widget {
+        if &**key == TOP {
+            let top = Top::new();
+            if let Some(start) = self.start() {
+                top.draw(&start);
+            }
+            let row = Rc::new(Row::Top(top));
+            let root = row.root();
+            self.rows.borrow_mut().insert(key.clone(), row);
+            return root;
+        }
         let lines = self.chat.lines.get();
         let line = lines.iter().find(|line| line.key == **key);
         let line = line.expect("the list has the rows of the chat");
@@ -154,18 +210,26 @@ impl Inner {
         root
     }
 
+    fn start(&self) -> Option<Start> {
+        Start::of(&self.here.context.app, &self.here.chat)
+    }
+
     /// The rows are the ones there are now, and show what they say now.
     fn update(self: &Rc<Self>) {
         let lines = self.chat.lines.get();
-        self.list.set_follows(self.window().at_present);
-        self.list
-            .set_rows(lines.iter().map(|line| line.key.as_str().into()).collect());
+        let at_present = self.window().at_present;
+        self.list.set_follows(at_present);
+        let keys = std::iter::once(TOP).chain(lines.iter().map(|line| line.key.as_str()));
+        self.list.set_rows(keys.map(RowKey::from).collect());
+        let sends = began_to_send(&self.drawn.borrow(), &lines);
+        if at_present && sends {
+            self.list.go_to_end();
+        }
         if !lines.is_empty() && !self.opened.replace(true) {
             match Opening::of(&lines) {
                 Opening::End => self.list.go_to_end(),
                 Opening::New(key) => {
-                    let above = ABOVE_NEW * self.zoom();
-                    self.list.go_to(&key.as_str().into(), Align::Start(above));
+                    self.go_to_line(&key);
                 }
             }
         }
@@ -176,7 +240,13 @@ impl Inner {
                 row.draw(&self.chat, &line.shows);
             }
         }
-        drop((lines, rows));
+        if let (Some(Row::Top(top)), Some(start)) = (rows.get(TOP).map(AsRef::as_ref), self.start())
+        {
+            top.draw(&start);
+        }
+        drop(rows);
+        self.drawn.replace(lines.clone());
+        drop(lines);
         // Pages may have come, or become possible to ask for, without any row moving.
         self.moved_soon();
     }
@@ -218,15 +288,22 @@ impl Inner {
             more_before,
         } = self.window();
         let is_held = list.is_held();
-        self.reading.moved_to(Position {
+        let position = Position {
             follows: at_present && !is_held && list.is_near_end(),
             at_end: at_present && !is_held && list.is_at_end(),
-        });
+            far: self.is_far_from_end(),
+            divider: self.divider(),
+        };
+        self.reading.moved_to(position);
+        self.around.moved_to(position);
         let Some((upper, lower)) = list.rows_in_view() else {
             return;
         };
         let lines = self.chat.lines.get();
-        let index = |key: &RowKey| lines.iter().position(|line| line.key == **key);
+        let index = |key: &RowKey| match &**key {
+            TOP => Some(0),
+            key => lines.iter().position(|line| line.key == key),
+        };
         let (Some(top), Some(bottom)) = (index(&upper), index(&lower)) else {
             return;
         };
@@ -243,11 +320,108 @@ impl Inner {
         }
     }
 
+    fn is_far_from_end(&self) -> bool {
+        let scroll = self.list.vadjustment();
+        scroll.is_some_and(|s| s.upper() - s.page_size() - s.value() > s.page_size())
+    }
+
+    /// Where the row is with which the new messages begin.
+    fn divider(&self) -> Option<Divider> {
+        let lines = self.chat.lines.get();
+        let at = lines.iter().position(|line| line.shows == Shows::New)?;
+        let place = self
+            .list
+            .row(&lines[at].key.as_str().into())
+            .filter(WidgetExt::is_mapped)
+            .and_then(|row| row.compute_bounds(&self.list));
+        if let Some(place) = place {
+            #[allow(clippy::cast_precision_loss, reason = "the height of a window")]
+            let height = self.list.height() as f32;
+            return Some(if place.y() + place.height() < 0.0 {
+                Divider::Above
+            } else if place.y() > height {
+                Divider::Below
+            } else {
+                Divider::Visible
+            });
+        }
+        // It is too far away to have a widget.
+        let (first, _) = self.list.rows_in_view()?;
+        let first = lines.iter().position(|line| line.key == *first);
+        Some(if first.is_some_and(|first| at < first) {
+            Divider::Above
+        } else {
+            Divider::Below
+        })
+    }
+
     // Going to a message
+
+    /// To just above a line that something begins with.
+    fn go_to_line(&self, key: &str) {
+        let above = ABOVE_NEW * self.zoom();
+        self.list.go_to(&key.into(), Align::Start(above));
+    }
+
+    fn go_to_latest(self: &Rc<Self>) {
+        if self.window().at_present {
+            self.arrive_at_latest();
+            return;
+        }
+        let context = &self.here.context;
+        let load = context.app.history.jump_to_present(&self.here.chat);
+        let this = Rc::downgrade(self);
+        let go = async move {
+            load.await;
+            if let Some(this) = this.upgrade() {
+                this.update();
+                this.arrive_at_latest();
+            }
+        };
+        context.app.app().runtime.spawn(go).detach();
+    }
+
+    fn arrive_at_latest(self: &Rc<Self>) {
+        self.list.go_to_end();
+        self.around.went_to_latest();
+        self.moved_soon();
+    }
+
+    fn go_to_news(self: &Rc<Self>) {
+        match self.around.goal() {
+            Goal::Present => self.go_to_latest(),
+            Goal::Divider => {
+                let lines = self.chat.lines.get();
+                let new = lines.iter().find(|line| line.shows == Shows::New);
+                if let Some(new) = new {
+                    self.go_to_line(&new.key);
+                }
+            }
+            Goal::FirstUnread => self.go_to_first_unread(),
+        }
+    }
+
+    fn go_to_first_unread(self: &Rc<Self>) {
+        let app = &self.here.context.app;
+        let chat = &self.here.chat;
+        let Some(marker) = app.stores.ui.get().unread_marker(chat) else {
+            return;
+        };
+        let me = app.stores.session.get().self_id().cloned();
+        let jump = app.history.jump_to_first_unread(chat, marker, me);
+        let this = Rc::downgrade(self);
+        let go = async move {
+            if let (Some(id), Some(this)) = (jump.await, this.upgrade()) {
+                this.target.replace(Some((id, false)));
+                this.go_to_target(&this.chat.lines.get());
+            }
+        };
+        app.app().runtime.spawn(go).detach();
+    }
 
     /// Loads the history around the message first, if it is not there.
     fn reveal(self: &Rc<Self>, id: &MessageId) {
-        self.target.replace(Some(id.clone()));
+        self.target.replace(Some((id.clone(), true)));
         if self.go_to_target(&self.chat.lines.get()) {
             return;
         }
@@ -258,7 +432,8 @@ impl Inner {
             let found = jump.await;
             let Some(this) = this.upgrade() else { return };
             // Unless the user went on to another one meanwhile.
-            if !found && this.target.borrow().as_ref() == Some(&id) {
+            let is_latest = this.target.borrow().as_ref().is_some_and(|t| t.0 == id);
+            if !found && is_latest {
                 this.target.take();
                 let message = "The original message isn't available on this device.";
                 this.here.context.app.tell(ToastKind::Info, message);
@@ -268,19 +443,21 @@ impl Inner {
     }
 
     fn go_to_target(self: &Rc<Self>, lines: &[Line]) -> bool {
-        let key = {
+        let (key, stands_out) = {
             let target = self.target.borrow();
-            let Some(target) = &*target else { return false };
+            let Some((target, stands_out)) = &*target else {
+                return false;
+            };
             let line = lines.iter().find(|line| match &line.shows {
                 Shows::Message { id, .. } | Shows::System(id) => id == target,
                 _ => false,
             });
             let Some(line) = line else { return false };
-            RowKey::from(line.key.as_str())
+            (RowKey::from(line.key.as_str()), *stands_out)
         };
         self.target.take();
         self.list.go_to(&key, Align::Center);
-        self.flash.replace(Some(key));
+        self.flash.replace(stands_out.then_some(key));
         self.moved_soon();
         true
     }

@@ -19,6 +19,8 @@ use snowdrop_view::{Line, Opening, Position, Reading, Shows, pages_wanted};
 const END: Position = Position {
     follows: true,
     at_end: true,
+    far: false,
+    divider: None,
 };
 
 struct Chat {
@@ -78,6 +80,7 @@ fn a_chat_is_read_once_its_end_is_on_screen() {
     reading.moved_to(Position {
         follows: true,
         at_end: false,
+        ..END
     });
     assert!(!chat.scrolled_up() && !chat.is_read());
     reading.moved_to(END);

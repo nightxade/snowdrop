@@ -47,6 +47,25 @@ pub struct Position {
     pub follows: bool,
     /// The end of the newest one is on screen.
     pub at_end: bool,
+    /// More than a view away from the end of what is loaded.
+    pub far: bool,
+    /// Where the row is with which the new messages begin, if it is loaded.
+    pub divider: Option<Divider>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Divider {
+    Above,
+    Visible,
+    Below,
+}
+
+/// Whether the user just began to send a message: it is always shown, wherever the reader is.
+pub fn began_to_send(before: &[Line], now: &[Line]) -> bool {
+    let last = now.last();
+    let is_pending =
+        matches!(last.map(|line| &line.shows), Some(Shows::Message { id, .. }) if id.is_pending());
+    is_pending && !before.is_empty() && before.last().map(|b| &b.key) != last.map(|n| &n.key)
 }
 
 /// Marks an open chat as read while its newest message is on screen and the user looks. Dropping
@@ -146,7 +165,9 @@ impl Inner {
     fn now(&self) -> Seen {
         let stores = &self.app.stores;
         let (ui, local) = (stores.ui.get(), stores.local.get());
-        let Position { follows, at_end } = self.position.get();
+        let Position {
+            follows, at_end, ..
+        } = self.position.get();
         // A mark the user made stays until they do something in the chat.
         let is_marked = local
             .conversation(&self.chat)

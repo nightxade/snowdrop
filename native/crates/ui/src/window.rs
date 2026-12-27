@@ -72,7 +72,7 @@ impl Window {
             dates: Rc::new(options.dates),
             open_link: options.open_link.into(),
         };
-        let commands = navigation::register(&context)?;
+        let mut commands = navigation::register(&context)?;
 
         let root = gtk::ApplicationWindow::builder()
             .application(application)
@@ -97,6 +97,7 @@ impl Window {
         let rail = Rail::new(&context);
         let sidebar = Sidebar::new(&context);
         let chat = Rc::new(Chat::new(&context));
+        commands.extend(chat.register(&context)?);
         copy_messages(&root, &chat);
         let panes = gtk::Box::builder().vexpand(true).build();
         panes.hook("pane-area");

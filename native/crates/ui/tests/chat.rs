@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{ROW, demo, demo_with, open, picture, texts};
+use common::{ROW, demo, demo_with, item, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MESSAGE: &str = ".message-row";
@@ -218,4 +218,91 @@ fn what_is_drawn_behind_the_text_stays_behind_it_when_zoomed() {
         assert!(part.x + part.width <= text.x + text.width + 1.0);
     }
     picture(&mut app, "zoomed.png");
+}
+
+#[test]
+fn the_way_to_the_latest_shows_far_from_it() {
+    const PILL: &str = ".sd-jump-to-present";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    picture(&mut app, "nothing-open.png");
+    open(&mut app, "Lucía Fenwick");
+    app.wait_until(MESSAGE, |rows| rows.len() > 5);
+    assert!(app.find(PILL).unwrap().is_empty());
+    app.hover(".sd-message-pane").unwrap();
+    display.scroll(-20).unwrap();
+    app.wait_for(PILL);
+    picture(&mut app, "latest.png");
+    app.click(PILL).unwrap();
+    app.wait_until(PILL, <[Node]>::is_empty);
+    app.wait_until(".sd-message-body .words", |labels| {
+        texts(labels).contains(&"no rush at all")
+    });
+}
+
+#[test]
+fn a_chat_begins_with_who_it_is_with() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    app.wait_until(MESSAGE, |rows| rows.len() > 5);
+    app.hover(".sd-message-pane").unwrap();
+    for _ in 0..200 {
+        display.scroll(-10).unwrap();
+        if !app.find(".sd-conversation-intro").unwrap().is_empty() {
+            break;
+        }
+    }
+    let title = app.wait_for(".intro-title");
+    assert_eq!(title.text.as_deref(), Some("Lucía Fenwick"));
+    picture(&mut app, "intro.png");
+}
+
+#[test]
+fn the_news_above_can_be_gone_to() {
+    const BAR: &str = ".sd-new-messages-bar";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["behind"]);
+    open(&mut app, "Lucía Fenwick");
+    app.wait_for(".sd-new-divider");
+    assert!(app.find(BAR).unwrap().is_empty());
+    // Past where they begin.
+    app.hover(".sd-message-pane").unwrap();
+    display.scroll(6).unwrap();
+    let bar = app.wait_for(BAR);
+    picture(&mut app, "news.png");
+    app.click(".bar-jump").unwrap();
+    app.wait_until(BAR, <[Node]>::is_empty);
+    let divider = app.wait_for(".sd-new-divider");
+    assert!(divider.y > bar.y && divider.y < 200.0, "{divider:?}");
+    // By key to the end.
+    app.click(".sd-message-pane").unwrap();
+    display.key(Key::PAGE_DOWN, Modifiers::SHIFT).unwrap();
+    app.wait_until(".sd-new-divider", <[Node]>::is_empty);
+}
+
+#[test]
+fn a_chat_marked_as_unread_stays_so_until_something_is_done_in_it() {
+    const MARKED: &str = ".sd-conversation-row.data-selected.data-unread";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Lucía Fenwick");
+    app.wait_until(MESSAGE, |rows| rows.len() > 5);
+    let mark = |app: &mut App<'_>| {
+        app.wait_until(MARKED, <[Node]>::is_empty);
+        let row = app.wait_for(".sd-conversation-row.data-selected");
+        app.click_on(&row, Button::Right).unwrap();
+        let unread = item(app, "Mark as unread");
+        app.click_on(&unread, Button::Left).unwrap();
+        app.wait_for(MARKED);
+    };
+    mark(&mut app);
+    // To go over it is nothing.
+    app.hover(".sd-message-pane").unwrap();
+    app.wait_for(MARKED);
+    display.scroll(-1).unwrap();
+    app.wait_until(MARKED, <[Node]>::is_empty);
+    mark(&mut app);
+    app.click(".sd-message-pane").unwrap();
+    app.wait_until(MARKED, <[Node]>::is_empty);
 }

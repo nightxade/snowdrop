@@ -47,6 +47,7 @@ const NAMES = [
   'search',
   'settings',
   'shield-alert',
+  'shield-check',
   'sparkles',
   'square-pen',
   'sticker',

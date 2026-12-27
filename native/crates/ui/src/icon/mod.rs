@@ -71,6 +71,7 @@ icons! {
     Search = SEARCH,
     Settings = SETTINGS,
     ShieldAlert = SHIELD_ALERT,
+    ShieldCheck = SHIELD_CHECK,
     Sparkles = SPARKLES,
     SquarePen = SQUARE_PEN,
     Sticker = STICKER,

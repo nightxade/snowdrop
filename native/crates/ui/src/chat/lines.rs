@@ -11,10 +11,12 @@ use snowdrop_view::{OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
 
 use super::Here;
 use super::message::Message;
+use super::start::Top;
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
 
 pub enum Row {
+    Top(Top),
     Day(gtk::Box, gtk::Label),
     New(gtk::Box),
     System(System),
@@ -54,6 +56,7 @@ impl Row {
 
     pub fn root(&self) -> gtk::Widget {
         match self {
+            Self::Top(top) => top.root.clone().upcast(),
             Self::Day(root, _) | Self::New(root) => root.clone().upcast(),
             Self::System(row) => row.root.clone().upcast(),
             Self::Message(row) => row.root.clone().upcast(),
