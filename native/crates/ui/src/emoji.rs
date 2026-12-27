@@ -16,9 +16,6 @@ use crate::style::Mark;
 const COLUMNS: usize = 9;
 /// Of all of it at 100%, in px, where the window has the room.
 const SIZE: (f64, f64) = (352.0, 380.0);
-/// What it leaves of the window's width, and how much of the height it takes at most.
-const BESIDE: f64 = 24.0;
-const TALLEST: f64 = 0.6;
 
 /// Opens the picker at `from`. It closes with the first pick; `closed` is called whenever it does,
 /// before `picked`.
@@ -30,12 +27,7 @@ pub fn open(
     closed: impl FnOnce() + 'static,
 ) -> Option<gtk::Popover> {
     let window = from.root().and_downcast::<gtk::Window>()?;
-    let popover = gtk::Popover::builder()
-        .css_classes(["emoji-picker"])
-        .accessible_role(gtk::AccessibleRole::Dialog)
-        .has_arrow(false)
-        .build();
-    name(&popover, "Emoji picker");
+    let popover = popover::picker(context, from, "Emoji picker", "emoji-picker", SIZE)?;
     let closing = popover.downgrade();
     let panel = Panel::new(&window, move |emoji| {
         if let Some(popover) = closing.upgrade() {
@@ -43,14 +35,6 @@ pub fn open(
         }
         picked(emoji);
     });
-    let scale = context.scale();
-    let (width, height) = (f64::from(window.width()), f64::from(window.height()));
-    #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
-    let px = |at: f64| at.round() as i32;
-    panel.root.set_size_request(
-        px((SIZE.0 * scale).min(width - BESIDE * scale)),
-        px((SIZE.1 * scale).min(height * TALLEST)),
-    );
     popover.set_child(Some(&panel.root));
     let search = panel.search.clone();
     let is_open = popover::open(&popover, context, from, at, move || {

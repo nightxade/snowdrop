@@ -15,12 +15,14 @@ use serde_json::{Value, json};
 use snowdrop_app::Snowdrop;
 use snowdrop_core::backend::{Feature, Media, PackSticker, StickerPack};
 use snowdrop_core::error::{Error, ErrorKind};
+use snowdrop_core::stores::local::RecentSticker;
 use snowdrop_core::testing::{FakeBackend, TestRuntime};
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, StickerContent};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message};
+use snowdrop_view::compose::{Packs, Step, StickerPicker, StickerShelf, StickerTab};
 use snowdrop_view::dialog::{Pack, PackDialog};
 use snowdrop_view::{Files, MessageRow, OpenChat, Sticker, StickerState};
 
@@ -251,7 +253,7 @@ fn a_pack_says_what_the_typescript_one_does() {
             None => held.push(here.backend.sticker_pack.held()),
             known => here.backend.sticker_pack.once(Ok(known)),
         }
-        let dialog = PackDialog::new(&here.app, &turtle());
+        let dialog = PackDialog::new(&here.app, &turtle(), &StickerShelf::default());
         here.time.settle();
         let answer = match input.install.as_str() {
             "busy" => Some(here.backend.install_sticker_pack.held()),
@@ -285,7 +287,7 @@ fn a_pack_says_what_the_typescript_one_does() {
 fn a_pack_that_did_not_load_is_asked_for_again_and_installed_once() {
     let mut here = Here::with([Feature::Stickers, Feature::StickerPackInstall]);
     here.backend.sticker_pack.once(Err(down()));
-    let dialog = PackDialog::new(&here.app, &turtle());
+    let dialog = PackDialog::new(&here.app, &turtle(), &StickerShelf::default());
     here.asked();
     here.backend.sticker_pack.once(Ok(Some(pack(Known {
         title: "Turtles".to_owned(),
@@ -346,4 +348,120 @@ fn a_link_has_the_card_the_typescript_gives_it() {
         });
         assert_eq!(json!(seen), output);
     }
+}
+
+// The picker
+
+fn shelf_pack(id: &str, title: &str, stickers: u32) -> StickerPack {
+    let known = Known {
+        title: title.to_owned(),
+        author: String::new(),
+        stickers,
+        installed: true,
+    };
+    StickerPack {
+        id: id.to_owned(),
+        ..pack(known)
+    }
+}
+
+fn sent(here: &Here, pack_id: &str, sticker_id: u64) {
+    let sticker = RecentSticker {
+        pack_id: pack_id.to_owned(),
+        sticker_id,
+        emoji: None,
+    };
+    let local = &here.app.stores.local;
+    local.update(|local| local.note_sticker_sent(sticker));
+}
+
+fn ids(picker: &StickerPicker) -> Vec<(String, u32)> {
+    let cells = picker.cells().into_iter();
+    cells
+        .map(|cell| (cell.sticker.pack_id, cell.sticker.sticker_id))
+        .collect()
+}
+
+#[test]
+fn the_picker_shows_what_was_sent_last_and_else_the_first_pack() {
+    let mut here = Here::with([]);
+    let packs = vec![shelf_pack("a", "Moods", 6), shelf_pack("b", "", 2)];
+    here.backend.sticker_packs.always(Ok(packs));
+    let shelf = StickerShelf::default();
+    let picker = StickerPicker::new(&here.app, &shelf);
+    assert_eq!(*picker.packs.get(), Packs::Loading);
+    here.time.settle();
+    let tabs = picker.tabs();
+    assert_eq!(picker.tab(), tabs[1]);
+    let titles: Vec<_> = tabs.iter().map(|tab| picker.title(tab)).collect();
+    assert_eq!(titles, ["Recent", "Moods", "Sticker pack"]);
+    // One whose pack is gone is not offered.
+    sent(&here, "gone", 1);
+    sent(&here, "a", 3);
+    sent(&here, "b", 1);
+    // It is there at once now.
+    let picker = StickerPicker::new(&here.app, &shelf);
+    assert_eq!(picker.tab(), StickerTab::Recent);
+    assert_eq!(ids(&picker), [("b".to_owned(), 1), ("a".to_owned(), 3)]);
+    here.time.settle();
+    shelf.forget();
+    let picker = StickerPicker::new(&here.app, &shelf);
+    assert_eq!(*picker.packs.get(), Packs::Loading);
+}
+
+#[test]
+fn packs_that_cannot_be_listed_can_be_asked_for_again() {
+    let mut here = Here::with([]);
+    here.backend.sticker_packs.once(Err(down()));
+    let shelf = StickerShelf::default();
+    let picker = StickerPicker::new(&here.app, &shelf);
+    here.time.settle();
+    assert_eq!(*picker.packs.get(), Packs::Failed);
+    let packs = vec![shelf_pack("a", "Moods", 6)];
+    here.backend.sticker_packs.once(Ok(packs));
+    picker.retry();
+    assert_eq!(*picker.packs.get(), Packs::Loading);
+    here.time.settle();
+    assert_eq!(picker.cells().len(), 6);
+    // What is there stays when it fails later.
+    here.backend.sticker_packs.once(Err(down()));
+    let picker = StickerPicker::new(&here.app, &shelf);
+    here.time.settle();
+    assert_eq!(picker.cells().len(), 6);
+}
+
+#[test]
+fn the_keys_go_from_sticker_to_sticker_and_from_pack_to_pack() {
+    let mut here = Here::with([]);
+    let packs = vec![
+        shelf_pack("a", "A", 6),
+        shelf_pack("b", "B", 3),
+        shelf_pack("c", "C", 9),
+    ];
+    here.backend.sticker_packs.always(Ok(packs));
+    let picker = StickerPicker::new(&here.app, &StickerShelf::default());
+    here.time.settle();
+    let goes = |step, to| {
+        picker.go(step);
+        assert_eq!(picker.at(), to, "{step:?}");
+    };
+    goes(Step::Left, 0);
+    goes(Step::Up, 0);
+    goes(Step::Right, 1);
+    goes(Step::Down, 5);
+    goes(Step::Down, 5);
+    goes(Step::Up, 1);
+    goes(Step::Down, 5);
+    // There is no such place in the next one.
+    assert!(picker.turn(true));
+    assert_eq!((picker.title(&picker.tab()), picker.at()), ("B".into(), 0));
+    goes(Step::Last, 2);
+    assert!(picker.turn(true));
+    assert_eq!((picker.title(&picker.tab()), picker.at()), ("C".into(), 2));
+    assert!(!picker.turn(true));
+    assert!(picker.go_to_tab(Step::First));
+    assert_eq!(picker.tab(), StickerTab::Recent);
+    assert!(picker.cells().is_empty() && !picker.turn(false));
+    assert!(picker.go_to_tab(Step::Last) && !picker.go_to_tab(Step::Up));
+    assert_eq!(picker.title(&picker.tab()), "C");
 }

@@ -136,6 +136,11 @@
   border-color: var(--snowdrop-accent);
 }
 
+/* The field around it shows it. */
+.input:focus-visible {
+  outline: none;
+}
+
 .field .icon-16 {
   color: var(--snowdrop-text-faint);
 }
@@ -443,12 +448,12 @@
   background: var(--snowdrop-bg-sidebar);
 }
 
-.pack-thumb .icon-22 {
+.sticker-thumb .icon-22 {
   color: var(--snowdrop-text-faint);
   opacity: 0.5;
 }
 
-.pack-emoji {
+.sticker-emoji {
   font-size: var(--snowdrop-font-size-emoji);
 }
 
@@ -515,4 +520,81 @@
     opacity: 0;
     transform: translateY(8px) scale(0.98);
   }
+}
+
+/* What is said below a line to type in. */
+.hint {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.hint[data-error] {
+  color: var(--snowdrop-danger);
+}
+
+.field[data-invalid] {
+  border-color: var(--snowdrop-danger);
+}
+
+.switch-row {
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.switch-row .line {
+  gap: var(--snowdrop-space-5);
+}
+
+.switch-label {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.switch {
+  min-width: 40px;
+  min-height: 24px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-selected);
+  transition: background-color var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
+.switch-thumb {
+  min-width: 18px;
+  min-height: 18px;
+  margin-left: 3px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-text-on-avatar);
+  transition: margin-left var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
+.switch-row[data-checked] .switch {
+  background: var(--snowdrop-accent);
+}
+
+.switch-row[data-checked] .switch-thumb {
+  margin-left: 19px;
+}
+
+/* A poll that is written. */
+.poll-form {
+  gap: var(--snowdrop-space-6);
+}
+
+.poll-options {
+  gap: var(--snowdrop-space-3);
+}
+
+.poll-option {
+  gap: var(--snowdrop-space-2);
+}
+
+.poll-remove {
+  min-width: 32px;
+  min-height: 32px;
+  margin-top: var(--snowdrop-space-2);
+}
+
+.poll-error {
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
 }

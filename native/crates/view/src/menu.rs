@@ -84,6 +84,7 @@ pub enum Choice {
     PickReaction(MessageId),
     /// Has the user choose files for the message they write.
     PickFiles,
+    WritePoll,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +96,7 @@ pub enum Glyph {
     Ban,
     Bell,
     BellOff,
+    ChartBar,
     Check,
     ChevronsDownUp,
     ChevronsUpDown,
@@ -182,9 +184,17 @@ fn submenu(label: &'static str, icon: Glyph, entries: Vec<Entry>) -> Submenu {
 }
 
 /// Everything that goes with a message and isn't its text.
-pub fn composer_menu() -> Vec<Entry> {
+pub fn composer_menu(app: &Snowdrop, chat: &ConversationId) -> Vec<Entry> {
     let upload = Item::new("Upload a file", Choice::PickFiles).icon(Glyph::FileUp);
-    vec![upload.into()]
+    let conversations = app.stores.conversations.get();
+    let kind = conversations.get(chat).map(|chat| chat.kind);
+    // In groups only, as in Signal's own app.
+    let has_polls = kind == Some(ConversationKind::Group) && app.app().can(Feature::Polls);
+    let poll = Item::new("Poll", Choice::WritePoll).icon(Glyph::ChartBar);
+    std::iter::once(upload)
+        .chain(has_polls.then_some(poll))
+        .map(Entry::from)
+        .collect()
 }
 
 /// Empty for a chat that is not known (any more).

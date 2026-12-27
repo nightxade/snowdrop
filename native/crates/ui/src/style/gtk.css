@@ -16,7 +16,7 @@ popover.menu > contents {
   animation: menu-in var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
-popover.emoji-picker > contents,
+popover.picker > contents,
 popover.suggestions > contents {
   border-radius: var(--snowdrop-radius-md);
   background: var(--snowdrop-bg-floating);
@@ -108,6 +108,7 @@ text > placeholder {
 
 /* The look has its own marks for these. */
 .check-row > check,
+.switch-row > check,
 .poll-choice > check,
 .hue-choice > radio {
   -gtk-icon-size: 0;

@@ -201,3 +201,85 @@
   color: var(--snowdrop-text-faint);
   font-size: var(--snowdrop-font-size-ui);
 }
+
+/* The picker of stickers. */
+
+.sticker-header {
+  min-height: calc(44px - var(--snowdrop-space-4) - var(--snowdrop-space-2));
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-4) var(--snowdrop-space-2);
+  gap: var(--snowdrop-space-3);
+}
+
+.sticker-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.sticker-author {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.sticker-preview {
+  min-width: 1.5em;
+  font-size: var(--snowdrop-font-size-emoji-sm);
+}
+
+.sticker-grid {
+  padding: 0 var(--snowdrop-space-3) var(--snowdrop-space-3);
+  gap: var(--snowdrop-space-2);
+}
+
+.sticker-cell {
+  padding: var(--snowdrop-space-2);
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.sticker-cell:hover,
+.sticker-cell:focus-visible {
+  background: var(--snowdrop-bg-active);
+}
+
+.sticker-cell:focus-visible,
+.sticker-tab:focus-visible {
+  outline: 2px solid var(--snowdrop-focus-ring);
+  outline-offset: -2px;
+}
+
+.sticker-status {
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-4);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.sticker-strip {
+  border-top: 1px solid var(--snowdrop-border);
+  border-radius: 0 0 var(--snowdrop-radius-md) var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.sticker-tabs {
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-3);
+  gap: var(--snowdrop-space-1);
+}
+
+.sticker-tab {
+  min-width: 26px;
+  min-height: 24px;
+  padding: 5px;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+}
+
+.sticker-tab:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+/* The one on show also carries a line, so that it does not rely on the fill alone. */
+.sticker-tab[data-selected] {
+  border-bottom-color: var(--snowdrop-accent);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+}

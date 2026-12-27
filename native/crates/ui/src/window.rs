@@ -12,7 +12,7 @@ use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
-use snowdrop_view::compose::Staging;
+use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::{Files, Overview, Voices};
 
 use crate::chat::{Chat, Handle};
@@ -92,6 +92,8 @@ impl Window {
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
             files,
             staging: Staging::new(app),
+            polls: PollDrafts::default(),
+            shelf: StickerShelf::default(),
             choose_files: options.choose_files.into(),
             downloads: options.downloads.into(),
             sound: options.sound,

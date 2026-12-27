@@ -9,6 +9,8 @@ use snowdrop_core::backend::{Feature, StickerPack};
 use snowdrop_core::{Store, Task};
 use snowdrop_domain::message::StickerContent;
 
+use crate::compose::StickerShelf;
+
 /// What is known of the pack.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub enum Pack {
@@ -52,6 +54,7 @@ pub struct PackDialog {
     pub view: Store<PackView>,
     app: Rc<Snowdrop>,
     sticker: StickerContent,
+    shelf: StickerShelf,
     loading: RefCell<Option<Task>>,
 }
 
@@ -128,7 +131,7 @@ impl PackView {
 }
 
 impl PackDialog {
-    pub fn new(app: &Rc<Snowdrop>, sticker: &StickerContent) -> Self {
+    pub fn new(app: &Rc<Snowdrop>, sticker: &StickerContent, shelf: &StickerShelf) -> Self {
         let this = Self {
             view: Store::new(PackView {
                 pack: Pack::Loading,
@@ -137,6 +140,7 @@ impl PackDialog {
             }),
             app: Rc::clone(app),
             sticker: sticker.clone(),
+            shelf: shelf.clone(),
             loading: RefCell::default(),
         };
         this.load();
@@ -170,11 +174,14 @@ impl PackDialog {
         }
         self.view.update(|view| view.install = Install::Going);
         let (app, view) = (Rc::clone(&self.app), self.view.clone());
-        let sticker = self.sticker.clone();
+        let (sticker, listed) = (self.sticker.clone(), self.shelf.clone());
         let work = async move {
             let installed = app.app().backend.install_sticker_pack(&sticker).await;
             let install = match installed {
-                Ok(()) => Install::Done,
+                Ok(()) => {
+                    listed.forget();
+                    Install::Done
+                }
                 Err(error) => {
                     log::warn!("a sticker pack can't be installed: {:?}", error.kind);
                     Install::Failed

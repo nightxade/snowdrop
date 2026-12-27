@@ -10,6 +10,7 @@ pub(super) const AT_SIGN: &str =
 pub(super) const BAN: &str = "M2 12a10 10 0 0 1 20 0a10 10 0 0 1 -20 0zM4.929 4.929 19.07 19.071";
 pub(super) const BELL: &str = "M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326";
 pub(super) const BELL_OFF: &str = "M10.268 21a2 2 0 0 0 3.464 0M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742M2 2l20 20M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05";
+pub(super) const CHART_BAR: &str = "M3 3v16a2 2 0 0 0 2 2h16M7 16h8M7 11h12M7 6h3";
 pub(super) const CHECK: &str = "M20 6 9 17l-5-5";
 pub(super) const CHECK_CHECK: &str = "M18 6 7 17l-5-5M22 10l-7.5 7.5L13 16";
 pub(super) const CHEVRON_DOWN: &str = "M6 9l6 6 6-6";

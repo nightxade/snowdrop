@@ -192,6 +192,127 @@ impl Tick {
     }
 }
 
+/// A line to type in, with room for a word about it below.
+pub struct Line {
+    pub root: gtk::Box,
+    pub field: gtk::Box,
+    pub text: gtk::Text,
+    hint: gtk::Label,
+    /// It is being drawn: that is not the user.
+    drawing: Rc<Cell<bool>>,
+}
+
+impl Line {
+    pub fn new(label: &str, example: &str) -> Self {
+        let text = gtk::Text::builder()
+            .css_classes(["input"])
+            .placeholder_text(example)
+            .hexpand(true)
+            .build();
+        name(&text, label);
+        let field = field(&[text.upcast_ref()], "");
+        let hint = gtk::Label::builder()
+            .css_classes(["hint"])
+            .xalign(0.0)
+            .visible(false)
+            .build();
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["labelled"])
+            .build();
+        root.append(&field);
+        root.append(&hint);
+        Self {
+            root,
+            field,
+            text,
+            hint,
+            drawing: Rc::default(),
+        }
+    }
+
+    pub fn on_change(&self, changed: impl Fn(&str) + 'static) {
+        let drawing = Rc::clone(&self.drawing);
+        self.text.connect_text_notify(move |text| {
+            if !drawing.get() {
+                changed(&text.text());
+            }
+        });
+    }
+
+    /// Shows `now`, which is what was typed or what is left of it.
+    pub fn set_text(&self, now: &str) {
+        if self.text.text() == now {
+            return;
+        }
+        let (text, now) = (self.text.clone(), now.to_owned());
+        let drawing = Rc::clone(&self.drawing);
+        let set = move || {
+            let at = text.position();
+            drawing.set(true);
+            text.set_text(&now);
+            drawing.set(false);
+            text.set_position(at);
+        };
+        if self.text.is_focus() {
+            // Not while GTK is still at what was typed.
+            glib::idle_add_local_once(set);
+        } else {
+            set();
+        }
+    }
+
+    pub fn say(&self, hint: Option<&str>, is_error: bool) {
+        self.hint.set_text(hint.unwrap_or_default());
+        self.hint.set_visible(hint.is_some());
+        self.hint.mark("error", is_error);
+        self.field.mark("invalid", is_error);
+    }
+}
+
+/// Something that is on or off, with its name before it. All of the row is the switch.
+pub struct Switch {
+    pub root: gtk::CheckButton,
+}
+
+impl Switch {
+    pub fn new(label: &str, on: bool) -> Self {
+        let thumb = gtk::Box::builder()
+            .css_classes(["switch-thumb"])
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Center)
+            .build();
+        let track = gtk::Box::builder()
+            .css_classes(["switch"])
+            .hexpand(false)
+            .valign(gtk::Align::Center)
+            .build();
+        track.append(&thumb);
+        let text = gtk::Label::builder()
+            .css_classes(["switch-label"])
+            .label(label)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        let root = gtk::CheckButton::builder()
+            .child(&crate::parts::row(&[text.upcast_ref(), track.upcast_ref()]))
+            .css_classes(["switch-row"])
+            .accessible_role(gtk::AccessibleRole::Switch)
+            .active(on)
+            .build();
+        name(&root, label);
+        root.mark("checked", on);
+        Self { root }
+    }
+
+    pub fn on_change(&self, changed: impl Fn(bool) + 'static) {
+        self.root.connect_toggled(move |root| {
+            root.mark("checked", root.is_active());
+            changed(root.is_active());
+        });
+    }
+}
+
 /// The colours of the palette. `none` offers to have no colour, too.
 pub fn hue_picker(
     current: Option<Hue>,

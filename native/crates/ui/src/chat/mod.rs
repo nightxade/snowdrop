@@ -38,13 +38,14 @@ use snowdrop_domain::{ConversationId, MessageId};
 use crate::context::Context;
 use crate::style::Mark;
 use empty::Empty;
+pub use foot::Composer;
 use foot::{Below, Foot};
 use now_playing::NowPlaying;
 use pane::Pane;
 
 /// What every row of a chat works with.
 #[derive(Clone)]
-struct Here {
+pub struct Here {
     context: Context,
     chat: ConversationId,
     rows: Rc<dyn Rows>,

@@ -1,19 +1,16 @@
 //! The pack a sticker is from, which the user can install here.
 
-use std::cell::{Cell, RefCell};
-use std::ops::Range;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::accessible::State;
-use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
-use snowdrop_core::backend::{Media, PackSticker, StickerPack};
-use snowdrop_domain::message::StickerContent;
+use snowdrop_core::backend::StickerPack;
 use snowdrop_domain::{ConversationId, MessageId};
-use snowdrop_pictures::Room;
+use snowdrop_view::compose::StickerCell;
 use snowdrop_view::dialog::{Pack, PackDialog, PackView};
-use snowdrop_view::{Sticker, StickerPicture, StickerState, sticker_label};
+use snowdrop_view::sticker_label;
 
 use super::details::says;
 use crate::context::Context;
@@ -21,17 +18,14 @@ use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size};
 use crate::parts::{empty_state, name};
-use crate::picture::{Picture, SPARE};
-use crate::plan::{Plan, Planned};
 use crate::style::Mark;
+use crate::thumbs::{Thumb, wake_near};
 
 const COLUMNS: i32 = 4;
 /// The most a cell of the grid can be wide, in px of the design. It is as high as it is wide.
 const CELL: u32 = 100;
 /// The one that stands for the pack.
 const COVER: u32 = 56;
-/// How far out of view the pictures are fetched already.
-const NEAR: f64 = 96.0;
 
 pub struct PackDetails {
     context: Context,
@@ -52,21 +46,6 @@ struct Grid {
     _thumbs: Rc<[Thumb]>,
 }
 
-/// One sticker of the pack, in a place that does not change its size.
-struct Thumb(Rc<Inner>);
-
-struct Inner {
-    root: gtk::Box,
-    context: Context,
-    sticker: Sticker,
-    image: Option<Media>,
-    side: u32,
-    picture: Picture,
-    source: RefCell<Option<StickerPicture>>,
-    /// It was near enough to be seen.
-    awake: Cell<bool>,
-}
-
 impl PackDetails {
     pub fn new(context: &Context, chat: &ConversationId, message: &MessageId) -> Option<Rc<Self>> {
         let sticker = context.app.message(chat, message)?.sticker.clone()?;
@@ -85,7 +64,7 @@ impl PackDetails {
             chat: chat.clone(),
             message: message.clone(),
             frame,
-            pack: PackDialog::new(&context.app, &sticker),
+            pack: PackDialog::new(&context.app, &sticker, &context.shelf),
             status,
             install,
             drawn: RefCell::default(),
@@ -207,14 +186,14 @@ impl Grid {
         pack: &StickerPack,
         count: Option<String>,
     ) -> Self {
-        let thumb = |sticker: &PackSticker, side| Thumb::new(context, chat, pack, sticker, side);
-        let cover = thumb(&pack.cover, COVER);
-        cover.0.wake();
+        let thumb = |cell, side| Thumb::new(context, chat, cell, side);
+        let cover = thumb(StickerCell::of(pack, &pack.cover), COVER);
+        cover.wake();
         let count = says("pack-count", &count.unwrap_or_default());
         count.set_valign(gtk::Align::Center);
         count.set_wrap(false);
         let summary = gtk::Box::builder().css_classes(["pack-summary"]).build();
-        summary.append(&cover.0.root);
+        summary.append(cover.root());
         summary.append(&count);
 
         let grid = gtk::Grid::builder()
@@ -222,9 +201,12 @@ impl Grid {
             .column_homogeneous(true)
             .accessible_role(gtk::AccessibleRole::List)
             .build();
-        let thumbs: Vec<_> = pack.stickers.iter().map(|s| thumb(s, CELL)).collect();
+        let cells = pack.stickers.iter();
+        let thumbs: Vec<_> = cells
+            .map(|s| thumb(StickerCell::of(pack, s), CELL))
+            .collect();
         for (at, (thumb, sticker)) in (0..).zip(thumbs.iter().zip(&pack.stickers)) {
-            let cell = &thumb.0.root;
+            let cell = thumb.root();
             cell.set_halign(gtk::Align::Fill);
             cell.add_css_class("pack-cell");
             cell.set_accessible_role(gtk::AccessibleRole::ListItem);
@@ -239,24 +221,7 @@ impl Grid {
             .build();
         name(&place, "Stickers in this pack");
         let thumbs: Rc<[Thumb]> = thumbs.into();
-        let wake = || {
-            let (thumbs, near) = (Rc::downgrade(&thumbs), NEAR * context.scale());
-            let grid = grid.downgrade();
-            move |at: &gtk::Adjustment| {
-                let (thumbs, grid, at) = (thumbs.clone(), grid.clone(), at.clone());
-                // Once everything has its place.
-                glib::idle_add_local_once(move || {
-                    if let (Some(thumbs), Some(grid)) = (thumbs.upgrade(), grid.upgrade()) {
-                        let seen = at.value() - near..at.value() + at.page_size() + near;
-                        wake_those_in(&thumbs, &grid, &seen);
-                    }
-                });
-            }
-        };
-        let at = place.vadjustment();
-        at.connect_value_changed(wake());
-        at.connect_changed(wake());
-
+        wake_near(&place, &grid, &thumbs, context.scale());
         let root = super::details::column("pack-body");
         root.append(&summary);
         root.append(&place);
@@ -264,110 +229,6 @@ impl Grid {
             root,
             _cover: cover,
             _thumbs: thumbs,
-        }
-    }
-}
-
-/// Fetches the pictures that are in `seen`, from the top of the grid.
-fn wake_those_in(thumbs: &[Thumb], grid: &gtk::Grid, seen: &Range<f64>) {
-    for thumb in thumbs.iter().filter(|thumb| !thumb.0.awake.get()) {
-        let place = thumb.0.root.compute_bounds(grid);
-        let is_near = place.is_some_and(|place| {
-            let (top, high) = (f64::from(place.y()), f64::from(place.height()));
-            high > 0.0 && top < seen.end && top + high > seen.start
-        });
-        if is_near {
-            thumb.0.wake();
-        }
-    }
-}
-
-impl Thumb {
-    fn new(
-        context: &Context,
-        chat: &ConversationId,
-        pack: &StickerPack,
-        sticker: &PackSticker,
-        side: u32,
-    ) -> Self {
-        let (root, plan) = Planned::parent("pack-thumb");
-        plan.set_plan(Plan::Alone(side, side), context.scale());
-        let inner = Rc::new(Inner {
-            root,
-            context: context.clone(),
-            sticker: Sticker {
-                chat: chat.clone(),
-                content: StickerContent {
-                    pack_id: pack.id.clone(),
-                    sticker_id: sticker.id,
-                    emoji: Some(sticker.emoji.clone()),
-                    url: None,
-                    backup_attachment: None,
-                },
-                held: false,
-            },
-            image: sticker.image.clone(),
-            side,
-            picture: Picture::new(gtk::ContentFit::ScaleDown),
-            source: RefCell::default(),
-            awake: Cell::default(),
-        });
-        inner.put(&Icon::new(Shape::Sticker, 22));
-        Self(inner)
-    }
-}
-
-impl Inner {
-    fn put(&self, part: &impl IsA<gtk::Widget>) {
-        while let Some(before) = self.root.first_child() {
-            self.root.remove(&before);
-        }
-        self.root.append(part);
-    }
-
-    fn wake(self: &Rc<Self>) {
-        self.awake.set(true);
-        if let Some(image) = &self.image {
-            self.show(image.clone());
-            return;
-        }
-        let this = Rc::downgrade(self);
-        let source = self.context.files.sticker(&self.sticker, move || {
-            if let Some(this) = this.upgrade() {
-                let state = this.source.borrow().as_ref().map(StickerPicture::state);
-                match state {
-                    Some(StickerState::Ready(media)) => this.show(media),
-                    Some(StickerState::Missing) => this.fall_back(),
-                    _ => {}
-                }
-            }
-        });
-        self.source.replace(Some(source));
-    }
-
-    fn show(self: &Rc<Self>, media: Media) {
-        let this = Rc::downgrade(self);
-        let screen = u32::try_from(self.root.scale_factor()).unwrap_or(1) * SPARE;
-        let room = Room::Within(self.side * screen, self.side * screen);
-        self.picture.show(media, room, move |size| {
-            if let Some(this) = this.upgrade() {
-                match size {
-                    Some(_) => this.put(&this.picture.root),
-                    None => this.fall_back(),
-                }
-            }
-        });
-    }
-
-    fn fall_back(&self) {
-        if let Some(emoji) = self.sticker.emoji() {
-            let emoji = gtk::Label::builder()
-                .css_classes(["pack-emoji"])
-                .label(emoji)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build();
-            self.put(&emoji);
         }
     }
 }

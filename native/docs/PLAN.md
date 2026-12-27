@@ -75,7 +75,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       `crates/ui/src/chat/foot`).
       Files are chosen, pasted or dropped, and wait above the text.
       Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
-      Missing: sending stickers, polls and voice notes, a video over the whole screen, pictures of custom emoji, forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
+      Stickers and polls are sent from the composer.
+      Missing: sending voice notes, a video over the whole screen, pictures of custom emoji, forwarding, the card of a mentioned person, the header, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: media, settings, search, groups, onboarding, Vim mode, TUI layout.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the

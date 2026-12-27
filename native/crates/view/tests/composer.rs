@@ -12,13 +12,14 @@ use serde_json::json;
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
-use snowdrop_core::backend::{FileData, OutgoingFile};
+use snowdrop_core::backend::{Feature, FileData, OutgoingFile, OutgoingPoll};
 use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeBackend, TestRuntime};
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::ids::Millis;
+use snowdrop_domain::message::StickerContent;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::Foot;
 use snowdrop_view::compose::{Composer, Edit, Escaped, Picked, Staging, Suggestion};
@@ -527,4 +528,80 @@ fn a_deleted_chat_takes_its_files_along() {
     let other = Conversation::group(ConversationId::group("g2"), "Other", Vec::new());
     stores.conversations.update(|c| c.upsert(other));
     assert_eq!(names(&here), Vec::<String>::new());
+}
+
+// Stickers and polls
+
+fn turtle() -> StickerContent {
+    StickerContent {
+        pack_id: "ab12".to_owned(),
+        sticker_id: 7,
+        emoji: Some("🐢".to_owned()),
+        url: None,
+        backup_attachment: None,
+    }
+}
+
+#[test]
+fn a_sticker_goes_at_once_with_the_answer_and_without_the_draft() {
+    let mut here = Here::new();
+    here.open_window();
+    let theirs = here.wrote("bo", "look", 1000);
+    let composer = here.composer();
+    types(&composer, "half a thou");
+    here.answer(&theirs);
+    composer.send_sticker(turtle());
+    here.time.settle();
+    let shown = here.shown();
+    let sent = shown.iter().find(|m| m.sticker.is_some()).unwrap();
+    assert!(sent.quote.is_some());
+    assert_eq!(here.draft(), "half a thou");
+    assert_eq!(composer.around.get().answers, None);
+    let local = here.app.stores.local.get();
+    assert_eq!(local.recent_stickers()[0].sticker_id, 7);
+}
+
+#[test]
+fn a_sticker_that_did_not_go_out_gives_the_answer_back() {
+    let mut here = Here::new();
+    here.open_window();
+    let theirs = here.wrote("bo", "look", 1000);
+    let composer = here.composer();
+    here.answer(&theirs);
+    // The chat can't be sent into any more.
+    here.app.stores.conversations.update(|c| {
+        let mut chat = Conversation::clone(c.get(&here.chat).unwrap());
+        chat.blocked = true;
+        c.upsert(chat);
+    });
+    composer.send_sticker(turtle());
+    here.time.settle();
+    assert!(composer.around.get().answers.is_some());
+    assert!(composer.around.get().error.is_some());
+}
+
+#[test]
+fn a_poll_goes_out_unless_the_connection_has_none() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    types(&composer, "still here");
+    let poll = OutgoingPoll {
+        question: "Where?".to_owned(),
+        options: vec!["Here".to_owned(), "There".to_owned()],
+        allow_multiple: false,
+    };
+    composer.send_poll(poll.clone());
+    here.time.settle();
+    let error = composer.around.get().error.clone();
+    assert_eq!(error.as_deref(), Some("This connection can't send polls."));
+    here.backend
+        .features
+        .set([Feature::Polls].into_iter().collect());
+    composer.send_poll(poll);
+    here.time.settle();
+    assert_eq!(composer.around.get().error, None);
+    let shown = here.shown();
+    assert!(shown.iter().any(|message| message.poll.is_some()));
+    assert_eq!(here.draft(), "still here");
 }

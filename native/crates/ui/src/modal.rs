@@ -19,6 +19,7 @@ use crate::stage::Stage;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Size {
     Small,
+    Medium,
     Large,
 }
 
@@ -26,6 +27,7 @@ impl Size {
     const fn width(self) -> i32 {
         match self {
             Self::Small => 360,
+            Self::Medium => 440,
             Self::Large => 600,
         }
     }

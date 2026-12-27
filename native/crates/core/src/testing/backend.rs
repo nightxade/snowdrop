@@ -100,6 +100,7 @@ pub struct FakeBackend {
     pub sync_delete: Answers<()>,
     pub attachment: Answers<Option<Media>>,
     pub sticker: Answers<Option<Media>>,
+    pub sticker_packs: Answers<Vec<StickerPack>>,
     pub sticker_pack: Answers<Option<StickerPack>>,
     pub install_sticker_pack: Answers<()>,
     pub backfill: Answers<()>,
@@ -163,6 +164,7 @@ impl FakeBackend {
             sync_delete: Answers::default(),
             attachment: Answers::default(),
             sticker: Answers::default(),
+            sticker_packs: Answers::default(),
             sticker_pack: Answers::default(),
             install_sticker_pack: Answers::default(),
             backfill: Answers::default(),
@@ -347,6 +349,11 @@ impl ChatBackend for FakeBackend {
         ));
         let media = self.sticker.get().await?;
         media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn sticker_packs(&self) -> Result<Vec<StickerPack>> {
+        self.note("sticker packs".to_owned());
+        self.sticker_packs.get().await
     }
 
     async fn sticker_pack(&self, sticker: &StickerContent) -> Result<StickerPack> {

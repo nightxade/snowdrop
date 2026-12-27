@@ -16,10 +16,11 @@ use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
 use snowdrop_theme::zoom::effective_zoom;
-use snowdrop_view::compose::Staging;
+use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview, Voices};
 
+use crate::chat::Composer;
 use crate::window::ChooseFiles;
 use crate::{chat, viewer};
 
@@ -38,6 +39,10 @@ pub struct Context {
     pub voices: Voices,
     /// The files that wait to be sent.
     pub staging: Staging,
+    /// The polls that are half written.
+    pub polls: PollDrafts,
+    /// The installed sticker packs, as far as they are known.
+    pub shelf: StickerShelf,
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,
@@ -76,9 +81,10 @@ impl Context {
                 }
             }
             Choice::PickFiles => {
-                if let Some(below) = self.chat.below() {
-                    below.pick_files();
-                }
+                self.on_composer(Composer::pick_files);
+            }
+            Choice::WritePoll => {
+                self.on_composer(Composer::write_poll);
             }
             Choice::PickReaction(message) => {
                 if let Some(rows) = self.chat.rows() {
@@ -86,6 +92,12 @@ impl Context {
                 }
             }
         }
+    }
+
+    /// Does something with the composer of the open chat. Says whether there is one.
+    pub fn on_composer(&self, act: impl Fn(&Composer)) -> bool {
+        let below = self.chat.below();
+        below.is_some_and(|below| below.on_composer(&act))
     }
 
     /// What a px of the design comes to on the screen. The look is scaled by itself; this is for

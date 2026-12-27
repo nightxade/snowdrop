@@ -7,11 +7,15 @@ use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::failures::of_sending;
 use snowdrop_app::messages::OnMessage;
+use snowdrop_core::backend::OutgoingPoll;
+use snowdrop_core::error::{Error, Result};
 use snowdrop_core::services::send::OutgoingDraft;
+use snowdrop_core::stores::local::RecentSticker;
 use snowdrop_core::stores::typing::describe_typers;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::{Emitter, Store, Subscription};
 use snowdrop_domain::ids::ConversationKind;
+use snowdrop_domain::message::StickerContent;
 use snowdrop_domain::text::trim;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
@@ -23,6 +27,8 @@ use super::writing::Writing;
 use crate::look::Look;
 
 const REPLY_GONE: &str = "The message you were replying to is gone. Your reply was cancelled.";
+
+const NO_POLLS: &str = "This connection can't send polls.";
 
 /// What stands around the text.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -229,24 +235,60 @@ impl Composer {
         this.error.update(|error| *error = None);
         this.app.send.set_typing(&this.chat, false);
 
-        let this = Rc::clone(this);
-        let runtime = this.app.app().runtime.clone();
-        let send = async move {
-            this.show_present().await;
-            let sent = this.app.send.send(draft).await;
-            this.went.emit(&());
-            if let Err(error) = &sent {
-                log::warn!("a message can't be sent: {:?}", error.kind);
-                let words = of_sending(error, "Could not send the message");
-                this.error.update(|error| *error = Some(words));
-            }
+        let staging = this.staging.clone();
+        this.deliver(
+            "Could not send the message",
             // A message that failed is in the chat, where it can be sent again.
-            if !matches!(sent, Ok(Some(_))) {
-                this.bring_back(&before, answers);
-                this.staging.put_back(&this.chat, &files);
-            }
+            |app| async move { Ok(app.send.send(draft).await?.is_some()) },
+            move |this| {
+                this.bring_back(&before);
+                this.bring_back_answer(answers);
+                staging.put_back(&this.chat, &files);
+            },
+        );
+    }
+
+    /// Sends a sticker at once. The draft stays as it is; only the answer goes with it.
+    pub fn send_sticker(&self, sticker: StickerContent) {
+        let this = &self.inner;
+        let Ok(answers) = this.take_answer() else {
+            self.say(REPLY_GONE);
+            return;
         };
-        runtime.spawn(send).detach();
+        this.error.update(|error| *error = None);
+        let sent = RecentSticker {
+            pack_id: sticker.pack_id.clone(),
+            sticker_id: sticker.sticker_id.into(),
+            emoji: sticker.emoji.clone(),
+        };
+        let stores = &this.app.stores;
+        stores.local.update(|local| local.note_sticker_sent(sent));
+        let (chat, quote) = (this.chat.clone(), answers.as_deref().map(quote_of));
+        this.deliver(
+            "Could not send the sticker",
+            |app| async move {
+                app.send
+                    .send_sticker(chat, sticker, quote)
+                    .await
+                    .map(|_| true)
+            },
+            |this| this.bring_back_answer(answers),
+        );
+    }
+
+    /// Sends a poll at once. What is written and answered stays.
+    pub fn send_poll(&self, poll: OutgoingPoll) {
+        let this = &self.inner;
+        this.error.update(|error| *error = None);
+        let chat = this.chat.clone();
+        this.deliver(
+            "Could not send the poll",
+            |app| async move {
+                let sent = app.send.send_poll(chat, poll).await?;
+                sent.map(|_| true).ok_or_else(|| Error::refused(NO_POLLS))
+            },
+            |_| {},
+        );
     }
 }
 
@@ -297,6 +339,32 @@ fn watch(inner: &Rc<Inner>, around: &Store<Around>) -> Vec<Subscription> {
 }
 
 impl Inner {
+    /// Sends in the present of the chat. `back` runs if no message came of it.
+    fn deliver<F>(
+        self: &Rc<Self>,
+        fallback: &'static str,
+        begin: impl FnOnce(Rc<Snowdrop>) -> F + 'static,
+        back: impl FnOnce(&Self) + 'static,
+    ) where
+        F: Future<Output = Result<bool>>,
+    {
+        let this = Rc::clone(self);
+        let sending = async move {
+            this.show_present().await;
+            let sent = begin(Rc::clone(&this.app)).await;
+            this.went.emit(&());
+            if let Err(error) = &sent {
+                log::warn!("nothing was sent: {:?}", error.kind);
+                let words = of_sending(error, fallback);
+                this.error.update(|error| *error = Some(words));
+            }
+            if !matches!(sent, Ok(true)) {
+                back(&this);
+            }
+        };
+        self.app.app().runtime.spawn(sending).detach();
+    }
+
     /// There is nothing to send.
     fn is_empty(&self) -> bool {
         self.writing.is_empty() && self.staging.files(&self.chat).is_empty()
@@ -367,7 +435,7 @@ impl Inner {
         self.writing.replace(written);
     }
 
-    fn bring_back(&self, written: &Written, answers: Option<Rc<Message>>) {
+    fn bring_back(&self, written: &Written) {
         let local = &self.app.stores.local;
         let is_free = local.get().draft(&self.chat).is_empty();
         if is_free {
@@ -376,6 +444,9 @@ impl Inner {
                 local.set_draft_mentions(&self.chat, &written.kept());
             });
         }
+    }
+
+    fn bring_back_answer(&self, answers: Option<Rc<Message>>) {
         let ui = &self.app.stores.ui;
         let answers = answers.filter(|_| ui.get().reply(&self.chat).is_none());
         if let Some(message) = answers {
@@ -393,7 +464,7 @@ impl Inner {
     }
 
     /// The answer is this message's from now on. An error if there is nothing left to answer.
-    fn take_answer(&self) -> Result<Option<Rc<Message>>, ()> {
+    fn take_answer(&self) -> std::result::Result<Option<Rc<Message>>, ()> {
         let ui = &self.app.stores.ui;
         let Some(reply) = ui.get().reply(&self.chat).cloned() else {
             return Ok(None);

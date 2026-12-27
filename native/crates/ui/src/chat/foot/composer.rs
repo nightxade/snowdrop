@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
+use snowdrop_core::backend::{Feature, OutgoingPoll};
+use snowdrop_core::stores::ui::Modal;
 use snowdrop_view::compose::{Around, Composer as Model, Escaped};
 use snowdrop_view::menu::composer_menu;
 
@@ -19,6 +22,7 @@ use crate::menu::{self, Menu, Side};
 use crate::parts::{color_class, icon_button, set_expanded};
 use crate::picking::{Pasted, as_file, is_web_page, look_at, pasted};
 use crate::popover::At;
+use crate::stickers;
 use crate::style::Mark;
 
 /// How much of the window's height the text takes before it scrolls.
@@ -44,6 +48,7 @@ struct Inner {
     error: gtk::Label,
     reply: ReplyBar,
     _preview: LinkBar,
+    stickers: gtk::Button,
     emoji: gtk::Button,
     typing: Typing,
 }
@@ -124,12 +129,19 @@ impl Composer {
         let emoji = icon_button(Shape::Smile, "Emoji", "composer-button");
         emoji.set_valign(gtk::Align::End);
         emoji.add_css_class("composer-emoji");
+        let stickers = icon_button(Shape::Sticker, "Stickers", "composer-button");
+        stickers.set_valign(gtk::Align::End);
+        stickers.add_css_class("composer-stickers");
+        stickers.set_visible(context.app.app().can(Feature::Stickers));
         line.append(&field.root);
+        line.append(&stickers);
         line.append(&emoji);
         let more = icon_button(Shape::Ellipsis, "More options", "composer-button");
         more.set_valign(gtk::Align::End);
-        menu::on_click(&more, context, Side::TopEnd, |_| {
-            Menu::new("More options", composer_menu())
+        more.add_css_class("composer-more");
+        let (app, chat) = (Rc::clone(&context.app), here.chat.clone());
+        menu::on_click(&more, context, Side::TopEnd, move |_| {
+            Menu::new("More options", composer_menu(&app, &chat))
         });
         line.append(&more);
         let reply = ReplyBar::new();
@@ -169,6 +181,7 @@ impl Composer {
             error,
             reply,
             _preview: preview,
+            stickers,
             emoji,
             typing,
         });
@@ -229,6 +242,17 @@ impl Composer {
             }
         };
         (self.inner.here.context.choose_files)(&window, Box::new(chosen));
+    }
+
+    /// Opens the dialog for a poll. The focus comes back here.
+    pub fn write_poll(&self) {
+        let Here { context, chat, .. } = &self.inner.here;
+        self.inner.field.focus();
+        context.act(&Action::Open(Modal::NewPoll(chat.clone())));
+    }
+
+    pub fn send_poll(&self, poll: OutgoingPoll) {
+        self.inner.model.send_poll(poll);
     }
 
     pub fn field(&self) -> &gtk::Widget {
@@ -332,6 +356,12 @@ impl Inner {
         });
         self.reply.root.add_controller(keys);
         let this = Rc::downgrade(self);
+        self.stickers.connect_clicked(move |_| {
+            if let Some(this) = this.upgrade() {
+                this.pick_sticker();
+            }
+        });
+        let this = Rc::downgrade(self);
         self.emoji.connect_clicked(move |_| {
             if let Some(this) = this.upgrade() {
                 this.pick_emoji();
@@ -357,29 +387,54 @@ impl Inner {
         true
     }
 
-    fn pick_emoji(self: &Rc<Self>) {
-        let context = &self.here.context;
-        self.emoji.mark("active", true);
-        set_expanded(&self.emoji, true);
-        let (picks, closes) = (Rc::downgrade(self), Rc::downgrade(self));
+    /// Marks a button as the one whose picker is open. What this gives is for when it closed.
+    fn opens(self: &Rc<Self>, button: &gtk::Button) -> impl FnOnce() + 'static {
+        button.mark("active", true);
+        set_expanded(button, true);
+        let (this, button) = (Rc::downgrade(self), button.clone());
+        move || {
+            button.mark("active", false);
+            set_expanded(&button, false);
+            if let Some(this) = this.upgrade() {
+                this.field.focus();
+            }
+        }
+    }
+
+    fn above(&self) -> At {
         #[allow(clippy::cast_possible_truncation, reason = "a gap")]
-        let gap = (GAP * context.scale()).round() as i32;
+        let gap = (GAP * self.here.context.scale()).round() as i32;
+        At::AboveEnd(gap)
+    }
+
+    fn pick_emoji(self: &Rc<Self>) {
+        let this = Rc::downgrade(self);
         emoji::open(
-            context,
+            &self.here.context,
             self.emoji.upcast_ref(),
-            At::AboveEnd(gap),
+            self.above(),
             move |emoji| {
-                if let Some(this) = picks.upgrade() {
+                if let Some(this) = this.upgrade() {
                     this.field.insert(emoji);
                 }
             },
-            move || {
-                if let Some(this) = closes.upgrade() {
-                    this.emoji.mark("active", false);
-                    set_expanded(&this.emoji, false);
-                    this.field.focus();
+            self.opens(&self.emoji),
+        );
+    }
+
+    fn pick_sticker(self: &Rc<Self>) {
+        let this = Rc::downgrade(self);
+        stickers::open(
+            &self.here.context,
+            &self.here.chat,
+            self.stickers.upcast_ref(),
+            self.above(),
+            move |sticker| {
+                if let Some(this) = this.upgrade() {
+                    this.model.send_sticker(sticker);
                 }
             },
+            self.opens(&self.stickers),
         );
     }
 }

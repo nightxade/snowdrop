@@ -37,6 +37,7 @@ icons! {
     Ban = BAN,
     Bell = BELL,
     BellOff = BELL_OFF,
+    ChartBar = CHART_BAR,
     Check = CHECK,
     CheckCheck = CHECK_CHECK,
     ChevronsDownUp = CHEVRONS_DOWN_UP,

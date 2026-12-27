@@ -7,6 +7,7 @@ use gtk::{gdk, glib};
 
 use crate::context::Context;
 use crate::keys;
+use crate::parts::name;
 
 /// Between a menu and its button, in px.
 pub const GAP: i32 = 6;
@@ -26,6 +27,37 @@ pub enum At {
     AboveEnd(i32),
     /// On the other side of it, so far away.
     Before(i32),
+}
+
+/// What a picker leaves of the window's width, and how much of the height it takes at most.
+const BESIDE: f64 = 24.0;
+const TALLEST: f64 = 0.6;
+
+/// A popover to pick something from, of one size whatever is in it: `size` at 100%, in px, where
+/// the window has the room.
+pub fn picker(
+    context: &Context,
+    from: &gtk::Widget,
+    label: &str,
+    class: &str,
+    size: (f64, f64),
+) -> Option<gtk::Popover> {
+    let window = from.root().and_downcast::<gtk::Window>()?;
+    let popover = gtk::Popover::builder()
+        .css_classes(["picker", class])
+        .accessible_role(gtk::AccessibleRole::Dialog)
+        .has_arrow(false)
+        .build();
+    name(&popover, label);
+    let scale = context.scale();
+    let (width, height) = (f64::from(window.width()), f64::from(window.height()));
+    #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
+    let px = |at: f64| at.round() as i32;
+    popover.set_size_request(
+        px((size.0 * scale).min(width - BESIDE * scale)),
+        px((size.1 * scale).min(height * TALLEST)),
+    );
+    Some(popover)
 }
 
 /// Opens `popover` at `from`. `closed` is called when it closed, whatever closed it, with the

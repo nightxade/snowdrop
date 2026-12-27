@@ -3,7 +3,7 @@
 use gtk::gdk;
 use gtk::prelude::*;
 
-use super::Handle;
+use super::{Composer, Handle};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
@@ -52,7 +52,7 @@ pub fn take_files(area: &gtk::Overlay, context: &Context) {
     let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
     // Before the field, which would write down where they are.
     target.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let takes = |chat: &Handle| chat.below().is_some_and(|below| below.takes_files());
+    let takes = |chat: &Handle| chat.below().is_some_and(|below| below.on_composer(&|_| {}));
     let chat = context.chat.clone();
     target.connect_accept(move |_, drop| {
         let formats = drop.formats().union_deserialize_types();
@@ -74,14 +74,9 @@ pub fn take_files(area: &gtk::Overlay, context: &Context) {
     target.connect_drop(move |_, dropped, _, _| {
         overlay.set_visible(false);
         let files = dropped.get::<gdk::FileList>().map(|list| list.files());
-        let below = chat.below();
-        match below.zip(files.ok()) {
-            Some((below, files)) if !files.is_empty() => {
-                below.attach(files);
-                true
-            }
-            _ => false,
-        }
+        let files = files.unwrap_or_default();
+        let attach = |composer: &Composer| composer.attach(files.clone());
+        !files.is_empty() && chat.below().is_some_and(|below| below.on_composer(&attach))
     });
     area.add_controller(target);
 }

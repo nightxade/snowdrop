@@ -379,7 +379,9 @@ impl Inner {
             move |motion: &gtk::EventControllerMotion| {
                 if let Some(this) = this.upgrade() {
                     this.hovered.set(hovered);
-                    this.refresh();
+                    // The pointer may be on the bar, and GTK crashes if what it leaves goes
+                    // before it is told where the pointer is now.
+                    this.refresh_soon();
                     this.follow_keys(motion);
                 }
             }

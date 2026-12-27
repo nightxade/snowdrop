@@ -14,6 +14,7 @@ const NAMES = [
   'ban',
   'bell',
   'bell-off',
+  'chart-bar',
   'check',
   'check-check',
   'chevron-down',

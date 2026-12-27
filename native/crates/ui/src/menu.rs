@@ -551,6 +551,7 @@ fn shape(glyph: Glyph) -> Shape {
         Glyph::Ban => Shape::Ban,
         Glyph::Bell => Shape::Bell,
         Glyph::BellOff => Shape::BellOff,
+        Glyph::ChartBar => Shape::ChartBar,
         Glyph::Check => Shape::Check,
         Glyph::ChevronsDownUp => Shape::ChevronsDownUp,
         Glyph::ChevronsUpDown => Shape::ChevronsUpDown,

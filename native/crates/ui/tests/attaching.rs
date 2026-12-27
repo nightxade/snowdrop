@@ -9,7 +9,6 @@ use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
 const NAMES: &str = ".tray-name";
-const BUTTONS: &str = ".composer-button";
 
 /// What the demo finds when the user chooses or pastes files.
 fn make_files(display: &Display) {
@@ -42,8 +41,7 @@ fn files_are_chosen_taken_out_and_sent() {
     make_files(&display);
     let mut app = demo(&display);
     open(&mut app, "Rafferty Obi");
-    let more = app.wait_until(BUTTONS, |all| all.len() >= 2).pop().unwrap();
-    app.click_on(&more, Button::Left).unwrap();
+    app.click(".composer-more").unwrap();
     let upload = item(&mut app, "Upload a file");
     app.click_on(&upload, Button::Left).unwrap();
     is_ready(&mut app, &["notes.txt", "drawing.bmp"]);
