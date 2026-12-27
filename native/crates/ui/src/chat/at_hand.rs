@@ -93,6 +93,11 @@ impl AtHand {
     pub fn pick_reaction(&self) {
         self.0.pick_reaction();
     }
+
+    /// Gives the focus from something in the message to the message.
+    pub fn leave(&self) {
+        self.0.leave();
+    }
 }
 
 impl Inner {

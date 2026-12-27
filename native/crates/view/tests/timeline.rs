@@ -220,6 +220,7 @@ fn message(row: &MessageRow) -> Value {
         "notes": (!notes.is_empty()).then_some(notes),
         "warnings": warnings,
         "quote": row.quote.as_ref().map(quote),
+        "reactions": row.reactions.iter().map(|p| json!([p.label(), p.mine])).collect::<Vec<_>>(),
     })
 }
 

@@ -12,6 +12,7 @@ use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 use super::Here;
 use super::at_hand::AtHand;
 use super::lines::gutter;
+use super::reactions::Reactions;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::icon::{Icon, Shape};
 use crate::parts::{Avatar, color_class, name};
@@ -26,8 +27,11 @@ pub struct Message {
     row: gtk::Overlay,
     pub at_hand: AtHand,
     parts: gtk::Box,
+    quote_shown: RefCell<Option<gtk::Box>>,
     gutter: gtk::Box,
-    content: gtk::Box,
+    /// The part of it that is made again when anything changes.
+    body: gtk::Box,
+    reactions: Reactions,
     shown: RefCell<Option<MessageRow>>,
 }
 
@@ -39,10 +43,18 @@ impl Message {
             .hexpand(true)
             .build();
         content.hook("message-content");
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let reactions = Reactions::new(here);
+        content.append(&body);
+        content.append(&reactions.root);
         let parts = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["message-parts"])
             .build();
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        line.append(&gutter);
+        line.append(&content);
+        parts.append(&line);
         let row = gtk::Overlay::builder()
             .child(&parts)
             .accessible_role(gtk::AccessibleRole::Article)
@@ -61,8 +73,10 @@ impl Message {
             at_hand: AtHand::new(here, &row),
             row,
             parts,
+            quote_shown: RefCell::default(),
             gutter,
-            content,
+            body,
+            reactions,
             shown: RefCell::default(),
         }
     }
@@ -79,16 +93,17 @@ impl Message {
         self.row.mark("failed", now.failed);
         self.row.mark("continuation", !now.opens);
 
-        empty(&self.parts);
         empty(&self.gutter);
-        empty(&self.content);
-        if let Some(quote) = &now.quote {
-            self.parts.append(&self.quote(quote));
+        empty(&self.body);
+        // The line itself stays: the focus may be on something in it.
+        if let Some(quote) = self.quote_shown.take() {
+            self.parts.remove(&quote);
         }
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        line.append(&self.gutter);
-        line.append(&self.content);
-        self.parts.append(&line);
+        if let Some(quote) = &now.quote {
+            let quote = self.quote(quote);
+            self.parts.prepend(&quote);
+            self.quote_shown.replace(Some(quote));
+        }
 
         if now.opens {
             let face = Avatar::new(32);
@@ -97,7 +112,7 @@ impl Message {
             face.root.set_halign(gtk::Align::End);
             face.root.set_hexpand(true);
             self.gutter.append(&face.root);
-            self.content.append(&header(&now));
+            self.body.append(&header(&now));
         } else {
             let time = time(&now.clock, &now.sent, "gutter");
             time.set_halign(gtk::Align::End);
@@ -111,8 +126,10 @@ impl Message {
         }
         self.said(&now);
         if let Some(notes) = self.notes(&now) {
-            self.content.append(&notes);
+            self.body.append(&notes);
         }
+        self.reactions
+            .draw(&now.id, &now.reactions, || self.at_hand.leave());
         self.at_hand.is_about(&now.id);
         self.shown.replace(Some(now));
     }
@@ -136,7 +153,7 @@ impl Message {
                     pending: now.pending,
                 };
                 self.text.show(body, after);
-                self.content.append(&self.text.root);
+                self.body.append(&self.text.root);
             }
             Said::Deleted(says) => {
                 let deleted = gtk::Label::builder()
@@ -146,13 +163,13 @@ impl Message {
                     .wrap(true)
                     .wrap_mode(gtk::pango::WrapMode::WordChar)
                     .build();
-                self.content.append(&deleted);
+                self.body.append(&deleted);
             }
             Said::Nothing => {
                 if now.pending {
                     let mark = pending_mark();
                     mark.set_halign(gtk::Align::Start);
-                    self.content.append(&mark);
+                    self.body.append(&mark);
                 }
             }
         }

@@ -614,3 +614,69 @@
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-sm);
 }
+
+/* The space between them is their own margin, which goes on below the last line. */
+.reactions {
+  margin-top: var(--snowdrop-space-2);
+  margin-bottom: calc(-1 * var(--snowdrop-space-2));
+}
+
+.reaction,
+.add-reaction {
+  min-height: 24px;
+  margin: 0 var(--snowdrop-space-2) var(--snowdrop-space-2) 0;
+  border: 1px solid transparent;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+}
+
+.reaction {
+  padding: 0 8px;
+  font-size: var(--snowdrop-font-size-ui);
+  transition:
+    border-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.reaction .line {
+  gap: 6px;
+}
+
+.reaction:hover {
+  border-color: var(--snowdrop-border-strong);
+}
+
+.reaction[data-mine] {
+  border-color: var(--snowdrop-accent);
+  background: var(--snowdrop-accent-soft);
+  color: var(--snowdrop-text-strong);
+}
+
+.reaction-emoji {
+  font-size: var(--snowdrop-font-size-header);
+  line-height: 1;
+}
+
+.reaction-count {
+  min-width: 8px;
+  font-weight: var(--snowdrop-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.add-reaction {
+  min-width: 28px;
+  opacity: 0;
+  transition: opacity var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+/* Only offered while the pointer or the focus is on the message, like the bar. */
+[data-message-active] .add-reaction,
+.add-reaction[data-open],
+.add-reaction:focus-visible {
+  opacity: 1;
+}
+
+.add-reaction:hover {
+  color: var(--snowdrop-text-strong);
+}

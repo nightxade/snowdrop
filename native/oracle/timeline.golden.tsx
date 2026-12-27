@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * The rows of an open chat while its messages change: the real list of rows and the real rows, on
- * real stores. Pictures, files, polls and reactions are recorded elsewhere.
+ * real stores. Pictures, files and polls are recorded elsewhere.
  */
 import { act, cleanup, render } from '@testing-library/react';
 import { cloneElement, type ReactElement } from 'react';
@@ -89,6 +89,10 @@ function message(row: Element) {
       quote.querySelector('[class*="_text_"]')?.hasAttribute('data-italic'),
       quote.querySelector<HTMLElement>('[class*="_name_"]')?.style.getPropertyValue('--name-color'),
     ],
+    reactions: [...row.querySelectorAll('[data-reaction]')].map((pill) => [
+      pill.getAttribute('aria-label'),
+      pill.hasAttribute('data-mine'),
+    ]),
   };
 }
 
@@ -144,6 +148,13 @@ function runOf(random: Random) {
     ...some(0.12, () => ({ deleted: true, body: '', ranges: [] })),
     ...some(0.05, () => ({ deleted: true, deletedBy: random.pick(PEOPLE), body: '' })),
     ...some(0.1, () => ({ pinned: true })),
+    ...some(0.35, () => ({
+      reactions: random.list(0, 9, () => ({
+        emoji: random.pick(['👍', '🎉', '❤️']),
+        authorId: random.pick([...PEOPLE, 'cy', 'dee']),
+        at: random.int(1, 5),
+      })),
+    })),
     ...some(0.1, () => ({
       expiresAt: NOW + random.pick([1, MINUTE, 90 * MINUTE, 5 * MINUTE + 1, 2.5 * DAY]),
     })),

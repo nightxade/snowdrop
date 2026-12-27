@@ -7,6 +7,7 @@ mod lines;
 mod message;
 mod pane;
 mod pills;
+mod reactions;
 mod start;
 mod text;
 

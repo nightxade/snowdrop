@@ -226,8 +226,12 @@ fn the_bar_comes_with_the_pointer() {
     // It can be reached, though it is mostly over the message above.
     let quick = app.find(".quick-reaction").unwrap();
     app.click_on(&quick[0], Button::Left).unwrap();
-    // It comes in from two pixels below.
-    assert!((app.wait_for(BAR).y - bar.y).abs() <= 2.0);
+    // It stays, and goes up with the message, which has a reaction under it now.
+    let bar = app
+        .wait_until(BAR, |now| {
+            now.first().is_some_and(|now| now.y < bar.y - 10.0)
+        })
+        .swap_remove(0);
     // While the keys are held it deletes at once.
     display.hold(Modifiers::CTRL | Modifiers::SHIFT).unwrap();
     app.hover_on(&bar).unwrap();

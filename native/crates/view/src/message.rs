@@ -18,6 +18,7 @@ use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 use crate::body::{Body, Drawing};
 use crate::face::{Face, Shape};
 use crate::look::Look;
+use crate::reactions::Reacted;
 
 /// The longest part of a quote in the name of its button, in UTF-16 units.
 const QUOTE_LABEL: i64 = 80;
@@ -55,6 +56,7 @@ pub struct MessageRow {
     pub quote: Option<Quoted>,
     pub said: Said,
     pub problems: Problems,
+    pub reactions: Vec<Reacted>,
 }
 
 /// The text of a message.
@@ -148,6 +150,7 @@ impl MessageRow {
             quote: quote.map(|quote| Quoted::of(look, window, quote)),
             said: Said::of(look, message, own),
             problems: Problems::of(look, message),
+            reactions: Reacted::all(look, message),
         }
     }
 

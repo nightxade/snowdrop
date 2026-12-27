@@ -165,8 +165,10 @@ mod imp {
             // As in a paragraph that is as wide as the chat, not one that hugs its text.
             self.label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
             self.label.set_selectable(true);
-            // The row is what the keyboard goes to.
+            // The row is what the keyboard goes to. A selectable label that is only not focusable
+            // still answers that it took the focus, and Tab goes no further.
             self.label.set_focusable(false);
+            self.label.set_can_focus(false);
             self.label.set_parent(&*prose);
             self.strong.add_css_class("strong");
             self.code.add_css_class("code");
