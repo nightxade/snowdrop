@@ -30,6 +30,7 @@ mod prose;
 mod rail;
 mod roving;
 mod sidebar;
+mod skeleton;
 mod sounds;
 mod stage;
 mod steering;

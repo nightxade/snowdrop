@@ -1,6 +1,7 @@
 //! The chats of the place on show, and the account under them.
 
 mod account;
+mod anchor;
 mod header;
 mod list;
 mod row;

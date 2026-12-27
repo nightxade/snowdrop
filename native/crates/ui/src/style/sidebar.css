@@ -41,6 +41,33 @@
   gap: var(--snowdrop-space-3);
 }
 
+/* While the chats load. */
+.list-skeleton {
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-5);
+  gap: var(--snowdrop-space-5);
+}
+
+.list-skeleton .skeleton {
+  min-height: 10px;
+}
+
+.list-skeleton .below .skeleton {
+  min-height: 8px;
+}
+
+.list-skeleton .heading {
+  min-width: 96px;
+}
+
+.list-skeleton .skeleton.face {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.list-skeleton .skeleton-lines {
+  padding: 0;
+}
+
 .chat-list {
   padding-bottom: var(--snowdrop-space-4);
 }

@@ -10,6 +10,7 @@ use snowdrop_domain::ConversationId;
 use snowdrop_view::menu::category_menu;
 use snowdrop_view::{ChatList, SectionId, ShownSection};
 
+use super::anchor::Anchor;
 use super::row::{Listed, Row, Variant};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
@@ -19,10 +20,13 @@ use crate::parts::{
     empty_state, hover_button, icon_button, line, name, row, set_expanded, set_label,
 };
 use crate::roving::{Roving, make_item};
+use crate::skeleton::{bar, face};
 use crate::style::Mark;
 
 const NOTHING_IN_HOME: &str = "Conversations appear here as soon as someone messages you.";
 const NOTHING_IN_SPACE: &str = "Move a group here with right-click → Move to space.";
+/// How wide the names are while the chats load, in percent of the row.
+const COMING: [i32; 7] = [72, 55, 80, 62, 48, 70, 58];
 const ABOUT_ARCHIVED: &str =
     "These chats are archived and will only appear in the list if new messages are received.";
 
@@ -69,20 +73,22 @@ impl Handle {
 pub fn list(context: &Context) -> (gtk::ScrolledWindow, Subscription) {
     let parts = Rc::new(Parts::new(context));
     context.chats.0.replace(Rc::downgrade(&parts));
-    let scroller = gtk::ScrolledWindow::builder()
-        .child(&parts.roving)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .build();
-    scroller.hook("conversation-list");
+    let scroller = parts.scroller.clone();
     let watching = context.overview.chats.watch(ChatList::clone, move |chats| {
         parts.show(chats);
     });
     (scroller, watching)
 }
 
+/// What the user opened and closed.
+type Arranged = (Place, bool, Vec<bool>);
+
 pub struct Parts {
     context: Context,
+    scroller: gtk::ScrolledWindow,
+    anchor: Anchor<Arranged>,
+    /// Until the chats are known.
+    coming: gtk::Box,
     roving: Roving,
     /// Everything but the archive.
     chats: gtk::Box,
@@ -145,9 +151,23 @@ impl Parts {
         all.add_css_class("chat-list");
         all.append(&chats);
         all.append(&archive.root);
+        let (roving, coming) = (Roving::new(&all), coming());
+        roving.set_visible(false);
+        let either = vertical();
+        either.append(&coming);
+        either.append(&roving);
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&either)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .build();
+        scroller.hook("conversation-list");
         Self {
             context: context.clone(),
-            roving: Roving::new(&all),
+            scroller,
+            anchor: Anchor::new(),
+            coming,
+            roving,
             chats,
             empty,
             nothing_home,
@@ -162,6 +182,13 @@ impl Parts {
 
     fn show(&self, chats: &ChatList) {
         let left = self.focused_row();
+        let closed = chats.sections.iter().map(|section| section.collapsed);
+        let arranged = (
+            chats.place.clone(),
+            chats.archive.is_some(),
+            closed.collect(),
+        );
+        let seen = self.anchor.look(&self.scroller, arranged, || self.spans());
         let home = chats.place == Place::Home;
         let variant = if home {
             Variant::Home
@@ -177,6 +204,7 @@ impl Parts {
         };
         name(&self.roving, label);
         self.roving.set_visible(chats.ready);
+        self.coming.set_visible(!chats.ready);
 
         self.empty.set_visible(chats.is_empty());
         self.nothing_home.set_visible(home);
@@ -207,7 +235,25 @@ impl Parts {
         self.chats.set_visible(!in_archive);
 
         self.roving.set_tab_stop(self.tab_stop(in_archive).as_ref());
+        if let Some(seen) = seen {
+            seen.keep(&self.scroller, &self.roving, || self.spans());
+        }
         self.settle_focus(chats, left);
+    }
+
+    /// Where each row is in the list, from the top to the bottom.
+    fn spans(&self) -> Vec<(ConversationId, (f64, f64))> {
+        let mut spans = Vec::new();
+        self.with_rows(|(_, chat), row| {
+            let place = row.button.is_mapped().then_some(&row.button);
+            let place = place.and_then(|button| button.compute_bounds(&self.roving));
+            if let Some(place) = place {
+                let top = f64::from(place.y());
+                spans.push((chat.clone(), (top, top + f64::from(place.height()))));
+            }
+            None::<()>
+        });
+        spans
     }
 
     /// The open chat, or else the first row; the first heading when no row shows.
@@ -502,6 +548,34 @@ fn show_rows(
             .map(|model| ((variant, model.chat.chat.clone()), model)),
         |model| Row::new(context, model.chat, variant),
     );
+}
+
+fn coming() -> gtk::Box {
+    let root = vertical();
+    root.add_css_class("list-skeleton");
+    root.hook("list-skeleton");
+    root.update_state(&[gtk::accessible::State::Busy(true)]);
+    name(&root, "Loading conversations");
+    let heading = gtk::Box::builder()
+        .css_classes(["skeleton", "heading"])
+        .halign(gtk::Align::Start)
+        .build();
+    root.append(&heading);
+    for width in COMING {
+        let lines = vertical();
+        lines.add_css_class("skeleton-lines");
+        lines.set_hexpand(true);
+        lines.set_valign(gtk::Align::Center);
+        lines.append(&bar(width));
+        let below = bar(width * 7 / 10);
+        below.add_css_class("below");
+        lines.append(&below);
+        let row = gtk::Box::builder().css_classes(["skeleton-row"]).build();
+        row.append(&face());
+        row.append(&lines);
+        root.append(&row);
+    }
+    root
 }
 
 fn vertical() -> gtk::Box {

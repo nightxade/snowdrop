@@ -7,11 +7,11 @@ use snowdrop_view::{Intro, Portraits, Start};
 
 use crate::avatar::Avatar;
 use crate::icon::{Icon, Shape};
+use crate::skeleton::{bar, face};
 use crate::style::Mark;
 
-/// How wide the lines of the placeholders are, in fiftieths of the row.
-const WIDTHS: [i32; 8] = [31, 19, 40, 27, 35, 22, 33, 15];
-const WHOLE: i32 = 50;
+/// How wide the lines of the placeholders are, in percent of the row.
+const WIDTHS: [i32; 8] = [62, 38, 80, 54, 70, 44, 66, 30];
 
 pub struct Top {
     pub root: gtk::Box,
@@ -107,25 +107,12 @@ fn skeleton(rows: usize) -> gtk::Box {
         if at % 2 == 0 {
             lines.append(&bar(WIDTHS[(at + 3) % WIDTHS.len()]));
         }
-        let face = gtk::Box::builder()
-            .css_classes(["skeleton", "face"])
-            .valign(gtk::Align::Start)
-            .build();
+        let face = face();
+        face.set_valign(gtk::Align::Start);
         let row = gtk::Box::builder().css_classes(["skeleton-row"]).build();
         row.append(&face);
         row.append(&lines);
         root.append(&row);
     }
     root
-}
-
-/// As wide as so many fiftieths of the room there is.
-fn bar(width: i32) -> gtk::Grid {
-    let grid = gtk::Grid::builder().column_homogeneous(true).build();
-    let empty = || gtk::Box::builder().hexpand(true).build();
-    let bar = empty();
-    bar.add_css_class("skeleton");
-    grid.attach(&bar, 0, 0, width, 1);
-    grid.attach(&empty(), width, 0, WHOLE - width, 1);
-    grid
 }

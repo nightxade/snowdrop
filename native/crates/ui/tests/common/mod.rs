@@ -19,16 +19,21 @@ pub fn demo(display: &Display) -> App<'_> {
 }
 
 pub fn demo_with<'a>(display: &'a Display, arguments: &[&str]) -> App<'a> {
+    let mut app = start(display, arguments);
+    app.wait_for(".demo-ready");
+    app.wait_until(ROW, |rows| !rows.is_empty());
+    app
+}
+
+/// The demo from its first moment, before it has anything to show.
+pub fn start<'a>(display: &'a Display, arguments: &[&str]) -> App<'a> {
     // Cargo builds the examples beside the tests.
     let mut program = std::env::current_exe().expect("this test is a file");
     program.pop();
     program.pop();
     let mut command = Command::new(program.join("examples/demo"));
     command.args(arguments);
-    let mut app = App::start(display, command).unwrap();
-    app.wait_for(".demo-ready");
-    app.wait_until(ROW, |rows| !rows.is_empty());
-    app
+    App::start(display, command).unwrap()
 }
 
 pub fn texts(nodes: &[Node]) -> Vec<&str> {

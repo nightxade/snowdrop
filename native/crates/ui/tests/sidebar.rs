@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, ROW, demo, demo_with, picture, texts};
+use common::{OPEN_ROW, ROW, demo, demo_with, open, picture, scroll_until, start, texts};
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 #[test]
@@ -176,4 +176,54 @@ fn the_window_zooms_and_says_whether_it_notifies() {
     app.wait_until(ROW, |rows| (rows[0].height - height).abs() < 0.1);
     app.click(".notifications").unwrap();
     app.wait_for(".notifications.notifications-off");
+}
+
+#[test]
+fn placeholders_stand_in_until_the_chats_are_there() {
+    const COMING: &str = ".sd-list-skeleton .face";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = start(&display, &["slow"]);
+    app.wait_until(COMING, |faces| faces.len() == 7);
+    assert!(app.find(ROW).unwrap().is_empty());
+    picture(&mut app, "sidebar-coming.png");
+    app.wait_until(ROW, |rows| !rows.is_empty());
+    assert!(app.find(COMING).unwrap().is_empty());
+}
+
+/// Where the titles of the chats are.
+fn places(titles: &[Node]) -> Vec<(String, f64)> {
+    let place = |title: &Node| Some((title.text.clone()?, title.y));
+    titles.iter().filter_map(place).collect()
+}
+
+#[test]
+fn a_scrolled_list_stays_where_it_is_when_a_chat_goes_to_the_top() {
+    const TITLE: &str = ".sd-conversation-row .title";
+    let display = Display::start(1200, 460).unwrap();
+    let mut app = demo(&display);
+    let rows = app.find(ROW).unwrap();
+    let first = rows[0].clone();
+    app.hover_on(&rows[3]).unwrap();
+    // A row is above what is shown, and there is more below.
+    scroll_until(&mut app, 1, ROW, |rows| rows[0].y < first.y - first.height);
+    open(&mut app, "Ines Okafor");
+    app.click(".composer-text").unwrap();
+    app.wait_until(".composer-text", |field| field[0].focused);
+    let before = places(&app.find(TITLE).unwrap());
+    display.type_text("hello").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    let of = |all: &[(String, f64)], title: &str| {
+        let found = all.iter().find(|(is, _)| is == title);
+        found.unwrap().1
+    };
+    app.wait_until(TITLE, |all| {
+        let now = places(all);
+        let stays = |title| (of(&now, title) - of(&before, title)).abs() < 1.0;
+        // The first is pinned.
+        now[1].0 == "Ines Okafor"
+            && ["Thursday Wheel Club", "Allotment Plot 14", "Book Nook"]
+                .into_iter()
+                .all(stays)
+    });
+    picture(&mut app, "sidebar-anchored.png");
 }
