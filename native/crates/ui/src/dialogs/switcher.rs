@@ -264,7 +264,7 @@ impl Inner {
                     keys: keys.map(|keys| keys.label()),
                     ..About::default()
                 };
-                (Picture::Command, about)
+                (Picture::Icon(Shape::SquareTerminal), about)
             }
         };
         Some(Item {
@@ -322,5 +322,6 @@ fn about_chat(chat: &FoundChat) -> About {
         muted: chat.muted,
         marks: chat.marks,
         keys: None,
+        busy: false,
     }
 }

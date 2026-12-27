@@ -1,5 +1,6 @@
 //! The window itself.
 
+use std::cell::Cell;
 use std::fmt;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -112,6 +113,7 @@ impl Window {
         let vim = vim::let_go(&context, window);
         zoom::listen(&root, &context);
         note_input(&root, app);
+        begin_nowhere(window);
         let stores = app.stores.clone();
         root.connect_is_active_notify(move |window| {
             let focused = window.is_active();
@@ -163,6 +165,19 @@ impl Window {
             _vim: vim,
         })
     }
+}
+
+/// Leaves the keyboard nowhere when the window appears. GTK gives it to the first button, and then
+/// keys are for that and not for the app.
+fn begin_nowhere(window: &gtk::Window) {
+    let was_nowhere = Rc::new(Cell::new(false));
+    let at_first = Rc::clone(&was_nowhere);
+    window.connect_realize(move |window| at_first.set(GtkWindowExt::focus(window).is_none()));
+    window.connect_show(move |window| {
+        if was_nowhere.take() {
+            GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
+        }
+    });
 }
 
 /// What the parts of the window share.

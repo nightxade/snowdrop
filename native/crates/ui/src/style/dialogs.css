@@ -756,6 +756,23 @@
   border-radius: var(--snowdrop-radius-sm);
 }
 
+/* Between the field and the list. */
+.palette-notice {
+  gap: var(--snowdrop-space-3);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5) 0;
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.palette-notice[data-error] {
+  color: var(--snowdrop-danger);
+}
+
+.palette-notice [data-spinning],
+.palette-item [data-spinning] {
+  animation: spin 0.9s linear infinite;
+}
+
 .import-hint {
   padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
   border-bottom: 1px solid var(--snowdrop-border);
@@ -977,4 +994,35 @@
   background: var(--snowdrop-bg-elevated);
   color: var(--snowdrop-text-strong);
   box-shadow: 0 0 0 1px var(--snowdrop-border-strong);
+}
+
+/* The sheet of shortcuts. */
+.shortcut-groups {
+  gap: var(--snowdrop-space-6);
+}
+
+.shortcut-heading {
+  margin-bottom: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.shortcut-row {
+  min-height: 36px;
+  border-bottom: 1px solid var(--snowdrop-border);
+  color: var(--snowdrop-text);
+  gap: var(--snowdrop-space-5);
+}
+
+.shortcut-ways {
+  gap: var(--snowdrop-space-3);
+}
+
+.shortcut-way {
+  gap: var(--snowdrop-space-1);
+}
+
+.shortcut-or {
+  color: var(--snowdrop-text-faint);
 }

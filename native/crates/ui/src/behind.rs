@@ -29,6 +29,8 @@ pub struct Behind {
     opener: glib::WeakRef<gtk::Widget>,
     /// Where in the chat it was, whose parts may go meanwhile.
     from: Cell<Option<Part>>,
+    /// Nothing had it.
+    was_nowhere: Cell<bool>,
 }
 
 /// How a panel over the chat lets the keyboard get back there before it goes.
@@ -58,6 +60,7 @@ impl Behind {
             since: Cell::default(),
             opener: glib::WeakRef::new(),
             from: Cell::default(),
+            was_nowhere: Cell::default(),
         }
     }
 
@@ -72,6 +75,7 @@ impl Behind {
             let below = self.context.chat.below()?;
             below.contains(opener).then_some(Part::Below)
         }));
+        self.was_nowhere.set(opener.is_none());
         self.opener.set(opener.as_ref());
     }
 
@@ -104,6 +108,13 @@ impl Behind {
 
     pub fn give_back(&self) {
         self.let_in();
+        if self.was_nowhere.get() {
+            let window = self.root.root().and_downcast::<gtk::Window>();
+            if let Some(window) = window {
+                gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+            }
+            return;
+        }
         let opener = self.opener.upgrade();
         let back = opener.is_some_and(|opener| {
             if !opener.is_mapped() {

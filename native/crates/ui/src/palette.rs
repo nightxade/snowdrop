@@ -88,7 +88,7 @@ pub struct Item {
 pub enum Picture {
     Face(Face),
     Space { face: String, hue: u8 },
-    Command,
+    Icon(Shape),
 }
 
 /// What is said of an item behind its title.
@@ -99,6 +99,8 @@ pub struct About {
     /// A shortcut.
     pub keys: Option<String>,
     pub marks: Marks,
+    /// Something is done about it.
+    pub busy: bool,
 }
 
 impl From<String> for About {
@@ -124,6 +126,11 @@ impl About {
     fn draw(&self, root: &gtk::Box) {
         while let Some(child) = root.first_child() {
             root.remove(&child);
+        }
+        if self.busy {
+            let spinner = Icon::new(Shape::Loader, 16);
+            spinner.mark("spinning", true);
+            root.append(&spinner);
         }
         if self.muted {
             root.append(&Icon::new(Shape::BellOff, 14));
@@ -822,7 +829,7 @@ impl Drawn {
         self.avatar.root.set_visible(is_face);
         self.glyph
             .set_visible(matches!(picture, Picture::Space { .. }));
-        self.icon.set_visible(*picture == Picture::Command);
+        self.icon.set_visible(matches!(picture, Picture::Icon(_)));
         match picture {
             Picture::Face(face) => self.avatar.draw(face),
             Picture::Space { face, hue } => {
@@ -830,7 +837,7 @@ impl Drawn {
                 self.glyph
                     .set_css_classes(&["palette-space", &hue_class(*hue)]);
             }
-            Picture::Command => {}
+            Picture::Icon(icon) => self.icon.set_shape(*icon),
         }
     }
 
@@ -957,7 +964,7 @@ mod tests {
                 title: String::new(),
                 marks: Vec::new(),
                 about: About::default(),
-                picture: Picture::Command,
+                picture: Picture::Icon(Shape::SquareTerminal),
                 ticked: None,
             }),
         };

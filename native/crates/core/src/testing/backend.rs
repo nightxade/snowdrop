@@ -12,14 +12,15 @@ use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, StickerContent};
+use snowdrop_domain::recipient::RecipientQuery;
 use snowdrop_domain::{ContactId, ConversationId, Message};
 
 use super::give_way;
 use crate::backend::{
     ArchiveRef, ArchiveState, ChatBackend, EditInput, EditResult, Event, Features, GroupChange,
-    HistoryPage, HistoryQuery, Media, MessageRef, NewGroup, PhonePrivacy, PhonePrivacyChange,
-    PinInput, PollVoteInput, ProfileUpdate, ReactInput, ReadSummary, RequestAnswer, SafetyNumber,
-    SendInput, SendResult, StickerPack,
+    HistoryPage, HistoryQuery, Lookup, Media, MessageRef, NewGroup, PhonePrivacy,
+    PhonePrivacyChange, PinInput, PollVoteInput, ProfileUpdate, ReactInput, ReadSummary,
+    RequestAnswer, SafetyNumber, SendInput, SendResult, StickerPack,
 };
 use crate::emitter::{Emitter, Subscription};
 use crate::error::{Error, ErrorKind, Result};
@@ -119,6 +120,7 @@ pub struct FakeBackend {
     pub update_group: Answers<()>,
     pub create_group: Answers<Option<Conversation>>,
     pub safety_number: Answers<Option<SafetyNumber>>,
+    pub look_up: Answers<Option<Lookup>>,
     pub verify_identity: Answers<()>,
     pub approve_identity: Answers<()>,
     pub update_profile: Answers<Contact>,
@@ -185,6 +187,7 @@ impl FakeBackend {
             update_group: Answers::default(),
             create_group: Answers::default(),
             safety_number: Answers::default(),
+            look_up: Answers::default(),
             verify_identity: Answers::default(),
             approve_identity: Answers::default(),
             update_profile: Answers::default(),
@@ -493,6 +496,13 @@ impl ChatBackend for FakeBackend {
         self.note(format!("create {group:?}"));
         let made = self.create_group.get().await?;
         made.ok_or_else(|| Error::new(ErrorKind::Internal, "no answer set"))
+    }
+
+    /// Whoever is scripted; with nobody scripted it fails.
+    async fn look_up(&self, query: RecipientQuery) -> Result<Lookup> {
+        self.note(format!("look up {query:?}"));
+        let found = self.look_up.get().await?;
+        found.ok_or_else(|| Error::new(ErrorKind::Internal, "no answer set"))
     }
 
     async fn safety_number(&self, contact: &ContactId) -> Result<Option<SafetyNumber>> {

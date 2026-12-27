@@ -200,6 +200,18 @@ impl Commands {
         effective(&*self.get(id)?, overrides)
     }
 
+    /// All the keys that run a command, its own first. The aliases of one without its own keys
+    /// are not told.
+    pub fn shortcuts(&self, id: &str, overrides: &IndexMap<String, String>) -> Vec<Keybind> {
+        let Some(command) = self.get(id) else {
+            return Vec::new();
+        };
+        let own = effective(&command, overrides);
+        own.into_iter()
+            .flat_map(|own| [own].into_iter().chain(aliases(&command, overrides)))
+            .collect()
+    }
+
     /// The command a key press is for. The window runs it, after closing any menu.
     pub fn for_press(
         &self,
