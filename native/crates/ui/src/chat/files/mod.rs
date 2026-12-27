@@ -10,13 +10,14 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use snowdrop_domain::MessageId;
-use snowdrop_view::{Attached, MessageRow, Offer, fitted};
+use snowdrop_view::{Attached, Frame, MessageRow, Offer, OnceGone, fitted};
 
 use super::Here;
 use crate::context::Context;
 use crate::icon::Shape;
 use crate::keyed::Keyed;
 use crate::plan::{Plan, Planned};
+use crate::viewer::Run;
 use card::{Card, Entry};
 use tile::{Opens, Place, Tile};
 
@@ -96,7 +97,13 @@ impl FileList {
                 if !has_focus(&from) {
                     rows.focus(message);
                 }
-                viewer.open(&from, Rc::clone(all), id, by.clone());
+                let run = Run {
+                    frames: Frame::of_message(all, by),
+                    key: id.to_owned(),
+                    once_gone: OnceGone::Next,
+                    went: Box::new(|_| {}),
+                };
+                viewer.open(&from, run);
             }
         });
         Self {
@@ -120,7 +127,10 @@ impl FileList {
             message: of.id.clone(),
         });
         let before = self.shown.replace(shown).map(|before| before.all);
-        self.context.viewer.follow(&self.root, now.as_ref());
+        self.context.viewer.follow(&self.root, || {
+            let all = now.as_ref();
+            all.map_or_else(Vec::new, |all| Frame::of_message(all, &of.name))
+        });
         self.root.set_visible(now.is_some());
         let Some(now) = now else {
             self.tiles.borrow_mut().show(std::iter::empty(), |place| {
@@ -212,6 +222,6 @@ impl FileList {
 
 impl Drop for FileList {
     fn drop(&mut self) {
-        self.context.viewer.follow(&self.root, None);
+        self.context.viewer.follow(&self.root, Vec::new);
     }
 }

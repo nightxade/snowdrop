@@ -24,8 +24,8 @@ use snowdrop_domain::message::Attachment;
 use snowdrop_domain::{ContactId, ConversationId, Message};
 use snowdrop_history::SentMedia;
 use snowdrop_view::{
-    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Viewer, fitted,
-    is_media,
+    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Frame, Offer, OnceGone,
+    Viewer, fitted, is_media,
 };
 
 #[derive(Deserialize)]
@@ -220,7 +220,8 @@ impl Here {
     fn view(&self, all: &Rc<Attached>, id: &str) -> Viewer {
         let count = Rc::clone(&self.changes);
         let changed = move || count.set(count.get() + 1);
-        Viewer::new(&self.files, Rc::clone(all), id, "Ana".to_owned(), changed)
+        let frames = Frame::of_message(all, "Ana");
+        Viewer::new(&self.files, frames, id, OnceGone::Next, changed)
     }
 
     /// Keeps a copy of the user's own file.
@@ -670,20 +671,56 @@ fn the_viewer_follows_its_message() {
         pending: true,
         ..attached(5, [picture("a"), picture("b")])
     });
+    let of = |all: Attached| Frame::of_message(&Rc::new(all), "Ana");
     let viewer = here.view(&sending, "b");
     here.time.settle();
     here.asked();
     // It went out: the same picture has another name.
     let sent = attached(6, [picture("a1"), picture("b1")]);
-    assert!(viewer.follow(&Rc::new(sent)));
+    assert!(viewer.follow(of(sent)));
     here.time.settle();
     assert!(here.asked().is_empty());
     assert_eq!(viewer.says().caption, "Ana · 2 of 2");
     // The one on show went.
-    assert!(viewer.follow(&Rc::new(attached(6, [picture("a1")]))));
+    assert!(viewer.follow(of(attached(6, [picture("a1")]))));
     here.time.settle();
     assert_eq!(viewer.says().caption, "Ana");
     assert_eq!(here.asked(), ["attachment a1"]);
     // So did the last.
-    assert!(!viewer.follow(&Rc::new(attached(6, []))));
+    assert!(!viewer.follow(of(attached(6, []))));
+}
+
+/// Pictures of messages of their own, as in the gallery.
+fn run(all: &[Attached]) -> Vec<Frame> {
+    let frame = |all: &Attached| Frame {
+        key: format!("m{}", all.message.sent_at),
+        all: Rc::new(all.clone()),
+        file: all.files[0].clone(),
+        caption: format!("Ana · at {}", all.message.sent_at),
+    };
+    all.iter().map(frame).collect()
+}
+
+#[test]
+fn the_viewer_goes_from_message_to_message() {
+    let mut here = Here::new();
+    here.backend.attachment.always(Ok(Some(some_bytes())));
+    let [a, b, c] = [(5, "a"), (6, "b"), (7, "c")].map(|(at, id)| attached(at, [picture(id)]));
+    let all = run(&[c.clone(), b.clone(), a]);
+    let viewer = Viewer::new(&here.files, all, "m6", OnceGone::Nothing, || {});
+    here.time.settle();
+    assert_eq!((&*viewer.says().caption, viewer.left()), ("Ana · at 6", 1));
+    // More came in after it, and one before it.
+    let d = attached(8, [picture("d")]);
+    let older = attached(4, [picture("z")]);
+    let more = run(&[d, c.clone(), b, attached(5, [picture("a")]), older]);
+    assert!(viewer.follow(more));
+    assert_eq!((&*viewer.says().caption, viewer.left()), ("Ana · at 6", 2));
+    assert_eq!(here.asked(), ["attachment b"]);
+    viewer.next();
+    here.time.settle();
+    assert_eq!(viewer.says().caption, "Ana · at 5");
+    assert_eq!(here.asked(), ["attachment a"]);
+    // Nothing takes the place of the one that is deleted.
+    assert!(!viewer.follow(run(&[c])));
 }

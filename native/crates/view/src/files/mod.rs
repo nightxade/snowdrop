@@ -19,7 +19,7 @@ use crate::look::Look;
 
 pub use fetch::{ANSWER_WITHIN, File, FileState, Files};
 pub use sticker::{Sticker, StickerPicture, StickerState, sticker_label};
-pub use viewer::{Viewer, Viewing};
+pub use viewer::{Frame, OnceGone, Viewer, Viewing};
 pub use words::{Failure, FileSays, Offer, title as file_title};
 
 /// The most pictures of one message that are shown in the chat.

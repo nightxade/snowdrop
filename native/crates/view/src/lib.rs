@@ -43,8 +43,9 @@ pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, quick_delete};
 pub use face::{Face, Shape};
 pub use files::{
-    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Sticker,
-    StickerPicture, StickerState, Viewer, Viewing, file_title, fitted, is_media, sticker_label,
+    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Frame, Offer, OnceGone,
+    Sticker, StickerPicture, StickerState, Viewer, Viewing, file_title, fitted, is_media,
+    sticker_label,
 };
 pub use foot::{Foot, Request};
 pub use found::{Found, Listing, Results, What};

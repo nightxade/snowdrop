@@ -1,4 +1,4 @@
-//! A picture over the whole window. Left and Right go to the others of its message.
+//! A picture over the whole window. Left and Right go to those beside it.
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -10,7 +10,7 @@ use gtk::{gdk, glib};
 use snowdrop_core::backend::Media;
 use snowdrop_core::stores::ui::ChatCover;
 use snowdrop_pictures::Room;
-use snowdrop_view::{Attached, FileState, Viewer, Viewing};
+use snowdrop_view::{FileState, Frame, OnceGone, Viewer, Viewing};
 
 use crate::behind::Behind;
 use crate::context::Context;
@@ -20,6 +20,16 @@ use crate::parts::{icon_button, name};
 use crate::picture::{Picture, Size};
 use crate::plan::{Plan, Planned};
 use crate::theatre::Theatre;
+
+/// What is looked at.
+pub struct Run {
+    pub frames: Vec<Frame>,
+    /// The one to begin with.
+    pub key: String,
+    pub once_gone: OnceGone,
+    /// Hears how many come after the one the user went to.
+    pub went: Box<dyn Fn(usize)>,
+}
 
 /// How the rest of the window opens the viewer.
 #[derive(Clone, Default)]
@@ -35,19 +45,19 @@ impl Handle {
             .is_some_and(|layer| layer.open.borrow().is_some())
     }
 
-    /// Shows the pictures of a message, `id` first, for as long as `from` stands for them.
-    pub fn open(&self, from: &gtk::Box, all: Rc<Attached>, id: &str, by: String) {
+    /// Shows pictures for as long as `from` stands for them.
+    pub fn open(&self, from: &gtk::Box, run: Run) {
         if let Some(layer) = self.layer() {
-            layer.show(from, all, id, by);
+            layer.show(from, run);
         }
     }
 
-    /// What `from` shows is another now, or gone.
-    pub fn follow(&self, from: &gtk::Box, now: Option<&Rc<Attached>>) {
+    /// What `from` stands for is another now, or gone. `now` is asked only if it is on show.
+    pub fn follow(&self, from: &gtk::Box, now: impl FnOnce() -> Vec<Frame>) {
         let layer = self.layer().filter(|layer| layer.is_from(from));
         let Some(layer) = layer else { return };
         let open = layer.open.borrow().clone();
-        let stays = open.is_some_and(|open| now.is_some_and(|now| open.viewer.follow(now)));
+        let stays = open.is_some_and(|open| open.viewer.follow(now()));
         if stays {
             layer.draw();
             return;
@@ -100,6 +110,7 @@ impl Drop for Soon {
 struct Open {
     from: glib::WeakRef<gtk::Box>,
     viewer: Viewer,
+    went: Box<dyn Fn(usize)>,
     /// What is in the place now, and the bytes it was made from.
     shown: RefCell<Option<(Shown, *const u8)>>,
     /// Its size, once there is something to see.
@@ -222,7 +233,7 @@ impl Layer {
             .is_some_and(|open| open.from.upgrade().as_ref() == Some(from))
     }
 
-    fn show(self: &Rc<Self>, from: &gtk::Box, all: Rc<Attached>, id: &str, by: String) {
+    fn show(self: &Rc<Self>, from: &gtk::Box, run: Run) {
         if self.open.borrow().is_some() {
             return;
         }
@@ -232,10 +243,17 @@ impl Layer {
                 this.draw();
             }
         };
-        let viewer = Viewer::new(&self.context.files, all, id, by, changed);
+        let viewer = Viewer::new(
+            &self.context.files,
+            run.frames,
+            &run.key,
+            run.once_gone,
+            changed,
+        );
         self.open.replace(Some(Rc::new(Open {
             from: from.downgrade(),
             viewer,
+            went: run.went,
             shown: RefCell::default(),
             size: Cell::default(),
             _cover: ChatCover::new(&self.context.app.stores.ui),
@@ -412,6 +430,7 @@ impl Layer {
             open.viewer.previous();
         }
         self.draw();
+        (open.went)(open.viewer.left());
     }
 
     fn listen(self: &Rc<Self>, close: &gtk::Button) {
