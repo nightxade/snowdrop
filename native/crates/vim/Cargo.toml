@@ -1,0 +1,20 @@
+[package]
+name = "snowdrop-vim"
+description = "Vim's keys on a text: what each does, without a field or a screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+snowdrop-domain.workspace = true
+unicode-properties = "0.1.5"
+
+[dev-dependencies]
+snowdrop-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

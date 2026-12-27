@@ -81,3 +81,5 @@ These are in both. Changing one is a decision of its own.
 - Forwarding: a failed copy left in a chat is replaced by the next try, also after a try that stopped early.
 - Narrow windows: the panels over the chat slide in, but close at once; a profile stays a card instead of a sheet from
   below.
+- Vim mode: an empty line at the end of what `V` selected is deleted, changed or replaced with the rest; on the web it
+  is left out.

@@ -1,0 +1,18 @@
+[
+ "|",
+ "|one two-three  four",
+ "one tw|o-three  four",
+ "one two-three | four",
+ "one two-three  fou|r",
+ "|  if (a, [b \"c d\" e]) {\n    x(1)\n  }\n\nend",
+ "  if (a, [b \"c| d\" e]) {\n    x(1)\n  }\n\nend",
+ "  if (a, [|b \"c d\" e]) {\n    x(1)\n  }\n\nend",
+ "  if (a, [b \"c d\" e]) {\n    x(|1)\n  }\n\nend",
+ "  if (a, [b \"c d\" e]) {\n    x(1)\n  }\n|\nend",
+ "  if (a, [b \"c d\" e]) {\n    x(1)\n  }\n\ne|nd",
+ "it's 'q|uo\\'te' ok",
+ "hé|llo 👨‍👩‍👧 wörld_1 🇫🇷🇩🇪!日本",
+ "héllo |👨‍👩‍👧 wörld_1 🇫🇷🇩🇪! 日本",
+ "héllo 👨‍👩‍👧 wörld_1 🇫🇷|🇩🇪! 日本",
+ "\tta|b\n \t x\nLong ß line"
+]

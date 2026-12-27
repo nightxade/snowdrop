@@ -3518,6 +3518,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowdrop-vim"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "snowdrop-core",
+ "snowdrop-domain",
+ "unicode-properties",
+]
+
+[[package]]
 name = "socket2"
 version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
