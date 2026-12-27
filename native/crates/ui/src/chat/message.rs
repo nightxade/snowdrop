@@ -11,6 +11,7 @@ use snowdrop_view::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 
 use super::Here;
 use super::at_hand::AtHand;
+use super::files::FileList;
 use super::lines::gutter;
 use super::reactions::Reactions;
 use super::text::{After, Text, edited_tag, pending_mark};
@@ -31,6 +32,7 @@ pub struct Message {
     gutter: gtk::Box,
     /// The part of it that is made again when anything changes.
     body: gtk::Box,
+    files: FileList,
     reactions: Reactions,
     shown: RefCell<Option<MessageRow>>,
 }
@@ -46,7 +48,6 @@ impl Message {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let reactions = Reactions::new(here);
         content.append(&body);
-        content.append(&reactions.root);
         let parts = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["message-parts"])
@@ -61,6 +62,10 @@ impl Message {
             .css_classes(["message-row"])
             .build();
         row.hook("message");
+        let at_hand = AtHand::new(here, &row);
+        let files = FileList::new(here, at_hand.settled());
+        content.append(&files.root);
+        content.append(&reactions.root);
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["message-item"])
@@ -70,12 +75,13 @@ impl Message {
             root,
             text: Text::new(here),
             here: here.clone(),
-            at_hand: AtHand::new(here, &row),
+            at_hand,
             row,
             parts,
             quote_shown: RefCell::default(),
             gutter,
             body,
+            files,
             reactions,
             shown: RefCell::default(),
         }
@@ -128,6 +134,7 @@ impl Message {
         if let Some(notes) = self.notes(&now) {
             self.body.append(&notes);
         }
+        self.files.draw(now.files.as_ref());
         self.reactions
             .draw(&now.id, &now.reactions, || self.at_hand.leave());
         self.at_hand.is_about(&now.id);

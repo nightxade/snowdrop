@@ -65,6 +65,12 @@ fn a_spoiler_is_uncovered_by_a_click_and_nothing_moves() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     open_in_space(&mut app, 2, "Nan's Recipe Box");
+    // It is above what is on show at first.
+    display.move_pointer(700, 400).unwrap();
+    display.scroll(-6).unwrap();
+    app.wait_until(".covered", |covered| {
+        covered.first().is_some_and(|covered| covered.y > 100.0)
+    });
     let hidden = body(&mut app, "Plum crumble");
     assert!(!hidden.text.as_deref().unwrap().contains("orange"));
     let covered = app.find(".covered").unwrap();

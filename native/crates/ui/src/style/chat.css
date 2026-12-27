@@ -680,3 +680,144 @@
 .add-reaction:hover {
   color: var(--snowdrop-text-strong);
 }
+
+/* Files */
+
+.files {
+  gap: var(--snowdrop-space-2);
+  margin-top: var(--snowdrop-space-2);
+}
+
+.file-cards {
+  gap: var(--snowdrop-space-2);
+}
+
+.media-grid {
+  border-radius: var(--snowdrop-radius-sm);
+}
+
+.media-tile {
+  background: var(--snowdrop-bg-elevated);
+}
+
+.media-tile[data-state='loading'] {
+  background-image: linear-gradient(
+    100deg,
+    var(--snowdrop-bg-elevated) 30%,
+    var(--snowdrop-bg-active) 50%,
+    var(--snowdrop-bg-elevated) 70%
+  );
+  background-size: 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.media-status {
+  gap: var(--snowdrop-space-2);
+  padding: 0 var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.media-status [data-spinning] {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.media-offer {
+  padding: 2px 8px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text);
+}
+
+.media-tile[data-state='held'] .media-offer {
+  padding: 4px 10px;
+}
+
+.media-offer .line {
+  gap: var(--snowdrop-space-2);
+}
+
+.media-open .image {
+  transition: filter var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.media-open:hover .image {
+  filter: brightness(1.06);
+}
+
+.media-play {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-bg-overlay);
+  color: var(--snowdrop-text-strong);
+}
+
+.media-more {
+  background: var(--snowdrop-bg-overlay);
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-title);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.file-card {
+  gap: var(--snowdrop-space-4);
+  /* 60px with its padding and border. */
+  min-height: calc(58px - 2 * var(--snowdrop-space-4));
+  padding: var(--snowdrop-space-4);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.file-icon {
+  color: var(--snowdrop-accent-text);
+}
+
+.file-text {
+  gap: var(--snowdrop-space-1);
+}
+
+.file-name {
+  color: var(--snowdrop-text-link);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.file-meta {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.file-button {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  transition:
+    background-color var(--snowdrop-duration-fast) var(--snowdrop-ease),
+    color var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.file-button:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}

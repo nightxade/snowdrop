@@ -8,6 +8,7 @@ pub mod body;
 pub mod dialog;
 pub mod emoji;
 mod face;
+mod files;
 mod hold;
 mod look;
 pub mod menu;
@@ -27,6 +28,10 @@ pub use account::Account;
 pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, quick_delete};
 pub use face::{Face, Shape};
+pub use files::{
+    ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, file_title, fitted,
+    is_media,
+};
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};

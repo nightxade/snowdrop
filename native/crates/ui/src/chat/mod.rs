@@ -3,6 +3,7 @@
 mod at_hand;
 mod bar;
 mod empty;
+mod files;
 mod lines;
 mod message;
 mod pane;

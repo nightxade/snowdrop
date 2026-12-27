@@ -99,6 +99,7 @@ pub struct FakeBackend {
     pub set_typing: Answers<()>,
     pub sync_delete: Answers<()>,
     pub attachment: Answers<Option<Media>>,
+    pub backfill: Answers<()>,
     pub mark_read: Answers<Option<ReadSummary>>,
     pub archive_state: Answers<Vec<ArchiveState>>,
     pub archive_has_outgoing: Answers<bool>,
@@ -158,6 +159,7 @@ impl FakeBackend {
             set_typing: Answers::default(),
             sync_delete: Answers::default(),
             attachment: Answers::default(),
+            backfill: Answers::default(),
             mark_read: Answers::default(),
             archive_state: Answers::default(),
             archive_has_outgoing: Answers::default(),
@@ -324,11 +326,23 @@ impl ChatBackend for FakeBackend {
         &self,
         _chat: &ConversationId,
         attachment: &Attachment,
-        _fresh: bool,
+        fresh: bool,
     ) -> Result<Media> {
-        self.note(format!("attachment {}", attachment.id));
+        let how = if fresh { " afresh" } else { "" };
+        self.note(format!("attachment {}{how}", attachment.id));
         let media = self.attachment.get().await?;
         media.ok_or_else(|| Error::new(ErrorKind::Io, "no answer set"))
+    }
+
+    async fn request_backfill(
+        &self,
+        chat: &ConversationId,
+        message: &MessageRef,
+        ids: &[String],
+    ) -> Result<()> {
+        let id = message.id();
+        self.note(format!("ask phone {chat} {id} {}", ids.join(",")));
+        self.backfill.get().await
     }
 
     async fn mark_read(

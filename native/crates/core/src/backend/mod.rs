@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures_channel::oneshot;
 use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::contact::Contact;
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation};
@@ -295,6 +296,17 @@ impl FileData {
             Self::Memory(bytes) => Ok(Arc::clone(bytes)),
             Self::Disk(path) => Ok(std::fs::read(path)?.into()),
         }
+    }
+
+    /// Like [`FileData::read`], on a thread of its own if that is slow.
+    pub async fn load(self) -> io::Result<Arc<[u8]>> {
+        if let Self::Memory(bytes) = self {
+            return Ok(bytes);
+        }
+        let (answer, wait) = oneshot::channel();
+        std::thread::Builder::new().spawn(move || answer.send(self.read()))?;
+        wait.await
+            .unwrap_or_else(|_| Err(io::Error::other("the reader stopped")))
     }
 }
 

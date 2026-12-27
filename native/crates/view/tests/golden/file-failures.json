@@ -1,0 +1,11 @@
+[
+{"input":{"kind":"timeout","message":""},"output":"timeout"},
+{"input":{"kind":"too-large","message":""},"output":"too-large"},
+{"input":{"kind":"user","code":-1,"message":"Attachment is No Longer Available on the server"},"output":"expired"},
+{"input":{"kind":"io","code":-3,"message":"could not find attachment with ID: x"},"output":"missing-on-disk"},
+{"input":{"kind":"user","code":-1,"message":"something else"},"output":"download-failed"},
+{"input":{"kind":"io","code":-3,"message":""},"output":"download-failed"},
+{"input":{"kind":"rate-limited","code":-5,"message":"no longer available"},"output":"rpc-error:-5"},
+{"input":{"kind":"internal","code":-32603,"message":""},"output":"rpc-error:-32603"},
+{"input":{"kind":"unreachable","message":"no longer available"},"output":"download-failed"}
+]

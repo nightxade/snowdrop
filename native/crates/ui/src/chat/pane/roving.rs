@@ -133,9 +133,11 @@ impl Inner {
         drop(lines);
         let shown = self.list.rows_in_view();
         let current = self.current.borrow().clone();
-        // Not from one that was left behind by scrolling.
+        // Not from one that was left behind by scrolling. Keys can come faster than the list is
+        // drawn, though: one that the focus is on its way to is not left behind.
+        let on_its_way = |key: &RowKey| self.wanted.borrow().as_ref() == Some(key);
         let from = current
-            .filter(|key| self.list.is_near_view(key))
+            .filter(|key| on_its_way(key) || self.list.is_near_view(key))
             .and_then(|key| keys.iter().position(|k| *k == key));
         let to = match from {
             Some(at) if up => at.checked_sub(1),

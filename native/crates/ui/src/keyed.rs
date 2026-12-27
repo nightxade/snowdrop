@@ -30,6 +30,13 @@ impl<K: Clone + Eq + Hash, W> Keyed<K, W> {
         &self.shown
     }
 
+    /// What was known as `from` is from now on known as `to`.
+    pub fn rename(&mut self, from: &K, to: K) {
+        if let Some((key, _)) = self.shown.iter_mut().find(|(key, _)| key == from) {
+            *key = to;
+        }
+    }
+
     /// Shows `models` in their order, with `make` for what is new.
     pub fn show<'m, M: 'm>(
         &mut self,

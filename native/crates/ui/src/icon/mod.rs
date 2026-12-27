@@ -49,9 +49,11 @@ icons! {
     CircleStop = CIRCLE_STOP,
     Clock = CLOCK,
     Copy = COPY,
+    Download = DOWNLOAD,
     Ellipsis = ELLIPSIS,
     EllipsisVertical = ELLIPSIS_VERTICAL,
     FileCode = FILE_CODE,
+    FileText = FILE_TEXT,
     FolderInput = FOLDER_INPUT,
     FolderMinus = FOLDER_MINUS,
     FolderOpen = FOLDER_OPEN,
@@ -59,9 +61,11 @@ icons! {
     Forward = FORWARD,
     Hash = HASH,
     Image = IMAGE,
+    ImageOff = IMAGE_OFF,
     Inbox = INBOX,
     Info = INFO,
     ListPlus = LIST_PLUS,
+    Loader = LOADER_CIRCLE,
     LogOut = LOG_OUT,
     MessageSquareDot = MESSAGE_SQUARE_DOT,
     MessageSquareText = MESSAGE_SQUARE_TEXT,
@@ -69,6 +73,7 @@ icons! {
     PenLine = PEN_LINE,
     Pin = PIN,
     PinOff = PIN_OFF,
+    Play = PLAY,
     Plus = PLUS,
     Reply = REPLY,
     RotateCw = ROTATE_CW,
@@ -77,6 +82,7 @@ icons! {
     Settings = SETTINGS,
     ShieldAlert = SHIELD_ALERT,
     ShieldCheck = SHIELD_CHECK,
+    Smartphone = SMARTPHONE,
     Smile = SMILE,
     SmilePlus = SMILE_PLUS,
     Sparkles = SPARKLES,
@@ -86,6 +92,7 @@ icons! {
     Trash = TRASH_2,
     UserMinus = USER_MINUS,
     UserPlus = USER_PLUS,
+    Video = VIDEO,
     X = X,
 }
 
@@ -113,6 +120,18 @@ impl Icon {
         icon
     }
 
+    /// Its lines are this wide, not 2, on the 24 it is drawn on.
+    pub fn with_lines(self, wide: f32) -> Self {
+        self.imp().line.set(wide);
+        self
+    }
+
+    /// What its lines go around is coloured in too.
+    pub fn filled(self) -> Self {
+        self.imp().filled.set(true);
+        self
+    }
+
     pub fn set_shape(&self, shape: Shape) {
         // The shapes are constants, and a test reads every one.
         self.imp().path.replace(gsk::Path::parse(shape.path()).ok());
@@ -121,7 +140,7 @@ impl Icon {
 }
 
 mod imp {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
@@ -129,9 +148,21 @@ mod imp {
 
     use super::{BOX, LINE, fit};
 
-    #[derive(Debug, Default)]
+    #[derive(Debug)]
     pub struct Icon {
         pub(super) path: RefCell<Option<gsk::Path>>,
+        pub(super) line: Cell<f32>,
+        pub(super) filled: Cell<bool>,
+    }
+
+    impl Default for Icon {
+        fn default() -> Self {
+            Self {
+                path: RefCell::default(),
+                line: Cell::new(LINE),
+                filled: Cell::default(),
+            }
+        }
     }
 
     #[glib::object_subclass]
@@ -151,10 +182,13 @@ mod imp {
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
             if let Some(path) = &*self.path.borrow() {
-                let stroke = gsk::Stroke::new(LINE);
+                let stroke = gsk::Stroke::new(self.line.get());
                 stroke.set_line_cap(gsk::LineCap::Round);
                 stroke.set_line_join(gsk::LineJoin::Round);
                 fit(snapshot, &*widget, BOX);
+                if self.filled.get() {
+                    snapshot.append_fill(path, gsk::FillRule::Winding, &widget.color());
+                }
                 snapshot.append_stroke(path, &stroke, &widget.color());
             }
         }

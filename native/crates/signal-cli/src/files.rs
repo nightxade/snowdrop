@@ -1,16 +1,16 @@
 //! Attachments, stickers and avatars as bytes: fetched once however many ask, and kept within a
 //! budget.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use futures_channel::oneshot;
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared, WeakShared};
 use indexmap::IndexMap;
 use snowdrop_core::backend::{Media, MessageRef};
 use snowdrop_core::error::ErrorKind;
+use snowdrop_core::turns::{Next, Turns};
 use snowdrop_core::{Result, data_url};
 use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::ids::Millis;
@@ -115,46 +115,6 @@ impl Cache {
     }
 }
 
-/// A slot among the `getAvatar` calls. Dropped, it goes to the newest who waits: what was asked
-/// for last is what is on screen.
-struct Permit(Rc<Turns>);
-
-#[derive(Default)]
-struct Turns {
-    running: Cell<usize>,
-    waiting: RefCell<Vec<oneshot::Sender<Permit>>>,
-}
-
-impl Drop for Permit {
-    fn drop(&mut self) {
-        let turns = &self.0;
-        turns.running.set(turns.running.get() - 1);
-        loop {
-            let Some(next) = turns.waiting.borrow_mut().pop() else {
-                return;
-            };
-            if next.is_canceled() {
-                continue;
-            }
-            turns.running.set(turns.running.get() + 1);
-            // Refused, it is dropped here and the next one is tried.
-            let _ = next.send(Permit(Rc::clone(turns)));
-            return;
-        }
-    }
-}
-
-async fn permit(turns: &Rc<Turns>) -> Option<Permit> {
-    if turns.running.get() < AVATAR_CONCURRENCY {
-        turns.running.set(turns.running.get() + 1);
-        return Some(Permit(Rc::clone(turns)));
-    }
-    let (give, wait) = oneshot::channel();
-    turns.waiting.borrow_mut().push(give);
-    wait.await.ok()
-}
-
-#[derive(Default)]
 struct Avatars {
     /// `None`: they have no picture, as of then.
     known: RefCell<IndexMap<String, (Option<Media>, Millis)>>,
@@ -162,6 +122,18 @@ struct Avatars {
     revisions: RefCell<HashMap<String, u64>>,
     flights: Flights<Option<Media>>,
     turns: Rc<Turns>,
+}
+
+impl Default for Avatars {
+    fn default() -> Self {
+        Self {
+            known: RefCell::default(),
+            revisions: RefCell::default(),
+            flights: Flights::default(),
+            // What was asked for last is what is on screen.
+            turns: Turns::new(AVATAR_CONCURRENCY, Next::Last),
+        }
+    }
 }
 
 impl Avatars {
@@ -209,7 +181,7 @@ impl Memory {
         self.flights.clear();
         self.avatars.known.borrow_mut().clear();
         self.avatars.flights.clear();
-        self.avatars.waiting_clear();
+        self.avatars.turns.send_away();
     }
 
     pub fn forget_avatar(&self, who: &AvatarRef) {
@@ -223,14 +195,6 @@ impl Memory {
         let key = who.key();
         self.avatars.bump(&key);
         self.avatars.remember(&key, media, now);
-    }
-}
-
-impl Avatars {
-    /// Who waits for a turn is told there will be none.
-    fn waiting_clear(&self) {
-        let waiting = self.turns.waiting.take();
-        drop(waiting);
     }
 }
 
@@ -386,7 +350,7 @@ impl Session {
         self: Rc<Self>,
         attempts: Vec<(&'static str, String)>,
     ) -> Result<Option<Media>> {
-        let Some(_permit) = permit(&self.files.avatars.turns).await else {
+        let Some(_turn) = self.files.avatars.turns.take().await else {
             return Err(gone());
         };
         for (name, value) in attempts {

@@ -17,6 +17,7 @@ use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 
 use crate::body::{Body, Drawing};
 use crate::face::{Face, Shape};
+use crate::files::Attached;
 use crate::look::Look;
 use crate::reactions::Reacted;
 
@@ -55,6 +56,7 @@ pub struct MessageRow {
     pub edited: Option<String>,
     pub quote: Option<Quoted>,
     pub said: Said,
+    pub files: Option<Attached>,
     pub problems: Problems,
     pub reactions: Vec<Reacted>,
 }
@@ -124,6 +126,7 @@ impl MessageRow {
         let name = look.contacts.display_name(&message.author_id).to_owned();
         let color = author.map_or("var(--snowdrop-avatar-1)", |a| &a.color);
         let quote = message.quote.as_ref().filter(|_| !message.deleted);
+        let pending = message.id.is_pending() && message.status == MessageStatus::Pending;
         Self {
             id: message.id.clone(),
             author: message.author_id.clone(),
@@ -136,7 +139,7 @@ impl MessageRow {
             color: color.to_owned(),
             opens,
             mentions_me: !own && me.is_some_and(|me| mentions_contact(&message.ranges, me)),
-            pending: message.id.is_pending() && message.status == MessageStatus::Pending,
+            pending,
             failed: own && message.status == MessageStatus::Failed,
             clock: format_clock(message.sent_at, clock, dates.zone()),
             time: dates.message(message.sent_at, look.now, clock),
@@ -149,6 +152,7 @@ impl MessageRow {
                 .map(|at| format!("Edited {}", dates.full(at, clock))),
             quote: quote.map(|quote| Quoted::of(look, window, quote)),
             said: Said::of(look, message, own),
+            files: Attached::of(look, message, pending),
             problems: Problems::of(look, message),
             reactions: Reacted::all(look, message),
         }

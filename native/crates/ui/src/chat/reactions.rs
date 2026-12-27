@@ -143,6 +143,9 @@ impl Pill {
     fn new(emoji: &str, react: impl Fn(&str) + 'static) -> Self {
         let picture = gtk::Label::builder()
             .css_classes(["reaction-emoji"])
+            // It is one emoji. Nothing a sender makes up may widen it past this.
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(6)
             .label(emoji)
             .build();
         let count = gtk::Label::builder()

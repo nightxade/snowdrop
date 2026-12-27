@@ -1,6 +1,7 @@
 //! What every part of the window works with.
 
 use std::fmt;
+use std::path::Path;
 use std::rc::Rc;
 
 use gtk::gdk;
@@ -11,8 +12,8 @@ use snowdrop_core::stores::ui::{Place, ToastKind};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_theme::zoom::effective_zoom;
-use snowdrop_view::Overview;
 use snowdrop_view::menu::Choice;
+use snowdrop_view::{Files, Overview};
 
 use crate::chat;
 
@@ -24,6 +25,8 @@ pub struct Context {
     pub dates: Rc<DateFormat>,
     pub open_link: Rc<dyn Fn(&str)>,
     pub chat: chat::Handle,
+    pub files: Files,
+    pub downloads: Rc<Path>,
 }
 
 impl fmt::Debug for Context {

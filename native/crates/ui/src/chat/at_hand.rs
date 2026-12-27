@@ -16,6 +16,7 @@ use snowdrop_view::{HoverBar, Stroke, quick_delete};
 
 use super::Here;
 use super::bar::{Bar, Opens, is_quick_delete};
+use super::files::Settled;
 use crate::emoji;
 use crate::menu::{self, Menu};
 use crate::popover::At;
@@ -92,6 +93,20 @@ impl AtHand {
 
     pub fn pick_reaction(&self) {
         self.0.pick_reaction();
+    }
+
+    /// For what changes in the message by itself. It says whether what had the focus went.
+    pub fn settled(&self) -> Settled {
+        let this = Rc::downgrade(&self.0);
+        Settled(Rc::new(move |lost| {
+            if let Some(this) = this.upgrade() {
+                if lost {
+                    this.leave();
+                } else {
+                    this.refresh();
+                }
+            }
+        }))
     }
 
     /// Gives the focus from something in the message to the message.

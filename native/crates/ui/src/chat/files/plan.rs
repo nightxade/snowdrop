@@ -1,0 +1,231 @@
+//! Where the files of a message go: pictures in a grid whose size is known before they are there,
+//! and cards that are as wide as they may be.
+
+use gtk::prelude::*;
+use gtk::subclass::prelude::ObjectSubclassIsExt;
+use gtk::{gdk, glib};
+
+/// How wide it all is, if there is room, in px of the design.
+const WIDTH: f64 = 400.0;
+const TWO: f64 = 200.0;
+const MORE: f64 = 300.0;
+const GAP: f64 = 4.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Plan {
+    /// One child, as high as it wants to be.
+    #[default]
+    Card,
+    /// A picture of this size, alone.
+    Alone(u32, u32),
+    /// Up to four pictures.
+    Grid(usize),
+}
+
+impl Plan {
+    fn width(self) -> f64 {
+        match self {
+            Self::Alone(width, _) => f64::from(width),
+            Self::Card | Self::Grid(_) => WIDTH,
+        }
+    }
+
+    /// The height at this width, where the plan decides it.
+    fn height(self, width: f64, scale: f64) -> Option<f64> {
+        match self {
+            Self::Card => None,
+            Self::Alone(wide, high) => Some(width * f64::from(high) / f64::from(wide)),
+            Self::Grid(2) => Some(TWO * scale),
+            Self::Grid(_) => Some(MORE * scale),
+        }
+    }
+
+    /// The place of each picture.
+    fn places(self, width: f64, height: f64, scale: f64) -> Vec<gdk::Rectangle> {
+        let gap = GAP * scale;
+        // Rounded at their edges, so that every gap is as wide as the others.
+        #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
+        let place = |x: f64, y: f64, w: f64, h: f64| {
+            let [left, top, right, bottom] = [x, y, x + w, y + h].map(|at| at.round() as i32);
+            gdk::Rectangle::new(left, top, right - left, bottom - top)
+        };
+        let half = |all: f64| (all - gap) / 2.0;
+        let (w, h) = (half(width), half(height));
+        match self {
+            Self::Card | Self::Alone(..) | Self::Grid(0 | 1) => {
+                vec![place(0.0, 0.0, width, height)]
+            }
+            Self::Grid(2) => [0.0, w + gap].map(|x| place(x, 0.0, w, height)).to_vec(),
+            Self::Grid(3) => {
+                let part = (width - gap) / 3.0;
+                let beside = 2.0 * part + gap;
+                vec![
+                    place(0.0, 0.0, 2.0 * part, height),
+                    place(beside, 0.0, part, h),
+                    place(beside, h + gap, part, h),
+                ]
+            }
+            Self::Grid(_) => [0.0, h + gap]
+                .iter()
+                .flat_map(|y| [0.0, w + gap].map(|x| place(x, *y, w, h)))
+                .collect(),
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Planned(ObjectSubclass<imp::Planned>) @extends gtk::LayoutManager;
+}
+
+impl Planned {
+    /// A box whose children go where the plan says.
+    pub fn parent(class: &str) -> (gtk::Box, Self) {
+        let plan: Self = glib::Object::new();
+        let parent = gtk::Box::builder()
+            .css_classes([class])
+            .halign(gtk::Align::Start)
+            .build();
+        parent.set_layout_manager(Some(plan.clone()));
+        (parent, plan)
+    }
+
+    pub fn set_plan(&self, plan: Plan, scale: f64) {
+        if self.imp().plan.replace((plan, scale)) != (plan, scale) {
+            self.layout_changed();
+        }
+    }
+}
+
+mod imp {
+    use std::cell::Cell;
+
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+    use gtk::{glib, gsk};
+
+    use super::Plan;
+
+    #[derive(Debug, Default)]
+    pub struct Planned {
+        /// And what a px of it comes to.
+        pub(super) plan: Cell<(Plan, f64)>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Planned {
+        const NAME: &'static str = "SnowdropPlanned";
+        type Type = super::Planned;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for Planned {}
+
+    fn children(parent: &gtk::Widget) -> impl Iterator<Item = gtk::Widget> {
+        std::iter::successors(parent.first_child(), WidgetExt::next_sibling)
+            .filter(WidgetExt::should_layout)
+    }
+
+    #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
+    fn px(size: f64) -> i32 {
+        size.round() as i32
+    }
+
+    impl LayoutManagerImpl for Planned {
+        fn request_mode(&self, _: &gtk::Widget) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(
+            &self,
+            parent: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let (plan, scale) = self.plan.get();
+            let natural = px(plan.width() * scale);
+            if orientation == gtk::Orientation::Horizontal {
+                let least = match plan {
+                    Plan::Card => children(parent).map(|c| c.measure(orientation, -1).0).max(),
+                    // A picture gets by with any place.
+                    Plan::Alone(..) | Plan::Grid(_) => None,
+                };
+                let least = least.unwrap_or(0);
+                return (least, natural.max(least), -1, -1);
+            }
+            // There may be more room than it takes.
+            let width = if for_size < 0 {
+                natural
+            } else {
+                for_size.min(natural)
+            };
+            let height = plan.height(f64::from(width), scale).map(px);
+            let height = height.or_else(|| {
+                children(parent)
+                    .map(|c| c.measure(orientation, width).1)
+                    .max()
+            });
+            let height = height.unwrap_or(0);
+            (height, height, -1, -1)
+        }
+
+        fn allocate(&self, parent: &gtk::Widget, width: i32, height: i32, _: i32) {
+            let (plan, scale) = self.plan.get();
+            let places = plan.places(f64::from(width), f64::from(height), scale);
+            for (child, place) in children(parent).zip(places) {
+                // What does not fit into its place is cut off there.
+                let (least_wide, ..) = child.measure(gtk::Orientation::Horizontal, -1);
+                let wide = place.width().max(least_wide);
+                let (least_high, ..) = child.measure(gtk::Orientation::Vertical, wide);
+                let high = place.height().max(least_high);
+                #[allow(clippy::cast_precision_loss, reason = "a place on a screen")]
+                let at = gtk::graphene::Point::new(
+                    (place.x() - (wide - place.width()) / 2) as f32,
+                    (place.y() - (high - place.height()) / 2) as f32,
+                );
+                child.allocate(wide, high, -1, Some(gsk::Transform::new().translate(&at)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn placed(plan: Plan, width: f64, scale: f64) -> Vec<(i32, i32, i32, i32)> {
+        let height = plan.height(width, scale).expect("a grid has one");
+        let places = plan.places(width, height, scale);
+        let place = |p: &gdk::Rectangle| (p.x(), p.y(), p.width(), p.height());
+        places.iter().map(place).collect()
+    }
+
+    #[test]
+    fn a_picture_alone_keeps_its_shape_where_there_is_less_room() {
+        assert_eq!(
+            placed(Plan::Alone(400, 200), 400.0, 1.0),
+            [(0, 0, 400, 200)]
+        );
+        assert_eq!(placed(Plan::Alone(400, 200), 100.0, 1.0), [(0, 0, 100, 50)]);
+    }
+
+    #[test]
+    fn more_of_them_share_the_place() {
+        assert_eq!(
+            placed(Plan::Grid(2), 400.0, 1.0),
+            [(0, 0, 198, 200), (202, 0, 198, 200)]
+        );
+        assert_eq!(
+            placed(Plan::Grid(3), 400.0, 1.0),
+            [(0, 0, 264, 300), (268, 0, 132, 148), (268, 152, 132, 148)]
+        );
+        assert_eq!(
+            placed(Plan::Grid(4), 200.0, 0.5),
+            [
+                (0, 0, 99, 74),
+                (101, 0, 99, 74),
+                (0, 76, 99, 74),
+                (101, 76, 99, 74)
+            ]
+        );
+    }
+}

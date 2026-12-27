@@ -50,6 +50,11 @@ These are in both. Changing one is a decision of its own.
 - A click outside an open menu only closes it. On the web, one outside a right-click menu also does what it would do.
 - What the emoji picker finds is shown from the top; on the web the grid stays scrolled as it was. Which emoji can be
   drawn is asked of the fonts here, so a newer or older font shows more or fewer.
+- Pictures are decoded by Rust code alone (`crates/pictures`), within limits, since strangers send them. AVIF is not
+  among them yet: such a picture says that it can't be displayed.
+- A file is saved to the downloads folder under its own name, without what would lead out of the folder or hide the
+  file, and with a number if the name is taken. If that fails, a toast says so.
+- A picture just sent stays on show as it is; on the web it is read back from the copy that was kept.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
 - The title bar and the tooltips are GTK's.
 - In the list of chats a space can have, the headings scroll along with the rows.

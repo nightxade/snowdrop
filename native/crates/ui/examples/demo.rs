@@ -1,8 +1,9 @@
 //! The window on the demo account. Nothing is stored. With `folder` the first two spaces are in a
 //! folder, with `slow` every call takes a while, and with `offline` the connection is lost once
 //! the chats are there. With `link` Lucía's chat gets a message with an address in it, and with
-//! `behind` it was read long ago. With `refused` a message to Annika did not go out. It is always the same afternoon: the demo makes up its messages
-//! from the time.
+//! `behind` it was read long ago. With `refused` a message to Annika did not go out. With `files`
+//! Lucía and Marlowe, whom the user does not know, sent some. It is always the same afternoon: the
+//! demo makes up its messages from the time.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -13,7 +14,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use snowdrop_app::connections::{Connection, Demo};
 use snowdrop_app::{Parts, Snowdrop};
-use snowdrop_core::Runtime;
+use snowdrop_core::backend::Media;
 use snowdrop_core::records::MemoryRecords;
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::notifications::Desktop;
@@ -22,9 +23,11 @@ use snowdrop_core::stores::conversations::compute_unread;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::MemoryConfig;
-use snowdrop_domain::ConversationId;
+use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
+use snowdrop_domain::message::Attachment;
 use snowdrop_domain::time::DateFormat;
+use snowdrop_domain::{ConversationId, Message};
 use snowdrop_ui::{Options, Window, runtime};
 
 /// 30 September 2026, 15:30 UTC.
@@ -94,6 +97,79 @@ async fn refuse_annika(app: &Snowdrop) {
     let _ = app.send.send(draft).await;
 }
 
+/// A picture that runs from one colour to another, as a file of the plainest kind.
+fn picture(id: &str, (width, height): (u32, u32), blue: u8) -> Attachment {
+    let mut bytes = b"BM\0\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0".to_vec();
+    bytes.extend(width.to_le_bytes());
+    bytes.extend(height.to_le_bytes());
+    bytes.extend([1, 0, 24, 0]);
+    bytes.extend([0; 24]);
+    let shade = |at: u32, of: u32| u8::try_from(at * 255 / of).expect("at is within");
+    for y in 0..height {
+        for x in 0..width {
+            bytes.extend([blue, shade(x, width), shade(y, height)]);
+        }
+        // Each row ends on a multiple of four bytes.
+        bytes.extend((0..width % 4).map(|_| 0));
+    }
+    let media = Media {
+        content_type: "image/bmp".to_owned(),
+        bytes: bytes.into(),
+    };
+    Attachment {
+        id: id.to_owned(),
+        file_name: Some(format!("{id}.bmp")),
+        size: Some(media.bytes.len() as u64),
+        width: Some(width),
+        height: Some(height),
+        url: Some(data_url::encode(&media)),
+        content_type: media.content_type,
+        ..Attachment::default()
+    }
+}
+
+/// A chat gets messages with files: several pictures, a wide one, a document, and one that is
+/// nowhere to be had.
+async fn receive_files(app: &Snowdrop, title: &str) {
+    let (chat, from) = {
+        let chats = app.stores.conversations.get();
+        let chat = chats.all().find(|chat| chat.title.starts_with(title));
+        let chat = chat.expect("the demo has it");
+        let me = app.stores.session.get().self_id().cloned();
+        let from = chat.member_ids.iter().find(|id| me.as_ref() != Some(id));
+        (chat.id.clone(), from.expect("someone is there").clone())
+    };
+    app.history.ensure_loaded(&chat).await;
+    let plan = Attachment {
+        id: "plan".to_owned(),
+        content_type: "application/pdf".to_owned(),
+        file_name: Some("plan.pdf".to_owned()),
+        size: Some(120_000),
+        url: Some("data:application/pdf;base64,cGxhbg==".to_owned()),
+        ..Attachment::default()
+    };
+    let lost = |id: &str, kind: &str| Attachment {
+        id: id.to_owned(),
+        content_type: kind.to_owned(),
+        size: Some(4_200_000),
+        ..Attachment::default()
+    };
+    let shades = [30, 90, 150, 210, 250].into_iter().enumerate();
+    let several = shades.map(|(at, blue)| picture(&format!("p{at}"), (300, 400), blue));
+    let messages = [
+        several.collect(),
+        vec![picture("wide", (1200, 400), 90)],
+        vec![plan, lost("lost", "application/zip")],
+        vec![lost("gone", "image/jpeg"), lost("clip", "video/mp4")],
+    ];
+    for (minute, files) in (1..).zip(messages) {
+        let at = START - 60_000 * (10 - minute);
+        let mut message = Message::new(chat.clone(), from.clone(), at);
+        message.attachments = files;
+        app.stores.messages.update(|m| m.append_live(message));
+    }
+}
+
 /// Nothing after the first messages of a chat was read.
 async fn fall_behind(app: &Snowdrop) {
     let chat = chat_with_lucia(app);
@@ -151,6 +227,8 @@ fn main() -> glib::ExitCode {
                     app.tell(ToastKind::Info, format!("Opened {link}"));
                 }
             }),
+            // Nor write among their files.
+            downloads: glib::user_runtime_dir().join("downloads"),
             order: TitleOrder::new("en-GB").expect("a locale"),
             safe_mode: false,
         };
@@ -161,6 +239,10 @@ fn main() -> glib::ExitCode {
         runtime
             .spawn(async move {
                 app.start().await.expect("the demo starts");
+                if is_asked_for("files") {
+                    receive_files(&app, "Lucía").await;
+                    receive_files(&app, "Marlowe").await;
+                }
                 if is_asked_for("offline") {
                     app.app()
                         .backend

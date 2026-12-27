@@ -3,11 +3,12 @@
 use std::fmt;
 use std::rc::Rc;
 
+use snowdrop_domain::message::Attachment;
 use snowdrop_domain::message_requests::MessageRequestState;
 use snowdrop_domain::{ContactId, ConversationId};
 
 use crate::Archive;
-use crate::backend::{ChatBackend, Feature, HistoryPage, HistoryQuery};
+use crate::backend::{ChatBackend, Feature, HistoryPage, HistoryQuery, Media};
 use crate::closing::Closing;
 use crate::error::{Error, ErrorKind, Result};
 use crate::runtime::Runtime;
@@ -71,6 +72,19 @@ impl App {
     ) -> Result<HistoryPage> {
         self.closing
             .unless_closed(self.backend.history(chat, page))
+            .await
+            .unwrap_or_else(|| Err(closed()))
+    }
+
+    /// The bytes of a file the backend has, unless the app closes first.
+    pub async fn remote_file(
+        &self,
+        chat: &ConversationId,
+        file: &Attachment,
+        fresh: bool,
+    ) -> Result<Media> {
+        self.closing
+            .unless_closed(self.backend.attachment(chat, file, fresh))
             .await
             .unwrap_or_else(|| Err(closed()))
     }

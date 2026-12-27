@@ -8,7 +8,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-futures-util = "0.3.34"
+futures-channel = { version = "0.3.34", features = ["sink"] }
+futures-executor = "0.3.34"
+futures-util = { version = "0.3.34", features = ["sink"] }
 gtk.workspace = true
 log = "0.4"
 # As gtk has it, for fonts that come from a file.
@@ -17,6 +19,7 @@ snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
 snowdrop-domain.workspace = true
 snowdrop-list = { path = "../list" }
+snowdrop-pictures = { path = "../pictures" }
 snowdrop-theme = { path = "../theme" }
 snowdrop-view = { path = "../view" }
 tempfile = "3.27.0"

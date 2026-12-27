@@ -1,0 +1,134 @@
+//! A picture from bytes. They are decoded on another thread, no larger than the picture is shown.
+
+use std::cell::RefCell;
+use std::thread;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use snowdrop_core::backend::Media;
+use snowdrop_pictures::{Frame, Room, Unreadable, first, play};
+
+/// The app's own drawings (the demo's). Nobody can send one: see `attachment_kind`.
+const DRAWING: &str = "image/svg+xml";
+
+pub struct Picture {
+    pub root: gtk::Picture,
+    work: RefCell<Option<glib::JoinHandle<()>>>,
+}
+
+impl Picture {
+    pub fn new(fit: gtk::ContentFit) -> Self {
+        let root = gtk::Picture::builder()
+            .content_fit(fit)
+            .can_shrink(true)
+            .hexpand(true)
+            .vexpand(true)
+            .css_classes(["image"])
+            // What it is of is said by what it is on.
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        Self {
+            root,
+            work: RefCell::default(),
+        }
+    }
+
+    /// Shows a picture once it is decoded; until then what was there stays. `unreadable` is called
+    /// for one that can't be.
+    pub fn show(&self, media: Media, room: Room, unreadable: impl FnOnce() + 'static) {
+        let picture = self.root.clone();
+        let work = async move {
+            let source = media.clone();
+            // One that makes the decoder panic is no better than one it refuses.
+            let opened = gio::spawn_blocking(move || open(&source, room)).await;
+            let Ok(Ok((texture, moves))) = opened else {
+                unreadable();
+                return;
+            };
+            picture.set_paintable(Some(&texture));
+            if moves {
+                follow(&picture, media, room).await;
+            }
+        };
+        self.stop();
+        self.work.replace(Some(glib::spawn_future_local(work)));
+    }
+
+    pub fn clear(&self) {
+        self.stop();
+        self.root.set_paintable(gdk::Paintable::NONE);
+    }
+
+    fn stop(&self) {
+        if let Some(work) = self.work.take() {
+            work.abort();
+        }
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn texture(frame: Frame) -> Option<gdk::Texture> {
+    let size = i32::try_from(frame.width).ok();
+    let (width, height) = size.zip(i32::try_from(frame.height).ok())?;
+    let stride = usize::try_from(frame.width).ok()? * 4;
+    let bytes = glib::Bytes::from_owned(frame.rgba);
+    let format = gdk::MemoryFormat::R8g8b8a8;
+    Some(gdk::MemoryTexture::new(width, height, format, &bytes, stride).upcast())
+}
+
+fn open(media: &Media, room: Room) -> Result<(gdk::Texture, bool), Unreadable> {
+    if media.content_type == DRAWING {
+        let bytes = glib::Bytes::from(&media.bytes);
+        let drawn = gdk::Texture::from_bytes(&bytes).map_err(|_| Unreadable)?;
+        return Ok((drawn, false));
+    }
+    let first = first(&media.bytes, room)?;
+    let moves = first.moves;
+    Ok((texture(first.frame).ok_or(Unreadable)?, moves))
+}
+
+/// Shows one frame after the other, for as long as the picture is there. While nobody can see it,
+/// it stands still.
+async fn follow(picture: &gtk::Picture, media: Media, room: Room) {
+    // The decoder is never more than two frames ahead.
+    let (mut give, mut frames) = futures_channel::mpsc::channel::<(Frame, Duration)>(1);
+    let decoder = thread::Builder::new().name("moving picture".into());
+    let decoding = decoder.spawn(move || {
+        play(&media.bytes, room, |frame, stays| {
+            futures_executor::block_on(give.send((frame, stays))).is_ok()
+        });
+    });
+    if decoding.is_err() {
+        return;
+    }
+    while let Some((frame, stays)) = frames.next().await {
+        if let Some(texture) = texture(frame) {
+            picture.set_paintable(Some(&texture));
+        }
+        until_mapped(picture).await;
+        glib::timeout_future(stays).await;
+    }
+}
+
+async fn until_mapped(widget: &gtk::Picture) {
+    if widget.is_mapped() {
+        return;
+    }
+    let (seen, wait) = futures_channel::oneshot::channel();
+    let seen = RefCell::new(Some(seen));
+    let id = widget.connect_map(move |_| {
+        if let Some(seen) = seen.take() {
+            // Nobody waits any more.
+            let _ = seen.send(());
+        }
+    });
+    let _ = wait.await;
+    widget.disconnect(id);
+}

@@ -1,6 +1,7 @@
 //! The window itself.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::gdk;
@@ -10,7 +11,7 @@ use snowdrop_core::commands::DuplicateCommand;
 use snowdrop_core::list::Entry;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::time::DateFormat;
-use snowdrop_view::Overview;
+use snowdrop_view::{Files, Overview};
 
 use crate::chat::{Chat, Handle};
 use crate::context::Context;
@@ -28,6 +29,8 @@ pub struct Options {
     pub dates: DateFormat,
     /// Opens a web address the user pressed, outside of the app.
     pub open_link: Box<dyn Fn(&str)>,
+    /// Where files from chats are kept when the user asks for that.
+    pub downloads: PathBuf,
     /// Leaves out the user's own CSS and themes.
     pub safe_mode: bool,
 }
@@ -72,6 +75,8 @@ impl Window {
             dates: Rc::new(options.dates),
             open_link: options.open_link.into(),
             chat: Handle::default(),
+            files: Files::new(Rc::clone(app)),
+            downloads: options.downloads.into(),
         };
         let mut commands = navigation::register(&context)?;
 

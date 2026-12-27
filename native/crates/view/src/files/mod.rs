@@ -1,0 +1,105 @@
+//! The files of a message: what is there of each, and what it says meanwhile.
+
+mod fetch;
+mod words;
+
+use std::fmt;
+use std::rc::Rc;
+
+use snowdrop_core::backend::MessageRef;
+use snowdrop_domain::Message;
+use snowdrop_domain::attachments::{AttachmentKind, attachment_kind};
+use snowdrop_domain::ids::ConversationId;
+use snowdrop_domain::message::Attachment;
+use snowdrop_domain::message_requests::MessageRequestState;
+
+use crate::look::Look;
+
+pub use fetch::{ANSWER_WITHIN, File, FileState, Files};
+pub use words::{Failure, FileSays, Offer, title as file_title};
+
+/// The most pictures of one message that are shown in the chat.
+const GRID: usize = 4;
+
+/// What a picture alone in its message is fitted into, and what stands in for an unknown size.
+const LARGEST: (u32, u32) = (400, 320);
+const UNKNOWN: (u32, u32) = (320, 240);
+const SMALLEST: u32 = 48;
+
+/// The files of one message.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Attached {
+    pub chat: ConversationId,
+    pub message: MessageRef,
+    pub files: Rc<[Attachment]>,
+    /// The message is on its way.
+    pub pending: bool,
+    /// They are someone else's, in a message request or a blocked chat.
+    pub held: bool,
+}
+
+// It has names of files.
+impl fmt::Debug for Attached {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Attached({})", self.files.len())
+    }
+}
+
+impl Attached {
+    pub(crate) fn of(look: &Look<'_>, message: &Message, pending: bool) -> Option<Self> {
+        let own = look.session.self_id() == Some(&message.author_id);
+        (!message.attachments.is_empty()).then(|| Self {
+            chat: message.conversation_id.clone(),
+            message: MessageRef::to(message),
+            files: message.attachments.as_slice().into(),
+            pending,
+            held: !own
+                && look.request_state(&message.conversation_id) != MessageRequestState::Accepted,
+        })
+    }
+
+    /// Its pictures and videos.
+    pub fn media(&self) -> impl Iterator<Item = &Attachment> {
+        self.files.iter().filter(|file| is_media(file))
+    }
+
+    /// Those with a place in the chat, and how many have none.
+    pub fn grid(&self) -> (Vec<&Attachment>, usize) {
+        let mut shown: Vec<_> = self.media().collect();
+        let more = shown.len().saturating_sub(GRID);
+        shown.truncate(GRID);
+        (shown, more)
+    }
+
+    /// The files that get a line of their own.
+    pub fn cards(&self) -> impl Iterator<Item = &Attachment> {
+        self.files.iter().filter(|file| !is_media(file))
+    }
+}
+
+pub fn is_media(file: &Attachment) -> bool {
+    matches!(
+        attachment_kind(file),
+        AttachmentKind::Image | AttachmentKind::Video
+    )
+}
+
+/// How large a picture alone in its message is shown, in px of the design: in its own proportions
+/// and never enlarged. It is known before the picture is there, so that nothing moves.
+pub fn fitted(file: &Attachment) -> (u32, u32) {
+    let sides = file.width.zip(file.height);
+    let Some((width, height)) = sides.filter(|(w, h)| *w > 0 && *h > 0) else {
+        return UNKNOWN;
+    };
+    let (width, height) = (f64::from(width), f64::from(height));
+    let scale = (f64::from(LARGEST.0) / width)
+        .min(f64::from(LARGEST.1) / height)
+        .min(1.0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "at most LARGEST"
+    )]
+    let side = |side: f64| ((side * scale).round() as u32).max(SMALLEST);
+    (side(width), side(height))
+}
