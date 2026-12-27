@@ -23,8 +23,9 @@ use snowdrop_view::menu::Choice;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::Composer;
+use crate::layout::{Layout, Navigation};
 use crate::window::ChooseFiles;
-use crate::{chat, drag, rail, sidebar, viewer};
+use crate::{behind, chat, drag, rail, sidebar, viewer};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -43,6 +44,10 @@ pub struct Context {
     pub members: chat::MembersHandle,
     /// What is beside the messages of the open chat.
     pub side: Store<chat::Side>,
+    pub layout: Store<Layout>,
+    pub navigation: Store<Navigation>,
+    /// The chat behind a panel that is over it.
+    pub behind_side: behind::Handle,
     pub viewer: viewer::Handle,
     pub files: Files,
     pub portraits: Portraits,
@@ -151,6 +156,26 @@ impl Context {
             .stores
             .ui
             .update(|ui| ui.select_conversation(chat, None));
+        // Also when it was open already.
+        self.picked();
+    }
+
+    /// A chat was picked: where the chats are over it they go away.
+    pub fn picked(&self) {
+        let is_open = *self.navigation.get() == Navigation::Open;
+        if is_open {
+            self.navigation.update(|n| *n = Navigation::Picked);
+        }
+    }
+
+    /// Closes what is beside the messages, or over them.
+    pub fn close_side(&self) {
+        if *self.side.get() == chat::Side::Nothing {
+            let ui = &self.app.stores.ui;
+            ui.update(|ui| ui.set_member_list_open(false));
+        } else {
+            self.side.update(|side| *side = chat::Side::Nothing);
+        }
     }
 
     pub fn go_to(&self, place: Place) {

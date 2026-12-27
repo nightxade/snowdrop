@@ -80,6 +80,7 @@ icons! {
     Loader = LOADER_CIRCLE,
     LogOut = LOG_OUT,
     Megaphone = MEGAPHONE,
+    Menu = MENU,
     MessageSquare = MESSAGE_SQUARE,
     MessageSquareDot = MESSAGE_SQUARE_DOT,
     MessageSquareText = MESSAGE_SQUARE_TEXT,

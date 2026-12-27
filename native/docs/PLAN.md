@@ -63,8 +63,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
       key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
-      folders, categories and blocking. Left in the sidebar: plugin entries in menus, the
-      narrow layout, its own tooltips. Then the chat and the composer. Of the chat, the rows are drawn
+      folders, categories and blocking. In a narrow window the panels open over the
+      chat (`crates/ui/src/{layout,sheet,room}.rs`). Left in the sidebar: plugin entries in menus. Then the chat and the composer. Of the chat, the rows are drawn
       (`crates/ui/src/chat`): text with links, mentions, code and spoilers, times, marks, quotes, system lines, failed
       messages; it opens at the new messages, pages, and marks what was read. Each message has its menu, the bar over
       it, its keys, its reactions, its pictures and files (decoded in `crates/pictures`), the viewer over the window, the emoji picker

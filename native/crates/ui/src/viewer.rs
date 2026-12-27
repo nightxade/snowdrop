@@ -7,6 +7,7 @@ use std::rc::{Rc, Weak};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::Subscription;
 use snowdrop_core::backend::Media;
 use snowdrop_core::stores::ui::ChatCover;
 use snowdrop_pictures::Room;
@@ -87,6 +88,7 @@ pub struct Layer {
     says: gtk::Label,
     offer: gtk::Button,
     around: [gtk::Button; 2],
+    layout: RefCell<Option<Subscription>>,
     open: RefCell<Option<Rc<Open>>>,
 }
 
@@ -220,9 +222,25 @@ impl Layer {
             says,
             offer,
             around,
+            layout: RefCell::default(),
             open: RefCell::default(),
         });
         this.listen(&close);
+        // Beside the picture there is no room for them in a narrow window.
+        let around = this.around.clone();
+        this.layout.replace(Some(context.layout.watch(
+            |layout| layout.drawer,
+            move |below| {
+                let place = if *below {
+                    gtk::Align::End
+                } else {
+                    gtk::Align::Center
+                };
+                for button in &around {
+                    button.set_valign(place);
+                }
+            },
+        )));
         context.viewer.0.replace(Rc::downgrade(&this));
         this
     }

@@ -48,6 +48,10 @@ struct Inner {
     context: Context,
     root: gtk::Box,
     open: RefCell<Option<Open>>,
+    /// What was searched for in a chat when a message was picked there, for when it goes on.
+    kept: RefCell<Option<(ConversationId, glib::GString)>>,
+    /// The keyboard goes to the messages when it closes.
+    picked: Cell<bool>,
 }
 
 struct Open {
@@ -64,6 +68,8 @@ impl Slot {
             context: context.clone(),
             root: root.clone(),
             open: RefCell::default(),
+            kept: RefCell::default(),
+            picked: Cell::default(),
         });
         let side = context.side.clone();
         // It belongs to the chat it was opened in.
@@ -103,7 +109,15 @@ impl Inner {
         let revealed = Rc::new(Cell::new(false));
         let on_open: OnOpen = {
             let (context, revealed) = (self.context.clone(), Rc::clone(&revealed));
+            let of = Rc::downgrade(self);
             Rc::new(move |_, _, id| {
+                // Over the chat it would hide what was picked.
+                if let Some(this) = of.upgrade()
+                    && context.layout.get().narrow
+                {
+                    this.picked.set(true);
+                    context.side.update(|side| *side = Side::Nothing);
+                }
                 if let Some(rows) = context.chat.rows() {
                     rows.reveal(id);
                     revealed.set(true);
@@ -113,6 +127,9 @@ impl Inner {
         let panel = Panel::new(&self.context, &chat, on_open);
         self.root.append(&panel.root);
         self.root.set_visible(true);
+        if let Some((_, query)) = self.kept.take().filter(|(of, _)| *of == chat) {
+            panel.field.set_text(&query);
+        }
         panel.field.grab_focus();
 
         let context = self.context.clone();
@@ -152,7 +169,14 @@ impl Inner {
         if let Some(follows) = open.follows.take() {
             open.window.disconnect(follows);
         }
-        if holds_focus(&open.panel.root) {
+        self.context.behind_side.let_in();
+        if self.picked.replace(false) {
+            let chat = open.panel.chat.clone();
+            self.kept.replace(Some((chat, open.panel.field.text())));
+            if let Some(rows) = self.context.chat.rows() {
+                rows.focus_list();
+            }
+        } else if holds_focus(&open.panel.root) {
             self.context.chat.focus_below();
         }
         self.root.set_visible(false);
@@ -173,6 +197,7 @@ fn end(context: &Context) {
 
 struct Panel {
     root: gtk::Box,
+    chat: ConversationId,
     search: Search,
     field: gtk::Text,
     pages: gtk::Stack,
@@ -257,6 +282,7 @@ impl Panel {
 
         let this = Rc::new(Self {
             root,
+            chat: chat.clone(),
             search: Search::new(&context.app, &context.dates, chat),
             field,
             pages,

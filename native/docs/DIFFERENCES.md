@@ -79,3 +79,5 @@ These are in both. Changing one is a decision of its own.
 - A voice note that was just recorded is kept if the message it answers is gone; on the web it is lost. The waveform of
   one that was sent is worked out from the file again.
 - Forwarding: a failed copy left in a chat is replaced by the next try, also after a try that stopped early.
+- Narrow windows: the panels over the chat slide in, but close at once; a profile stays a card instead of a sheet from
+  below.

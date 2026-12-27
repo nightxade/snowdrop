@@ -15,6 +15,7 @@ use crate::avatar::Avatar;
 use crate::chat::Here;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
+use crate::layout::hide;
 use crate::parts::line;
 use crate::style::Mark;
 
@@ -98,6 +99,7 @@ impl RequestBar {
                 .build();
             warning.append(&Icon::new(Shape::ShieldAlert, 14));
             warning.append(&gtk::Label::new(Some("Review before you accept")));
+            hide("below-520", &warning);
             who.append(&warning);
         }
         let copy = wrapped("request-copy");

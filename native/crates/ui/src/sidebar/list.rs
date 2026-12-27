@@ -343,10 +343,10 @@ impl Parts {
     fn focused_row(&self) -> Option<Focused> {
         let (mut order, mut at) = (Vec::new(), None);
         self.with_rows(|(_, chat), row| {
-            if row.button.is_focus() {
-                at = Some(order.len());
-            }
             if row.button.is_mapped() {
+                if row.button.is_focus() {
+                    at = Some(order.len());
+                }
                 order.push(chat.clone());
             }
             None::<()>

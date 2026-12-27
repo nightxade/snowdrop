@@ -8,6 +8,7 @@ pub mod body;
 pub mod compose;
 pub mod dialog;
 pub mod dropped;
+mod elsewhere;
 pub mod emoji;
 mod face;
 mod files;
@@ -43,6 +44,7 @@ mod walk;
 pub use account::Account;
 pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, quick_delete};
+pub use elsewhere::waits_elsewhere;
 pub use face::{Face, Portrait, Shape};
 pub use files::{
     ANSWER_WITHIN, Attached, EmojiPictures, EmojiText, Failure, File, FileSays, FileState, Files,

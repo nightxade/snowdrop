@@ -9,13 +9,14 @@ use snowdrop_core::Subscription;
 use snowdrop_core::commands::{core_ids as ids, navigation_ids as navigation};
 use snowdrop_core::stores::ui::Ui;
 use snowdrop_domain::ConversationId;
-use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust};
+use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust, waits_elsewhere};
 
 use super::{Side, about, found};
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{icon_button, line, name, set_expanded};
+use crate::layout::Navigation;
+use crate::parts::{icon_button, line, name, set_expanded, set_label};
 use crate::sidebar::with_keys;
 use crate::style::Mark;
 
@@ -29,6 +30,8 @@ type Open = (ConversationId, Shown);
 
 struct Inner {
     context: Context,
+    others: Others,
+    heading: gtk::Box,
     title: gtk::Button,
     avatar: Avatar,
     hash: Icon,
@@ -156,6 +159,14 @@ impl Header {
                 search.mark("active", *open);
             },
         );
+        let of = Rc::downgrade(&inner);
+        let layout = context.layout.subscribe(move || {
+            if let Some(inner) = of.upgrade() {
+                inner.shown.take();
+                inner.show(None, None);
+                inner.draw();
+            }
+        });
         let watching = vec![
             selected,
             list,
@@ -165,6 +176,8 @@ impl Header {
             stores.contacts.subscribe(soon()),
             stores.identities.subscribe(soon()),
             stores.session.subscribe(soon()),
+            stores.local.subscribe(soon()),
+            layout,
         ];
         Self {
             root: inner.root.clone(),
@@ -200,12 +213,7 @@ impl Inner {
             .css_classes(["header-divider"])
             .valign(gtk::Align::Center)
             .build();
-        let topic_text = line("topic-text");
-        let topic = gtk::Button::builder()
-            .css_classes(["topic"])
-            .child(&topic_text)
-            .hexpand(true)
-            .build();
+        let (topic, topic_text) = topic();
         let chat = gtk::Box::builder()
             .css_classes(["chat-heading"])
             .hexpand(true)
@@ -225,38 +233,42 @@ impl Inner {
         let mentions = icon_button(Shape::Inbox, "Mentions", "");
         mentions.hook("mentions");
         opens(&mentions, context, |_| Some(What::Mentions));
-        let members = icon_button(Shape::Users, "", "");
-        members.hook("member-toggle");
-        let with = context.clone();
-        members.connect_clicked(move |_| with.execute(ids::TOGGLE_MEMBER_LIST));
-        let gallery = icon_button(Shape::Images, "", "");
-        gallery.hook("gallery-toggle");
-        let with = context.clone();
-        gallery.connect_clicked(move |_| with.execute(navigation::TOGGLE_GALLERY));
-        let search = icon_button(Shape::Search, "", "");
-        search.hook("search-toggle");
-        let with = context.clone();
-        search.connect_clicked(move |_| with.execute(ids::SEARCH_CONVERSATION));
-        let actions = gtk::Box::builder()
-            .css_classes(["header-actions"])
-            .halign(gtk::Align::End)
-            .build();
-        for part in [
-            timer.upcast_ref::<gtk::Widget>(),
+        let members = toggle(
+            context,
+            Shape::Users,
+            "member-toggle",
+            ids::TOGGLE_MEMBER_LIST,
+        );
+        let gallery = toggle(
+            context,
+            Shape::Images,
+            "gallery-toggle",
+            navigation::TOGGLE_GALLERY,
+        );
+        let search = toggle(
+            context,
+            Shape::Search,
+            "search-toggle",
+            ids::SEARCH_CONVERSATION,
+        );
+        let actions = actions(&[
+            timer.upcast_ref(),
             pins.upcast_ref(),
             members.upcast_ref(),
             gallery.upcast_ref(),
             search.upcast_ref(),
             mentions.upcast_ref(),
-        ] {
-            actions.append(part);
-        }
+        ]);
         let root = gtk::Box::builder().css_classes(["chat-header"]).build();
         root.hook("chat-header");
+        let others = Others::new(context);
+        root.append(&others.root);
         root.append(&chat);
         root.append(&actions);
         Self {
             context: context.clone(),
+            others,
+            heading: chat,
             title,
             avatar,
             hash,
@@ -315,6 +327,7 @@ impl Inner {
 
     fn draw(&self) {
         let app = &self.context.app;
+        self.others.draw(&self.context);
         let chat = app.stores.ui.get().selected().cloned();
         let now = chat.and_then(|chat| Shown::of(app, &chat).map(|shown| (chat, shown)));
         let before = self.shown.replace(now.clone());
@@ -325,8 +338,19 @@ impl Inner {
     }
 
     fn show(&self, before: Option<Open>, now: Option<Open>) {
-        self.root.set_visible(now.is_some());
-        let Some((chat, shown)) = now else { return };
+        // Without a chat it is there for the way to the others.
+        let is_drawer = self.context.layout.get().drawer;
+        self.root.set_visible(now.is_some() || is_drawer);
+        self.heading.set_visible(now.is_some());
+        self.gallery.set_visible(now.is_some());
+        self.search.set_visible(now.is_some());
+        let Some((chat, shown)) = now else {
+            for part in [&self.pins, &self.members] {
+                part.set_visible(false);
+            }
+            self.timer.set_visible(false);
+            return;
+        };
         if before.is_none_or(|(before, _)| before != chat) {
             self.topic_open.set(false);
             ask_for_trust(&self.context.app, &chat);
@@ -354,6 +378,8 @@ impl Inner {
     fn draw_topic(&self) {
         let shown = self.shown.borrow();
         let topic = shown.as_ref().and_then(|(_, shown)| shown.topic.as_ref());
+        // A narrow window has no room for it.
+        let topic = topic.filter(|_| !self.context.layout.get().drawer);
         self.divider.set_visible(topic.is_some());
         self.topic.set_visible(topic.is_some());
         let is_open = self.topic_open.get() && topic.is_some();
@@ -386,6 +412,81 @@ impl Inner {
         } else {
             name(&self.topic, &format!("Topic: {topic}"));
         }
+    }
+}
+
+/// What the chat is about.
+fn topic() -> (gtk::Button, gtk::Label) {
+    let text = line("topic-text");
+    let topic = gtk::Button::builder()
+        .css_classes(["topic"])
+        .child(&text)
+        .hexpand(true)
+        .build();
+    (topic, text)
+}
+
+fn actions(parts: &[&gtk::Widget]) -> gtk::Box {
+    let actions = gtk::Box::builder()
+        .css_classes(["header-actions"])
+        .halign(gtk::Align::End)
+        .build();
+    for part in parts {
+        actions.append(*part);
+    }
+    actions
+}
+
+/// A button that opens something beside the messages, or closes it.
+fn toggle(context: &Context, shape: Shape, hook: &str, command: &'static str) -> gtk::Button {
+    let button = icon_button(shape, "", "");
+    button.hook(hook);
+    let with = context.clone();
+    button.connect_clicked(move |_| with.execute(command));
+    button
+}
+
+/// Opens the spaces and the chats where they are not beside this one.
+struct Others {
+    root: gtk::Overlay,
+    button: gtk::Button,
+    /// Something new is there.
+    dot: gtk::Box,
+}
+
+impl Others {
+    fn new(context: &Context) -> Self {
+        let button = icon_button(Shape::Menu, "Open navigation", "");
+        button.hook("navigation-toggle");
+        let with = context.clone();
+        button.connect_clicked(move |_| {
+            with.navigation.update(|n| *n = Navigation::Open);
+        });
+        let dot = gtk::Box::builder()
+            .css_classes(["navigation-dot"])
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Start)
+            .can_target(false)
+            .build();
+        let root = gtk::Overlay::builder()
+            .child(&button)
+            .valign(gtk::Align::Center)
+            .build();
+        root.add_overlay(&dot);
+        Self { root, button, dot }
+    }
+
+    fn draw(&self, context: &Context) {
+        self.root.set_visible(context.layout.get().drawer);
+        let app = &context.app;
+        let waits = waits_elsewhere(&app.stores, app.app().runtime.now());
+        self.dot.set_visible(waits);
+        let label = if waits {
+            "Open navigation (unread messages)"
+        } else {
+            "Open navigation"
+        };
+        set_label(&self.button, label);
     }
 }
 

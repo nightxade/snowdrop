@@ -3,6 +3,11 @@
   animation: fade var(--snowdrop-duration-base) var(--snowdrop-ease);
 }
 
+/* The panel that has the keyboard says so by being there. */
+.sheet-layer .slide:focus-visible {
+  outline: none;
+}
+
 .modal {
   border-radius: var(--snowdrop-radius-lg);
   background: var(--snowdrop-bg-elevated);

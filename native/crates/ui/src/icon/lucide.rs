@@ -55,6 +55,7 @@ pub(super) const LIST_PLUS: &str = "M16 5H3M11 12H3M16 19H3M18 9v6M21 12h-6";
 pub(super) const LOADER_CIRCLE: &str = "M21 12a9 9 0 1 1-6.219-8.56";
 pub(super) const LOG_OUT: &str = "M16 17l5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4";
 pub(super) const MEGAPHONE: &str = "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8";
+pub(super) const MENU: &str = "M4 5h16M4 12h16M4 19h16";
 pub(super) const MESSAGE_SQUARE: &str = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z";
 pub(super) const MESSAGE_SQUARE_DOT: &str = "M12.7 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4.7M16 6a3 3 0 0 1 6 0a3 3 0 0 1 -6 0z";
 pub(super) const MESSAGE_SQUARE_TEXT: &str = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM7 11h10M7 15h6M7 7h8";

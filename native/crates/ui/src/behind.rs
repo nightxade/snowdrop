@@ -1,6 +1,7 @@
 //! What is behind a dialog or the viewer: the keyboard does not get there until that closes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use gtk::glib;
@@ -28,6 +29,19 @@ pub struct Behind {
     opener: glib::WeakRef<gtk::Widget>,
     /// Where in the chat it was, whose parts may go meanwhile.
     from: Cell<Option<Part>>,
+}
+
+/// How a panel over the chat lets the keyboard get back there before it goes.
+#[derive(Clone, Default)]
+pub struct Handle(pub Rc<RefCell<Weak<Behind>>>);
+
+impl Handle {
+    pub fn let_in(&self) {
+        let behind = self.0.borrow().upgrade();
+        if let Some(behind) = behind {
+            behind.let_in();
+        }
+    }
 }
 
 impl Behind {
@@ -73,8 +87,13 @@ impl Behind {
             .is_some_and(|since| since.elapsed() < STRAY)
     }
 
-    pub fn give_back(&self) {
+    /// The keyboard gets there again.
+    pub fn let_in(&self) {
         self.root.set_can_focus(true);
+    }
+
+    pub fn give_back(&self) {
+        self.let_in();
         let opener = self.opener.upgrade();
         let back = opener.is_some_and(|opener| {
             if !opener.is_mapped() {

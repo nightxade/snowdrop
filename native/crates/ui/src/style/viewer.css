@@ -129,3 +129,11 @@
 .play-volume {
   min-width: 64px;
 }
+
+[data-below-760] .viewer-stage {
+  padding: 0 var(--snowdrop-space-3) var(--snowdrop-space-8);
+}
+
+[data-below-760] .viewer-nav {
+  margin-bottom: var(--snowdrop-space-4);
+}

@@ -14,6 +14,7 @@ use snowdrop_view::Portraits;
 
 use crate::avatar::Avatar;
 use crate::context::Context;
+use crate::layout::hide;
 use crate::parts::line;
 use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
@@ -308,6 +309,7 @@ fn footer() -> gtk::Box {
         .css_classes(["suggestions-footer", "line"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
+    hide("below-760", &footer);
     let says = |text: &str| gtk::Label::new(Some(text));
     let key = |text: &str| {
         let key = says(text);

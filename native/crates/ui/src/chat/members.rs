@@ -56,6 +56,8 @@ struct Inner {
     people: RefCell<Keyed<Key, PersonLine>>,
     pending: RefCell<Keyed<Key, PendingLine>>,
     pending_box: gtk::Box,
+    /// Only seen while the list is over the chat.
+    head: gtk::Box,
     shown: RefCell<Option<(ConversationId, Members)>>,
     /// Whose card is open. It stays while they are in the group, wherever their row goes.
     card: RefCell<Option<(ContactId, glib::WeakRef<gtk::Popover>)>>,
@@ -146,6 +148,7 @@ impl Inner {
             .build();
         let root = gtk::Box::builder()
             .css_classes(["members"])
+            .orientation(gtk::Orientation::Vertical)
             .accessible_role(gtk::AccessibleRole::Region)
             // What is in it may grow, it does not.
             .hexpand(false)
@@ -153,6 +156,8 @@ impl Inner {
             .build();
         root.hook("members");
         name(&root, "Members");
+        let head = head(context);
+        root.append(&head);
         root.append(&scroller);
         Self {
             context: context.clone(),
@@ -163,6 +168,7 @@ impl Inner {
             people: RefCell::new(Keyed::new(people)),
             pending: RefCell::new(Keyed::new(pending.clone())),
             pending_box: pending,
+            head,
             shown: RefCell::default(),
             card: RefCell::default(),
             due: Cell::default(),
@@ -236,6 +242,7 @@ impl Inner {
             .borrow_mut()
             .show(pending, |line| PendingLine::new(&self.context, line));
         self.pending_box.set_visible(!members.pending.is_empty());
+        self.head.set_visible(self.context.layout.get().narrow);
         self.root.set_visible(true);
 
         let spots = members.spots();
@@ -254,6 +261,7 @@ impl Inner {
         let had_focus = holds_focus(&self.root);
         self.shown.replace(None);
         self.close_card();
+        self.context.behind_side.let_in();
         if had_focus {
             let toggle = self.toggle.upgrade();
             if !toggle.is_some_and(|toggle| toggle.is_visible() && toggle.grab_focus())
@@ -358,6 +366,23 @@ fn key<T: Who>(line: &Line<T>) -> Key {
         Line::Heading(title, _) => Key::Heading(title),
         Line::Row(row) => Key::Person(row.who().clone()),
     }
+}
+
+/// What it is, and how to close it.
+fn head(context: &Context) -> gtk::Box {
+    let title = line("members-title");
+    title.set_text("Members");
+    title.set_hexpand(true);
+    let close = icon_button(Shape::X, "Close member list", "");
+    let with = context.clone();
+    close.connect_clicked(move |_| with.close_side());
+    let head = gtk::Box::builder()
+        .css_classes(["members-head"])
+        .visible(false)
+        .build();
+    head.append(&title);
+    head.append(&close);
+    head
 }
 
 fn heading() -> gtk::Label {

@@ -58,6 +58,7 @@ impl Slot {
                     return;
                 }
                 if let Some(before) = open.take() {
+                    context.behind_side.let_in();
                     if holds_focus(&before.root) {
                         toggle.grab_focus();
                     }
@@ -94,6 +95,10 @@ struct Here {
 
 impl Here {
     fn go_to(&self, message: &MessageId) {
+        // Over the chat it would hide it.
+        if self.context.layout.get().narrow {
+            self.context.side.update(|side| *side = Side::Nothing);
+        }
         if let Some(rows) = self.context.chat.rows() {
             rows.reveal(message);
         }

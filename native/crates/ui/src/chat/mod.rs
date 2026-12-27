@@ -148,6 +148,9 @@ impl Handle {
 
 pub struct Chat {
     pub root: gtk::Box,
+    body: gtk::Box,
+    /// What is beside the messages.
+    side: gtk::Box,
     open: Rc<RefCell<Option<Open>>>,
     _empty: Empty,
     _header: Header,
@@ -194,10 +197,12 @@ impl Chat {
         let search = search::Slot::new(context);
         let gallery = gallery::Slot::new(context, header.gallery());
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let side = gtk::Box::builder().hexpand(false).build();
+        side.append(&search.root);
+        side.append(&gallery.root);
+        side.append(&members.root);
         body.append(&area);
-        body.append(&search.root);
-        body.append(&gallery.root);
-        body.append(&members.root);
+        body.append(&side);
         root.append(&body);
         let (with, inside, shown) = (context.clone(), column, Rc::clone(&open));
         let nothing = empty.root.clone();
@@ -227,6 +232,8 @@ impl Chat {
         release_mark(&root, context);
         Self {
             root,
+            body,
+            side,
             open,
             _empty: empty,
             _header: header,
@@ -236,6 +243,11 @@ impl Chat {
             _playing: playing,
             _watching: watching,
         }
+    }
+
+    /// What is beside the messages, and what that is in.
+    pub fn beside(&self) -> (&gtk::Box, &gtk::Box) {
+        (&self.body, &self.side)
     }
 
     /// Copies the text selected in a message, if there is any.

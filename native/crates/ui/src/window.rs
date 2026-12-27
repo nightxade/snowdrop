@@ -19,16 +19,18 @@ use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
+use crate::layout::Shell;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
 use crate::navigation::Follower;
 use crate::picking::Wanted;
 use crate::rail::Rail;
+use crate::room::Room;
 use crate::sidebar::Sidebar;
 use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
-use crate::{drag, fonts, keys, navigation, picture, rail, sidebar, viewer, zoom};
+use crate::{behind, drag, fonts, keys, navigation, picture, rail, sidebar, viewer, zoom};
 
 /// Calls back with what was chosen, if anything was.
 pub type ChooseFiles = dyn Fn(&gtk::Window, Wanted, Box<dyn FnOnce(Vec<gio::File>)>);
@@ -62,6 +64,7 @@ pub struct Window {
     _style: Style,
     _commands: Vec<Entry>,
     _following: [Subscription; 2],
+    _layout: Shell,
     _rail: Rail,
     _sidebar: Sidebar,
     _chat: Rc<Chat>,
@@ -101,6 +104,9 @@ impl Window {
             chat: Handle::default(),
             members: MembersHandle::default(),
             side: Store::default(),
+            layout: Store::default(),
+            navigation: Store::default(),
+            behind_side: behind::Handle::default(),
             viewer: viewer::Handle::default(),
             portraits: Portraits::new(app),
             voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
@@ -148,30 +154,33 @@ impl Window {
         commands.extend(chat::register(&context, root.upcast_ref())?);
         copy_messages(&root, &chat);
         let following = follower.follow();
-        let panes = gtk::Box::builder().vexpand(true).build();
-        panes.hook("pane-area");
-        panes.append(&rail.root);
-        panes.append(&sidebar.root);
-        panes.append(&chat.root);
+        let navigation = gtk::Box::builder().hexpand(false).build();
+        navigation.append(&rail.root);
+        navigation.append(&sidebar.root);
+        let beside = chat.beside();
+        let layout = Shell::new(&context, root.upcast_ref(), &navigation, &chat.root, beside);
         let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
         shell.hook("app");
         let toasts = Toasts::new(&context);
-        let above = gtk::Overlay::builder().child(&panes).build();
+        let above = gtk::Overlay::builder().child(&layout.root).build();
         above.add_overlay(&context.drag.layer());
-        let modals = Modals::new(&context, &panes);
+        let modals = Modals::new(&context, &layout.root);
         above.add_overlay(&modals.root);
-        let viewer = viewer::Layer::new(&context, &panes);
+        let viewer = viewer::Layer::new(&context, &layout.root);
         above.add_overlay(&viewer.root);
         above.add_overlay(&toasts.root);
         let zoomed = zoom::Notice::new(&context);
         above.add_overlay(&zoomed.root);
-        shell.append(&above);
+        let holder = Room::around(&above);
+        layout.follow(&holder);
+        shell.append(&holder);
         root.set_child(Some(&shell));
         Ok(Self {
             root,
             _style: style,
             _commands: commands,
             _following: following,
+            _layout: layout,
             _rail: rail,
             _sidebar: sidebar,
             _chat: chat,

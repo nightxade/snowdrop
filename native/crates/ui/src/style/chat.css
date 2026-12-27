@@ -1721,6 +1721,16 @@ button.link-card:hover {
   gap: var(--snowdrop-space-3);
 }
 
+/* Something waits in another chat, which is out of sight. */
+.navigation-dot {
+  min-width: 8px;
+  min-height: 8px;
+  margin: 5px 5px 0 0;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-text-strong);
+  box-shadow: 0 0 0 2px var(--snowdrop-bg-chat);
+}
+
 .chat-header[data-expanded] {
   padding-top: var(--snowdrop-space-3);
   padding-bottom: var(--snowdrop-space-3);
@@ -1960,6 +1970,19 @@ button.link-card:hover {
 .members {
   min-width: var(--snowdrop-members-width);
   background: var(--snowdrop-bg-sidebar);
+}
+
+/* Over the chat it has a head. */
+.members-head {
+  min-height: calc(var(--snowdrop-header-height) - 1px);
+  padding: 0 var(--snowdrop-space-3) 0 var(--snowdrop-space-5);
+  border-bottom: 1px solid var(--snowdrop-border);
+}
+
+.members-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
 }
 
 .member-list {
@@ -2425,4 +2448,23 @@ button.link-card:hover {
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-sm);
   gap: var(--snowdrop-space-3);
+}
+
+/* A narrow window. */
+[data-below-760] .sd-composer {
+  padding: 0 var(--snowdrop-space-3);
+}
+
+[data-below-760] .message-parts,
+[data-below-760] .system {
+  padding-right: var(--snowdrop-space-4);
+}
+
+[data-below-760] .system-gutter {
+  min-width: 48px;
+}
+
+[data-below-760] .gutter {
+  min-width: calc(48px * max(1, var(--snowdrop-font-scale)) - var(--snowdrop-space-2));
+  padding-right: var(--snowdrop-space-2);
 }

@@ -15,6 +15,7 @@ use crate::chat::files::Settled;
 use crate::chat::files::voice::{Kind, Voice};
 use crate::context::Context;
 use crate::controls::{Variant, button};
+use crate::layout::hide;
 use crate::parts::{name, set_label};
 use crate::style::Mark;
 
@@ -94,6 +95,7 @@ impl RecorderBar {
             .build();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&bar);
+        hide("below-480", &limits);
         root.append(&limits);
 
         // Wherever the focus is, and before anything else that Escape does.
