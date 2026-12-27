@@ -22,6 +22,13 @@ fn at(node: &Node) -> [i32; 4] {
     [node.x, node.y, node.width, node.height].map(|side| side.round() as i32)
 }
 
+/// They are above what a request leaves in view.
+fn up_to_the_cards(app: &mut App<'_>) {
+    app.display.move_pointer(700, 400).unwrap();
+    app.display.scroll(-3).unwrap();
+    app.wait_until(CARD, |cards| cards.len() == 2 && cards[0].y > 100.0);
+}
+
 #[test]
 fn pictures_and_files_are_in_their_places() {
     let display = Display::start(1200, 900).unwrap();
@@ -59,6 +66,7 @@ fn pictures_and_files_are_in_their_places() {
 fn a_strangers_files_wait_for_the_user() {
     let display = Display::start(1200, 900).unwrap();
     let mut app = opened(&display, "Marlowe Quist");
+    up_to_the_cards(&mut app);
     let held = ".media-tile.data-state-held";
     let before = app.wait_until(held, |tiles| tiles.len() >= 2).len();
     picture(&mut app, "files-held.png");
@@ -91,6 +99,7 @@ fn a_file_is_saved_where_downloads_go() {
 fn the_keyboard_reaches_a_file_and_is_not_lost_with_its_button() {
     let display = Display::start(1200, 900).unwrap();
     let mut app = opened(&display, "Marlowe Quist");
+    up_to_the_cards(&mut app);
     let cards = app.wait_until(CARD, |cards| cards.len() == 2);
     app.click_on(&cards[0], Button::Left).unwrap();
     let row = ".message-row.data-current";

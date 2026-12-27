@@ -22,6 +22,8 @@ pub enum At {
     Beside,
     /// Above, so far away.
     Above(i32),
+    /// Above, and ending where it ends.
+    AboveEnd(i32),
     /// On the other side of it, so far away.
     Before(i32),
 }
@@ -50,7 +52,7 @@ pub fn open(
     let (x, y) = (f64::from(place.x()), f64::from(place.y()));
     let around = match at {
         At::Point(in_x, in_y) => gdk::Rectangle::new(px(x + in_x), px(y + in_y), 1, 1),
-        At::Below | At::BelowEnd | At::Beside | At::Above(_) | At::Before(_) => {
+        At::Below | At::BelowEnd | At::Beside | At::Above(_) | At::AboveEnd(_) | At::Before(_) => {
             gdk::Rectangle::new(
                 px(x),
                 px(y),
@@ -66,14 +68,14 @@ pub fn open(
         At::Point(..) => (gtk::PositionType::Bottom, (0, 0)),
         At::Below | At::BelowEnd => (gtk::PositionType::Bottom, (0, GAP)),
         At::Beside => (gtk::PositionType::Right, (GAP, 0)),
-        At::Above(gap) => (gtk::PositionType::Top, (0, -gap)),
+        At::Above(gap) | At::AboveEnd(gap) => (gtk::PositionType::Top, (0, -gap)),
         At::Before(gap) => (gtk::PositionType::Left, (-gap, 0)),
     };
     popover.set_position(side);
     popover.set_offset(offset.0, offset.1);
     match at {
         At::Beside | At::Before(_) => popover.set_valign(gtk::Align::Start),
-        At::BelowEnd => popover.set_halign(gtk::Align::End),
+        At::BelowEnd | At::AboveEnd(_) => popover.set_halign(gtk::Align::End),
         At::Point(..) | At::Below | At::Above(_) => popover.set_halign(gtk::Align::Start),
     }
 

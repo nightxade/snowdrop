@@ -4,6 +4,7 @@ mod at_hand;
 mod bar;
 mod empty;
 mod files;
+mod foot;
 mod lines;
 mod message;
 mod now_playing;
@@ -34,6 +35,7 @@ use snowdrop_domain::{ConversationId, MessageId};
 use crate::context::Context;
 use crate::style::Mark;
 use empty::Empty;
+use foot::{Below, Foot};
 use now_playing::NowPlaying;
 use pane::Pane;
 
@@ -56,26 +58,51 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    fn go_to_latest(&self);
     /// Has the user pick an emoji to react to a message with, which gets the focus.
     fn pick_reaction(&self, id: &MessageId);
 }
 
 /// How the rest of the window gets at the open chat.
 #[derive(Clone, Default)]
-pub struct Handle(Rc<RefCell<Option<Rc<dyn Rows>>>>);
+pub struct Handle(Rc<RefCell<Option<Parts>>>);
+
+struct Parts {
+    rows: Rc<dyn Rows>,
+    below: Rc<dyn Below>,
+}
 
 impl Handle {
     pub fn rows(&self) -> Option<Rc<dyn Rows>> {
-        self.0.borrow().clone()
+        let parts = self.0.borrow();
+        parts.as_ref().map(|parts| Rc::clone(&parts.rows))
+    }
+
+    /// Has the user go on writing.
+    pub fn focus_below(&self) {
+        if let Some(below) = self.below() {
+            below.focus();
+        }
+    }
+
+    /// What is below the messages.
+    pub fn below(&self) -> Option<Rc<dyn Below>> {
+        let parts = self.0.borrow();
+        parts.as_ref().map(|parts| Rc::clone(&parts.below))
     }
 }
 
 pub struct Chat {
     pub root: gtk::Box,
-    open: Rc<RefCell<Option<Pane>>>,
+    open: Rc<RefCell<Option<Open>>>,
     _empty: Empty,
     _playing: NowPlaying,
     _watching: Subscription,
+}
+
+struct Open {
+    pane: Pane,
+    foot: Foot,
 }
 
 impl fmt::Debug for Chat {
@@ -91,7 +118,7 @@ impl Chat {
             .hexpand(true)
             .build();
         root.hook("chat");
-        let open: Rc<RefCell<Option<Pane>>> = Rc::default();
+        let open: Rc<RefCell<Option<Open>>> = Rc::default();
         let playing = NowPlaying::new(context);
         root.append(&playing.root);
         let empty = Empty::new(context);
@@ -102,15 +129,24 @@ impl Chat {
         let watching = context.app.stores.ui.watch(selected, move |chat| {
             // The one before goes first: it says that nobody reads it any more.
             if let Some(before) = shown.take() {
-                inside.remove(&before.root);
+                inside.remove(&before.pane.root);
+                inside.remove(&before.foot.root);
             }
-            let pane = chat.as_ref().map(|chat| Pane::new(&with, chat));
-            if let Some(pane) = &pane {
-                inside.append(&pane.root);
+            let now = chat.as_ref().map(|chat| {
+                let pane = Pane::new(&with, chat);
+                let foot = Foot::new(pane.here());
+                Open { pane, foot }
+            });
+            if let Some(now) = &now {
+                inside.append(&now.pane.root);
+                inside.append(&now.foot.root);
             }
-            nothing.set_visible(pane.is_none());
-            with.chat.0.replace(pane.as_ref().map(Pane::rows));
-            shown.replace(pane);
+            nothing.set_visible(now.is_none());
+            with.chat.0.replace(now.as_ref().map(|now| Parts {
+                rows: now.pane.rows(),
+                below: now.foot.below(),
+            }));
+            shown.replace(now);
         });
         release_mark(&root, context);
         Self {
@@ -131,9 +167,9 @@ impl Chat {
             allow_in_inputs: true,
             ..Command::new(ids::JUMP_TO_PRESENT, "Jump to latest", move || {
                 if let Some(open) = open.upgrade()
-                    && let Some(pane) = &*open.borrow()
+                    && let Some(open) = &*open.borrow()
                 {
-                    pane.go_to_latest();
+                    open.pane.go_to_latest();
                 }
             })
         };
@@ -176,7 +212,10 @@ impl Chat {
 
     /// Copies the text selected in a message, if there is any.
     pub fn copy(&self) -> bool {
-        let text = self.open.borrow().as_ref().and_then(Pane::selected);
+        let text = {
+            let open = self.open.borrow();
+            open.as_ref().and_then(|open| open.pane.selected())
+        };
         if let Some(text) = &text {
             self.root.clipboard().set_text(text);
         }

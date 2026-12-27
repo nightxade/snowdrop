@@ -83,6 +83,7 @@ impl Question {
             confirm,
             busy: confirm,
             danger,
+            careful: false,
             refused: false,
             about: Some(about(app, &message, dialog)),
         })

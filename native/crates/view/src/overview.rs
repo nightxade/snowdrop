@@ -41,7 +41,7 @@ struct Inner {
     runtime: Runtime,
     stores: Stores,
     spaces: Store<Spaces>,
-    order: TitleOrder,
+    order: Rc<TitleOrder>,
     demo: bool,
     hold: RefCell<Hold>,
     /// What to tell when it is time.
@@ -56,7 +56,7 @@ impl Overview {
         runtime: Runtime,
         stores: &Stores,
         spaces: &Store<Spaces>,
-        order: TitleOrder,
+        order: Rc<TitleOrder>,
         demo: bool,
     ) -> Self {
         let mut hold = Hold::default();

@@ -407,11 +407,13 @@ pub struct Question {
     pub confirm: &'static str,
     /// In place of `confirm` while it is being done.
     pub busy: &'static str,
-    /// It takes something away: Cancel has the focus, so that Enter cannot do it by accident.
+    /// It takes something away.
     pub danger: bool,
+    /// Cancel has the focus, so that Enter cannot do it by accident.
+    pub careful: bool,
     /// It cannot be done now; `body` says why.
     pub refused: bool,
-    /// The message it is about. The answer is then the button with the focus, dangerous or not.
+    /// The message it is about.
     pub about: Option<About>,
 }
 
@@ -442,6 +444,7 @@ impl Question {
         match modal {
             Modal::DeleteSpace(space) => Self::delete_space(app, space),
             Modal::Block { chat, unblock } => Self::block(app, chat, *unblock),
+            Modal::DeleteRequest { chat } => Self::delete_request(app, chat),
             Modal::Message {
                 chat,
                 message,
@@ -469,6 +472,7 @@ impl Question {
             confirm: "Delete space",
             busy: "Working…",
             danger: true,
+            careful: true,
             refused: false,
             about: None,
         })
@@ -476,6 +480,28 @@ impl Question {
 
     /// In Signal Desktop's words. Blocking a group leaves it too, so its only admin has to find
     /// another first.
+    fn delete_request(app: &Snowdrop, chat: &ConversationId) -> Option<Self> {
+        let conversations = app.stores.conversations.get();
+        let is_group = conversations.get(chat)?.kind == ConversationKind::Group;
+        let (title, body, confirm) = if is_group {
+            let body = "You'll leave the group and its messages will be deleted from this device.";
+            ("Delete and leave?", body, "Delete and leave")
+        } else {
+            let body = "Its messages will be deleted from this device. They are not told.";
+            ("Delete this chat?", body, "Delete")
+        };
+        Some(Self {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            confirm,
+            busy: confirm,
+            danger: true,
+            careful: false,
+            refused: false,
+            about: None,
+        })
+    }
+
     fn block(app: &Snowdrop, chat: &ConversationId, unblock: bool) -> Option<Self> {
         let conversations = app.stores.conversations.get();
         let conversation = conversations.get(chat);
@@ -531,6 +557,7 @@ impl Question {
                 "Blocking…"
             },
             danger: !unblock,
+            careful: !unblock,
             refused,
             about: None,
         })
@@ -545,6 +572,11 @@ pub async fn answer(app: Rc<Snowdrop>, modal: Modal) -> Result<(), String> {
             return Ok(());
         }
         Modal::Block { chat, unblock } => (chat, unblock),
+        Modal::DeleteRequest { chat } => {
+            let done = app.requests.remove(&chat).await;
+            let failed = "Couldn't delete this request. Try again.";
+            return done.then_some(()).ok_or_else(|| failed.to_owned());
+        }
         Modal::Message {
             chat,
             message,

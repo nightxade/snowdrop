@@ -14,14 +14,20 @@ use crate::style::Mark;
 /// was not meant for what is in front.
 const STRAY: Duration = Duration::from_millis(400);
 
+#[derive(Clone, Copy)]
+enum Part {
+    Messages,
+    Below,
+}
+
 pub struct Behind {
     context: Context,
     root: gtk::Widget,
     since: Cell<Option<Instant>>,
     /// What had the focus, and gets it back.
     opener: glib::WeakRef<gtk::Widget>,
-    /// It was in the messages of a chat, where it may go meanwhile.
-    from_chat: Cell<bool>,
+    /// Where in the chat it was, whose parts may go meanwhile.
+    from: Cell<Option<Part>>,
 }
 
 impl Behind {
@@ -31,7 +37,7 @@ impl Behind {
             root: root.clone().upcast(),
             since: Cell::default(),
             opener: glib::WeakRef::new(),
-            from_chat: Cell::default(),
+            from: Cell::default(),
         }
     }
 
@@ -39,10 +45,13 @@ impl Behind {
     pub fn note_opener(&self) {
         let window = self.root.root().and_downcast::<gtk::Window>();
         let opener = window.and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
-        let messages = opener
-            .as_ref()
-            .and_then(|o| o.ancestor(List::static_type()));
-        self.from_chat.set(messages.is_some());
+        self.from.set(opener.as_ref().and_then(|opener| {
+            if opener.ancestor(List::static_type()).is_some() {
+                return Some(Part::Messages);
+            }
+            let below = self.context.chat.below()?;
+            below.contains(opener).then_some(Part::Below)
+        }));
         self.opener.set(opener.as_ref());
     }
 
@@ -81,11 +90,16 @@ impl Behind {
             }
             back
         });
-        let rows = self.context.chat.rows().filter(|_| self.from_chat.get());
-        if let (false, Some(rows)) = (back, rows) {
-            rows.focus_list();
-        } else if !back {
-            self.root.child_focus(gtk::DirectionType::TabForward);
+        if back {
+            return;
+        }
+        let chat = &self.context.chat;
+        match (self.from.get(), chat.rows()) {
+            (Some(Part::Messages), Some(rows)) => rows.focus_list(),
+            (Some(Part::Below), Some(_)) => chat.focus_below(),
+            _ => {
+                self.root.child_focus(gtk::DirectionType::TabForward);
+            }
         }
     }
 }

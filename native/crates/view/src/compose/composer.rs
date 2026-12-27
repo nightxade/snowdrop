@@ -1,0 +1,400 @@
+//! The composer of one chat: its draft, the message it answers, and sending.
+
+use std::fmt;
+use std::rc::Rc;
+
+use snowdrop_app::Snowdrop;
+use snowdrop_app::actions::Action;
+use snowdrop_app::failures::of_sending;
+use snowdrop_app::messages::OnMessage;
+use snowdrop_core::services::send::OutgoingDraft;
+use snowdrop_core::stores::typing::describe_typers;
+use snowdrop_core::stores::views::TitleOrder;
+use snowdrop_core::{Emitter, Store, Subscription};
+use snowdrop_domain::ids::ConversationKind;
+use snowdrop_domain::text::trim;
+use snowdrop_domain::{ConversationId, Message, MessageId};
+
+use super::mentions::Written;
+use super::quote::quote_of;
+use super::writing::Writing;
+use crate::look::Look;
+
+const REPLY_GONE: &str = "The message you were replying to is gone. Your reply was cancelled.";
+
+/// What stands around the text.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Around {
+    /// "Message @Mira", while there is no text.
+    pub placeholder: String,
+    pub answers: Option<Answers>,
+    pub error: Option<String>,
+    /// "Alex is typing…"
+    pub typing: Option<String>,
+}
+
+/// The author of the message that is answered.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Answers {
+    pub name: String,
+    /// A CSS colour. None for someone who is not known.
+    pub color: Option<String>,
+}
+
+/// Quiet about whom.
+impl fmt::Debug for Around {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Around").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for Answers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Answers").finish_non_exhaustive()
+    }
+}
+
+/// What Escape did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Escaped {
+    /// There is no answer any more, only a message.
+    Answer,
+    /// The chat is marked as read.
+    Read,
+    /// There was nothing to do.
+    Nothing,
+}
+
+/// Dropped, the user is not typing any more. What was written stays with the chat.
+pub struct Composer {
+    pub around: Store<Around>,
+    pub writing: Rc<Writing>,
+    /// Something was sent, or could not be: the end of the chat is where that shows.
+    pub went: Emitter<()>,
+    inner: Rc<Inner>,
+    _watching: Vec<Subscription>,
+}
+
+struct Inner {
+    app: Rc<Snowdrop>,
+    chat: ConversationId,
+    writing: Rc<Writing>,
+    error: Store<Option<String>>,
+    went: Emitter<()>,
+}
+
+impl fmt::Debug for Composer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Composer").finish_non_exhaustive()
+    }
+}
+
+impl Drop for Composer {
+    fn drop(&mut self) {
+        self.inner.app.send.set_typing(&self.inner.chat, false);
+    }
+}
+
+impl Composer {
+    pub fn new(app: &Rc<Snowdrop>, chat: ConversationId, order: Rc<TitleOrder>) -> Self {
+        let written = {
+            let local = app.stores.local.get();
+            let text = local.draft(&chat).to_owned();
+            Written::of(text, local.draft_mentions(&chat))
+        };
+        let writing = Writing::new(app, chat.clone(), order, written);
+        let inner = Rc::new(Inner {
+            app: Rc::clone(app),
+            chat,
+            writing: Rc::new(writing),
+            error: Store::new(None),
+            went: Emitter::default(),
+        });
+        inner.keep_answer_honest();
+        let around = Store::new(inner.around());
+        let watching = watch(&inner, &around);
+        Self {
+            around,
+            writing: Rc::clone(&inner.writing),
+            went: inner.went.clone(),
+            inner,
+            _watching: watching,
+        }
+    }
+
+    // What the keys do
+
+    pub fn cancel_answer(&self) {
+        let ui = &self.inner.app.stores.ui;
+        ui.update(|ui| ui.set_reply(&self.inner.chat, None, None));
+    }
+
+    /// Takes back one thing: the answer, or that there is something new here.
+    pub fn escape(&self) -> Escaped {
+        let Inner { app, chat, .. } = &*self.inner;
+        if app.stores.ui.get().reply(chat).is_some() {
+            self.cancel_answer();
+            return Escaped::Answer;
+        }
+        if !self.inner.writing.is_empty() {
+            return Escaped::Nothing;
+        }
+        let is_new = app.stores.conversations.get().unread(chat).count > 0;
+        let local = app.stores.local.get();
+        let is_marked = local.conversation(chat).is_some_and(|c| c.marked_unread);
+        drop(local);
+        if !is_new && !is_marked {
+            return Escaped::Nothing;
+        }
+        app.act(Action::MarkRead(chat.clone()));
+        Escaped::Read
+    }
+
+    /// Opens the editor of the newest message that can still be edited, unless something is
+    /// written here. Answers with which one that is.
+    pub fn edit_last(&self) -> Option<MessageId> {
+        let Inner { app, chat, .. } = &*self.inner;
+        if !self.inner.writing.is_empty() {
+            return None;
+        }
+        let last = {
+            let messages = app.stores.messages.get();
+            let last = messages
+                .window(chat)?
+                .newest_where(|message| app.permissions(message).can_edit)?;
+            last.id.clone()
+        };
+        app.act(Action::Message(chat.clone(), last.clone(), OnMessage::Edit));
+        Some(last)
+    }
+
+    // Sending
+
+    pub fn say(&self, error: impl Into<String>) {
+        self.inner.error.update(|e| *e = Some(error.into()));
+    }
+
+    /// Sends what is written. If it does not go out it comes back, unless something else was
+    /// written meanwhile.
+    pub fn send(&self) {
+        let this = &self.inner;
+        let (text, mentions) = this.writing.outgoing();
+        let text = trim(&text);
+        if text.is_empty() {
+            return;
+        }
+        let Ok(answers) = this.take_answer() else {
+            self.say(REPLY_GONE);
+            return;
+        };
+        let draft = OutgoingDraft {
+            mentions,
+            quote: answers.as_deref().map(quote_of),
+            ..OutgoingDraft::text(this.chat.clone(), text)
+        };
+        let before = this.writing.replace(Written::default());
+        this.store_draft();
+        this.error.update(|error| *error = None);
+        this.app.send.set_typing(&this.chat, false);
+
+        let this = Rc::clone(this);
+        let runtime = this.app.app().runtime.clone();
+        let send = async move {
+            this.show_present().await;
+            let sent = this.app.send.send(draft).await;
+            this.went.emit(&());
+            if let Err(error) = &sent {
+                log::warn!("a message can't be sent: {:?}", error.kind);
+                let words = of_sending(error, "Could not send the message");
+                this.error.update(|error| *error = Some(words));
+            }
+            // A message that failed is in the chat, where it can be sent again.
+            if !matches!(sent, Ok(Some(_))) {
+                this.bring_back(&before, answers);
+            }
+        };
+        runtime.spawn(send).detach();
+    }
+}
+
+fn watch(inner: &Rc<Inner>, around: &Store<Around>) -> Vec<Subscription> {
+    let stores = &inner.app.stores;
+    let draws = || {
+        let (this, around) = (Rc::downgrade(inner), around.clone());
+        move || {
+            let Some(this) = this.upgrade() else { return };
+            let now = this.around();
+            let changed = *around.get() != now;
+            if changed {
+                around.update(|around| *around = now);
+            }
+        }
+    };
+    let this = Rc::downgrade(inner);
+    let drafts = stores.local.subscribe(move || {
+        if let Some(this) = this.upgrade() {
+            this.adopt();
+        }
+    });
+    let checks = || {
+        let this = Rc::downgrade(inner);
+        move || {
+            if let Some(this) = this.upgrade() {
+                this.keep_answer_honest();
+            }
+        }
+    };
+    let this = Rc::downgrade(inner);
+    let written = inner.writing.changed.subscribe(move |()| {
+        if let Some(this) = this.upgrade() {
+            this.changed();
+        }
+    });
+    vec![
+        drafts,
+        written,
+        stores.messages.subscribe(checks()),
+        stores.ui.subscribe(checks()),
+        stores.ui.subscribe(draws()),
+        stores.conversations.subscribe(draws()),
+        stores.contacts.subscribe(draws()),
+        stores.typing.subscribe(draws()),
+        inner.error.subscribe(draws()),
+    ]
+}
+
+impl Inner {
+    fn around(&self) -> Around {
+        let look = Look::at(&self.app.app().runtime, &self.app.stores, &self.app.spaces);
+        let chat = look.conversations.get(&self.chat);
+        let title = chat.map_or("", |chat| chat.title.as_str());
+        let is_group = chat.is_some_and(|chat| chat.kind == ConversationKind::Group);
+        let at = if is_group { '#' } else { '@' };
+        let mut others = look.typing.who(&self.chat);
+        others.retain(|who| Some(who) != look.session.self_id());
+        let first = |who| look.name(who).split(' ').next().unwrap_or_default();
+        let ui = self.app.stores.ui.get();
+        Around {
+            placeholder: format!("Message {at}{title}"),
+            answers: ui.reply(&self.chat).map(|reply| {
+                let live = self.app.message(&self.chat, &reply.to);
+                let author = live.or_else(|| reply.source.clone());
+                let author = author.map(|message| message.author_id.clone());
+                let author = author.as_ref();
+                let contact = author.and_then(|author| look.contacts.get(author));
+                Answers {
+                    name: author.map_or("Unknown contact".to_owned(), |author| {
+                        look.contacts.display_name(author).to_owned()
+                    }),
+                    color: contact.map(|contact| contact.color.clone()),
+                }
+            }),
+            error: self.error.get().clone(),
+            typing: describe_typers(&others.iter().map(first).collect::<Vec<_>>()),
+        }
+    }
+
+    // The draft
+
+    fn changed(&self) {
+        let had_error = self.error.get().is_some();
+        if had_error {
+            self.error.update(|error| *error = None);
+        }
+        self.store_draft();
+        let is_typing = !trim(&self.writing.text()).is_empty();
+        self.app.send.set_typing(&self.chat, is_typing);
+    }
+
+    fn store_draft(&self) {
+        let (text, mentions) = (self.writing.text(), self.writing.kept());
+        self.app.stores.local.update(|local| {
+            local.set_draft(&self.chat, &text);
+            local.set_draft_mentions(&self.chat, &mentions);
+        });
+    }
+
+    /// The draft that is kept is the one that counts: a message that did not go out may have come
+    /// back there after the chat was opened anew.
+    fn adopt(&self) {
+        let written = {
+            let local = self.app.stores.local.get();
+            let kept = local.draft(&self.chat);
+            // Blanks alone are not kept.
+            if kept == self.writing.text() || kept.is_empty() {
+                return;
+            }
+            Written::of(kept.to_owned(), local.draft_mentions(&self.chat))
+        };
+        self.writing.replace(written);
+    }
+
+    fn bring_back(&self, written: &Written, answers: Option<Rc<Message>>) {
+        let local = &self.app.stores.local;
+        let is_free = local.get().draft(&self.chat).is_empty();
+        if is_free {
+            local.update(|local| {
+                local.set_draft(&self.chat, written.text());
+                local.set_draft_mentions(&self.chat, &written.kept());
+            });
+        }
+        let ui = &self.app.stores.ui;
+        let answers = answers.filter(|_| ui.get().reply(&self.chat).is_none());
+        if let Some(message) = answers {
+            let to = Some(message.id.clone());
+            ui.update(|ui| ui.set_reply(&self.chat, to, Some(message)));
+        }
+    }
+
+    // The answer
+
+    fn is_deleted(&self, id: &MessageId) -> bool {
+        let messages = self.app.stores.messages.get();
+        let live = messages.message(&self.chat, id);
+        messages.gone().contains(id) || live.is_some_and(|live| live.deleted)
+    }
+
+    /// The answer is this message's from now on. An error if there is nothing left to answer.
+    fn take_answer(&self) -> Result<Option<Rc<Message>>, ()> {
+        let ui = &self.app.stores.ui;
+        let Some(reply) = ui.get().reply(&self.chat).cloned() else {
+            return Ok(None);
+        };
+        // As it is now, or as it was seen last if it is not loaded any more.
+        let live = self.app.message(&self.chat, &reply.to).or(reply.source);
+        let answered = live.filter(|_| !self.is_deleted(&reply.to));
+        ui.update(|ui| ui.set_reply(&self.chat, None, None));
+        answered.map(Some).ok_or(())
+    }
+
+    /// Remembers the message as it changes, and gives up the answer once it is deleted.
+    fn keep_answer_honest(&self) {
+        let ui = &self.app.stores.ui;
+        let Some(reply) = ui.get().reply(&self.chat).cloned() else {
+            return;
+        };
+        if self.is_deleted(&reply.to) {
+            ui.update(|ui| ui.set_reply(&self.chat, None, None));
+            return;
+        }
+        let Some(live) = self.app.message(&self.chat, &reply.to) else {
+            return;
+        };
+        let is_known = reply.source.is_some_and(|seen| Rc::ptr_eq(&seen, &live));
+        if live.id == reply.to && !is_known {
+            ui.update(|ui| ui.set_reply(&self.chat, Some(reply.to), Some(live)));
+        }
+    }
+
+    /// What is sent only shows at the end of the chat.
+    async fn show_present(&self) {
+        let is_elsewhere = {
+            let messages = self.app.stores.messages.get();
+            let window = messages.window(&self.chat);
+            window.is_some_and(|window| !window.at_present)
+        };
+        if is_elsewhere {
+            self.app.history.jump_to_present(&self.chat).await;
+        }
+    }
+}

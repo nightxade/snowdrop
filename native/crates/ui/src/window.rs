@@ -72,12 +72,14 @@ impl Window {
     ) -> Result<Self, DuplicateCommand> {
         let runtime = app.app().runtime.clone();
         let demo = app.app().backend.kind() == "mock";
-        let overview = Overview::new(runtime, &app.stores, &app.spaces, options.order, demo);
+        let order = Rc::new(options.order);
+        let overview = Overview::new(runtime, &app.stores, &app.spaces, Rc::clone(&order), demo);
         let files = Files::new(Rc::clone(app));
         let context = Context {
             app: Rc::clone(app),
             overview: Rc::new(overview),
             dates: Rc::new(options.dates),
+            order,
             open_link: options.open_link.into(),
             chat: Handle::default(),
             viewer: viewer::Handle::default(),

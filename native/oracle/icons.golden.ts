@@ -46,6 +46,7 @@ const NAMES = [
   'list-plus',
   'loader-circle',
   'log-out',
+  'megaphone',
   'message-square-dot',
   'message-square-text',
   'pen-line',

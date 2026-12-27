@@ -147,6 +147,9 @@ fn text(widget: &gtk::Widget) -> Option<String> {
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
         return Some(label.text().into());
     }
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        return button.label().map(Into::into);
+    }
     if let Some(field) = widget.downcast_ref::<gtk::TextView>() {
         let buffer = field.buffer();
         return Some(

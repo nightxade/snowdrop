@@ -3504,6 +3504,7 @@ name = "snowdrop-view"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "icu_properties",
  "indexmap",
  "jiff",
  "log",

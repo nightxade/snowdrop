@@ -1187,3 +1187,264 @@ button.link-card:hover {
   margin-left: var(--snowdrop-space-3);
   border-radius: var(--snowdrop-radius-xs);
 }
+
+/* Where messages are written. */
+
+.sd-composer {
+  padding: 0 var(--snowdrop-space-5);
+}
+
+.composer-error {
+  margin-bottom: var(--snowdrop-space-2);
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.composer-shell {
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-input);
+}
+
+.composer-box {
+  border-radius: var(--snowdrop-radius-md);
+  transition: box-shadow var(--snowdrop-duration-fast) var(--snowdrop-ease);
+}
+
+.composer-shell[data-reply] .composer-box {
+  border-radius: 0 0 var(--snowdrop-radius-md) var(--snowdrop-radius-md);
+}
+
+.composer-box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border-strong);
+}
+
+.composer-field {
+  gap: var(--snowdrop-space-2);
+  min-height: 32px;
+  padding: 6px var(--snowdrop-space-3);
+}
+
+.composer-text,
+.composer-placeholder {
+  font-size: var(--snowdrop-font-size-message);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.composer-scroller {
+  min-height: 22px;
+  padding: 5px var(--snowdrop-space-2);
+}
+
+.composer-text {
+  color: var(--snowdrop-text);
+  caret-color: var(--snowdrop-text);
+}
+
+/* The box around it says that it has the focus. */
+.composer-text:focus-visible {
+  outline: none;
+}
+
+.composer-placeholder {
+  padding: 0 var(--snowdrop-space-2);
+  color: var(--snowdrop-text-faint);
+}
+
+.reply-bar {
+  gap: var(--snowdrop-space-3);
+  min-height: 36px;
+  padding: 0 var(--snowdrop-space-3) 0 var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-md) var(--snowdrop-radius-md) 0 0;
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.reply-bar .line {
+  gap: 0.3em;
+}
+
+.reply-name {
+  color: color-mix(in oklab, var(--hue) 55%, var(--snowdrop-text-strong));
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.typing-line {
+  gap: var(--snowdrop-space-3);
+  min-height: 24px;
+  padding: 0 var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.typing-dots {
+  gap: 3px;
+}
+
+.typing-dot {
+  min-width: 4px;
+  min-height: 4px;
+  border-radius: var(--snowdrop-radius-full);
+  background: currentColor;
+  animation: typing 1.2s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+/* What is offered for what is typed. */
+
+.suggestions-title {
+  gap: 0.3em;
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-4) var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.suggestions-title .query {
+  color: var(--snowdrop-text-strong);
+}
+
+.suggestions-list {
+  padding: 0 var(--snowdrop-space-2) var(--snowdrop-space-2);
+}
+
+.suggestion {
+  gap: var(--snowdrop-space-3);
+  min-height: calc(36px - 2 * var(--snowdrop-space-2));
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.suggestion[data-selected] {
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+}
+
+.suggestion .primary {
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.suggestion .secondary {
+  color: var(--snowdrop-text-muted);
+}
+
+.suggestion .suggestion-emoji {
+  min-width: 24px;
+  font-size: var(--snowdrop-font-size-emoji-sm);
+  line-height: 1;
+}
+
+.suggestion .own-text {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.suggestion .owner {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.suggestions-footer {
+  gap: 0.3em;
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-4);
+  border-top: 1px solid var(--snowdrop-border);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.suggestions-footer .kbd {
+  padding: 0 4px;
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-elevated);
+  color: var(--snowdrop-text-muted);
+}
+
+/* In place of the composer. */
+
+.request-bar,
+.group-notice {
+  margin: 0 var(--snowdrop-space-5) var(--snowdrop-space-5);
+  padding: var(--snowdrop-space-4) var(--snowdrop-space-5);
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border);
+}
+
+.request-bar {
+  gap: var(--snowdrop-space-3);
+}
+
+.group-notice {
+  gap: var(--snowdrop-space-4);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+}
+
+.request-who {
+  gap: var(--snowdrop-space-4);
+}
+
+.request-name {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.request-detail {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.request-warning {
+  gap: var(--snowdrop-space-2);
+  color: var(--snowdrop-warning);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.request-copy {
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  line-height: var(--snowdrop-line-height-ui);
+}
+
+.request-error {
+  color: var(--snowdrop-danger);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.request-actions {
+  gap: var(--snowdrop-space-3);
+}
+
+.request-actions .button.takes-away,
+.request-actions .button.takes-away:hover {
+  color: var(--snowdrop-danger);
+}

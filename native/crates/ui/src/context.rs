@@ -7,8 +7,11 @@ use std::rc::Rc;
 use gtk::gdk;
 use gtk::prelude::*;
 use snowdrop_app::Snowdrop;
+use snowdrop_app::actions::Action;
+use snowdrop_app::messages::OnMessage;
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{Place, ToastKind};
+use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_player::Output;
@@ -24,6 +27,8 @@ pub struct Context {
     pub app: Rc<Snowdrop>,
     pub overview: Rc<Overview>,
     pub dates: Rc<DateFormat>,
+    /// How names are sorted.
+    pub order: Rc<TitleOrder>,
     pub open_link: Rc<dyn Fn(&str)>,
     pub chat: chat::Handle,
     pub viewer: viewer::Handle,
@@ -46,10 +51,18 @@ impl Context {
         drop(self.app.commands.execute(command));
     }
 
+    /// Does it, and goes on where the user does then.
+    pub fn act(&self, action: &Action) {
+        self.app.act(action.clone());
+        if matches!(action, Action::Message(_, _, OnMessage::Reply)) {
+            self.chat.focus_below();
+        }
+    }
+
     /// Does what an entry of a menu is for.
     pub fn choose(&self, choice: &Choice) {
         match choice {
-            Choice::Act(action) => self.app.act(action.clone()),
+            Choice::Act(action) => self.act(action),
             Choice::Copy { text, what } => {
                 let copied = gdk::Display::default().map(|d| d.clipboard().set_text(text));
                 match copied {

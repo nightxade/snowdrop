@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['native/oracle/**/*.golden.{ts,tsx}'],
+    // They write files, beside a compiler that wants the whole machine: only one that hangs is late.
+    testTimeout: 60_000,
     env: { TZ: 'UTC', LANG: 'en_GB.UTF-8' },
   },
 });

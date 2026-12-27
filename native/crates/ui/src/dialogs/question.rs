@@ -114,7 +114,7 @@ impl Asking {
             cancel,
             confirm,
             error,
-            careful: question.danger && question.about.is_none(),
+            careful: question.careful,
             about,
             busy: Cell::new(false),
         });

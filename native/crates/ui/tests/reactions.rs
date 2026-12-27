@@ -110,6 +110,11 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     });
     at_message(&mut app, "Orchard · Engineering", "Quick summary");
     are(&mut app, &["👍*", "💯"]);
+    // The buttons over it are above what is in view.
+    display.move_pointer(700, 300).unwrap();
+    display.scroll(-4).unwrap();
+    let row = app.wait_until(ROW, |rows| rows.len() == 1 && rows[0].y > 100.0);
+    app.hover_on(&row[0]).unwrap();
     react(&mut app, 1);
     let pills = are(&mut app, &["👍", "💯", "❤️*"]);
     picture(&mut app, "reactions.png");

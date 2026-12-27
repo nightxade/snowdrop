@@ -4,6 +4,7 @@
 mod common;
 
 use std::path::Path;
+use std::rc::Rc;
 
 use common::{NOW, Op, apply, me, place_name};
 use serde::Deserialize;
@@ -163,7 +164,13 @@ fn the_sidebar_shows_what_the_typescript_one_does() {
             }
         });
         let order = TitleOrder::new("en-GB").expect("a locale");
-        let overview = Overview::new(time.runtime.clone(), &stores, &spaces, order, false);
+        let overview = Overview::new(
+            time.runtime.clone(),
+            &stores,
+            &spaces,
+            Rc::new(order),
+            false,
+        );
         for (n, (op, expected)) in input.steps.into_iter().zip(output).enumerate() {
             let done = format!("{op:?}");
             apply(&stores, &spaces, op);

@@ -5,10 +5,12 @@ mod account;
 mod announcer;
 mod at_hand;
 pub mod body;
+pub mod compose;
 pub mod dialog;
 pub mod emoji;
 mod face;
 mod files;
+mod foot;
 mod hold;
 mod look;
 pub mod menu;
@@ -36,6 +38,7 @@ pub use files::{
     ANSWER_WITHIN, Attached, Failure, File, FileSays, FileState, Files, Offer, Sticker,
     StickerPicture, StickerState, Viewer, Viewing, file_title, fitted, is_media, sticker_label,
 };
+pub use foot::{Foot, Request};
 pub use message::{MessageRow, Problems, Quoted, Said, Snippet, Unsent};
 pub use overview::Overview;
 pub use pills::{Around, Goal, Latest, Pills};

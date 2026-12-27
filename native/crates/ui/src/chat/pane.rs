@@ -175,6 +175,10 @@ impl Pane {
         self.inner.go_to_latest();
     }
 
+    pub fn here(&self) -> &Here {
+        &self.inner.here
+    }
+
     pub fn rows(&self) -> Rc<dyn Rows> {
         Rc::clone(&self.inner.here.rows)
     }
@@ -199,7 +203,10 @@ impl Inner {
         Presses {
             go_to_news: does(Self::go_to_news),
             mark_read: does(|this| this.around.mark_read()),
-            go_to_latest: does(Self::go_to_latest),
+            go_to_latest: does(|this| {
+                this.go_to_latest();
+                this.here.context.chat.focus_below();
+            }),
         }
     }
 

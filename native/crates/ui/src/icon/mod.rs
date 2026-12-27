@@ -69,6 +69,7 @@ icons! {
     ListPlus = LIST_PLUS,
     Loader = LOADER_CIRCLE,
     LogOut = LOG_OUT,
+    Megaphone = MEGAPHONE,
     MessageSquareDot = MESSAGE_SQUARE_DOT,
     MessageSquareText = MESSAGE_SQUARE_TEXT,
     Pencil = PENCIL,

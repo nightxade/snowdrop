@@ -1,5 +1,6 @@
 //! What the sidebar and the rail show, put together from several stores.
 
+use std::cmp::Ordering;
 use std::fmt;
 use std::rc::Rc;
 
@@ -32,6 +33,10 @@ impl TitleOrder {
         Collator::try_new((&locale).into(), CollatorOptions::default())
             .ok()
             .map(Self)
+    }
+
+    pub fn compare(&self, a: &str, b: &str) -> Ordering {
+        self.0.compare(a, b)
     }
 }
 

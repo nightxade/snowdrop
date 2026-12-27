@@ -9,15 +9,16 @@ use crate::popover;
 
 /// Runs the command a key press is for, when nothing that has the focus took the key.
 pub fn listen(window: &gtk::Window, context: &Context) {
-    window.add_controller(controller(window, context));
+    window.add_controller(controller(window, context, true));
 }
 
 /// The same for a popover: keys do not leave one while it is open.
 pub fn listen_in(popover: &gtk::Popover, window: &gtk::Window, context: &Context) {
-    popover.add_controller(controller(window, context));
+    popover.add_controller(controller(window, context, false));
 }
 
-fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKey {
+/// `writes`: a letter that means nothing where the focus is goes into the composer.
+fn controller(window: &gtk::Window, context: &Context, writes: bool) -> gtk::EventControllerKey {
     let keys = gtk::EventControllerKey::new();
     let context = context.clone();
     keys.connect_key_pressed(glib::clone!(
@@ -25,7 +26,7 @@ fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKe
         window,
         #[upgrade_or]
         glib::Propagation::Proceed,
-        move |_, key, code, held| {
+        move |keys, key, code, held| {
             let display = gtk::prelude::WidgetExt::display(&window);
             let press = key_press(key, code, held, numbers_keys_as_evdev(&display));
             let focus = Focus {
@@ -39,17 +40,26 @@ fn controller(window: &gtk::Window, context: &Context) -> gtk::EventControllerKe
                 let commands = &context.app.commands;
                 commands.for_press(&press, focus, &settings.keybinds)
             };
-            match command {
-                Some(command) => {
-                    popover::close_all(&window);
-                    context.execute(&command.id);
-                    glib::Propagation::Stop
-                }
-                None => glib::Propagation::Proceed,
+            if let Some(command) = command {
+                popover::close_all(&window);
+                context.execute(&command.id);
+                return glib::Propagation::Stop;
             }
+            let is_free = writes && !focus.is_typing && !focus.is_dialog_open;
+            let is_letter = is_free && is_letter(key, held);
+            let below = context.chat.below().filter(|_| is_letter);
+            below.is_some_and(|below| below.type_into(keys)).into()
         }
     ));
     keys
+}
+
+/// Space is no letter here: it presses buttons.
+fn is_letter(key: gdk::Key, held: gdk::ModifierType) -> bool {
+    let shift = gdk::ModifierType::SHIFT_MASK;
+    let held = held & gtk::accelerator_get_default_mod_mask();
+    let letter = key.to_unicode();
+    (held - shift).is_empty() && letter.is_some_and(|c| !c.is_control() && c != ' ')
 }
 
 fn is_text_field(widget: &gtk::Widget) -> bool {

@@ -50,7 +50,7 @@ fn window() -> Window {
     });
     let spaces = Store::new(Spaces::new(SpacesData::default(), new_id));
     let order = TitleOrder::new("en-GB").expect("a locale");
-    let overview = Overview::new(time.runtime.clone(), &stores, &spaces, order, true);
+    let overview = Overview::new(time.runtime.clone(), &stores, &spaces, Rc::new(order), true);
     stores
         .conversations
         .update(|c| c.upsert_many([chat("ana", 2), chat("bo", 1)]));
@@ -200,7 +200,13 @@ fn a_mute_from_before_the_window_opened_ends_too() {
     local.update(|l| l.set_muted(&id("ana"), MuteState::Until(2000)));
     let order = TitleOrder::new("en-GB").expect("a locale");
     let runtime = window.time.runtime.clone();
-    let late = Overview::new(runtime, &window.stores, &window.spaces, order, true);
+    let late = Overview::new(
+        runtime,
+        &window.stores,
+        &window.spaces,
+        Rc::new(order),
+        true,
+    );
     let muted = || late.chats.get().sections[0].rows[0].muted;
     assert!(muted());
     window.time.advance(Duration::from_secs(1));

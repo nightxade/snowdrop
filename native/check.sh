@@ -11,7 +11,8 @@ cargo clippy --all-targets --quiet -- -D warnings
 cargo test --no-run --quiet
 wait "$oracle"
 git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json \
-  crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv
+  crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv \
+  crates/view/src/compose/names.tsv
 
 # The journeys wait more than they work, so the other tests run beside them. A name that both have
 # runs with the journeys. Each part is started for the whole workspace: another choice of crates

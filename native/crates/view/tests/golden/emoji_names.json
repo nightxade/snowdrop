@@ -1,0 +1,13 @@
+[
+{"input":"so","output":[["😭","sob"],["🆘","sos"],["🧼","soap"],["🔜","soon"],["🧦","socks"],["🔉","sound"],["⚽️","soccer"],["🇸🇴","somalia"]]},
+{"input":"SO","output":[["😭","sob"],["🆘","sos"],["🧼","soap"],["🔜","soon"],["🧦","socks"],["🔉","sound"],["⚽️","soccer"],["🇸🇴","somalia"]]},
+{"input":"heart","output":[["❤️","heart"],["♥️","hearts"],["💓","heartbeat"],["😍","heart_eyes"],["💗","heartpulse"],["🫶","heart_hands"],["❤️‍🔥","heart_on_fire"],["😻","heart_eyes_cat"]]},
+{"input":"+1","output":[["👍","+1"]]},
+{"input":"wa","output":[["👋","wave"],["⌚️","watch"],["🏴󠁧󠁢󠁷󠁬󠁳󠁿","wales"],["🧇","waffle"],["🚶","walking"],["⚠️","warning"],["〰️","wavy_dash"],["🤽","water_polo"]]},
+{"input":"thumbs","output":[["👍","thumbsup"],["👎","thumbsdown"]]},
+{"input":"zzz","output":[["💤","zzz"]]},
+{"input":"flag","output":[["🎏","flags"],["🏁","checkered_flag"],["🚩","triangular_flag_on_post"],["🎌","crossed_flags"],["🏴","black_flag"],["🏳","white_flag"],["🏳️‍🌈","rainbow_flag"],["🏳️‍⚧️","transgender_flag"]]},
+{"input":"e-","output":[["📧","e-mail"]]},
+{"input":"100","output":[["💯","100"]]},
+{"input":"joy","output":[["😂","joy"],["😹","joy_cat"],["🕹","joystick"]]}
+]

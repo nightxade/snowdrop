@@ -94,6 +94,14 @@ pub fn is_word_char(c: char) -> bool {
         )
 }
 
+/// A letter or a number of any script, also outside the basic plane.
+pub fn is_letter_or_number(c: char) -> bool {
+    matches!(
+        c.general_category_group(),
+        GeneralCategoryGroup::Letter | GeneralCategoryGroup::Number
+    )
+}
+
 /// White space removed from both ends, as [`is_space`] counts it.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)

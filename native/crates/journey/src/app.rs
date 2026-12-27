@@ -84,6 +84,7 @@ impl<'a> App<'a> {
     ///
     /// # Panics
     /// When that does not happen, with what was there instead.
+    #[track_caller]
     pub fn wait_until(&mut self, selector: &str, accept: impl Fn(&[Node]) -> bool) -> Vec<Node> {
         let mut last = Ok(Vec::new());
         let found = wait_for(WAIT_LIMIT, || {
@@ -97,6 +98,7 @@ impl<'a> App<'a> {
     }
 
     /// Waits for exactly one widget.
+    #[track_caller]
     pub fn wait_for(&mut self, selector: &str) -> Node {
         self.wait_until(selector, |nodes| nodes.len() == 1)
             .remove(0)

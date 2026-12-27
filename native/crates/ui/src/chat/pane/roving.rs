@@ -244,6 +244,12 @@ impl Rows for Weak<Inner> {
         }
     }
 
+    fn go_to_latest(&self) {
+        if let Some(this) = self.upgrade() {
+            this.go_to_latest();
+        }
+    }
+
     fn pick_reaction(&self, id: &MessageId) {
         let Some(this) = self.upgrade() else { return };
         let row = this

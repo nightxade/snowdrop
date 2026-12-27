@@ -92,6 +92,10 @@ pub enum Modal {
         chat: ConversationId,
         unblock: bool,
     },
+    /// Of a chat that was not let in, or is blocked.
+    DeleteRequest {
+        chat: ConversationId,
+    },
     SafetyNumber(ContactId),
     SafetyNumberChange {
         chat: ConversationId,

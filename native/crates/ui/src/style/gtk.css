@@ -16,7 +16,8 @@ popover.menu > contents {
   animation: menu-in var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
-popover.emoji-picker > contents {
+popover.emoji-picker > contents,
+popover.suggestions > contents {
   border-radius: var(--snowdrop-radius-md);
   background: var(--snowdrop-bg-floating);
   box-shadow: var(--snowdrop-shadow-popout);
@@ -65,6 +66,11 @@ popover.emoji-picker > contents {
   outline-offset: 2px;
 }
 
+/* No higher than one line, or it would hold the field open. */
+.composer-scroller scrollbar slider {
+  min-height: 8px;
+}
+
 scrollbar slider {
   min-width: 6px;
   min-height: 24px;
@@ -91,7 +97,8 @@ scrolledwindow overshoot {
   background: var(--snowdrop-accent);
 }
 
-text > selection {
+text > selection,
+textview > text > selection {
   background: var(--snowdrop-accent-soft);
 }
 

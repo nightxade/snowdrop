@@ -52,9 +52,10 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             dialog: MessageDialog::Emoji(_),
             ..
         } => None,
-        Modal::DeleteSpace(_) | Modal::Block { .. } | Modal::Message { .. } => {
-            Some(question::Asking::new(context, modal.clone())?)
-        }
+        Modal::DeleteSpace(_)
+        | Modal::Block { .. }
+        | Modal::DeleteRequest { .. }
+        | Modal::Message { .. } => Some(question::Asking::new(context, modal.clone())?),
         // Not built yet.
         _ => None,
     }

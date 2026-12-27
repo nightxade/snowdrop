@@ -304,7 +304,7 @@ fn the_dialogs_say_and_do_what_the_typescript_ones_do() {
         }
         let order = TitleOrder::new("en").unwrap();
         let runtime = time.runtime.clone();
-        let overview = Overview::new(runtime, &app.stores, &app.spaces, order, false);
+        let overview = Overview::new(runtime, &app.stores, &app.spaces, Rc::new(order), false);
         let given = input.spaces.to_string();
         let (mut ours, mut theirs) = (Names::default(), Names::default());
 
