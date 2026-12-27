@@ -113,6 +113,7 @@ icons! {
     Sparkles = SPARKLES,
     SquarePen = SQUARE_PEN,
     Star = STAR,
+    SquareTerminal = SQUARE_TERMINAL,
     Sticker = STICKER,
     Timer = TIMER,
     Trash = TRASH_2,

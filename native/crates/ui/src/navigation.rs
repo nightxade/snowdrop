@@ -58,18 +58,39 @@ fn jump(context: &Context, forward: bool) {
 /// from there, and from anywhere else into the chat.
 fn open(context: &Context, place: Place, chat: &ConversationId) {
     let from_row = context.chats.is_on_row();
-    let ui = &context.app.stores.ui;
-    ui.update(|ui| ui.select_conversation(chat, Some(place)));
-    context.overview.catch_up();
+    select(context, place, chat);
     if !(from_row && context.chats.focus_row(chat)) {
         context.go_on_in_chat();
+    }
+}
+
+/// Opens a chat, on its messages.
+pub fn go_to_chat(context: &Context, place: Place, chat: &ConversationId) {
+    select(context, place, chat);
+    context.go_on_in_chat();
+}
+
+fn select(context: &Context, place: Place, chat: &ConversationId) {
+    let ui = &context.app.stores.ui;
+    ui.update(|ui| ui.select_conversation(chat, Some(place)));
+    context.left.forget();
+    context.overview.catch_up();
+}
+
+/// Where the keyboard was when another space was opened, until it went along.
+#[derive(Clone, Default)]
+pub struct Leaving(Rc<Cell<Option<Left>>>);
+
+impl Leaving {
+    /// The keyboard goes somewhere of its own.
+    pub fn forget(&self) {
+        self.0.take();
     }
 }
 
 /// Takes the keyboard along when another space is opened, whatever opened it.
 pub struct Follower {
     context: Context,
-    left: Rc<Cell<Option<Left>>>,
     looking: Subscription,
 }
 
@@ -89,13 +110,12 @@ impl Follower {
     /// Has to be there before what shows the open space: after that it is too late to see where
     /// the focus was.
     pub fn new(context: &Context, window: &gtk::Window) -> Self {
-        let left: Rc<Cell<Option<Left>>> = Rc::default();
-        let (with, window, seen) = (context.clone(), window.downgrade(), Rc::clone(&left));
+        let (with, window) = (context.clone(), window.downgrade());
         let place = |ui: &Ui| ui.place().clone();
         let looking = context.app.stores.ui.watch(place, move |_| {
             let window = window.upgrade();
             let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
-            seen.set(focus.map(|widget| Left {
+            with.left.0.set(focus.map(|widget| Left {
                 region: if with.rail.contains(&widget) {
                     Region::Rail
                 } else if with.chats.contains(&widget) {
@@ -108,22 +128,19 @@ impl Follower {
         });
         Self {
             context: context.clone(),
-            left,
             looking,
         }
     }
 
     /// Has to come after it.
     pub fn follow(self) -> [Subscription; 2] {
-        let Self {
-            context,
-            left,
-            looking,
-        } = self;
+        let Self { context, looking } = self;
         let stores = context.app.stores.clone();
         let place = |ui: &Ui| ui.place().clone();
         let goes_along = Rc::new(move || {
-            let Some(left) = left.take() else { return };
+            let Some(left) = context.left.0.take() else {
+                return;
+            };
             context.overview.catch_up();
             if context.prefers_messages() && context.chat.rows().is_some() {
                 context.go_on_in_chat();

@@ -11,6 +11,7 @@ mod poll;
 mod question;
 mod space;
 mod sticker;
+mod switcher;
 
 use std::rc::Rc;
 
@@ -62,6 +63,10 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
         | Modal::Block { .. }
         | Modal::DeleteRequest { .. }
         | Modal::Message { .. } => Some(question::Asking::new(context, modal.clone())?),
+        Modal::Switcher { query } => {
+            let query = query.as_deref().unwrap_or_default();
+            Some(switcher::Switcher::new(context, query))
+        }
         // Not built yet.
         _ => None,
     }

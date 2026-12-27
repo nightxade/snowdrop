@@ -90,6 +90,7 @@ const NAMES = [
   'sparkles',
   'square-pen',
   'star',
+  'square-terminal',
   'sticker',
   'timer',
   'trash-2',

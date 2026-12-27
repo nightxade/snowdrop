@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
-use crate::palette::{Item, Line, Palette};
+use crate::palette::{About, Item, Line, Palette, Picture};
 use crate::parts::{key_caps, name};
 use crate::style::Mark;
 
@@ -460,9 +460,9 @@ impl Inner {
                 key: chat.chat.to_string(),
                 title: chat.title,
                 marks: chat.marks,
-                about: chat.about,
-                face: chat.face,
-                ticked: chat.picked,
+                about: About::from(chat.about),
+                picture: Picture::Face(chat.face),
+                ticked: Some(chat.picked),
             }),
         });
         let afresh = self.afresh.take();

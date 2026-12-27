@@ -36,6 +36,7 @@ mod row;
 mod search;
 mod sections;
 mod start;
+pub mod switcher;
 mod timeline;
 mod until;
 mod voice;

@@ -21,6 +21,7 @@ pub enum Size {
     Small,
     Medium,
     Large,
+    Huge,
 }
 
 impl Size {
@@ -29,6 +30,7 @@ impl Size {
             Self::Small => 360,
             Self::Medium => 440,
             Self::Large => 600,
+            Self::Huge => 680,
         }
     }
 }
@@ -52,6 +54,7 @@ pub struct Frame {
     pub body: gtk::Box,
     size: Size,
     place: Place,
+    top: gtk::Overlay,
     title: gtk::Label,
     description: gtk::Label,
     pub footer: gtk::Box,
@@ -133,6 +136,7 @@ impl Frame {
             body,
             size,
             place,
+            top,
             title,
             description,
             footer,
@@ -148,6 +152,11 @@ impl Frame {
             Property::Label(title),
             Property::Description(description.unwrap_or_default()),
         ]);
+    }
+
+    /// For one whose field says what it is. Its title is only read out.
+    pub fn hide_header(&self) {
+        self.top.set_visible(false);
     }
 
     pub fn show_footer(&self, shows: bool) {

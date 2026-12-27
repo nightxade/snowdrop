@@ -10,12 +10,12 @@ use gtk::accessible::{Relation, State};
 use gtk::pango::{AttrColor, AttrInt, AttrList, Underline, Weight};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use snowdrop_view::{Face, Portraits};
+use snowdrop_view::{Face, Marks, Portraits};
 
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{line, name};
+use crate::parts::{Badge, hue_class, key_caps, line, name};
 use crate::style::Mark;
 
 /// The most the list takes, in px and as a part of the window.
@@ -35,10 +35,76 @@ pub struct Item {
     pub title: String,
     /// Which characters of the title were searched for, in UTF-16 units.
     pub marks: Vec<usize>,
-    pub about: String,
-    pub face: Face,
+    pub about: About,
+    pub picture: Picture,
     /// Whether it is ticked, in a list to pick several from.
-    pub ticked: bool,
+    pub ticked: Option<bool>,
+}
+
+#[derive(Clone, PartialEq)]
+pub enum Picture {
+    Face(Face),
+    Space { face: String, hue: u8 },
+    Command,
+}
+
+/// What is said of an item behind its title.
+#[derive(Clone, Default, PartialEq)]
+pub struct About {
+    pub muted: bool,
+    pub words: Vec<String>,
+    /// A shortcut.
+    pub keys: Option<String>,
+    pub marks: Marks,
+}
+
+impl From<String> for About {
+    fn from(words: String) -> Self {
+        Self {
+            words: vec![words],
+            ..Self::default()
+        }
+    }
+}
+
+impl About {
+    /// All of it, for a screen reader.
+    fn read(&self, title: &str) -> String {
+        let muted = self.muted.then_some("Muted");
+        let words = self.words.iter().map(String::as_str);
+        let parts = [title].into_iter().chain(muted).chain(words);
+        let said: Vec<_> = parts.chain(self.keys.as_deref()).collect();
+        self.marks.label(&said.join(" "))
+    }
+
+    /// Puts it into `root` in place of what is there.
+    fn draw(&self, root: &gtk::Box) {
+        while let Some(child) = root.first_child() {
+            root.remove(&child);
+        }
+        if self.muted {
+            root.append(&Icon::new(Shape::BellOff, 14));
+        }
+        for words in &self.words {
+            root.append(
+                &gtk::Label::builder()
+                    .label(words)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .build(),
+            );
+        }
+        if let Some(keys) = &self.keys {
+            root.append(&key_caps(keys));
+        }
+        if self.marks.mentions > 0 {
+            let badge = Badge::new();
+            badge.set_count(self.marks.mentions);
+            root.append(&badge.0);
+        } else if self.marks.unread {
+            let dot = gtk::Box::builder().css_classes(["palette-dot"]);
+            root.append(&dot.valign(gtk::Align::Center).build());
+        }
+    }
 }
 
 impl Line {
@@ -52,6 +118,7 @@ impl Line {
 
 pub struct Palette {
     pub root: gtk::Box,
+    field: gtk::Box,
     pub text: gtk::Text,
     /// For what is to be said between the field and the list.
     pub notices: gtk::Box,
@@ -204,10 +271,23 @@ impl Palette {
         inner.listen(&root, search);
         Self {
             root,
+            field,
             text,
             notices,
             inner,
         }
+    }
+
+    /// Puts these before what is typed.
+    pub fn lead_with(&self, widgets: &[&gtk::Widget]) {
+        for widget in widgets.iter().rev() {
+            self.field.prepend(*widget);
+        }
+    }
+
+    /// An input method is putting something together.
+    pub fn is_composing(&self) -> bool {
+        self.inner.composing.get()
     }
 
     pub fn query(&self) -> glib::GString {
@@ -451,10 +531,13 @@ struct Drawn {
     item: gtk::Box,
     tick: gtk::Box,
     avatar: Avatar,
+    /// In its place for what has none.
+    glyph: gtk::Label,
+    icon: Icon,
     title: gtk::Label,
-    about: gtk::Label,
+    about: gtk::Box,
     key: RefCell<Option<String>>,
-    is_ticked: Cell<bool>,
+    ticked: Cell<Option<bool>>,
     is_on: Cell<bool>,
 }
 
@@ -473,15 +556,19 @@ impl Drawn {
         check.set_hexpand(true);
         tick.append(&check);
         let avatar = Avatar::new(portraits, 24);
-        let title = line("title");
-        let about = gtk::Label::builder()
-            .css_classes(["meta"])
-            .ellipsize(gtk::pango::EllipsizeMode::End)
+        let glyph = gtk::Label::builder()
+            .valign(gtk::Align::Center)
+            .overflow(gtk::Overflow::Hidden)
             .build();
+        let icon = Icon::new(Shape::SquareTerminal, 18);
+        let title = line("title");
+        let about = gtk::Box::builder().css_classes(["meta"]).build();
         let item = gtk::Box::builder().css_classes(["palette-item"]).build();
-        let parts: [&gtk::Widget; 4] = [
+        let parts: [&gtk::Widget; 6] = [
             tick.upcast_ref(),
             avatar.root.upcast_ref(),
+            glyph.upcast_ref(),
+            icon.upcast_ref(),
             title.upcast_ref(),
             about.upcast_ref(),
         ];
@@ -497,10 +584,12 @@ impl Drawn {
             item,
             tick,
             avatar,
+            glyph,
+            icon,
             title,
             about,
             key: RefCell::default(),
-            is_ticked: Cell::default(),
+            ticked: Cell::default(),
             is_on: Cell::default(),
         }
     }
@@ -513,6 +602,7 @@ impl Drawn {
         slot.set_focusable(false);
         match line {
             Line::Heading(text) => {
+                self.ticked.set(None);
                 self.heading.set_text(text);
                 self.root.set_visible_child(&self.heading);
                 slot.set_accessible_label(text);
@@ -521,14 +611,33 @@ impl Drawn {
                 self.title.set_text(&item.title);
                 let marks = palette.marks(&item.title, &item.marks);
                 self.title.set_attributes(Some(&marks));
-                self.about.set_text(&item.about);
-                self.avatar.draw(&item.face);
-                self.is_ticked.set(item.ticked);
-                self.tick.mark("checked", item.ticked);
-                self.item.mark("checked", item.ticked);
+                item.about.draw(&self.about);
+                self.draw_picture(&item.picture);
+                let is_ticked = item.ticked == Some(true);
+                self.ticked.set(item.ticked);
+                self.tick.set_visible(item.ticked.is_some());
+                self.tick.mark("checked", is_ticked);
+                self.item.mark("checked", is_ticked);
                 self.root.set_visible_child(&self.item);
-                slot.set_accessible_label(&format!("{} {}", item.title, item.about));
+                slot.set_accessible_label(&item.about.read(&item.title));
             }
+        }
+    }
+
+    fn draw_picture(&self, picture: &Picture) {
+        let is_face = matches!(picture, Picture::Face(_));
+        self.avatar.root.set_visible(is_face);
+        self.glyph
+            .set_visible(matches!(picture, Picture::Space { .. }));
+        self.icon.set_visible(*picture == Picture::Command);
+        match picture {
+            Picture::Face(face) => self.avatar.draw(face),
+            Picture::Space { face, hue } => {
+                self.glyph.set_text(face);
+                self.glyph
+                    .set_css_classes(&["palette-space", &hue_class(*hue)]);
+            }
+            Picture::Command => {}
         }
     }
 
@@ -547,8 +656,8 @@ impl Drawn {
         let Some(row) = self.root.parent() else {
             return;
         };
-        if self.key.borrow().is_some() {
-            let ticked = if self.is_ticked.get() {
+        if let Some(is_ticked) = self.ticked.get() {
+            let ticked = if is_ticked {
                 gtk::AccessibleTristate::True
             } else {
                 gtk::AccessibleTristate::False
@@ -653,14 +762,9 @@ mod tests {
                 key: at.to_string(),
                 title: String::new(),
                 marks: Vec::new(),
-                about: String::new(),
-                face: Face {
-                    initials: String::new(),
-                    color: String::new(),
-                    shape: snowdrop_view::Shape::Circle,
-                    portrait: None,
-                },
-                ticked: false,
+                about: About::default(),
+                picture: Picture::Command,
+                ticked: None,
             }),
         };
         shape.chars().enumerate().map(line).collect()

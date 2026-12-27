@@ -149,3 +149,30 @@ fn what_went_with_the_chat_leaves_it_to_the_list() {
     alt(&app, 'n');
     has_focus(&mut app, ROW);
 }
+
+/// The space changes with the chat, but it was the chat the user asked for.
+#[test]
+fn it_goes_to_the_messages_of_a_chat_in_another_space() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["keys"]);
+    open(&mut app, "Annika Moreau");
+    app.click(COMPOSER).unwrap();
+    has_focus(&mut app, COMPOSER);
+    // The one before the first is the last, in another space.
+    let back = Modifiers::ALT | Modifiers::SHIFT;
+    let mut steps = 0;
+    while app.find(".space-button").unwrap().is_empty() {
+        let before = texts(&app.find(OPEN_ROW).unwrap()).join(" ");
+        display.key(Key::UP, back).unwrap();
+        app.wait_until(OPEN_ROW, |open| {
+            !open.is_empty() && texts(open).join(" ") != before
+        });
+        steps += 1;
+        assert!(steps < 20, "it stays in Home");
+    }
+    let newest = has_focus(&mut app, MESSAGE);
+    display.key(Key::UP, Modifiers::NONE).unwrap();
+    app.wait_until(MESSAGE, |rows| {
+        rows.iter().any(|row| row.focused && row.y < newest.y)
+    });
+}

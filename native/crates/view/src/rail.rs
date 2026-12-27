@@ -5,7 +5,7 @@ use std::fmt;
 use snowdrop_core::stores::conversations::is_muted;
 use snowdrop_core::stores::spaces::{Folder, FolderId, RailEntry, Space, SpaceId};
 use snowdrop_core::stores::ui::Place;
-use snowdrop_core::stores::views::attention_of;
+use snowdrop_core::stores::views::{Attention, attention_of};
 use snowdrop_domain::ConversationId;
 use snowdrop_domain::color::initials_for;
 
@@ -31,10 +31,19 @@ impl Marks {
         }
     }
 
-    fn with(self, other: Self) -> Self {
+    pub(crate) fn with(self, other: Self) -> Self {
         Self {
             unread: self.unread || other.unread,
             mentions: self.mentions + other.mentions,
+        }
+    }
+}
+
+impl From<Attention> for Marks {
+    fn from(of: Attention) -> Self {
+        Self {
+            unread: of.has_unread,
+            mentions: of.mentions,
         }
     }
 }
@@ -192,10 +201,7 @@ fn marks<'a>(
         .map(|(chat, local)| {
             let muted = is_muted(local.muted, look.now);
             let one = attention_of(hold.counted(look, chat), muted, local.marked_unread);
-            Marks {
-                unread: one.has_unread,
-                mentions: one.mentions,
-            }
+            Marks::from(one)
         })
         .fold(Marks::default(), Marks::with)
 }

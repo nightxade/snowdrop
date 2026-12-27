@@ -88,3 +88,4 @@ These are in both. Changing one is a decision of its own.
 - A slash command that sends text keeps the mentions in it also where a name has characters that Markdown uses.
 - Vim mode: in Normal mode a key never reaches an input method, so it can't begin a word there by itself; only what it
   puts together from dead keys begins Insert mode.
+- In the quick switcher a space can be typed after `>`, `@`, `#` or `*`. In the current app the field drops it.

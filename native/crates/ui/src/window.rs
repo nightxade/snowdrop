@@ -187,6 +187,7 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         side: Store::default(),
         layout: Store::default(),
         navigation: Store::default(),
+        left: navigation::Leaving::default(),
         behind_side: behind::Handle::default(),
         viewer: viewer::Handle::default(),
         portraits: Portraits::new(app),

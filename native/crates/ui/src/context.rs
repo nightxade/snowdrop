@@ -28,7 +28,7 @@ use snowdrop_view::{Files, Overview, Portraits, Voices};
 use crate::chat::Composer;
 use crate::layout::{Layout, Navigation};
 use crate::window::ChooseFiles;
-use crate::{behind, chat, drag, rail, sidebar, viewer, vim};
+use crate::{behind, chat, drag, navigation, rail, sidebar, viewer, vim};
 
 /// Cheap to clone. It holds no widget, so widgets may hold it.
 #[derive(Clone)]
@@ -50,6 +50,7 @@ pub struct Context {
     pub side: Store<chat::Side>,
     pub layout: Store<Layout>,
     pub navigation: Store<Navigation>,
+    pub left: navigation::Leaving,
     /// The chat behind a panel that is over it.
     pub behind_side: behind::Handle,
     pub viewer: viewer::Handle,
@@ -95,6 +96,7 @@ impl Context {
 
     /// Gives the focus to the chat that was just opened, where the user wants it.
     pub fn go_on_in_chat(&self) {
+        self.left.forget();
         let writes = {
             let settings = self.app.stores.settings.get();
             settings.behaviour.focus_composer_on_open && !self.prefers_messages()
