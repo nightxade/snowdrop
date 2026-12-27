@@ -13,6 +13,7 @@ mod downloads;
 mod drag;
 mod emoji;
 mod fonts;
+mod front;
 mod icon;
 mod keyed;
 mod keys;

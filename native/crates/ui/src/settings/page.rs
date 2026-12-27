@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use snowdrop_view::settings::pages::Page;
 
 use super::rows::Content;
-use super::{accessibility, appearance, behaviour};
+use super::{accessibility, appearance, behaviour, keybinds, notifications, plugins};
 use crate::context::Context;
 use crate::icon::Shape;
 use crate::parts::name;
@@ -44,7 +44,7 @@ pub const fn shape(page: Page) -> Shape {
 }
 
 impl PageView {
-    pub fn new(context: &Context, page: Page, _go: Go) -> Self {
+    pub fn new(context: &Context, page: Page, go: Go) -> Self {
         let info = page.info();
         let title = gtk::Label::builder()
             .css_classes(["settings-page-title"])
@@ -79,6 +79,9 @@ impl PageView {
             Page::Accessibility => accessibility::page(context),
             Page::Behaviour => behaviour::page(context),
             Page::Appearance => appearance::page(context),
+            Page::Notifications => notifications::page(context, go),
+            Page::Keybinds => keybinds::page(context),
+            Page::Plugins => plugins::page(context),
             // Not built yet.
             _ => Content::new(),
         };

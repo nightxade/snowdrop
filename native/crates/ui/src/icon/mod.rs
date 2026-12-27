@@ -114,6 +114,7 @@ icons! {
     SearchX = SEARCH_X,
     Send = SEND,
     Settings = SETTINGS,
+    Settings2 = SETTINGS_2,
     Shield = SHIELD,
     ShieldAlert = SHIELD_ALERT,
     ShieldCheck = SHIELD_CHECK,

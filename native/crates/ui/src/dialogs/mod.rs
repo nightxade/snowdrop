@@ -1,6 +1,7 @@
 //! The dialogs.
 
 mod checklist;
+pub mod confirm;
 mod details;
 mod emoji;
 mod forward;

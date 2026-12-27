@@ -68,6 +68,10 @@ pub struct Context {
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     pub sound: Output,
+    /// The dialogs over the settings.
+    pub over: crate::front::Handle,
+    /// Plugins, and the user's own CSS and themes, are left out.
+    pub is_safe: bool,
     /// The desktop asks for less motion.
     pub desktop_is_still: bool,
     /// There is a tray to keep running in.

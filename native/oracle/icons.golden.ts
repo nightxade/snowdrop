@@ -91,6 +91,7 @@ const NAMES = [
   'search-x',
   'send',
   'settings',
+  'settings-2',
   'shield',
   'shield-alert',
   'shield-check',

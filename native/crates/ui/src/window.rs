@@ -21,6 +21,7 @@ use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
+use crate::front::{self, Front};
 use crate::layout::Shell;
 use crate::microphone::Recorder;
 use crate::modal::Modals;
@@ -78,6 +79,7 @@ pub struct Window {
     _chat: Rc<Chat>,
     _modals: Modals,
     _settings: settings::Layer,
+    _over: Rc<Front>,
     _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
     _zoomed: zoom::Notice,
@@ -145,6 +147,9 @@ impl Window {
         above.add_overlay(&context.drag.layer());
         let settings = settings::Layer::new(&context, &layout.root);
         above.add_overlay(&settings.root);
+        let over = Front::new(&context, &settings.root, |front| front.close());
+        above.add_overlay(&over.root);
+        *context.over.0.borrow_mut() = Rc::downgrade(&over);
         let modals = Modals::new(&context, &layout.root);
         above.add_overlay(&modals.root);
         let viewer = viewer::Layer::new(&context, &layout.root);
@@ -167,6 +172,7 @@ impl Window {
             _chat: chat,
             _modals: modals,
             _settings: settings,
+            _over: over,
             _viewer: viewer,
             _toasts: toasts,
             _zoomed: zoomed,
@@ -227,6 +233,8 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         choose_files: options.choose_files.into(),
         downloads: options.downloads.into(),
         sound: options.sound,
+        over: front::Handle::default(),
+        is_safe: options.safe_mode,
         // Asked before the window has its own answer to that.
         desktop_is_still: gtk::Settings::default()
             .is_some_and(|desktop| !desktop.is_gtk_enable_animations()),

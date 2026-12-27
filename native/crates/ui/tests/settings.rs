@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, picture, texts};
+use common::{demo, nth, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ITEM: &str = ".settings-item .";
@@ -97,14 +97,16 @@ fn the_look_follows_what_is_chosen() {
     let is_on = |node: &Node| node.classes.contains(&"data-checked".to_owned());
     assert!(is_on(&cards[0]));
     app.click_on(&cards[1], Button::Left).unwrap();
-    app.wait_until(".theme-card", |cards| !is_on(&cards[0]) && is_on(&cards[1]));
+    app.wait_until(".theme-card", |cards| {
+        cards.len() > 1 && !is_on(&cards[0]) && is_on(&cards[1])
+    });
     picture(&mut app, "settings-other-theme.png");
     app.click(".theme-picker").unwrap();
     app.wait_until(".theme-card", <[Node]>::is_empty);
 
     let dots = app.wait_until(".hue-choice", |dots| dots.len() > 3);
     app.click_on(&dots[2], Button::Left).unwrap();
-    app.wait_until(".hue-choice", |dots| is_on(&dots[2]));
+    app.wait_until(".hue-choice", nth(2, is_on));
     // "Use the theme's accent" goes with the press, and the keyboard stays near.
     let reset = app.wait_for(".setting-row .button.small");
     app.click_on(&reset, Button::Left).unwrap();
@@ -131,4 +133,99 @@ fn a_narrow_window_has_a_screen_for_the_list_and_one_for_a_page() {
     titled(&mut app, &["Accessibility"]);
     app.wait_until(".settings-list .field .", is_focused);
     picture(&mut app, "settings-narrow-found.png");
+}
+
+fn button(app: &mut App<'_>, text: &str) -> Node {
+    let words = app.wait_until(".button .", |all| texts(all).contains(&text));
+    let found = words.iter().find(|n| n.text.as_deref() == Some(text));
+    found.unwrap().clone()
+}
+
+#[test]
+fn a_shortcut_is_recorded_taken_and_reset() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Keybinds");
+    app.click(".settings-list .field").unwrap();
+    app.wait_until(".settings-list .field .", is_focused);
+    display.type_text("new message").unwrap();
+    app.wait_until(LABEL, |all| texts(all).first() == Some(&"New message"));
+    app.click(".recorder").unwrap();
+    app.wait_for(".recorder-listens");
+    // These are the switcher's.
+    display.key('k', Modifiers::CTRL).unwrap();
+    app.wait_for(".shortcut-question");
+    app.wait_until(".shortcut-question .button", is_focused);
+    picture(&mut app, "settings-shortcut-taken.png");
+    key(&app, Key::ENTER);
+    app.wait_until(".shortcut-question", <[Node]>::is_empty);
+    app.wait_until(".recorder", is_focused);
+    app.wait_until(".recorder .key", |keys| {
+        texts(keys).starts_with(&["Ctrl", "K"])
+    });
+
+    // Choosing a page ends the search.
+    go(&mut app, "Keybinds");
+    app.wait_until(LABEL, |all| all.len() > 3);
+    picture(&mut app, "settings-shortcuts.png");
+    let reset = button(&mut app, "Reset all");
+    app.click_on(&reset, Button::Left).unwrap();
+    app.wait_until(".modal .", |all| {
+        texts(all).contains(&"Reset all shortcuts?")
+    });
+    // Enter does no harm by accident, and Escape closes only the question.
+    app.wait_until(".modal .button", is_focused);
+    key(&app, Key::ESCAPE);
+    app.wait_until(".modal", <[Node]>::is_empty);
+    titled(&mut app, &["Keybinds"]);
+}
+
+#[test]
+fn a_plugin_is_switched_on_and_set_up() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Plugins");
+    app.wait_until(".plugin-card", |cards| cards.len() == 7);
+    picture(&mut app, "settings-plugins.png");
+    app.click(".plugins .field").unwrap();
+    app.wait_until(".plugins .field .", is_focused);
+    display.type_text("keyword").unwrap();
+    app.wait_until(".plugin-card", |cards| cards.len() == 1);
+    let on = |all: &[Node]| all[0].classes.contains(&"data-on".to_owned());
+    if !on(&app.find(".plugin-card").unwrap()) {
+        app.click(".plugin-card .switch-row").unwrap();
+        app.wait_until(".plugin-card", on);
+    }
+    app.click(".plugin-head .icon-button").unwrap();
+    app.wait_until(".modal .field .", is_focused);
+    display.type_text("lunch").unwrap();
+    picture(&mut app, "settings-plugin.png");
+    let reset = button(&mut app, "Reset to defaults");
+    app.click_on(&reset, Button::Left).unwrap();
+    let asks = |all: &[Node]| texts(all).contains(&"Reset Keyword Alerts settings?");
+    app.wait_until(".modal-header .title", asks);
+    let reset = button(&mut app, "Reset");
+    app.click_on(&reset, Button::Left).unwrap();
+    // Back in the plugin's own dialog, with nothing left to reset.
+    app.wait_until(".modal-header .title", |all| {
+        texts(all) == ["Keyword Alerts"]
+    });
+    app.wait_until(".modal .field .", |all| !texts(all).contains(&"lunch"));
+    key(&app, Key::ESCAPE);
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(".plugin-head .icon-button", is_focused);
+}
+
+#[test]
+fn a_test_notification_says_how_it_went() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Notifications");
+    let send = button(&mut app, "Send a test");
+    app.click_on(&send, Button::Left).unwrap();
+    app.wait_for(".setting-note");
+    picture(&mut app, "settings-notifications.png");
 }

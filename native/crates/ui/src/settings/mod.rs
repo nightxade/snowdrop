@@ -5,7 +5,11 @@ mod appearance;
 mod behaviour;
 mod colour;
 mod keep_focus;
+mod keybinds;
+mod notifications;
 mod page;
+mod plugin_settings;
+mod plugins;
 mod rows;
 mod slider;
 mod themes;
@@ -88,6 +92,7 @@ impl Inner {
         let gone = self.open.take();
         let Some(Modal::Settings { page }) = modal else {
             if let Some(gone) = gone {
+                self.context.over.close_all();
                 self.behind.give_back();
                 self.root.set_visible(false);
                 self.root.remove(&gone.root);

@@ -33,6 +33,16 @@ fn controls(root: &gtk::Widget, all: &mut Vec<gtk::Widget>) {
     }
 }
 
+/// The first thing in `root` that takes the keyboard.
+pub fn first(root: &gtk::Widget) -> Option<gtk::Widget> {
+    if is_control(root) {
+        return Some(root.clone());
+    }
+    let mut all = Vec::new();
+    controls(root, &mut all);
+    all.into_iter().next()
+}
+
 impl Before {
     fn new(page: &gtk::Widget, control: &gtk::Widget) -> Option<Self> {
         if !control.is_ancestor(page) {

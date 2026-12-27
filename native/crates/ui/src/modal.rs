@@ -1,21 +1,21 @@
 //! The layer over the window that holds the one dialog that is open.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gtk::accessible::Property;
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{gdk, glib};
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::{Modal, ToastKind, Ui};
 use snowdrop_view::dialog::group::{Usable, why_not};
 
-use crate::behind::Behind;
 use crate::context::Context;
 use crate::dialogs;
+use crate::front::Front;
 use crate::icon::Shape;
 use crate::parts::icon_button;
-use crate::stage::{Place, Stage};
+use crate::stage::Place;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Size {
@@ -26,7 +26,7 @@ pub enum Size {
 }
 
 impl Size {
-    const fn width(self) -> i32 {
+    pub const fn width(self) -> i32 {
         match self {
             Self::Small => 360,
             Self::Medium => 440,
@@ -57,13 +57,13 @@ pub trait Dialog {
 pub struct Frame {
     pub root: gtk::Box,
     pub body: gtk::Box,
-    size: Size,
-    place: Place,
+    pub size: Size,
+    pub place: Place,
     top: gtk::Overlay,
     title: gtk::Label,
     description: gtk::Label,
     pub footer: gtk::Box,
-    close: gtk::Button,
+    pub close: gtk::Button,
 }
 
 impl Frame {
@@ -194,32 +194,22 @@ pub struct Modals {
 
 struct Layer {
     context: Context,
-    root: gtk::Box,
-    stage: Stage,
-    behind: Behind,
-    open: RefCell<Option<Rc<dyn Dialog>>>,
+    front: Rc<Front>,
     due: Cell<bool>,
     usable: Usable,
 }
 
 impl Modals {
     pub fn new(context: &Context, behind: &impl IsA<gtk::Widget>) -> Self {
-        let stage = Stage::default();
-        let root = gtk::Box::builder()
-            .css_classes(["modal-layer"])
-            .visible(false)
-            .build();
-        root.append(&stage);
+        let with = context.clone();
+        let front = Front::new(context, behind, move |_| dismiss(&with));
+        let root = front.root.clone();
         let layer = Rc::new(Layer {
             context: context.clone(),
-            root: root.clone(),
-            stage,
-            behind: Behind::new(context, behind),
-            open: RefCell::default(),
+            front,
             due: Cell::default(),
             usable: Usable::default(),
         });
-        layer.listen();
         let stores = &context.app.stores;
         let this = Rc::downgrade(&layer);
         let modal = stores.ui.watch(
@@ -259,7 +249,6 @@ impl Modals {
 
 impl Layer {
     fn show(self: &Rc<Self>, modal: Option<&Modal>) {
-        let was_open = self.open.take().is_some();
         let dialog = modal.and_then(|modal| dialogs::open(&self.context, modal));
         let Some(dialog) = dialog else {
             if let Some(gone) = modal.cloned() {
@@ -271,58 +260,24 @@ impl Layer {
                     }
                 });
             }
-            if was_open {
-                self.leave();
-            }
+            self.front.clear();
             return;
         };
         let possible = modal.is_none_or(|modal| why_not(&self.context.app, modal).is_none());
         self.usable.has_ended(possible);
-        // The first of the dialogs that replace each other.
-        if !was_open {
-            self.behind.note_opener();
-        }
-        self.stage.set_scale(self.context.scale());
-        let frame = dialog.frame();
-        let this = Rc::downgrade(self);
-        frame.close.connect_clicked(move |_| {
-            if let Some(this) = this.upgrade() {
-                this.turn_away();
-            }
-        });
-        self.stage
-            .show(Some(&frame.root), frame.size.width(), frame.place);
-        self.root.set_visible(true);
-        let first = dialog.first();
-        match first.downcast_ref::<gtk::Text>() {
-            // Typing adds to what is there, as in any field.
-            Some(text) => {
-                text.grab_focus_without_selecting();
-                text.set_position(-1);
-            }
-            None => drop(first.grab_focus()),
-        }
-        // Tab stays in the dialog.
-        self.behind.cut_off();
-        self.open.replace(Some(dialog));
-    }
-
-    fn leave(&self) {
-        self.behind.give_back();
-        self.root.set_visible(false);
-        self.stage.show(None, 0, Place::Middle);
+        self.front.replace(dialog);
     }
 
     /// Once for a burst of changes.
     fn refresh_soon(self: &Rc<Self>) {
-        if self.open.borrow().is_none() || self.due.replace(true) {
+        if self.front.current().is_none() || self.due.replace(true) {
             return;
         }
         let this = Rc::downgrade(self);
         glib::idle_add_local_once(move || {
             let Some(this) = this.upgrade() else { return };
             this.due.set(false);
-            let open = this.open.borrow().clone();
+            let open = this.front.current();
             if open.is_some_and(|dialog| this.has_ended(&*dialog) || !dialog.refresh()) {
                 dismiss(&this.context);
             }
@@ -342,38 +297,5 @@ impl Layer {
             app.tell(ToastKind::Info, why.to_owned());
         }
         true
-    }
-
-    /// The user turns away from the dialog, which goes unless it is busy.
-    fn turn_away(&self) {
-        let open = self.open.borrow().clone();
-        if !open.is_some_and(|dialog| dialog.is_busy() || dialog.turn_back()) {
-            dismiss(&self.context);
-        }
-    }
-
-    fn listen(self: &Rc<Self>) {
-        let keys = gtk::EventControllerKey::new();
-        let this = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| match this.upgrade() {
-            Some(this) if key == gdk::Key::Escape => {
-                this.turn_away();
-                glib::Propagation::Stop
-            }
-            _ => glib::Propagation::Proceed,
-        });
-        self.root.add_controller(keys);
-
-        let click = gtk::GestureClick::new();
-        let this = Rc::downgrade(self);
-        click.connect_pressed(move |_, _, x, y| {
-            let Some(this) = this.upgrade() else { return };
-            let on = this.root.pick(x, y, gtk::PickFlags::DEFAULT);
-            let beside = on.is_none_or(|on| on == this.root || on == this.stage);
-            if beside && !this.behind.is_stray() {
-                this.turn_away();
-            }
-        });
-        self.root.add_controller(click);
     }
 }

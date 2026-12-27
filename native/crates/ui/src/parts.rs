@@ -136,6 +136,15 @@ impl Badge {
     }
 }
 
+pub fn set_pressed(button: &gtk::Button, is_on: bool) {
+    let state = if is_on {
+        gtk::AccessibleTristate::True
+    } else {
+        gtk::AccessibleTristate::False
+    };
+    button.update_state(&[gtk::accessible::State::Pressed(state)]);
+}
+
 /// Said in place of a list that has nothing in it.
 pub fn empty_state(shape: Shape, title: &str, body: &str) -> gtk::Box {
     let picture = gtk::Box::builder()

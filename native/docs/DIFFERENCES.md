@@ -95,3 +95,7 @@ These are in both. Changing one is a decision of its own.
   without opening it.
 - Settings: any other accent colour is picked in GTK's colour dialog, and takes effect when that is confirmed. The web's
   picker changes the colour while it is dragged.
+- Settings, Keybinds: no hint that the browser keeps a shortcut for itself, as there is no browser.
+- Settings, Notifications: no step that asks for permission, as the desktop needs none.
+- Settings, Plugins: no "failed to start" state, as the plugins are part of the program and starting one cannot fail.
+  The question whether to reset a plugin's settings takes the place of its dialog while it is asked.

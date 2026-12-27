@@ -158,6 +158,12 @@ fn numbers_keys_as_evdev(display: &gdk::Display) -> bool {
     )
 }
 
+/// What was pressed, for one who asks what the keys are and does not run their command.
+pub fn pressed(widget: &impl IsA<gtk::Widget>, (key, code, held): Pressed) -> KeyPress {
+    let display = gtk::prelude::WidgetExt::display(widget);
+    key_press(key, code, held, numbers_keys_as_evdev(&display))
+}
+
 fn key_press(key: gdk::Key, code: u32, held: gdk::ModifierType, evdev: bool) -> KeyPress {
     KeyPress {
         key: name_of(key),

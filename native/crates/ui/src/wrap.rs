@@ -15,19 +15,48 @@ pub fn wrapping(class: &str) -> gtk::Box {
     parent
 }
 
-/// Where children of these sizes go in `width`, and how high that is.
-fn places(sizes: &[(i32, i32)], width: i32) -> (Vec<gdk::Rectangle>, i32) {
-    let (mut x, mut y, mut line) = (0, 0, 0);
+/// How large a child likes to be, and whether it takes what is left of its line.
+#[derive(Clone, Copy, Debug, Default)]
+struct Size {
+    width: i32,
+    height: i32,
+    fills: bool,
+}
+
+/// Where children of these sizes go in `width`, each in the middle of its line, and how high that
+/// is.
+fn places(sizes: &[Size], width: i32) -> (Vec<gdk::Rectangle>, i32) {
     let mut places = Vec::with_capacity(sizes.len());
-    for &(wide, high) in sizes {
-        if x > 0 && x + wide > width {
-            (x, y, line) = (0, y + line, 0);
+    let (mut y, mut rest) = (0, sizes);
+    while !rest.is_empty() {
+        let (mut count, mut full) = (0, 0);
+        for size in rest {
+            if count > 0 && full + size.width > width {
+                break;
+            }
+            full += size.width;
+            count += 1;
         }
-        places.push(gdk::Rectangle::new(x, y, wide.min(width), high));
-        x += wide;
-        line = line.max(high);
+        let (line, next) = rest.split_at(count);
+        let high = line.iter().map(|size| size.height).max();
+        let high = high.unwrap_or_default();
+        let mut left = (width - full).max(0);
+        let mut x = 0;
+        for size in line {
+            let more = if size.fills {
+                std::mem::take(&mut left)
+            } else {
+                0
+            };
+            let wide = (size.width + more).min(width);
+            let down = (high - size.height) / 2;
+            places.push(gdk::Rectangle::new(x, y + down, wide, size.height));
+            x += wide;
+        }
+        y += high;
+        rest = next;
     }
-    (places, y + line)
+    (places, y)
 }
 
 mod imp {
@@ -35,7 +64,7 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{glib, gsk};
 
-    use super::places;
+    use super::{Size, places};
 
     #[derive(Debug, Default)]
     pub struct Wrap;
@@ -56,11 +85,16 @@ mod imp {
             .collect()
     }
 
-    fn sizes(children: &[gtk::Widget]) -> Vec<(i32, i32)> {
+    fn sizes(children: &[gtk::Widget]) -> Vec<Size> {
         let size = |child: &gtk::Widget| {
             let (_, wide, ..) = child.measure(gtk::Orientation::Horizontal, -1);
             let (_, high, ..) = child.measure(gtk::Orientation::Vertical, wide);
-            (wide, high)
+            Size {
+                width: wide,
+                height: high,
+                // Only if it was asked for itself, and not for what is in it.
+                fills: child.is_hexpand_set() && child.hexpands(),
+            }
         };
         children.iter().map(size).collect()
     }
@@ -108,11 +142,34 @@ mod imp {
 mod tests {
     use super::*;
 
+    fn sizes(sizes: &[(i32, i32)]) -> Vec<Size> {
+        let size = |&(width, height)| Size {
+            width,
+            height,
+            fills: false,
+        };
+        sizes.iter().map(size).collect()
+    }
+
+    fn at(places: &[gdk::Rectangle]) -> Vec<(i32, i32, i32)> {
+        places.iter().map(|p| (p.x(), p.y(), p.width())).collect()
+    }
+
     #[test]
     fn a_line_is_full_before_the_next_begins() {
-        let (places, height) = places(&[(40, 10), (60, 20), (30, 10), (200, 5)], 100);
-        let at: Vec<_> = places.iter().map(|p| (p.x(), p.y(), p.width())).collect();
-        assert_eq!(at, [(0, 0, 40), (40, 0, 60), (0, 20, 30), (0, 30, 100)]);
+        let (places, height) = places(&sizes(&[(40, 10), (60, 20), (30, 10), (200, 5)]), 100);
+        assert_eq!(
+            at(&places),
+            [(0, 5, 40), (40, 0, 60), (0, 20, 30), (0, 30, 100)]
+        );
         assert_eq!(height, 35);
+    }
+
+    #[test]
+    fn what_is_left_of_a_line_goes_to_the_child_that_fills() {
+        let mut sizes = sizes(&[(40, 10), (30, 10), (90, 10)]);
+        sizes[0].fills = true;
+        let (places, _) = places(&sizes, 100);
+        assert_eq!(at(&places), [(0, 0, 70), (70, 0, 30), (0, 10, 90)]);
     }
 }

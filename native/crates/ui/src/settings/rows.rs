@@ -13,6 +13,7 @@ use snowdrop_view::settings::pages::label_of;
 use crate::arrange::{Beside, CONTROL, arranged};
 use crate::context::Context;
 use crate::controls::{Segments, Switch};
+use crate::icon::{Icon, Shape};
 use crate::select::Select;
 use crate::style::Mark;
 
@@ -28,13 +29,16 @@ struct Inner {
     root: gtk::Box,
     label: gtk::Label,
     about: gtk::Label,
-    note: gtk::Label,
+    note: gtk::Box,
+    note_icon: RefCell<Option<Icon>>,
+    note_text: gtk::Label,
 }
 
 /// How a note under a setting is meant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Info,
+    Success,
     Warning,
 }
 
@@ -87,10 +91,15 @@ impl Row {
         text.append(&label);
         text.append(&about);
         root.append(&text);
-        let note = words("setting-note");
-        note.set_max_width_chars(1);
-        note.set_halign(gtk::Align::Fill);
-        note.set_visible(false);
+        let note = gtk::Box::builder()
+            .css_classes(["setting-note"])
+            .visible(false)
+            .build();
+        let note_text = words("setting-note-text");
+        note_text.set_max_width_chars(1);
+        note_text.set_hexpand(true);
+        note_text.set_halign(gtk::Align::Fill);
+        note.append(&note_text);
         let with = context.clone();
         about.connect_activate_link(move |_, link| {
             (with.open_link)(link);
@@ -102,6 +111,8 @@ impl Row {
             label,
             about,
             note,
+            note_icon: RefCell::default(),
+            note_text,
         }))
     }
 
@@ -138,13 +149,20 @@ impl Row {
             let Some(control) = control.upgrade() else {
                 return;
             };
-            control.grab_focus();
+            if !control.grab_focus() {
+                control.child_focus(gtk::DirectionType::TabForward);
+            }
             if control.is::<gtk::CheckButton>() {
                 control.activate();
             }
         });
         self.0.label.add_controller(click);
         self
+    }
+
+    /// There is no use for it as things are.
+    pub fn dim(&self, dim: bool) {
+        self.0.root.mark("dim", dim);
     }
 
     /// More, below.
@@ -157,13 +175,25 @@ impl Row {
         if note.parent().is_none() {
             self.0.root.append(note);
         }
-        note.set_text(text.unwrap_or_default());
+        let is_news = self.0.note_text.text() != text.unwrap_or_default();
+        self.0.note_text.set_text(text.unwrap_or_default());
         note.mark("warning", tone == Tone::Warning);
-        note.set_accessible_role(match tone {
-            Tone::Info => gtk::AccessibleRole::Label,
-            Tone::Warning => gtk::AccessibleRole::Status,
-        });
+        note.mark("success", tone == Tone::Success);
         note.set_visible(text.is_some());
+        if let Some(text) = text.filter(|_| is_news && tone != Tone::Info) {
+            note.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        }
+    }
+
+    /// The same, with a picture before it.
+    pub fn note_with(&self, shape: Shape, tone: Tone, text: Option<&str>) {
+        let icon = Icon::new(shape, 14);
+        icon.set_valign(gtk::Align::Center);
+        self.0.note.prepend(&icon);
+        if let Some(gone) = self.0.note_icon.replace(Some(icon)) {
+            self.0.note.remove(&gone);
+        }
+        self.note(tone, text);
     }
 
     pub fn root(&self) -> &gtk::Box {
@@ -221,10 +251,15 @@ impl Section {
     }
 }
 
+type Find = Box<dyn Fn(Option<&HashSet<String>>)>;
+
 /// What is on one page, and what keeps it up to date.
 pub struct Content {
     pub root: gtk::Box,
     sections: Vec<Rc<Section>>,
+    /// What only shows without a search.
+    around: Vec<gtk::Widget>,
+    on_find: Vec<Find>,
     held: Vec<Box<dyn Any>>,
 }
 
@@ -236,6 +271,8 @@ impl Content {
                 .css_classes(["setting-sections"])
                 .build(),
             sections: Vec::new(),
+            around: Vec::new(),
+            on_find: Vec::new(),
             held: Vec::new(),
         }
     }
@@ -247,6 +284,24 @@ impl Content {
         section
     }
 
+    /// Something about the whole page, before what comes next.
+    pub fn around(&mut self, widget: &impl IsA<gtk::Widget>) {
+        self.root.append(widget);
+        self.around.push(widget.clone().upcast());
+    }
+
+    /// The same, as a line of text.
+    pub fn remark(&mut self, text: &str) {
+        let remark = words("setting-remark");
+        remark.set_text(text);
+        self.around(&remark);
+    }
+
+    /// `find` hears what a search finds: for what is not in rows.
+    pub fn on_find(&mut self, find: impl Fn(Option<&HashSet<String>>) + 'static) {
+        self.on_find.push(Box::new(find));
+    }
+
     /// Keeps it as long as the page is there.
     pub fn hold(&mut self, held: impl Any) {
         self.held.push(Box::new(held));
@@ -254,6 +309,12 @@ impl Content {
 
     /// Shows only what was found; everything without a search.
     pub fn find(&self, found: Option<&HashSet<String>>) {
+        for widget in &self.around {
+            widget.set_visible(found.is_none());
+        }
+        for find in &self.on_find {
+            find(found);
+        }
         for section in &self.sections {
             for row in &*section.rows.borrow() {
                 row.find(found);
