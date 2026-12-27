@@ -2,7 +2,7 @@
 //! `<app data>/snowdrop.lock`, taken exclusively and non-blocking so a
 //! second Snowdrop instance fails fast instead of waiting on the first.
 //!
-//! This is a plain per-process `flock`, deliberately not the OFD `fcntl`
+//! This is the standard library's file lock, on Linux a plain `flock`, deliberately not the OFD `fcntl`
 //! lock `copy.rs` uses for signal-cli's own files: `copy.rs` wants to
 //! interoperate with `FileChannel.lock`'s per-open-file-description
 //! semantics, while this lock only ever needs to ask "is some process
@@ -10,7 +10,6 @@
 
 use std::fs;
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
 use crate::error::{Error, ErrorKind};
@@ -20,12 +19,11 @@ use super::{create_secure_dir, io_err};
 const LOCK_FILE_NAME: &str = "snowdrop.lock";
 
 /// An exclusive, non-blocking hold on `<app data>/snowdrop.lock`. Held for
-/// as long as this value lives: dropping it (including an ordinary panic
-/// unwind or process exit) closes the underlying file descriptor, which the
-/// kernel always treats as releasing the `flock`.
+/// as long as this value lives. The kernel releases it as well when the
+/// process ends, however it ends.
 #[derive(Debug)]
 pub struct InstanceLock {
-    _file: fs::File,
+    file: fs::File,
 }
 
 impl InstanceLock {
@@ -44,22 +42,25 @@ impl InstanceLock {
             .open(&path)
             .map_err(|e| io_err(&path, e))?;
 
-        let fd = file.as_raw_fd();
-        // SAFETY: `fd` is a valid, open file descriptor owned by `file` for
-        // the duration of this call.
-        #[allow(unsafe_code)]
-        let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
-        if rc != 0 {
-            let err = std::io::Error::last_os_error();
-            if matches!(err.raw_os_error(), Some(libc::EWOULDBLOCK)) {
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => {
                 return Err(Error::new(
                     ErrorKind::AlreadyRunning,
                     "Snowdrop is already running (another instance holds snowdrop.lock).",
                 ));
             }
-            return Err(io_err(&path, err));
+            Err(fs::TryLockError::Error(err)) => return Err(io_err(&path, err)),
         }
-        Ok(Self { _file: file })
+        Ok(Self { file })
+    }
+}
+
+impl Drop for InstanceLock {
+    /// Closing the file is not enough while something else has a copy of it, as a program that is
+    /// just being started has.
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
     }
 }
 
@@ -122,5 +123,17 @@ mod tests {
                 ErrorKind::AlreadyRunning
             );
         }
+    }
+
+    /// A program that is being started has a copy of every open file until it runs.
+    #[test]
+    fn dropping_it_releases_it_whoever_still_has_the_file_open() {
+        let dir = temp_dir("copied");
+        let dir = dir.path();
+        let lock = InstanceLock::acquire(dir).unwrap();
+        let copy = lock.file.try_clone().unwrap();
+        drop(lock);
+        InstanceLock::acquire(dir).unwrap();
+        drop(copy);
     }
 }

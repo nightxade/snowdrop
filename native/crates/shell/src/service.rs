@@ -652,7 +652,7 @@ impl Service {
                     Ok(reply) => reply,
                     Err(error) => {
                         let error = if self.stop_epoch.load(Ordering::SeqCst) == epoch {
-                            exited_while_starting(&process, error)
+                            exited_while_starting(&process, error).await
                         } else {
                             error
                         };
@@ -1555,12 +1555,12 @@ const STARTUP_STDERR_CHARS: usize = 300;
 /// ("signal-cli ran into an internal problem", with this message shown inline),
 /// naming what happened and, redacted and capped, the last thing signal-cli
 /// said on stderr.
-fn exited_while_starting(process: &RpcProcess, error: Error) -> Error {
+async fn exited_while_starting(process: &RpcProcess, error: Error) -> Error {
     if error.kind != ErrorKind::Unreachable {
         return error;
     }
     let mut message = String::from("signal-cli stopped while starting");
-    if let Some(line) = process.last_stderr_line() {
+    if let Some(line) = process.last_words().await {
         let line: String = crate::redact::redact(&line)
             .trim()
             .chars()

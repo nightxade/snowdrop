@@ -1603,16 +1603,18 @@ fn install_fake_builds(app: &Path, native_script: &str, provenance: &str) -> Pat
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_executable(path);
     };
+    let probe = "[ -n \"$STAND_IN_PROBE\" ] && exit 0";
     write_exec(
         &app.join("bin/signal-cli-history/bin/signal-cli"),
-        &format!("#!/bin/sh\nexec '{}' \"$@\"\n", fake().display()),
+        &format!("#!/bin/sh\n{probe}\nexec '{}' \"$@\"\n", fake().display()),
     );
     let starts = app.join("native.starts");
     write_exec(
         &app.join("bin/signal-cli-history-native/signal-cli"),
         &format!(
-            "#!/bin/sh\necho started >> '{}'\n{native_script}\n",
+            "#!/bin/sh\n{probe}\necho started >> '{}'\n{native_script}\n",
             starts.display()
         ),
     );
@@ -1713,6 +1715,7 @@ async fn a_native_build_that_never_answers_falls_back_to_java() {
     opt_in_native();
     require_node!();
     let dir = temp_dir("native-hangs");
+    let logger = capturing_logger();
     let starts = install_fake_builds(&dir, "exec sleep 30", "Built: 1\n");
     let svc = Service::with_timeouts(
         Paths {
@@ -1735,7 +1738,12 @@ async fn a_native_build_that_never_answers_falls_back_to_java() {
         info.binary.unwrap().source,
         snowdrop_shell::config::BinarySource::Patched
     );
-    assert_eq!(native_starts(&starts), 1);
+    let lines = logger.0.lock().unwrap().clone();
+    let why: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("native build"))
+        .collect();
+    assert_eq!(native_starts(&starts), 1, "{why:?}");
     svc.shutdown().await;
     assert_eq!(
         svc.locate(None).unwrap().source,
@@ -2420,4 +2428,44 @@ async fn a_mutating_request_aborted_after_it_was_written_marks_the_vault_dirty()
         "the send may have been carried out, so the vault has to be synced"
     );
     svc.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_signal_cli_said_last_is_waited_for_and_outlives_a_restart() {
+    let dir = temp_dir("last-words");
+    // The first one is gone at once, while its reason is still on its way.
+    let program = bash_signal_cli(
+        &dir,
+        &format!(
+            r#"if [ "$(wc -l < "{}/spawns")" = 1 ]; then
+  (sleep 0.3; echo "ERROR the reason" >&2) &
+  exit 1
+fi"#,
+            dir.display()
+        ),
+    );
+    let process = RpcProcess::start(
+        ProcessOptions {
+            program,
+            fallback: None,
+            args: Vec::new(),
+            envs: Vec::new(),
+            current_dir: None,
+            backoff: fast_backoff(),
+            grace: Duration::from_secs(5),
+        },
+        Arc::new(|_, _| {}),
+        Arc::new(|_| {}),
+    );
+    process.wait_running(Duration::from_secs(60)).await.unwrap();
+    assert_eq!(
+        process.last_words().await.as_deref(),
+        Some("ERROR the reason")
+    );
+    eventually("another one", || spawn_count(&dir) > 1).await;
+    assert_eq!(
+        process.last_words().await.as_deref(),
+        Some("ERROR the reason")
+    );
+    process.shutdown().await;
 }

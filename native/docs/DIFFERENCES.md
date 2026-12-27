@@ -33,6 +33,8 @@ These are in both. Changing one is a decision of its own.
 - While old messages arrive, everything in the sidebar holds still from the same moment. In the TypeScript a row first
   shown meanwhile, after a change of space, holds what it finds then, and disagrees with its tile. Stepping through the
   chats also follows the held list when the sidebar is hidden.
+- When signal-cli stops while starting, the message always has its reason. The TypeScript app's shell can leave it out when
+  a request comes just as signal-cli exits, or when it was started again at once.
 
 ## Different by design
 
