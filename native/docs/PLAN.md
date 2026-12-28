@@ -82,17 +82,19 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Missing: a video over the whole screen, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
       Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`. Of Vim mode the pill in the
-      TUI layout and the list of keys in the settings wait for those.
+      TUI layout waits for that.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
       member. Safety numbers: comparing one, and what to do when some changed.
-      The settings: their window, search, and the pages My profile, Privacy & security with its encryption, Data & storage, Appearance, Accessibility, Notifications,
-      Keybinds, Behaviour, Custom emoji, Plugins, Themes and Custom CSS. The other pages are empty.
+      The settings, with all their pages, and signing out or leaving the demo. After that the app starts anew on its
+      first connection, as there is no Welcome screen yet.
       For the real program's assembly: erasing in the shell knows nothing of the native history and records yet, and must
       delete them too. `Options::start_over` closes the app and opens it anew, as the demo does.
+      `Parts::signal_cli` is `SignalCliPrograms`.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
-      licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the crates.
+      full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the
+      crates, in a file that the About page points to.
 
 ## Not seen yet
 

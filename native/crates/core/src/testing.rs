@@ -3,6 +3,7 @@
 mod backend;
 mod computer;
 mod config;
+mod signal_cli;
 mod storage;
 
 use std::cell::{Cell, RefCell};
@@ -27,6 +28,7 @@ use crate::services::{App, Stores};
 pub use backend::{Answers, FakeBackend};
 pub use computer::FakeComputer;
 pub use config::MemoryConfig;
+pub use signal_cli::FakeSignalCli;
 pub use storage::FakeStorage;
 
 type Due = BTreeMap<(Millis, u64), Box<dyn FnOnce()>>;

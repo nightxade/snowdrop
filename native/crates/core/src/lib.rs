@@ -16,6 +16,7 @@ pub mod list;
 pub mod records;
 pub mod runtime;
 pub mod services;
+pub mod signal_cli;
 pub mod storage;
 pub mod store;
 pub mod stores;

@@ -145,6 +145,17 @@ impl<S: SecretStore + 'static> Storage for EncryptedStorage<S> {
         sealed.await.map_err(|error| to_core(&error))
     }
 
+    async fn sign_out(&self) -> Result<Vec<String>> {
+        let (storage, service) = (Arc::clone(&self.storage), Arc::clone(&self.service));
+        let done = self
+            .worker
+            .block(move || control::sign_out(&storage, &service));
+        match done.await {
+            Ok(done) => Ok(done.failures),
+            Err(error) => Err::<_, Error>(to_core(&error)),
+        }
+    }
+
     async fn erase_all(&self) -> Result<Vec<String>> {
         let (storage, service) = (Arc::clone(&self.storage), Arc::clone(&self.service));
         // The user typed it: the interface asks for the same word.

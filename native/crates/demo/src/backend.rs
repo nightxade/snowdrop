@@ -81,6 +81,8 @@ pub struct Options {
     pub bulk: Option<Bulk>,
     /// People and groups have pictures, all but [`FACELESS`].
     pub faces: bool,
+    /// What it says it is. Under another name the app treats it as a real account.
+    pub kind: &'static str,
 }
 
 impl Default for Options {
@@ -91,6 +93,7 @@ impl Default for Options {
             latency: Duration::ZERO,
             bulk: None,
             faces: false,
+            kind: "mock",
         }
     }
 }
@@ -114,6 +117,7 @@ pub(crate) struct Inner {
     status: Cell<ConnectionStatus>,
     features: Cell<Features>,
     latency: Duration,
+    kind: &'static str,
     history_delay: Cell<Duration>,
     /// No two messages of the user's have the same time.
     last_sent: Cell<Millis>,
@@ -248,6 +252,7 @@ impl DemoBackend {
             status: Cell::new(ConnectionStatus::Offline),
             features: Cell::new(features),
             latency: options.latency,
+            kind: options.kind,
             history_delay: Cell::default(),
             last_sent: Cell::default(),
             failures: RefCell::default(),
@@ -645,7 +650,7 @@ fn may_change(group: &Conversation, me: &ContactId, change: &GroupChange) -> boo
 #[async_trait(?Send)]
 impl ChatBackend for DemoBackend {
     fn kind(&self) -> &'static str {
-        "mock"
+        self.0.kind
     }
 
     fn features(&self) -> Features {

@@ -14,7 +14,7 @@ pub struct Unsaved {
 }
 
 impl Unsaved {
-    pub fn new(text: &str) -> Self {
+    pub fn new(text: &str, save: &gtk::Button) -> Self {
         let root = wrapping("unsaved-bar");
         root.set_visible(false);
         root.set_accessible_role(gtk::AccessibleRole::Region);
@@ -26,23 +26,22 @@ impl Unsaved {
             .css_classes(["unsaved-text"])
             .build();
         let discard = button("Discard changes", Variant::Secondary);
-        let save = button("Save", Variant::Primary);
         let buttons = gtk::Box::builder().css_classes(["unsaved-buttons"]).build();
         buttons.append(&discard);
-        buttons.append(&save);
+        buttons.append(save);
         root.append(&says);
         root.append(&buttons);
         Self {
             root,
             discard,
-            save,
+            save: save.clone(),
         }
     }
 
-    /// `back` gets the focus that would go with it.
-    pub fn show(&self, shows: bool, back: &gtk::Text) {
+    /// `go_back` gives the focus that would go with it to something else.
+    pub fn show(&self, shows: bool, go_back: impl FnOnce()) {
         if !shows && holds_focus(&self.root) {
-            back.grab_focus_without_selecting();
+            go_back();
         }
         self.root.set_visible(shows);
     }

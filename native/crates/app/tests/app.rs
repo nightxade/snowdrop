@@ -1151,14 +1151,16 @@ fn a_message_on_its_way_when_the_app_was_killed_comes_back_as_failed() {
 fn contacts_are_asked_for_again_where_that_is_possible() {
     let mut f = Fixture::on(linked(Some("me")));
     f.start().unwrap();
+    f.fake.take_asked();
     f.wait(|app| async move { app.sync_contacts().await })
         .unwrap();
+    assert!(!f.fake.take_asked().contains(&"sync contacts".to_owned()));
     f.fake
         .features
         .set([Feature::ContactSync].into_iter().collect());
-    // The fake has no way to: this is its refusal.
-    let refused = f.wait(|app| async move { app.sync_contacts().await });
-    assert_eq!(refused.unwrap_err().kind, ErrorKind::Unsupported);
+    f.wait(|app| async move { app.sync_contacts().await })
+        .unwrap();
+    assert_eq!(f.fake.take_asked(), ["sync contacts"]);
 }
 
 // Quitting

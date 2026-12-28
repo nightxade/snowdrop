@@ -125,6 +125,21 @@ fn an_export_opens_with_its_passphrase() {
 }
 
 #[test]
+fn signing_out_takes_the_account_and_keeps_the_keys() {
+    on_a_window(async |worker| {
+        let world = World::new(worker);
+        let vault = world.shell.folder.path().join("app/vault");
+        std::fs::create_dir_all(vault.join("old")).unwrap();
+        assert!(world.storage.sign_out().await.unwrap().is_empty());
+        assert!(world.keys());
+        assert!(!vault.exists());
+        let status = world.storage.status().await.unwrap();
+        assert_eq!(status.state, StorageState::Over);
+        world.shell.stop().await;
+    });
+}
+
+#[test]
 fn nothing_is_left_after_an_erase_but_a_restart() {
     on_a_window(async |worker| {
         let world = World::new(worker);

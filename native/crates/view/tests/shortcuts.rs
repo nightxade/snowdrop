@@ -9,7 +9,7 @@ use serde_json::json;
 use snowdrop_app::Snowdrop;
 use snowdrop_core::commands::core_ids as core;
 use snowdrop_core::testing::TestRuntime;
-use snowdrop_view::shortcuts;
+use snowdrop_view::{shortcuts, vim_keys};
 
 fn app() -> (TestRuntime, Rc<Snowdrop>) {
     let mut time = TestRuntime::starting_at(common::NOW);
@@ -57,6 +57,7 @@ fn the_users_own_keys_take_the_place_of_all_others() {
 fn vims_keys_are_there_while_it_is_on() {
     let (mut time, app) = app();
     let before = shortcuts(&app).len();
+    assert!(vim_keys(&app).is_empty());
     app.stores
         .settings
         .update(|s| s.set_plugin_enabled("vim-mode", true));
@@ -64,4 +65,7 @@ fn vims_keys_are_there_while_it_is_on() {
     let groups = shortcuts(&app);
     assert!(groups.len() > before);
     assert_eq!(groups.last().map(|(_, all)| all[0].is_sequence), Some(true));
+    let vims = vim_keys(&app);
+    assert_eq!(vims.len(), groups.len() - before);
+    assert_eq!(vims[0].0, "Navigation");
 }

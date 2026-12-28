@@ -877,3 +877,59 @@
 .setting-buttons {
   gap: var(--snowdrop-space-3);
 }
+
+/* The page about the app itself. */
+
+.made-brand {
+  gap: var(--snowdrop-space-5);
+}
+
+.made-brand > .icon-40 {
+  color: var(--snowdrop-accent-text);
+}
+
+.made-name {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.made-text,
+.made-table {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.made-legal > .made-text {
+  line-height: 1.6;
+}
+
+.made-legal {
+  gap: var(--snowdrop-space-3);
+}
+
+.made-line {
+  border-bottom: 1px solid var(--snowdrop-border);
+}
+
+.made-line > .cell {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-3) var(--snowdrop-space-3) 0;
+}
+
+.made-title {
+  color: var(--snowdrop-text-faint);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.made-version {
+  font-family: var(--snowdrop-font-mono);
+}
+
+.made-link {
+  gap: 4px;
+  color: var(--snowdrop-text-faint);
+}
+
+.made-links {
+  gap: var(--snowdrop-space-2);
+}

@@ -121,6 +121,56 @@ impl Plan for Tiles {
     }
 }
 
+/// Side by side, each with its share of the width. Lines with the same shares are in line.
+pub struct Shares(pub &'static [i32]);
+
+/// Where each share begins, and how wide it is. Together they are as wide as there is room for.
+fn shares(width: i32, shares: &[i32]) -> Vec<(i32, i32)> {
+    let all = shares.iter().sum::<i32>().max(1);
+    let mut sum = 0;
+    let mut start = 0;
+    let parts = shares.iter().map(|share| {
+        sum += share;
+        let (x, end) = (start, width * sum / all);
+        start = end;
+        (x, end - x)
+    });
+    parts.collect()
+}
+
+impl Plan for Shares {
+    /// So wide that each has room in its share.
+    fn widths(&self, children: &[gtk::Widget]) -> (i32, i32) {
+        let all = self.0.iter().sum::<i32>();
+        let whole = |width: i32, share: i32| (width * all + share - 1) / share;
+        let widths = children.iter().zip(self.0).map(|(child, &share)| {
+            let (min, nat, ..) = child.measure(gtk::Orientation::Horizontal, -1);
+            (whole(min, share), whole(nat, share))
+        });
+        widths.fold((0, 0), |(least, best), (min, nat)| {
+            (least.max(min), best.max(nat))
+        })
+    }
+
+    fn places(&self, children: &[gtk::Widget], width: i32, _: Option<i32>) -> Vec<Place> {
+        let shares = shares(width, self.0);
+        let places = children.iter().zip(shares);
+        let mut places: Vec<_> = places
+            .map(|(child, (x, width))| Place {
+                x,
+                width,
+                height: height(child, width),
+                ..Place::default()
+            })
+            .collect();
+        let highest = places.iter().map(|place| place.height).max();
+        for place in &mut places {
+            place.height = highest.unwrap_or_default();
+        }
+        places
+    }
+}
+
 mod imp {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -287,7 +337,13 @@ impl Plan for Beside {
 
 #[cfg(test)]
 mod tests {
-    use super::columns;
+    use super::{columns, shares};
+
+    #[test]
+    fn shares_fill_the_width() {
+        assert_eq!(shares(100, &[1, 1, 1]), [(0, 33), (33, 33), (66, 34)]);
+        assert_eq!(shares(600, &[3, 1, 2]), [(0, 300), (300, 100), (400, 200)]);
+    }
 
     #[test]
     fn columns_share_the_width() {

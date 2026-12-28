@@ -41,6 +41,7 @@ use snowdrop_core::services::profile::ProfileService;
 use snowdrop_core::services::send::SendService;
 use snowdrop_core::services::sync::Sync;
 use snowdrop_core::services::{App, Stores};
+use snowdrop_core::signal_cli::SignalCliCare;
 use snowdrop_core::storage::Storage;
 use snowdrop_core::stores::settings::SettingsSchema;
 use snowdrop_core::stores::settings_tiers::PrivateSettingsSchema;
@@ -99,6 +100,8 @@ pub struct Parts {
     pub storage: Option<Rc<dyn Storage>>,
     /// The computer it runs on.
     pub computer: Option<Rc<dyn Computer>>,
+    /// The signal-cli of this computer.
+    pub signal_cli: Option<Rc<dyn SignalCliCare>>,
     /// No plugin starts, so that one that breaks the app can be switched off.
     pub is_safe: bool,
     /// Where the history does its work.
@@ -129,6 +132,7 @@ impl Parts {
             link_previews: None,
             storage: None,
             computer: None,
+            signal_cli: None,
             is_safe: false,
             archive: Archive::on_a_thread,
         }
@@ -156,6 +160,7 @@ pub struct Snowdrop {
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
     pub storage: Option<Rc<dyn Storage>>,
     pub computer: Option<Rc<dyn Computer>>,
+    pub signal_cli: Option<Rc<dyn SignalCliCare>>,
     pub plugins: Plugins,
 
     app: Rc<App>,
@@ -197,6 +202,7 @@ impl Snowdrop {
             link_previews,
             storage,
             computer,
+            signal_cli,
             is_safe,
             archive,
         } = parts;
@@ -276,6 +282,7 @@ impl Snowdrop {
             link_previews,
             storage,
             computer,
+            signal_cli,
             plugins,
             beside: services.beside,
             app,

@@ -17,9 +17,11 @@ mod people;
 mod poll;
 mod question;
 pub mod recovery;
+pub mod reload;
 mod safety;
 mod search_all;
-mod shortcuts;
+pub mod shortcuts;
+pub mod sign_out;
 mod space;
 mod sticker;
 mod switcher;
@@ -30,7 +32,7 @@ use snowdrop_core::stores::ui::{GroupDialog, MessageDialog, Modal};
 use snowdrop_view::dialog::{CategoryDialog, FolderDialog, SpaceDialog};
 
 use crate::context::Context;
-use crate::modal::Dialog;
+use crate::modal::{Dialog, dismiss};
 
 /// The dialog for `modal`, unless what it is about is gone.
 pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
@@ -102,7 +104,8 @@ pub fn open(context: &Context, modal: &Modal) -> Option<Rc<dyn Dialog>> {
             let review = safety::Review::new(context, chat, nonce, contacts)?;
             Some(Rc::new(safety::Reviewing(review)))
         }
-        // Not built yet.
-        _ => None,
+        Modal::SignOut => Some(sign_out::SignOut::new(context, dismiss)),
+        // The settings are a layer of their own.
+        Modal::Settings { .. } => None,
     }
 }

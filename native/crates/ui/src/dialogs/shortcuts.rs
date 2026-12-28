@@ -43,17 +43,21 @@ impl Shortcuts {
         frame.end_with(&[&close, &edit]);
 
         for (title, shortcuts) in shortcuts(&context.app) {
-            let group = column("shortcut-group");
-            let heading = says("shortcut-heading", &title);
-            heading.set_accessible_role(gtk::AccessibleRole::Heading);
-            group.append(&heading);
-            for shortcut in shortcuts {
-                group.append(&row(&shortcut));
-            }
-            groups.append(&group);
+            groups.append(&group(&title, &shortcuts));
         }
         Rc::new(Self { frame, groups })
     }
+}
+
+pub fn group(title: &str, shortcuts: &[Shortcut]) -> gtk::Box {
+    let group = column("shortcut-group");
+    let heading = says("shortcut-heading", title);
+    heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    group.append(&heading);
+    for shortcut in shortcuts {
+        group.append(&row(shortcut));
+    }
+    group
 }
 
 fn row(shortcut: &Shortcut) -> gtk::Box {

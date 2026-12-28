@@ -188,6 +188,8 @@ text > placeholder {
   outline-offset: 2px;
 }
 
+.made-link link { color: var(--snowdrop-text); }
+
 .setting-about link {
   color: var(--snowdrop-text-link);
   text-decoration: underline;

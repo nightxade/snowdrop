@@ -1,0 +1,62 @@
+argon2	0.5.3	MIT OR Apache-2.0	https://github.com/RustCrypto/password-hashes/tree/master/argon2
+async-trait	0.1.92	MIT OR Apache-2.0	https://github.com/dtolnay/async-trait
+base64	0.22.1	MIT OR Apache-2.0	https://github.com/marshallpierce/rust-base64
+chacha20poly1305	0.10.1	Apache-2.0 OR MIT	https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305
+chrono	0.4.46	MIT OR Apache-2.0	https://github.com/chronotope/chrono
+Emojibase	17.0.0	MIT	https://emojibase.dev
+encoding_rs	0.8.44	(Apache-2.0 OR MIT) AND BSD-3-Clause	https://github.com/hsivonen/encoding_rs
+fastrand	2.5.0	Apache-2.0 OR MIT	https://github.com/smol-rs/fastrand
+flate2	1.1.11	MIT OR Apache-2.0	https://github.com/rust-lang/flate2-rs
+futures-channel	0.3.34	MIT OR Apache-2.0	https://github.com/rust-lang/futures-rs
+futures-executor	0.3.34	MIT OR Apache-2.0	https://github.com/rust-lang/futures-rs
+futures-util	0.3.34	MIT OR Apache-2.0	https://github.com/rust-lang/futures-rs
+getrandom	0.2.17	MIT OR Apache-2.0	https://github.com/rust-random/getrandom
+glib	0.21.5	MIT	https://github.com/gtk-rs/gtk-rs-core
+gst-plugin-gtk4	0.14.5	MPL-2.0	https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs
+gstreamer	0.24.5	MIT OR Apache-2.0	https://gitlab.freedesktop.org/gstreamer/gstreamer-rs
+GStreamer	1	LGPL-2.1-or-later	https://gstreamer.freedesktop.org
+gstreamer-app	0.24.5	MIT OR Apache-2.0	https://gitlab.freedesktop.org/gstreamer/gstreamer-rs
+GTK	4	LGPL-2.1-or-later	https://www.gtk.org
+gtk4	0.10.3	MIT	https://github.com/gtk-rs/gtk4-rs
+hkdf	0.12.4	MIT OR Apache-2.0	https://github.com/RustCrypto/KDFs
+hmac	0.12.1	MIT OR Apache-2.0	https://github.com/RustCrypto/MACs
+html5gum	0.8.4	MIT	https://github.com/untitaker/html5gum
+icu_calendar	2.2.1	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_casemap	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_collator	2.2.1	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_datetime	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_decimal	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_locale_core	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_normalizer	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_properties	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+icu_segmenter	2.2.0	Unicode-3.0	https://github.com/unicode-org/icu4x
+image	0.25.10	MIT OR Apache-2.0	https://github.com/image-rs/image
+imagesize	0.15.0	MIT	https://github.com/Roughsketch/imagesize
+indexmap	2.15.0	Apache-2.0 OR MIT	https://github.com/indexmap-rs/indexmap
+Inter	5.3.0	OFL-1.1	https://fontsource.org/fonts/inter
+JetBrains Mono	5.3.0	OFL-1.1	https://fontsource.org/fonts/jetbrains-mono
+jiff	1.1.1	Unlicense OR MIT	https://github.com/BurntSushi/jiff
+keyring	3.6.3	MIT OR Apache-2.0	https://github.com/hwchen/keyring-rs
+libc	0.2.192	MIT OR Apache-2.0	https://github.com/rust-lang/libc
+log	0.4.35	MIT OR Apache-2.0	https://github.com/rust-lang/log
+Lucide	1.49.0	ISC	https://lucide.dev
+moxcms	0.8.2	BSD-3-Clause OR Apache-2.0	https://github.com/awxkee/moxcms
+notify	8.2.2	CC0-1.0	https://github.com/notify-rs/notify
+pango	0.21.5	MIT	https://github.com/gtk-rs/gtk-rs-core
+qrcodegen	1.8.0	MIT	https://github.com/nayuki/QR-Code-generator
+regex	1.13.2	MIT OR Apache-2.0	https://github.com/rust-lang/regex
+reqwest	0.12.28	MIT OR Apache-2.0	https://github.com/seanmonstar/reqwest
+rusqlite	0.32.1	MIT	https://github.com/rusqlite/rusqlite
+rustix	1.1.7	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	https://github.com/bytecodealliance/rustix
+serde	1.0.230	MIT OR Apache-2.0	https://github.com/serde-rs/serde
+serde_json	1.0.157	MIT OR Apache-2.0	https://github.com/serde-rs/json
+sha2	0.10.9	MIT OR Apache-2.0	https://github.com/RustCrypto/hashes
+tar	0.4.47	MIT OR Apache-2.0	https://github.com/composefs/tar-rs
+tempfile	3.27.0	MIT OR Apache-2.0	https://github.com/Stebalien/tempfile
+thiserror	2.0.24	MIT OR Apache-2.0	https://github.com/dtolnay/thiserror
+tokio	1.55.0	MIT	https://github.com/tokio-rs/tokio
+unicode-properties	0.1.5	(MIT OR Apache-2.0) AND Unicode-3.0	https://github.com/unicode-rs/unicode-properties
+ureq	2.12.1	MIT OR Apache-2.0	https://github.com/algesten/ureq
+url	2.5.9	MIT OR Apache-2.0	https://github.com/servo/rust-url
+zbus	4.4.0	MIT	https://github.com/dbus2/zbus
+zeroize	1.9.2	Apache-2.0 OR MIT	https://github.com/RustCrypto/utils

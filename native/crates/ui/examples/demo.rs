@@ -14,6 +14,7 @@
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
 //! With `encrypted` there is storage to look after, as on a desktop, and with `stubborn` some of it
 //! can't be deleted.
+//! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
@@ -26,7 +27,7 @@ use std::time::Duration;
 use futures_util::future::LocalBoxFuture;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use snowdrop_app::connections::{Connection, Demo};
+use snowdrop_app::connections::{Connection, Demo, Environment, Opened};
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::commands::{message_ids, navigation_ids};
@@ -40,7 +41,7 @@ use snowdrop_core::stores::conversations::compute_unread;
 use snowdrop_core::stores::custom_emoji::CustomEmoji;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
-use snowdrop_core::testing::{FakeComputer, FakeStorage, MemoryConfig};
+use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
 use snowdrop_core::{Runtime, data_url};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
@@ -705,6 +706,47 @@ async fn prepare(app: &Snowdrop) {
     }
 }
 
+/// The demo under the name of the real thing, or that name with nothing behind it.
+struct Posing(Demo);
+
+impl Connection for Posing {
+    fn kind(&self) -> &'static str {
+        "signal-cli"
+    }
+
+    fn label(&self) -> &'static str {
+        "signal-cli"
+    }
+
+    fn description(&self) -> &'static str {
+        "Your Signal account, through signal-cli."
+    }
+
+    fn open(&self, environment: Environment) -> snowdrop_core::Result<Opened> {
+        self.0.open(environment)
+    }
+}
+
+fn connections() -> Rc<[Box<dyn Connection>]> {
+    let demo = Demo(snowdrop_demo::Options {
+        zone: jiff::tz::TimeZone::UTC,
+        latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
+        faces: is_asked_for("faces"),
+        ..snowdrop_demo::Options::default()
+    });
+    let posing = Posing(Demo(snowdrop_demo::Options {
+        kind: "signal-cli",
+        ..demo.0.clone()
+    }));
+    if is_asked_for("account") {
+        Rc::new([Box::new(posing), Box::new(demo)])
+    } else if is_asked_for("signal-cli") {
+        Rc::new([Box::new(demo), Box::new(posing)])
+    } else {
+        Rc::new([Box::new(demo)])
+    }
+}
+
 /// What is there of the app at a time, and what stays when it starts over.
 #[derive(Default)]
 struct Shown {
@@ -716,18 +758,11 @@ struct Shown {
 impl Shown {
     fn open(self: &Rc<Self>, application: &gtk::Application) {
         let runtime = Runtime::new(Afternoon::new());
-        let demo = Demo(snowdrop_demo::Options {
-            zone: jiff::tz::TimeZone::UTC,
-            latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
-            faces: is_asked_for("faces"),
-            ..snowdrop_demo::Options::default()
-        });
-        let connections: Rc<[Box<dyn Connection>]> = Rc::new([Box::new(demo)]);
         let parts = Parts::new(
             runtime.clone(),
             Rc::clone(&self.records) as _,
             Rc::clone(&self.config) as _,
-            connections,
+            connections(),
             Rc::new(Silent),
         );
         let app = Snowdrop::new(Parts {
@@ -748,6 +783,8 @@ impl Shown {
                 computer.log.replace("12:00 INFO made up".to_owned());
                 Rc::new(computer) as _
             }),
+            signal_cli: (is_asked_for("signal-cli") || is_asked_for("account"))
+                .then(|| Rc::new(FakeSignalCli::default()) as _),
             link_previews: is_asked_for("previews").then(|| Rc::new(MadeUp) as _),
             ..parts
         });

@@ -31,7 +31,7 @@ const START_LIMIT: Duration = Duration::from_secs(90);
 /// Before each new try of a subscription that could not start; the last one from then on.
 const RETRY_SECS: [u64; 5] = [1, 2, 5, 10, 30];
 
-fn connect_config(desktop: &DesktopConnection) -> ConnectConfig {
+pub(crate) fn connect_config(desktop: &DesktopConnection) -> ConnectConfig {
     let given = |text: &str| Some(text.trim().to_owned()).filter(|t| !t.is_empty());
     match desktop.mode {
         DaemonMode::External => ConnectConfig::External {

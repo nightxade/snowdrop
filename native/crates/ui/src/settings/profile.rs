@@ -11,7 +11,7 @@ use super::foot::Unsaved;
 use super::rows::{Content, Row, Way};
 use crate::arrange::{AtMost, arranged};
 use crate::context::Context;
-use crate::controls::{Alert, Line, heading, on_enter, set_busy, with_icon};
+use crate::controls::{Alert, Line, Variant, button, heading, on_enter, set_busy, with_icon};
 use crate::emoji;
 use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name};
@@ -201,7 +201,10 @@ impl Form {
             error,
             needs_name,
             hint: about_it,
-            unsaved: Unsaved::new("You have unsaved profile changes."),
+            unsaved: Unsaved::new(
+                "You have unsaved profile changes.",
+                &button("Save", Variant::Primary),
+            ),
         });
         form.listen();
         form
@@ -303,6 +306,8 @@ impl Form {
             self.given_name.line.text.grab_focus();
         }
         bar.save.set_sensitive(!now.needs_name);
-        bar.show(now.is_changed, &self.given_name.line.text);
+        bar.show(now.is_changed, || {
+            self.given_name.line.text.grab_focus_without_selecting();
+        });
     }
 }

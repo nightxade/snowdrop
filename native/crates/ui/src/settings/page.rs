@@ -9,8 +9,8 @@ use snowdrop_view::settings::pages::Page;
 
 use super::rows::Content;
 use super::{
-    accessibility, appearance, behaviour, custom_css, custom_emoji, data, keybinds, notifications,
-    plugins, privacy, profile, theme_page,
+    about, accessibility, appearance, behaviour, connection, custom_css, custom_emoji, data,
+    keybinds, notifications, plugins, privacy, profile, theme_page, vim_keys,
 };
 use crate::context::Context;
 use crate::icon::Shape;
@@ -91,8 +91,9 @@ impl PageView {
             Page::Themes => theme_page::page(context),
             Page::CustomCss => custom_css::page(context),
             Page::Data => data::page(context),
-            // Not built yet.
-            _ => Content::new(),
+            Page::Connection => connection::page(context),
+            Page::About => about::page(context),
+            Page::VimKeys => vim_keys::page(context),
         };
         root.append(&made.root);
         Self {

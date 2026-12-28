@@ -1,10 +1,12 @@
 //! The settings, over the whole window: their pages on the left, one of them on the right.
 
+mod about;
 mod accessibility;
 mod appearance;
 mod behaviour;
 mod code_editor;
 mod colour;
+mod connection;
 mod custom_css;
 mod custom_emoji;
 mod data;
@@ -23,6 +25,7 @@ mod slider;
 mod theme_page;
 mod themes;
 pub mod trial;
+mod vim_keys;
 
 use std::cell::{Cell, RefCell};
 use std::fmt;

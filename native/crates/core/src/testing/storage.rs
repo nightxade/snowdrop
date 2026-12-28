@@ -112,6 +112,16 @@ impl Storage for FakeStorage {
         Ok([b"sealed ", &*plain].concat())
     }
 
+    async fn sign_out(&self) -> Result<Vec<String>> {
+        self.call("sign out").await?;
+        let status = self.status.get();
+        self.status.set(StorageStatus {
+            state: StorageState::Over,
+            ..status
+        });
+        Ok(self.stays.take())
+    }
+
     async fn erase_all(&self) -> Result<Vec<String>> {
         self.call("erase all").await?;
         self.status.set(StorageStatus {

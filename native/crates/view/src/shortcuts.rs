@@ -55,7 +55,13 @@ pub fn shortcuts(app: &Snowdrop) -> IndexMap<String, Vec<Shortcut>> {
         Shortcut::of("Open item menu (alternative)", &["Ctrl+Enter"]),
     ];
     groups.insert("Lists".to_owned(), lists);
-    for group in app.plugins.slots.keys.help() {
+    groups.extend(layered(app));
+    groups
+}
+
+/// The keys of the plugins that take them before the app does.
+fn layered(app: &Snowdrop) -> impl Iterator<Item = (String, Vec<Shortcut>)> {
+    app.plugins.slots.keys.help().into_iter().map(|group| {
         let items = group.items.into_iter().map(|item| Shortcut {
             title: item.title,
             ways: item
@@ -65,7 +71,15 @@ pub fn shortcuts(app: &Snowdrop) -> IndexMap<String, Vec<Shortcut>> {
                 .collect(),
             is_sequence: true,
         });
-        groups.insert(group.title, items.collect());
-    }
-    groups
+        (group.title, items.collect())
+    })
+}
+
+/// The keys of Vim mode, while it is on.
+pub fn vim_keys(app: &Snowdrop) -> Vec<(String, Vec<Shortcut>)> {
+    let vims = layered(app).filter_map(|(title, keys)| {
+        let title = title.strip_prefix("Vim · ")?;
+        Some((title.to_owned(), keys))
+    });
+    vims.collect()
 }

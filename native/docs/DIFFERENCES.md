@@ -108,3 +108,6 @@ These are in both. Changing one is a decision of its own.
   nothing is said about that.
 - Settings, Data & storage: how far an export is can still be seen after a look at another page, and room is also counted
   in TB.
+- Settings, Connection: "Re-download" shows how it went also after a look at another page, and what is changed but not
+  applied stays there too. No address of a proxy and no "Disconnect", which are for the browser only.
+- Settings, About: the packages are those of the native app, and no file with all licence texts is linked yet.

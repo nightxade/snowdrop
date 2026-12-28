@@ -23,6 +23,7 @@ use snowdrop_theme::zoom::effective_zoom;
 use snowdrop_view::compose::{Microphone, PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
 use snowdrop_view::menu::Choice;
+use snowdrop_view::settings::connection::ConnectionEdits;
 use snowdrop_view::settings::profile::ProfileEdits;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
@@ -68,6 +69,8 @@ pub struct Context {
     pub own_emoji: Collection,
     /// What the user changed of their profile.
     pub profile: ProfileEdits,
+    /// What the user chose to connect to, until it is applied.
+    pub connection: ConnectionEdits,
     pub choose_files: Rc<ChooseFiles>,
     pub downloads: Rc<Path>,
     /// How far the export of the history is, while there is one.

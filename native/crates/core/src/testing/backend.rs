@@ -64,7 +64,15 @@ impl<T: Clone> Answers<T> {
         send
     }
 
-    async fn get(&self) -> Result<T> {
+    /// This is the `usual` answer.
+    pub(super) fn usually(answer: T) -> Self {
+        Self {
+            usual: RefCell::new(Ok(answer)),
+            next: RefCell::default(),
+        }
+    }
+
+    pub(super) async fn get(&self) -> Result<T> {
         let next = self.next.borrow_mut().pop_front();
         if let Some(answer) = next {
             let lost = |_| Err(Error::new(ErrorKind::ConnectionLost, ""));
@@ -100,6 +108,7 @@ pub struct FakeBackend {
     pub set_expire_timer: Answers<()>,
     pub set_typing: Answers<()>,
     pub sync_delete: Answers<()>,
+    pub sync_contacts: Answers<()>,
     pub attachment: Answers<Option<Media>>,
     pub avatar: Answers<Option<Media>>,
     /// What it can say of a picture without being asked.
@@ -168,6 +177,7 @@ impl FakeBackend {
             set_expire_timer: Answers::default(),
             set_typing: Answers::default(),
             sync_delete: Answers::default(),
+            sync_contacts: Answers::default(),
             attachment: Answers::default(),
             avatar: Answers::default(),
             known_avatars: RefCell::default(),
@@ -327,6 +337,11 @@ impl ChatBackend for FakeBackend {
     async fn set_expire_timer(&self, chat: &ConversationId, seconds: u32) -> Result<()> {
         self.note(format!("timer {chat} {seconds}"));
         self.set_expire_timer.get().await
+    }
+
+    async fn sync_contacts(&self) -> Result<()> {
+        self.note("sync contacts".to_owned());
+        self.sync_contacts.get().await
     }
 
     async fn sync_delete_for_me(

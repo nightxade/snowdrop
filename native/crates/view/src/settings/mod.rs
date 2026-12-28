@@ -1,6 +1,8 @@
 //! What the settings show.
 
+pub mod about;
 pub mod blocked;
+pub mod connection;
 pub mod css;
 pub mod data;
 pub mod encryption;

@@ -95,6 +95,10 @@ pub trait Storage {
     /// Encrypts the file of an export.
     async fn seal_export(&self, passphrase: Secret, plain: Vec<u8>) -> Result<Vec<u8>>;
 
+    /// Removes the keys, contacts and messages of signal-cli's account. The storage stays set up,
+    /// but takes no more until the app has started again. The answer names what could not be
+    /// deleted.
+    async fn sign_out(&self) -> Result<Vec<String>>;
     /// Deletes everything the app keeps here. The answer names what could not be deleted.
     async fn erase_all(&self) -> Result<Vec<String>>;
     /// Closes the app and starts it again. Answers only if that did not work.

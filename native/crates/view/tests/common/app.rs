@@ -150,3 +150,45 @@ pub fn rail(app: &Snowdrop) -> Value {
     });
     rail.collect()
 }
+
+/// signal-cli in the list of connections. It is never opened.
+pub struct Unopened;
+
+impl Connection for Unopened {
+    fn kind(&self) -> &'static str {
+        "signal-cli"
+    }
+
+    fn label(&self) -> &'static str {
+        "signal-cli"
+    }
+
+    fn description(&self) -> &'static str {
+        ""
+    }
+
+    fn open(&self, _: Environment) -> Result<Opened> {
+        unreachable!("the tests run on the other one")
+    }
+}
+
+/// The first of others, among more.
+pub struct Also(pub Rc<[Box<dyn Connection>]>);
+
+impl Connection for Also {
+    fn kind(&self) -> &'static str {
+        self.0[0].kind()
+    }
+
+    fn label(&self) -> &'static str {
+        self.0[0].label()
+    }
+
+    fn description(&self) -> &'static str {
+        self.0[0].description()
+    }
+
+    fn open(&self, environment: Environment) -> Result<Opened> {
+        self.0[0].open(environment)
+    }
+}
