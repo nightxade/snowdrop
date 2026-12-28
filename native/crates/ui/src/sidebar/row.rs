@@ -12,6 +12,7 @@ use snowdrop_view::menu::chat_menu;
 
 use super::carried::Chat;
 use crate::avatar::Avatar;
+use crate::boxed::{self, Unboxed};
 use crate::context::Context;
 use crate::drag::on_drag;
 use crate::icon::{Icon, Shape};
@@ -39,12 +40,16 @@ pub struct Row {
     pub button: gtk::Button,
     variant: Variant,
     avatar: Avatar,
+    /// In the boxed layout: which row is open, a request or blocked.
+    sign: gtk::Label,
     pin: Icon,
     title: gtk::Label,
     preview: gtk::Label,
+    /// Where that is shown.
+    below: Unboxed,
     muted: Icon,
     badge: Badge,
-    unread: gtk::Box,
+    unread: Unboxed,
     archive: gtk::Button,
     archived: Rc<Cell<bool>>,
     pub selected: Cell<bool>,
@@ -83,13 +88,17 @@ impl Row {
                 glyph.upcast()
             }
         };
+        boxed::never(&face);
+        let sign = boxed::sign("row-mark", "");
+        sign.set_xalign(0.0);
         let button = gtk::Button::builder()
             .css_classes(["chat-row", "data-conversation-id"])
             .child(&row(&[
+                sign.upcast_ref(),
                 &face,
                 text.upcast_ref(),
                 muted.upcast_ref(),
-                badge.0.upcast_ref(),
+                badge.root.upcast_ref(),
             ]))
             .build();
         make_item(&button);
@@ -131,12 +140,14 @@ impl Row {
             button,
             variant,
             avatar,
+            sign,
             pin,
             title,
+            below: Unboxed::new(&preview),
             preview,
             muted,
             badge,
-            unread,
+            unread: Unboxed::new(&unread),
             archive,
             archived,
             selected: Cell::new(false),
@@ -213,7 +224,7 @@ impl Drawn<Listed<'_>> for Row {
         self.pin.set_visible(chat.pinned);
         self.title.set_text(&chat.title);
         self.preview.set_text(&chat.line);
-        self.preview
+        self.below
             .set_visible(self.variant == Variant::Home && !chat.line.is_empty());
         self.preview.mark("typing", chat.typing);
         self.muted
@@ -223,6 +234,12 @@ impl Drawn<Listed<'_>> for Row {
         if self.archived.replace(chat.archived) != chat.archived {
             self.draw_archive();
         }
+        self.sign.set_text(match chat.request {
+            _ if selected => ">",
+            MessageRequestState::Request => "?",
+            MessageRequestState::Blocked => "x",
+            MessageRequestState::Accepted => "",
+        });
         for (state, on) in [
             ("selected", selected),
             ("unread", chat.unread),

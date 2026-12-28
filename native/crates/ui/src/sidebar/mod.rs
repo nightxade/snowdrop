@@ -10,6 +10,7 @@ mod row;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 
+use crate::boxed;
 use crate::context::Context;
 use crate::style::Mark;
 
@@ -31,6 +32,7 @@ impl Sidebar {
             .vexpand(true)
             .build();
         chats_pane.hook("sidebar");
+        chats_pane.append(&boxed::title("chats"));
         chats_pane.append(&header);
         chats_pane.append(&list);
         let root = gtk::Box::builder()

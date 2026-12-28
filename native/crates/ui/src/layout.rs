@@ -287,20 +287,40 @@ impl Inner {
 /// Shows `widget` only where the window is not below one of the [`LIMITS`], now and later.
 pub fn hide(below: &'static str, widget: &impl IsA<gtk::Widget>) {
     let class = attribute_class(&format!("data-{below}"), None);
-    let following: Cell<Option<(gtk::Root, glib::SignalHandlerId)>> = Cell::default();
+    follow_class(widget, class, |widget, is_below| {
+        widget.set_visible(!is_below);
+    });
+}
+
+/// Tells whether the window has `class`, once `widget` is in it and whenever that changes.
+pub fn follow_class(
+    widget: &impl IsA<gtk::Widget>,
+    class: String,
+    act: impl Fn(&gtk::Widget, bool) + 'static,
+) {
+    let act = Rc::new(act);
+    // Not held: the window holds the widget, and would hold itself through this.
+    let following: Cell<Option<(glib::WeakRef<gtk::Root>, glib::SignalHandlerId)>> =
+        Cell::default();
     widget.as_ref().connect_root_notify(move |widget| {
-        if let Some((root, following)) = following.take() {
+        if let Some((root, following)) = following.take()
+            && let Some(root) = root.upgrade()
+        {
             root.disconnect(following);
         }
         let Some(root) = widget.root() else { return };
-        widget.set_visible(!root.has_css_class(&class));
-        let (of, class) = (widget.downgrade(), class.clone());
+        let known = Cell::new(root.has_css_class(&class));
+        act(widget, known.get());
+        let (of, class, act) = (widget.downgrade(), class.clone(), Rc::clone(&act));
         let follows = root.connect_css_classes_notify(move |root| {
-            if let Some(widget) = of.upgrade() {
-                widget.set_visible(!root.has_css_class(&class));
+            let has = root.has_css_class(&class);
+            if let Some(widget) = of.upgrade()
+                && known.replace(has) != has
+            {
+                act(&widget, has);
             }
         });
-        following.set(Some((root, follows)));
+        following.set(Some((root.downgrade(), follows)));
     });
 }
 

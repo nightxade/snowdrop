@@ -6,8 +6,10 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_plugins::VimMode;
+use snowdrop_vim::Mode;
 
 use crate::context::Context;
+use crate::style::Mark;
 
 /// Holds on to a [`follow`].
 pub struct Following {
@@ -19,6 +21,13 @@ pub struct Following {
 pub fn mode(context: &Context) -> Option<VimMode> {
     let all = context.app.plugins.slots.vim.all();
     all.last().map(|vim| (**vim).clone())
+}
+
+/// Gives what shows the mode the look for it.
+pub fn mark(shown: &impl IsA<gtk::Widget>, mode: Mode) {
+    shown.mark("normal", mode == Mode::Normal);
+    let is_visual = matches!(mode, Mode::Visual | Mode::VisualLine);
+    shown.mark("visual", is_visual);
 }
 
 /// Calls `meet` now and whenever Vim mode is switched on or off. What it answers is kept until

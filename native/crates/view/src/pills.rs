@@ -7,11 +7,13 @@ use std::rc::Rc;
 
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
+
 use snowdrop_core::{Store, Subscription};
 use snowdrop_domain::group_messages::message_key;
 use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::time::{DateFormat, format_clock};
 use snowdrop_domain::{ConversationId, Seq};
+use snowdrop_theme::engine::Shell;
 
 use crate::look::Look;
 use crate::message::clock_of;
@@ -233,6 +235,9 @@ impl Inner {
         if self.dismissed.get() || count == 0 || !is_out_of_sight {
             return None;
         }
+        if self.is_boxed() {
+            return Some(format!("[{} new ↓]", counted(count)));
+        }
         let since = divider
             .filter(|_| !self.released.get())
             .and_then(|_| self.first_after(marker));
@@ -257,6 +262,11 @@ impl Inner {
         ))
     }
 
+    /// Then there is room for a few words only.
+    fn is_boxed(&self) -> bool {
+        self.app.stores.settings.get().appearance.shell == Shell::Tui
+    }
+
     fn divider(&self) -> Option<Divider> {
         self.position.get()?.divider
     }
@@ -271,10 +281,11 @@ impl Inner {
             return None;
         }
         let count = if position.follows { 0 } else { unread };
-        let label = if count > 0 {
-            new_messages(count)
-        } else {
-            "Jump to latest".to_owned()
+        let label = match (self.is_boxed(), count) {
+            (true, 0) => "[latest ↓]".to_owned(),
+            (true, count) => format!("[{} new ↓]", counted(count)),
+            (false, 0) => "Jump to latest".to_owned(),
+            (false, count) => new_messages(count),
         };
         Some(Latest {
             label,
@@ -283,10 +294,15 @@ impl Inner {
     }
 }
 
-fn new_messages(count: u32) -> String {
-    match count {
-        1 => "1 new message".to_owned(),
-        count if count > MOST => format!("{MOST}+ new messages"),
-        count => format!("{count} new messages"),
+fn counted(count: u32) -> String {
+    if count > MOST {
+        format!("{MOST}+")
+    } else {
+        count.to_string()
     }
+}
+
+fn new_messages(count: u32) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{} new message{plural}", counted(count))
 }

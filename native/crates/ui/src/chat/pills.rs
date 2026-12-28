@@ -5,6 +5,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use snowdrop_view::Pills;
 
+use crate::boxed;
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
 
@@ -32,8 +33,13 @@ impl Floating {
         let jump = button("bar-jump", &says_news, presses.go_to_news);
         jump.set_hexpand(true);
         let read = gtk::Box::builder().css_classes(["line"]).build();
-        read.append(&gtk::Label::new(Some("Mark as read")));
-        read.append(&Icon::new(Shape::CheckCheck, 16));
+        read.append(&boxed::sign("in-short", "mark read"));
+        let whole = gtk::Label::new(Some("Mark as read"));
+        let checks = Icon::new(Shape::CheckCheck, 16);
+        for part in [whole.upcast_ref::<gtk::Widget>(), checks.upcast_ref()] {
+            boxed::never(part);
+            read.append(part);
+        }
         let news = gtk::Box::builder()
             .css_classes(["news-bar"])
             .valign(gtk::Align::Start)
@@ -41,15 +47,31 @@ impl Floating {
             .visible(false)
             .build();
         news.hook("new-messages-bar");
+        boxed::follow(&news, |news, is_boxed| {
+            news.set_halign(if is_boxed {
+                gtk::Align::End
+            } else {
+                gtk::Align::Fill
+            });
+        });
         news.append(&jump);
+        news.append(&boxed::sign("bar-separator", "│"));
         news.append(&button("bar-read", &read, presses.mark_read));
 
         let says_latest = gtk::Label::new(None);
         let line = gtk::Box::builder().css_classes(["line"]).build();
         line.append(&says_latest);
-        line.append(&Icon::new(Shape::ArrowDown, 16));
+        let arrow = Icon::new(Shape::ArrowDown, 16);
+        boxed::never(&arrow);
+        line.append(&arrow);
         let latest = button("jump", &line, presses.go_to_latest);
-        latest.set_halign(gtk::Align::Center);
+        boxed::follow(&latest, |latest, is_boxed| {
+            latest.set_halign(if is_boxed {
+                gtk::Align::End
+            } else {
+                gtk::Align::Center
+            });
+        });
         latest.set_valign(gtk::Align::End);
         latest.set_visible(false);
         latest.set_tooltip_text(Some("Jump to latest"));

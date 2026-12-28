@@ -12,6 +12,7 @@ use snowdrop_view::{OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
 use super::Here;
 use super::message::Message;
 use super::start::Top;
+use crate::boxed;
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
 
@@ -43,6 +44,9 @@ impl Row {
                 crate::parts::name(&tag, "New messages below");
                 let root = gtk::Box::builder().css_classes(["new"]).build();
                 root.hook("new-divider");
+                let before = rule();
+                boxed::only(&before);
+                root.append(&before);
                 root.append(&tag);
                 root.append(&rule());
                 Self::New(root)
@@ -147,6 +151,7 @@ impl System {
     fn new(here: &Here) -> Self {
         let icon = Icon::new(Shape::Info, 16);
         icon.set_hexpand(true);
+        boxed::never(&icon);
         let gutter = gutter("system-gutter");
         gutter.append(&icon);
         let text = gtk::Label::builder()

@@ -81,8 +81,9 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       is tested with a tone, never with a microphone.
       Missing: a video over the whole screen, gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
-      Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`. Of Vim mode the pill in the
-      TUI layout waits for that.
+      Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`.
+      The boxed (TUI) layout with its status line is there too. Left of it: menus, popovers and polls still have the
+      corners and shadows of the other layout, and pictures and stickers may be wider there than now.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
       member. Safety numbers: comparing one, and what to do when some changed.

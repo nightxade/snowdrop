@@ -15,6 +15,7 @@ use snowdrop_core::testing::{TestRuntime, contact};
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_plugins::ToolKind;
+use snowdrop_theme::engine::Shell;
 use snowdrop_view::menu::{Choice, Entry, message_menu};
 use snowdrop_view::{BesideKind, HoverBar, MessageRow, OpenChat, Said};
 
@@ -101,6 +102,18 @@ fn it_says_how_long_ago_it_was() {
     assert!(further.badges.is_empty(), "only beside a name");
     here.switch("relative-timestamps", false);
     assert!(here.badges().is_empty());
+}
+
+/// There every message says who wrote it.
+#[test]
+fn boxed_it_is_beside_every_message() {
+    let here = Here::new("hello");
+    here.switch("relative-timestamps", true);
+    let settings = &here.app.stores.settings;
+    settings.update(|settings| settings.appearance.shell = Shell::Tui);
+    let further = here.row(false);
+    assert!(further.is_line);
+    assert_eq!(further.badges.len(), 1);
 }
 
 #[test]

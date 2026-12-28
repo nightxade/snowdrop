@@ -22,6 +22,7 @@ pub const LOOK: &str = concat!(
     include_str!("settings.css"),
     include_str!("viewer.css"),
     include_str!("first.css"),
+    include_str!("boxed.css"),
 );
 
 /// Takes the desktop's own theme off everything but the title bar.

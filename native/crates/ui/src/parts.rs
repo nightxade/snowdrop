@@ -3,6 +3,7 @@
 use gtk::accessible::{Property, State};
 use gtk::prelude::*;
 
+use crate::boxed;
 use crate::icon::{Icon, Shape};
 use crate::style::Mark;
 
@@ -106,14 +107,17 @@ pub fn hue_of(color: &str) -> Option<u8> {
 
 /// How many mentions there are. Not shown for none.
 #[derive(Clone, Debug)]
-pub struct Badge(pub gtk::Label);
+pub struct Badge {
+    pub root: gtk::Box,
+    count: gtk::Label,
+}
 
 impl Badge {
     /// The most it counts; more is "99+".
     const MOST: u32 = 99;
 
     pub fn new() -> Self {
-        let label = gtk::Label::builder()
+        let root = gtk::Box::builder()
             // The name of what it is on says it.
             .accessible_role(gtk::AccessibleRole::Presentation)
             .css_classes(["badge"])
@@ -121,8 +125,21 @@ impl Badge {
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
-        label.mark_as("variant", "mention");
-        Self(label)
+        root.mark_as("variant", "mention");
+        let count = gtk::Label::builder()
+            .halign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        let [before, after] = ["[", "]"].map(|bracket| gtk::Label::new(Some(bracket)));
+        for part in [&before, &count, &after] {
+            root.append(part);
+        }
+        for bracket in [before, after] {
+            boxed::only(&bracket);
+        }
+        // What is in it wants all of it, but it wants no more than that.
+        root.set_hexpand(false);
+        Self { root, count }
     }
 
     pub fn set_count(&self, count: u32) {
@@ -131,8 +148,8 @@ impl Badge {
         } else {
             count.to_string()
         };
-        self.0.set_text(&text);
-        self.0.set_visible(count > 0);
+        self.count.set_text(&text);
+        self.root.set_visible(count > 0);
     }
 }
 

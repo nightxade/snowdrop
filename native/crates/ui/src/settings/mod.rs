@@ -42,6 +42,7 @@ use snowdrop_view::settings::search::{Found, Index, pages};
 use self::page::{PageView, shape};
 use crate::arrange::{Arrange, AtMost, Place, Plan, Scale, arranged, px};
 use crate::behind::Behind;
+use crate::boxed;
 use crate::context::Context;
 use crate::controls::search_field;
 use crate::icon::{Icon, Shape};
@@ -76,7 +77,10 @@ struct Inner {
 
 impl Layer {
     pub fn new(context: &Context, behind: &impl IsA<gtk::Widget>) -> Self {
-        let root = gtk::Box::builder().visible(false).build();
+        let root = gtk::Box::builder()
+            .css_classes(["settings-layer"])
+            .visible(false)
+            .build();
         let inner = Rc::new(Inner {
             context: context.clone(),
             root: root.clone(),
@@ -398,6 +402,7 @@ impl Open {
         let beside = gtk::Box::builder().css_classes(["settings-side"]).build();
         list.set_halign(gtk::Align::End);
         list.set_hexpand(true);
+        beside.append(&boxed::title("settings"));
         beside.append(&list);
 
         let main = Main::new(context, scale);

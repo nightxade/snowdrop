@@ -1,0 +1,572 @@
+/* The boxed layout, over all of the look before it. */
+
+/* The window: panes with a gap between and around them. */
+
+:root[data-shell='tui'] .sd-pane-area {
+  padding: var(--snowdrop-tui-gap);
+  gap: var(--snowdrop-tui-gap);
+}
+
+:root[data-shell='tui'] .navigation,
+:root[data-shell='tui'] .sidebar-column,
+:root[data-shell='tui'] .chat-column {
+  gap: var(--snowdrop-tui-gap);
+  background: none;
+}
+
+:root[data-shell='tui'] .sd-rail,
+:root[data-shell='tui'] .sd-sidebar,
+:root[data-shell='tui'] .sd-user-panel,
+:root[data-shell='tui'] .sd-composer,
+:root[data-shell='tui'] .sd-message-request,
+:root[data-shell='tui'] .sd-members,
+:root[data-shell='tui'] .sd-search-panel,
+:root[data-shell='tui'] .sd-gallery-panel {
+  padding-top: var(--snowdrop-tui-pad-y);
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: none;
+}
+
+/* The header, what is below it and the messages are one pane. */
+:root[data-shell='tui'] .chat-box {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+}
+
+:root[data-shell='tui'] .sd-rail:focus-within,
+:root[data-shell='tui'] .sd-sidebar:focus-within,
+:root[data-shell='tui'] .sd-user-panel:focus-within,
+:root[data-shell='tui'] .sd-composer:focus-within,
+:root[data-shell='tui'] .sd-message-request:focus-within,
+:root[data-shell='tui'] .sd-members:focus-within,
+:root[data-shell='tui'] .sd-search-panel:focus-within,
+:root[data-shell='tui'] .sd-gallery-panel:focus-within,
+:root[data-shell='tui'] .chat-box:focus-within {
+  border-color: var(--snowdrop-pane-border-focus);
+}
+
+:root[data-shell='tui'] .sd-members,
+:root[data-shell='tui'] .sd-search-panel,
+:root[data-shell='tui'] .sd-gallery-panel {
+  margin-left: var(--snowdrop-tui-gap);
+}
+
+/* A title is in the border over it, half above and half below. */
+.pane-title {
+  padding: 0 4px;
+  background: var(--snowdrop-bg-chat);
+  color: var(--snowdrop-pane-title-color);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-xs);
+  letter-spacing: var(--snowdrop-tracking-label);
+  line-height: 1.3;
+  transform: translate(
+    var(--snowdrop-tui-pad-x),
+    calc(0.65em - var(--snowdrop-tui-pad-y))
+  );
+}
+
+.chat-box > * > .pane-title {
+  transform: translate(var(--snowdrop-tui-pad-x), 0.65em);
+}
+
+.chat-box:focus-within > * > .pane-title {
+  color: var(--snowdrop-pane-border-focus);
+}
+
+/* These have the room beside it already. */
+.sd-composer > * > .pane-title,
+.sd-message-request > * > .pane-title,
+.sd-user-panel > * > .pane-title {
+  transform: translateY(calc(0.65em - var(--snowdrop-tui-pad-y)));
+}
+
+/* The chat's header. Its name is in the border. */
+
+:root[data-shell='tui'] .sd-chat-header {
+  border-bottom: 1px solid var(--snowdrop-pane-border);
+  /* It is drawn after the title, and would cover the lower half of that. */
+  background: none;
+  box-shadow: none;
+}
+
+/* Rows: one height everywhere. */
+
+:root[data-shell='tui'] .sd-sidebar-header {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0 var(--snowdrop-tui-pad-x);
+  border-bottom: 1px solid var(--snowdrop-pane-border);
+}
+
+:root[data-shell='tui'] .find,
+:root[data-shell='tui'] .space-button {
+  min-height: var(--snowdrop-tui-row);
+  border-radius: 0;
+}
+
+:root[data-shell='tui'] .sd-conversation-row {
+  padding: 0;
+}
+
+:root[data-shell='tui'] .sd-conversation-row .chat-row {
+  min-height: var(--snowdrop-tui-row);
+  margin: 0;
+  padding: 0 var(--snowdrop-tui-pad-x);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-shell='tui'] .chat-row .line {
+  gap: 0;
+}
+
+.row-mark {
+  min-width: 2ch;
+  color: var(--snowdrop-accent-text);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+[data-request]:not([data-selected]) .row-mark {
+  color: var(--snowdrop-warning);
+}
+
+[data-blocked]:not([data-selected]) .row-mark {
+  color: var(--snowdrop-text-faint);
+}
+
+:root[data-shell='tui'] .sd-section-header {
+  min-height: var(--snowdrop-tui-row);
+  margin: 0;
+  padding: 0 var(--snowdrop-tui-pad-x);
+  text-transform: lowercase;
+}
+
+:root[data-shell='tui'] .section-toggle {
+  min-height: var(--snowdrop-tui-row);
+}
+
+:root[data-shell='tui'] .badge {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--snowdrop-danger-strong);
+  font-family: var(--snowdrop-font-mono);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+/* The user: a name, how the connection is, and the buttons. */
+
+:root[data-shell='tui'] .sd-user-panel {
+  min-height: var(--snowdrop-tui-row);
+  padding: var(--snowdrop-tui-pad-y) var(--snowdrop-tui-pad-x) 0;
+  gap: 0;
+}
+
+:root[data-shell='tui'] .identity {
+  padding: 0;
+  gap: 0;
+}
+
+:root[data-shell='tui'] .identity .who {
+  gap: var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .sd-user-panel .icon-button {
+  min-width: var(--snowdrop-tui-row);
+  min-height: var(--snowdrop-tui-row);
+  border-radius: 0;
+}
+
+:root[data-shell='tui'] .sd-user-panel .icon-20 {
+  min-width: 14px;
+  min-height: 14px;
+}
+
+/* The members. */
+
+:root[data-shell='tui'] .members-heading {
+  min-height: var(--snowdrop-tui-row);
+  margin: calc(var(--snowdrop-tui-row) / 2) 0 0;
+  padding: 0 var(--snowdrop-tui-pad-x);
+  text-transform: lowercase;
+}
+
+:root[data-shell='tui'] .members-heading:first-child {
+  margin-top: 0;
+}
+
+:root[data-shell='tui'] .member {
+  min-height: var(--snowdrop-tui-row);
+  margin: 0;
+  padding: 0 var(--snowdrop-tui-pad-x);
+  border-radius: 0;
+}
+
+:root[data-shell='tui'] .member-list {
+  padding: 0;
+}
+
+/* The spaces are a list of their names. */
+
+:root[data-shell='tui'] .rail-separator {
+  min-width: 0;
+  min-height: 1px;
+  margin: var(--snowdrop-space-2) var(--snowdrop-tui-pad-x);
+  background: var(--snowdrop-pane-border);
+}
+
+:root[data-shell='tui'] .rail-item {
+  padding: 0;
+}
+
+:root[data-shell='tui'] .rail-item .tile {
+  min-width: 0;
+  min-height: var(--snowdrop-tui-row);
+  padding: 0 var(--snowdrop-tui-pad-x);
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+:root[data-shell='tui'] .rail-item[data-selected] .tile,
+:root[data-shell='tui'] .rail-item:hover .tile {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+:root[data-shell='tui'] .rail-item[data-selected] .tile .tile-line {
+  color: var(--snowdrop-accent-text);
+}
+
+:root[data-shell='tui'] .rail-item.quiet .tile .tile-line {
+  color: var(--snowdrop-text-faint);
+}
+
+:root[data-shell='tui'] .rail-item.quiet:hover .tile .tile-line {
+  color: var(--snowdrop-text-muted);
+}
+
+.tile-mark {
+  min-width: 2ch;
+}
+
+:root[data-shell='tui'] .rail-item .badge {
+  margin-right: var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .members-pending .members-heading:first-child {
+  margin-top: calc(var(--snowdrop-tui-row) / 2);
+}
+
+.link-dot {
+  color: var(--snowdrop-text-muted);
+}
+
+.link-dot[data-status='connecting'] {
+  color: var(--snowdrop-warning);
+}
+
+.link-dot[data-status='offline'],
+.link-dot[data-status='error'] {
+  color: var(--snowdrop-danger);
+}
+
+/* Messages: when, who and what, in columns. */
+
+:root[data-shell='tui'] .message-item[data-group-start],
+:root[data-shell='tui'] .system {
+  padding-top: 0;
+}
+
+:root[data-shell='tui'] .message-parts {
+  padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .message-parts .gutter,
+:root[data-shell='tui'] .system-gutter {
+  min-width: 5ch;
+  padding-right: 1ch;
+}
+
+.time[data-variant='compact'] {
+  font-size: var(--snowdrop-font-size-xs);
+  line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
+}
+
+.author-column {
+  min-width: 18ch;
+  padding-right: 1ch;
+  font-size: var(--snowdrop-font-size-message);
+}
+
+:root[data-shell='tui'] .author-column .message-name {
+  font-weight: var(--snowdrop-font-weight-regular);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+:root[data-shell='tui'] .author-column .beside {
+  margin-left: 0;
+}
+
+.status-glyph {
+  min-width: 2ch;
+  margin-left: 1ch;
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-message);
+  line-height: var(--snowdrop-line-height-message);
+}
+
+.status-glyph[data-status='read'] {
+  color: var(--snowdrop-accent-text);
+}
+
+:root[data-shell='tui'] .quote {
+  min-height: var(--snowdrop-tui-row);
+}
+
+.quote-corner {
+  margin-right: 1ch;
+  color: var(--snowdrop-text-faint);
+}
+
+:root[data-shell='tui'] .system {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .day {
+  min-height: var(--snowdrop-tui-row);
+  padding: calc(var(--snowdrop-tui-row) / 2) var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .new {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .new-tag {
+  border-radius: 0;
+  background: none;
+  color: var(--snowdrop-accent-text);
+  text-transform: lowercase;
+}
+
+:root[data-shell='tui'] .reaction {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-shell='tui'] .reaction[data-mine] {
+  border-color: var(--snowdrop-accent);
+}
+
+:root[data-shell='tui'] .media-grid,
+:root[data-shell='tui'] .poll,
+:root[data-shell='tui'] .link-card {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: none;
+}
+
+/* The composer: a prompt, the text and the buttons. */
+
+:root[data-shell='tui'] .sd-composer {
+  padding: var(--snowdrop-tui-pad-y) var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .composer-shell,
+:root[data-shell='tui'] .composer-box,
+:root[data-shell='tui'] .composer-box:focus-within {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-shell='tui'] .composer-error {
+  margin-bottom: var(--snowdrop-tui-pad-y);
+}
+
+:root[data-shell='tui'] .composer-field {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0;
+  gap: var(--snowdrop-tui-pad-x);
+}
+
+.composer-prompt {
+  color: var(--snowdrop-accent-text);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+:root[data-shell='tui'] .composer-scroller {
+  min-height: 0;
+  padding: 0;
+}
+
+:root[data-shell='tui'] .composer-placeholder {
+  padding: 0;
+}
+
+:root[data-shell='tui'] .reply-bar {
+  min-height: var(--snowdrop-tui-row);
+  margin-bottom: 1px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--snowdrop-text-faint);
+}
+
+:root[data-shell='tui'] .typing-line {
+  min-height: var(--snowdrop-tui-row);
+  padding: 0;
+}
+
+:root[data-shell='tui'] .sd-message-request {
+  margin: 0;
+  padding: var(--snowdrop-tui-pad-y) var(--snowdrop-tui-pad-x);
+  gap: var(--snowdrop-tui-pad-y);
+}
+
+/* What floats over the messages. */
+
+:root[data-shell='tui'] .news-bar,
+:root[data-shell='tui'] .jump {
+  min-height: var(--snowdrop-tui-row);
+  margin: var(--snowdrop-tui-gap);
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: none;
+  color: var(--snowdrop-accent-text);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+:root[data-shell='tui'] .jump {
+  padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .jump:not([data-new]) {
+  color: var(--snowdrop-text-muted);
+}
+
+:root[data-shell='tui'] .jump:hover {
+  border-color: var(--snowdrop-pane-border-focus);
+}
+
+:root[data-shell='tui'] .bar-jump,
+:root[data-shell='tui'] .bar-read {
+  padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .bar-jump:hover,
+:root[data-shell='tui'] .bar-read:hover {
+  background: var(--snowdrop-bg-hover);
+}
+
+.bar-separator,
+.status-separator {
+  color: var(--snowdrop-pane-border);
+}
+
+:root[data-shell='tui'] .drop-card {
+  border: 1px dashed var(--snowdrop-pane-border-focus);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: none;
+}
+
+:root[data-shell='tui'] .drop-icon {
+  border-radius: 0;
+  background: none;
+  color: var(--snowdrop-accent-text);
+}
+
+/* The settings are one pane over all of the window. */
+
+:root[data-shell='tui'] .settings-layer {
+  background: var(--snowdrop-bg-chat);
+}
+
+:root[data-shell='tui'] .settings {
+  margin: var(--snowdrop-tui-gap);
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+}
+
+.settings-side > * > .pane-title {
+  transform: translate(var(--snowdrop-tui-pad-x), 0.65em);
+}
+
+/* A panel over the chat is a pane like the rest, with room for its title. */
+:root[data-shell='tui'] .sheet-layer .sd-members,
+:root[data-shell='tui'] .sheet-layer .sd-search-panel,
+:root[data-shell='tui'] .sheet-layer .sd-gallery-panel {
+  margin: var(--snowdrop-tui-gap) var(--snowdrop-tui-gap) var(--snowdrop-tui-gap) 0;
+}
+
+:root[data-shell='tui'] .sheet-layer .navigation {
+  margin: var(--snowdrop-tui-gap);
+}
+
+/* What opens over it: borders, no shadows, no round corners. */
+
+:root[data-shell='tui'] .hover-bar,
+:root[data-shell='tui'] .modal {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+}
+
+:root[data-shell='tui'] .toasts {
+  margin-bottom: 148px;
+}
+
+:root[data-shell='tui'] .toast {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: none;
+  font-family: var(--snowdrop-font-mono);
+}
+
+:root[data-shell='tui'] .avatar {
+  border-radius: var(--snowdrop-pane-radius);
+}
+
+/* A ring would be a square of its own beside a small button. */
+:root[data-shell='tui'] .icon-button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--snowdrop-pane-border-focus);
+}
+
+/* The line at the bottom. */
+
+.sd-status-line {
+  padding: 2px var(--snowdrop-tui-gap);
+  border-top: 1px solid var(--snowdrop-pane-border);
+  background: var(--snowdrop-bg-floating);
+  color: var(--snowdrop-text-muted);
+  font-family: var(--snowdrop-font-mono);
+  font-size: var(--snowdrop-font-size-xs);
+  line-height: 1.6;
+  gap: var(--snowdrop-space-4);
+}
+
+.status-help:hover,
+.status-help:focus-visible {
+  color: var(--snowdrop-text);
+}

@@ -9,11 +9,35 @@ use snowdrop_view::menu::account_menu;
 
 use super::header::with_keys;
 use crate::avatar::Avatar;
+use crate::boxed;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::menu::{self, Menu, Side};
 use crate::parts::{icon_button, line, name, set_label};
 use crate::style::Mark;
+
+/// The user's name. In the boxed layout the connection is a dot beside it.
+fn beside_dot(own_name: &gtk::Label) -> (gtk::Box, gtk::Label) {
+    let dot = gtk::Label::builder()
+        .css_classes(["link-dot"])
+        .label("●")
+        .accessible_role(gtk::AccessibleRole::Img)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .build();
+    boxed::only(&dot);
+    boxed::follow(own_name, |own_name, is_boxed| {
+        // There it is no wider than it has to be.
+        if let Some(own_name) = own_name.downcast_ref::<gtk::Label>() {
+            own_name.set_max_width_chars(if is_boxed { -1 } else { 1 });
+            own_name.set_hexpand(!is_boxed);
+        }
+    });
+    let who = gtk::Box::builder().css_classes(["who"]).build();
+    who.append(own_name);
+    who.append(&dot);
+    (who, dot)
+}
 
 pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
     let avatar = Avatar::new(&context.portraits, 32);
@@ -28,7 +52,10 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
         .valign(gtk::Align::Center)
         .hexpand(true)
         .build();
-    text.append(&own_name);
+    let (who, link) = beside_dot(&own_name);
+    boxed::never(&avatar.root);
+    boxed::never(&subtitle);
+    text.append(&who);
     text.append(&subtitle);
     text.append(&progress);
     let identity = gtk::Box::builder()
@@ -59,6 +86,7 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
         .build();
     panel.hook("user-panel");
     name(&panel, "Your account");
+    panel.append(&boxed::title("you"));
     panel.append(&identity);
     panel.append(&notify);
     panel.append(&settings);
@@ -68,15 +96,17 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
         avatar.draw(&me.face);
         own_name.set_text(&me.name);
         subtitle.set_text(&me.line);
-        subtitle.mark_as(
-            "status",
-            match me.status {
-                ConnectionStatus::Online => "online",
-                ConnectionStatus::Connecting => "connecting",
-                ConnectionStatus::Offline => "offline",
-                ConnectionStatus::Error => "error",
-            },
-        );
+        link.set_tooltip_text(Some(&me.line));
+        name(&link, &me.line);
+        let status = match me.status {
+            ConnectionStatus::Online => "online",
+            ConnectionStatus::Connecting => "connecting",
+            ConnectionStatus::Offline => "offline",
+            ConnectionStatus::Error => "error",
+        };
+        for part in [&subtitle, &link] {
+            part.mark_as("status", status);
+        }
         progress.set_visible(me.importing.is_some());
         progress.set_fraction(f64::from(me.importing.unwrap_or(0)) / 100.0);
     });

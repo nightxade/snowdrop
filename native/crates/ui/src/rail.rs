@@ -14,12 +14,13 @@ use snowdrop_view::dropped::{Landing, RailDrag};
 use snowdrop_view::menu::folder_menu;
 use snowdrop_view::{FolderTile, Marks, Rail as Model, SpaceTile, Tile};
 
+use crate::boxed::{self, Unboxed};
 use crate::context::Context;
 use crate::drag::{Carried, in_window, on_drag};
 use crate::icon::{self, Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu};
-use crate::parts::{Badge, hue_class, name, set_expanded, set_label};
+use crate::parts::{Badge, hue_class, line, name, set_expanded, set_label};
 use crate::roving::{Roving, make_item};
 use crate::sidebar::space_options;
 use crate::style::Mark;
@@ -78,7 +79,7 @@ pub struct Rail {
 impl Rail {
     pub fn new(context: &Context) -> Self {
         let home = Item::new("accent");
-        home.button.set_child(Some(&icon::Mark::new(26)));
+        home.show(&icon::Mark::new(26));
         home.on_click(context, |context| context.go_to(Place::Home));
 
         let separator = gtk::Box::builder()
@@ -86,8 +87,12 @@ impl Rail {
             .accessible_role(gtk::AccessibleRole::Separator)
             .halign(gtk::Align::Center)
             .build();
+        boxed::follow(&separator, |separator, is_boxed| {
+            separator.set_halign(across(is_boxed));
+        });
         let add = Item::new("quiet");
-        add.button.set_child(Some(&Icon::new(Shape::Plus, 22)));
+        add.show(&Icon::new(Shape::Plus, 22));
+        add.sign.set_text("+");
         add.say("Create a space", Marks::default());
         add.on_click(context, |context| {
             let ui = &context.app.stores.ui;
@@ -116,6 +121,7 @@ impl Rail {
             .build();
         root.hook("rail");
         name(&root, "Spaces");
+        root.append(&boxed::title("spaces"));
         root.append(&scroller);
         let (dot, health) = health_dot(context);
         root.append(&dot);
@@ -445,8 +451,13 @@ impl Drawn<Placed<'_, Tile>> for Entry {
 struct Item {
     root: gtk::Overlay,
     button: gtk::Button,
-    pip: gtk::Box,
-    badge: Badge,
+    /// The face is in here.
+    face: gtk::Box,
+    /// In the boxed layout its name is in place of the face, after a sign for the open one.
+    sign: gtk::Label,
+    called: gtk::Label,
+    pip: Rc<Unboxed>,
+    badge: Rc<Badge>,
     selected: Rc<Cell<bool>>,
 }
 
@@ -459,6 +470,27 @@ impl Item {
             .overflow(gtk::Overflow::Hidden)
             .build();
         make_item(&button);
+        let face = gtk::Box::builder().halign(gtk::Align::Center).build();
+        boxed::never(&face);
+        let sign = gtk::Label::builder()
+            .css_classes(["tile-mark"])
+            .xalign(0.0)
+            .build();
+        let called = line("tile-name");
+        let named = gtk::Box::builder()
+            .css_classes(["tile-line"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        named.append(&sign);
+        named.append(&called);
+        boxed::only(&named);
+        let inside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        inside.append(&face);
+        inside.append(&named);
+        button.set_child(Some(&inside));
+        boxed::follow(&button, |button, is_boxed| {
+            button.set_halign(across(is_boxed));
+        });
         let pip = gtk::Box::builder()
             .css_classes(["pip"])
             .halign(gtk::Align::Start)
@@ -467,19 +499,28 @@ impl Item {
             .visible(false)
             .build();
         let badge = Badge::new();
-        badge.0.set_valign(gtk::Align::End);
-        badge.0.set_can_target(false);
+        badge.root.set_can_target(false);
+        boxed::follow(&badge.root, |badge, is_boxed| {
+            badge.set_valign(if is_boxed {
+                gtk::Align::Center
+            } else {
+                gtk::Align::End
+            });
+        });
         let root = gtk::Overlay::builder()
             .css_classes(["rail-item", tone])
             .child(&button)
             .build();
         root.add_overlay(&pip);
-        root.add_overlay(&badge.0);
+        root.add_overlay(&badge.root);
         Self {
             root,
             button,
-            pip,
-            badge,
+            face,
+            sign,
+            called,
+            pip: Rc::new(Unboxed::new(&pip)),
+            badge: Rc::new(badge),
             selected: Rc::default(),
         }
     }
@@ -489,7 +530,18 @@ impl Item {
         self.button.connect_clicked(move |_| run(&context));
     }
 
+    /// What stands for it, in place of the one before.
+    fn show(&self, face: &impl IsA<gtk::Widget>) {
+        if let Some(before) = self.face.first_child() {
+            self.face.remove(&before);
+        }
+        let face = face.as_ref();
+        face.set_hexpand(true);
+        self.face.append(face);
+    }
+
     fn say(&self, label: &str, marks: Marks) {
+        self.called.set_text(label);
         self.button.set_tooltip_text(Some(label));
         name(&self.button, &marks.label(label));
         self.root.mark("unread", marks.unread);
@@ -499,12 +551,24 @@ impl Item {
 
     fn select(&self, selected: bool) {
         self.selected.set(selected);
+        if !self.root.has_css_class("quiet") {
+            self.sign.set_text(if selected { "●" } else { "" });
+        }
         self.root.mark("selected", selected);
         self.button.mark("selected", selected);
     }
 
     fn selected(&self) -> Option<gtk::Widget> {
         self.selected.get().then(|| self.button.clone().upcast())
+    }
+}
+
+/// In the boxed layout each is as wide as the list.
+fn across(is_boxed: bool) -> gtk::Align {
+    if is_boxed {
+        gtk::Align::Fill
+    } else {
+        gtk::Align::Center
     }
 }
 
@@ -559,7 +623,7 @@ impl Drawn<Placed<'_, SpaceTile>> for SpaceItem {
             .label(space.face())
             .css_classes([class])
             .build();
-        self.0.button.set_child(Some(&face));
+        self.0.show(&face);
     }
 }
 
@@ -613,7 +677,7 @@ impl ClosedFolder {
             }
             preview.append(&row);
         }
-        self.item.button.set_child(Some(&preview));
+        self.item.show(&preview);
     }
 }
 
@@ -629,8 +693,7 @@ impl OpenFolder {
     fn new(context: &Context, folder: &FolderTile) -> Self {
         let head = Item::new("accent");
         head.root.add_css_class("folder-head");
-        head.button
-            .set_child(Some(&Icon::new(Shape::FolderOpen, 22)));
+        head.show(&Icon::new(Shape::FolderOpen, 22));
         toggles(context, &head, folder);
         let spaces = vertical("");
         let tiles = vertical("folder-open");

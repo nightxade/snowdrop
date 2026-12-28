@@ -40,6 +40,9 @@ pub struct Message {
     parts: gtk::Box,
     quote_shown: RefCell<Option<gtk::Box>>,
     gutter: gtk::Box,
+    /// In the boxed layout: who wrote it, and how far it came.
+    who: gtk::Box,
+    came: gtk::Label,
     /// The part of it that is made again when anything changes.
     body: gtk::Box,
     /// The editor is in it while the message is edited: it stays while the rest is made again.
@@ -80,8 +83,19 @@ impl Message {
             .css_classes(["message-parts"])
             .build();
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let who = author_column();
+        who.set_visible(false);
+        let came = gtk::Label::builder()
+            .css_classes(["status-glyph"])
+            .accessible_role(gtk::AccessibleRole::Img)
+            .xalign(1.0)
+            .valign(gtk::Align::Start)
+            .visible(false)
+            .build();
         line.append(&gutter);
+        line.append(&who);
         line.append(&content);
+        line.append(&came);
         parts.append(&line);
         let row = gtk::Overlay::builder()
             .child(&parts)
@@ -113,6 +127,8 @@ impl Message {
             parts,
             quote_shown: RefCell::default(),
             gutter,
+            who,
+            came,
             body,
             writing,
             editor: RefCell::default(),
@@ -136,22 +152,28 @@ impl Message {
         self.row.mark("mention", now.mentions_me);
         self.row.mark("pending", now.pending);
         self.row.mark("failed", now.failed);
-        self.row.mark("continuation", !now.opens);
+        self.row.mark("continuation", !now.opens && !now.is_line);
+        self.row.mark("oneline", now.is_line);
 
         let focus = self.focus_in_made();
-        empty(&self.gutter);
-        empty(&self.body);
+        for part in [&self.gutter, &self.who, &self.body] {
+            empty(part);
+        }
         // The line itself stays: the focus may be on something in it.
         if let Some(quote) = self.quote_shown.take() {
             self.parts.remove(&quote);
         }
         if let Some(quote) = &now.quote {
-            let quote = self.quote(quote);
+            let quote = self.quote(quote, now.is_line);
             self.parts.prepend(&quote);
             self.quote_shown.replace(Some(quote));
         }
 
-        if now.opens {
+        self.who.set_visible(now.is_line);
+        self.came.set_visible(now.is_line && now.status.is_some());
+        if now.is_line {
+            self.draw_line(&now);
+        } else if now.opens {
             let (face, name) = self.author_of(&now);
             if let Some(face) = &face {
                 self.gutter.append(face);
@@ -189,6 +211,36 @@ impl Message {
             }
         }
         self.shown.replace(Some(now));
+    }
+
+    /// When it was, who wrote it and how far it came, each in its column.
+    fn draw_line(&self, now: &MessageRow) {
+        let time = time(&now.clock, &now.sent, "compact");
+        time.set_halign(gtk::Align::End);
+        time.set_valign(gtk::Align::Start);
+        time.set_hexpand(true);
+        self.gutter.append(&time);
+        let (_, name) = self.author_of(now);
+        self.who.append(&name);
+        for badge in &now.badges {
+            let badge = beside(badge);
+            badge.set_halign(gtk::Align::Start);
+            self.who.append(&badge);
+        }
+        if let Some(status) = now.status {
+            let (glyph, state, label) = match status {
+                MessageStatus::Pending => ("○", "pending", "Sending"),
+                MessageStatus::Sent => ("✓", "sent", "Sent"),
+                MessageStatus::Delivered => ("✓✓", "delivered", "Delivered"),
+                MessageStatus::Read => ("✓✓", "read", "Read"),
+                MessageStatus::Failed => return self.came.set_visible(false),
+            };
+            self.came.set_text(glyph);
+            self.came.set_tooltip_text(Some(label));
+            crate::parts::name(&self.came, label);
+            self.came.hook("message-status");
+            self.came.mark_as("status", state);
+        }
     }
 
     pub fn set_current(&self, current: bool) {
@@ -275,10 +327,14 @@ impl Message {
 
     // The message it answers
 
-    fn quote(&self, quote: &Quoted) -> gtk::Box {
+    fn quote(&self, quote: &Quoted, is_line: bool) -> gtk::Box {
         let who = gtk::Label::builder()
             .css_classes(["quote-name", &color_class(&quote.color)])
-            .label(&quote.name)
+            .label(if is_line {
+                format!("{}:", quote.name)
+            } else {
+                quote.name.clone()
+            })
             .build();
         let words = gtk::Label::builder()
             .css_classes(["quote-text"])
@@ -288,6 +344,13 @@ impl Message {
             .build();
         words.mark("italic", !matches!(quote.snippet, Snippet::Text(_)));
         let line = gtk::Box::builder().css_classes(["line"]).build();
+        if is_line {
+            let corner = gtk::Label::builder()
+                .css_classes(["quote-corner"])
+                .label("└")
+                .build();
+            line.append(&corner);
+        }
         if let Some(face) = &quote.face {
             let avatar = Avatar::new(&self.here.context.portraits, 16);
             avatar.draw(face);
@@ -324,6 +387,10 @@ impl Message {
         let root = gtk::Box::builder().css_classes(["quote"]).build();
         root.hook("message-quote");
         root.append(&before);
+        if is_line {
+            // It is over the text, not over who wrote it.
+            root.append(&author_column());
+        }
         root.append(&button);
         root
     }
@@ -332,11 +399,22 @@ impl Message {
     fn focus_in_made(&self) -> Option<gtk::Widget> {
         let window = self.row.root().and_downcast::<gtk::Window>()?;
         let focus = gtk::prelude::GtkWindowExt::focus(&window)?;
-        let is_there = focus.is_ancestor(&self.gutter) || focus.is_ancestor(&self.body);
+        let made = [&self.gutter, &self.who, &self.body];
+        let is_there = made.iter().any(|part| focus.is_ancestor(*part));
         is_there.then_some(focus)
     }
 
     fn author_of(&self, now: &MessageRow) -> (Option<gtk::Button>, gtk::Button) {
+        let author = self.author_as_before(now);
+        if let Some(says) = author.1.child().and_downcast::<gtk::Label>() {
+            // In a column it is as wide as that and no wider.
+            says.set_max_width_chars(if now.is_line { 1 } else { -1 });
+            says.set_hexpand(now.is_line);
+        }
+        author
+    }
+
+    fn author_as_before(&self, now: &MessageRow) -> (Option<gtk::Button>, gtk::Button) {
         let mut author = self.author.borrow_mut();
         let is_same = |author: &&mut Author| author.called == now.name && author.looks == now.face;
         if let Some(author) = author.as_mut().filter(is_same) {
@@ -363,6 +441,7 @@ impl Message {
         let says = gtk::Label::builder()
             .css_classes(["message-name-text"])
             .label(&now.name)
+            .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
         let called = gtk::Button::builder()
@@ -564,4 +643,13 @@ fn noted(class: &str, says: &str) -> gtk::Box {
     note.append(&Icon::new(Shape::CircleAlert, 14));
     note.append(&gtk::Label::new(Some(says)));
     note
+}
+
+/// In the boxed layout: where it says who wrote the message.
+fn author_column() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["author-column"])
+        .hexpand(false)
+        .build()
 }

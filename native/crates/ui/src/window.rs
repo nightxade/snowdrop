@@ -36,8 +36,8 @@ use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
 use crate::{
-    banner, behind, drag, first, fonts, keys, navigation, picture, rail, settings, sidebar, viewer,
-    vim, zoom,
+    banner, behind, boxed, drag, first, fonts, keys, navigation, picture, rail, settings, sidebar,
+    viewer, vim, zoom,
 };
 
 /// Calls back with what was chosen, if anything was.
@@ -76,6 +76,7 @@ impl fmt::Debug for Options {
 pub struct Window {
     pub root: gtk::ApplicationWindow,
     _style: Style,
+    _status: boxed::Status,
     _commands: Vec<Entry>,
     _following: [Subscription; 2],
     _layout: Shell,
@@ -141,7 +142,10 @@ impl Window {
         commands.extend(chat::register(&context, root.upcast_ref())?);
         copy_messages(&root, &chat);
         let following = follower.follow();
-        let navigation = gtk::Box::builder().hexpand(false).build();
+        let navigation = gtk::Box::builder()
+            .css_classes(["navigation"])
+            .hexpand(false)
+            .build();
         navigation.append(&rail.root);
         navigation.append(&sidebar.root);
         let beside = chat.beside();
@@ -154,6 +158,8 @@ impl Window {
             below.append(&banner);
         }
         below.append(&layout.root);
+        let status = boxed::Status::new(&context);
+        below.append(&status.root);
         let above = gtk::Overlay::builder().child(&below).build();
         context.top.set(Some(&above));
         above.add_overlay(&context.drag.layer());
@@ -180,6 +186,7 @@ impl Window {
         Ok(Self {
             root,
             _style: style,
+            _status: status,
             _commands: commands,
             _following: following,
             _layout: layout,

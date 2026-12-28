@@ -47,6 +47,7 @@ mod shortcuts;
 pub mod sign_out;
 mod snippet;
 mod start;
+mod status_line;
 pub mod switcher;
 mod timeline;
 mod until;
@@ -88,6 +89,7 @@ pub use sections::{ChatList, Section, SectionId, ShownSection};
 pub use shortcuts::{Shortcut, shortcuts, vim_keys};
 pub use snippet::Snippet as Excerpt;
 pub use start::{Intro, Start};
+pub use status_line::{Status, StatusLine};
 pub use timeline::{Line, OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
 pub use voice::{
     Active, Going, Levels, Playback, Rate, Sound, SoundState, Sounds, VoiceNote, Voices, Wave,

@@ -12,6 +12,7 @@ use snowdrop_view::{Member, MemberLine as Line, Members, Pending, Spot, after_go
 
 use super::Side;
 use crate::avatar::Avatar;
+use crate::boxed;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
@@ -157,6 +158,7 @@ impl Inner {
         let roving = Roving::new(&people);
         let inside = column();
         inside.add_css_class("member-list");
+        pending.add_css_class("members-pending");
         inside.append(&add);
         inside.append(&roving);
         inside.append(&pending);
@@ -184,6 +186,7 @@ impl Inner {
         root.hook("members");
         name(&root, "Members");
         let head = head(context);
+        root.append(&boxed::title("members"));
         root.append(&head);
         root.append(&scroller);
         Self {
@@ -459,6 +462,7 @@ impl PersonLine {
                 .build(),
             emoji: gtk::Label::builder().css_classes(["member-emoji"]).build(),
         };
+        boxed::never(&parts.avatar.root);
         let button = gtk::Button::builder()
             .css_classes(["member"])
             .child(&row(&[

@@ -149,7 +149,7 @@ impl About {
         if self.marks.mentions > 0 {
             let badge = Badge::new();
             badge.set_count(self.marks.mentions);
-            root.append(&badge.0);
+            root.append(&badge.root);
         } else if self.marks.unread {
             let dot = gtk::Box::builder().css_classes(["palette-dot"]);
             root.append(&dot.valign(gtk::Align::Center).build());

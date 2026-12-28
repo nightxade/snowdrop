@@ -19,6 +19,7 @@ use super::mode::ModePill;
 use super::recorder::{Does, DraftBar, RecorderBar};
 use super::tray::Tray;
 
+use crate::boxed;
 use crate::chat::Here;
 use crate::chat::writing::{Field, LinkBar, Press};
 use crate::context::Context;
@@ -185,6 +186,7 @@ impl Composer {
         let emoji = tool(Shape::Smile, "Emoji", "composer-emoji");
         let stickers = tool(Shape::Sticker, "Stickers", "composer-stickers");
         stickers.set_visible(context.app.app().can(Feature::Stickers));
+        line.append(&boxed::sign("composer-prompt", ">"));
         line.append(&field.root);
         let pill = ModePill::new();
         line.append(&pill.root);
@@ -209,6 +211,7 @@ impl Composer {
             .orientation(gtk::Orientation::Vertical)
             .build();
         root.hook("composer");
+        root.append(&boxed::title("message"));
         root.append(&error);
         root.append(&shell);
         root.append(&typing.root);

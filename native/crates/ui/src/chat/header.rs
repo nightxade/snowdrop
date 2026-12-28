@@ -13,6 +13,7 @@ use snowdrop_view::{Header as Shown, Timer, What, ask_for_trust, waits_elsewhere
 
 use super::{Side, about, found};
 use crate::avatar::Avatar;
+use crate::boxed::{self, Unboxed};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::layout::Navigation;
@@ -38,6 +39,10 @@ struct Inner {
     title_text: gtk::Label,
     verified: gtk::Box,
     divider: gtk::Box,
+    /// In the boxed layout the title is in the border instead.
+    is_divided: Unboxed,
+    tag: gtk::Label,
+    tag_place: gtk::Box,
     topic: gtk::Button,
     topic_text: gtk::Label,
     timer: gtk::Box,
@@ -82,6 +87,11 @@ fn timer_chip() -> (gtk::Box, gtk::Label) {
 }
 
 impl Header {
+    /// The title in the border of the boxed layout.
+    pub fn tag(&self) -> &gtk::Box {
+        &self.inner.tag_place
+    }
+
     pub fn gallery(&self) -> &gtk::Button {
         &self.inner.gallery
     }
@@ -208,25 +218,23 @@ impl Inner {
             .child(&inside)
             .valign(gtk::Align::Center)
             .build();
+        boxed::never(&title);
         let verified = verified_badge();
         let divider = gtk::Box::builder()
             .css_classes(["header-divider"])
             .valign(gtk::Align::Center)
             .build();
+        let (tag_place, tag) = boxed::changing_title();
+        tag_place.hook("chat-title-tag");
         let (topic, topic_text) = topic();
         let chat = gtk::Box::builder()
             .css_classes(["chat-heading"])
             .hexpand(true)
             .build();
-        for part in [
-            title.upcast_ref::<gtk::Widget>(),
-            verified.upcast_ref(),
-            divider.upcast_ref(),
-            topic.upcast_ref(),
-        ] {
-            chat.append(part);
-        }
-
+        chat.append(&title);
+        chat.append(&verified);
+        chat.append(&divider);
+        chat.append(&topic);
         let (timer, timer_text) = timer_chip();
         let pins = icon_button(Shape::Pin, "Pinned messages", "");
         pins.hook("pins");
@@ -274,7 +282,10 @@ impl Inner {
             hash,
             title_text,
             verified,
+            is_divided: Unboxed::new(&divider),
             divider,
+            tag,
+            tag_place,
             topic,
             topic_text,
             timer,
@@ -344,6 +355,8 @@ impl Inner {
         self.heading.set_visible(now.is_some());
         self.gallery.set_visible(now.is_some());
         self.search.set_visible(now.is_some());
+        let title = now.as_ref().map(|(_, shown)| shown.title.as_str());
+        self.tag.set_text(title.unwrap_or("chat"));
         let Some((chat, shown)) = now else {
             for part in [&self.pins, &self.members] {
                 part.set_visible(false);
@@ -380,7 +393,7 @@ impl Inner {
         let topic = shown.as_ref().and_then(|(_, shown)| shown.topic.as_ref());
         // A narrow window has no room for it.
         let topic = topic.filter(|_| !self.context.layout.get().drawer);
-        self.divider.set_visible(topic.is_some());
+        self.is_divided.set_visible(topic.is_some());
         self.topic.set_visible(topic.is_some());
         let is_open = self.topic_open.get() && topic.is_some();
         self.root.mark("expanded", is_open);

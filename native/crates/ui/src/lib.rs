@@ -5,6 +5,7 @@ mod arrange;
 mod avatar;
 mod banner;
 mod behind;
+mod boxed;
 mod canvas;
 mod chat;
 mod context;

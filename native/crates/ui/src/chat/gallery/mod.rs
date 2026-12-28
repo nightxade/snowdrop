@@ -19,6 +19,7 @@ use snowdrop_view::{
 
 use super::found::column;
 use super::search::{Side, says};
+use crate::boxed;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::Shape;
@@ -263,6 +264,7 @@ impl Panel {
         again.add_css_class("small");
         again.set_halign(gtk::Align::Center);
         self.failed.append(&again);
+        self.root.append(&boxed::title("media"));
         self.root.append(&head);
         self.root.append(&tabs);
         self.root.append(&importing);

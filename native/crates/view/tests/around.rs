@@ -20,6 +20,7 @@ use snowdrop_domain::conversation::Conversation;
 use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId, Seq};
+use snowdrop_theme::engine::Shell;
 use snowdrop_view::{
     Announcer, Around, Divider, Goal, Line, Position, Shows, Start, began_to_send,
 };
@@ -247,6 +248,24 @@ fn it_shows_when_something_arrives_below() {
     assert!(latest(&around).is_some());
     around.went_to_latest();
     assert_eq!(latest(&around), None);
+}
+
+/// The boxed layout has room for chips only.
+#[test]
+fn boxed_both_say_it_in_a_word_or_two() {
+    let chat = Chat::with_news();
+    chat.app
+        .stores
+        .settings
+        .update(|settings| settings.appearance.shell = Shell::Tui);
+    let around = chat.around();
+    around.moved_to(BELOW_NEWS);
+    assert_eq!(news(&around).as_deref(), Some("[4 new ↓]"));
+    around.moved_to(FAR_UP);
+    chat.unread(0);
+    assert_eq!(latest(&around), Some(says("[latest ↓]", false)));
+    chat.unread(120);
+    assert_eq!(latest(&around), Some(says("[99+ new ↓]", true)));
 }
 
 #[test]

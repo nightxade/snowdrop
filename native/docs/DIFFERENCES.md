@@ -116,3 +116,5 @@ These are in both. Changing one is a decision of its own.
 - Linking and downloading: a failure to save a choice is told on the screen where it was made, and one to leave the demo
   through its strip in a corner of the window; the web app says neither. If signal-cli was downloaded but does not
   start, the reason is told by its kind and not guessed from its text.
+- The boxed layout: an answer shows what it answers ("└ Name: text"); in the web app that text is hidden there. The
+  chat's name is in the border only, so it cannot be reached with Tab.

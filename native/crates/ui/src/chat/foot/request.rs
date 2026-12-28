@@ -12,6 +12,7 @@ use snowdrop_core::stores::ui::Modal;
 use snowdrop_view::Request;
 
 use crate::avatar::Avatar;
+use crate::boxed;
 use crate::chat::Here;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
@@ -21,25 +22,31 @@ use crate::style::Mark;
 
 const FAILED: &str = "Couldn't accept this request. Try again.";
 
-fn bar(label: &str) -> gtk::Box {
+fn bar(label: &str, title: &str) -> gtk::Box {
     let bar = gtk::Box::builder()
         .accessible_role(gtk::AccessibleRole::Region)
         .build();
     bar.update_property(&[Property::Label(label)]);
     bar.hook("message-request");
+    bar.append(&boxed::title(title));
     bar
 }
 
 /// Says why nothing can be written in a group.
 pub fn notice(left: bool) -> gtk::Box {
-    let (label, shape, text) = if left {
+    let (label, title, shape, text) = if left {
         let text = "You are no longer a member of the group.";
-        ("Left group", Shape::LogOut, text)
+        ("Left group", "left", Shape::LogOut, text)
     } else {
         let text = "Only admins can send messages in this group.";
-        ("Announcement group", Shape::Megaphone, text)
+        (
+            "Announcement group",
+            "announcements",
+            Shape::Megaphone,
+            text,
+        )
     };
-    let bar = bar(label);
+    let bar = bar(label, title);
     bar.add_css_class("group-notice");
     bar.append(&Icon::new(shape, 16));
     let text = gtk::Label::builder()
@@ -72,12 +79,12 @@ fn wrapped(class: &str) -> gtk::Label {
 
 impl RequestBar {
     pub fn new(here: &Here, request: &Request) -> Self {
-        let label = if request.blocked {
-            "Blocked conversation"
+        let (label, title) = if request.blocked {
+            ("Blocked conversation", "blocked")
         } else {
-            "Message request"
+            ("Message request", "message request")
         };
-        let root = bar(label);
+        let root = bar(label, title);
         root.set_orientation(gtk::Orientation::Vertical);
         root.add_css_class("request-bar");
         let avatar = Avatar::revealing(&here.context.portraits, 32);

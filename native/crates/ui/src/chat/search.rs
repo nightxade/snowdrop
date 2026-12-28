@@ -14,6 +14,7 @@ use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_view::{Found, Portraits, Search, Searched};
 
 use super::found::{OnOpen, Row, centred, column, coming};
+use crate::boxed;
 use crate::context::Context;
 use crate::controls::search_field;
 use crate::icon::{Icon, Shape};
@@ -276,6 +277,7 @@ impl Panel {
         let root = column("chat-search");
         root.set_accessible_role(gtk::AccessibleRole::Region);
         root.hook("search-panel");
+        root.append(&boxed::title("search"));
         root.append(&head);
         root.append(&importing);
         root.append(&pages);

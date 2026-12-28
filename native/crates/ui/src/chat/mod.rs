@@ -39,6 +39,7 @@ use snowdrop_core::stores::ui::{DeleteFor, EditSession, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
 
 use crate::banner::Connection;
+use crate::boxed;
 use crate::context::Context;
 use crate::style::Mark;
 pub use commands::register;
@@ -194,8 +195,22 @@ impl Chat {
         let trouble = Connection::new(context);
         root.append(&trouble.root);
         let empty = Empty::new(context);
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        column.append(&empty.root);
+        let messages = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["chat-box"])
+            .build();
+        messages.append(header.tag());
+        messages.append(&empty.root);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["chat-column"])
+            .build();
+        column.append(&messages);
+        keep_at_top(
+            &root,
+            &messages,
+            [&header.root, &playing.root, &trouble.root].map(Clone::clone),
+        );
         let area = gtk::Overlay::builder()
             .child(&column)
             .hexpand(true)
@@ -219,7 +234,7 @@ impl Chat {
         let watching = context.app.stores.ui.watch(selected, move |chat| {
             // The one before goes first: it says that nobody reads it any more.
             if let Some(before) = shown.take() {
-                inside.remove(&before.pane.root);
+                messages.remove(&before.pane.root);
                 inside.remove(&before.foot.root);
             }
             let now = chat.as_ref().map(|chat| {
@@ -228,7 +243,7 @@ impl Chat {
                 Open { pane, foot }
             });
             if let Some(now) = &now {
-                inside.append(&now.pane.root);
+                messages.append(&now.pane.root);
                 inside.append(&now.foot.root);
             }
             nothing.set_visible(now.is_none());
@@ -271,6 +286,34 @@ impl Chat {
         }
         text.is_some()
     }
+}
+
+/// Keeps `parts` over everything of the chat, but in the box of its messages where there is one.
+fn keep_at_top(chat: &gtk::Box, messages: &gtk::Box, parts: [gtk::Box; 3]) {
+    let messages = messages.clone();
+    boxed::follow(chat, move |chat, is_boxed| {
+        let Some(chat) = chat.downcast_ref::<gtk::Box>() else {
+            return;
+        };
+        let window = chat.root().and_downcast::<gtk::Window>();
+        let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
+        let place = if is_boxed { &messages } else { chat };
+        if parts[0].parent().as_ref() == Some(place.upcast_ref()) {
+            return;
+        }
+        // The title stays first in its box.
+        let mut after = messages.first_child().filter(|_| is_boxed);
+        for part in &parts {
+            if let Some(before) = part.parent().and_downcast::<gtk::Box>() {
+                before.remove(part);
+            }
+            place.insert_child_after(part, after.as_ref());
+            after = Some(part.clone().upcast());
+        }
+        if let Some(focus) = focus.filter(|focus| parts.iter().any(|p| focus.is_ancestor(p))) {
+            focus.grab_focus();
+        }
+    });
 }
 
 /// A chat the user marked as unread stays so until they do something in it: scroll, press or type.

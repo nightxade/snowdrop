@@ -23,6 +23,7 @@
 //! this computer. F7 has the phone scan the code that is shown, F8 has one with another account do it,
 //! or nobody.
 //! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
+//! With `tui` the window has the boxed layout.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
@@ -60,6 +61,7 @@ use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
+use snowdrop_theme::engine::Shell;
 use snowdrop_ui::{GateOptions, GateWindow, Options, Sound, Wanted, Window, runtime};
 use snowdrop_view::gate::Gate;
 use snowdrop_view::setup::is_chosen;
@@ -686,6 +688,11 @@ async fn prepare(app: &Snowdrop) {
     if is_asked_for("vim") {
         let settings = &app.stores.settings;
         settings.update(|settings| settings.set_plugin_enabled("vim-mode", true));
+    }
+    if is_asked_for("tui") {
+        app.stores
+            .settings
+            .update(|s| s.appearance.shell = Shell::Tui);
     }
     if is_asked_for("no-faces") {
         app.stores

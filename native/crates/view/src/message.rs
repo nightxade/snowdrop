@@ -4,6 +4,7 @@ use std::fmt;
 
 use snowdrop_core::stores::messages::Window;
 use snowdrop_core::stores::privacy::effective_privacy;
+
 use snowdrop_core::stores::ui::EditSession;
 use snowdrop_domain::attachments::describe_quoted;
 use snowdrop_domain::ids::{ContactId, ConversationId, MessageId, Millis};
@@ -15,6 +16,7 @@ use snowdrop_domain::segments::{Spoilers, plain_text};
 use snowdrop_domain::text::{Utf16Text, is_space};
 use snowdrop_domain::time::{Clock, DAY, DateFormat, HOUR, MINUTE, format_clock};
 use snowdrop_plugins::Badge;
+use snowdrop_theme::engine::Shell;
 
 use crate::face::Face;
 use crate::files::{Attached, Sticker, Written};
@@ -41,6 +43,8 @@ pub struct MessageRow {
     pub face: Option<Face>,
     /// It opens a group, with a face and a name; the others only continue it.
     pub opens: bool,
+    /// Every message is a line of its own, with when it was and who wrote it: the boxed layout.
+    pub is_line: bool,
     pub mentions_me: bool,
     pub pending: bool,
     /// An own message that did not go out.
@@ -184,6 +188,7 @@ impl MessageRow {
             name,
             color: color.to_owned(),
             opens,
+            is_line: look.settings.appearance.shell == Shell::Tui,
             mentions_me: !own && me.is_some_and(|me| mentions_contact(&message.ranges, me)),
             pending,
             failed: own && message.status == MessageStatus::Failed,
@@ -226,7 +231,7 @@ impl MessageRow {
             if let (Badge::Keyword(word), Said::Text(written)) = (&badge, &mut self.said) {
                 written.found = Some(word.as_str().into());
             }
-            if !self.opens {
+            if !self.opens && !self.is_line {
                 continue;
             }
             self.hides_time |= matches!(

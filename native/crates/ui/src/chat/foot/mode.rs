@@ -7,10 +7,14 @@ use gtk::prelude::*;
 use snowdrop_plugins::Shown;
 use snowdrop_vim::Mode;
 
+use crate::boxed::Unboxed;
 use crate::style::Mark;
+use crate::vim;
 
 pub struct ModePill {
     pub root: gtk::Box,
+    /// In the boxed layout the line at the bottom says it.
+    place: Unboxed,
     mode: gtk::Label,
     keys: gtk::Label,
     last: Cell<Option<Mode>>,
@@ -39,6 +43,7 @@ impl ModePill {
         root.append(&mode);
         root.append(&keys);
         Self {
+            place: Unboxed::new(&root),
             root,
             mode,
             keys,
@@ -48,7 +53,7 @@ impl ModePill {
 
     /// `field` is what is written in, which has the mode as its description.
     pub fn draw(&self, shown: Option<&Shown>, field: &gtk::Widget) {
-        self.root.set_visible(shown.is_some());
+        self.place.set_visible(shown.is_some());
         let mode = shown.map(|shown| shown.mode);
         let before = self.last.replace(mode);
         let Some(Shown { mode, pending, .. }) = shown else {
@@ -63,9 +68,7 @@ impl ModePill {
             return;
         }
         self.mode.set_text(mode.label());
-        self.root.mark("normal", *mode == Mode::Normal);
-        let is_visual = matches!(mode, Mode::Visual | Mode::VisualLine);
-        self.root.mark("visual", is_visual);
+        vim::mark(&self.root, *mode);
         let now = spoken(*mode);
         field.update_property(&[Property::Description(&format!("Vim: {now}"))]);
         if before.is_some() {
