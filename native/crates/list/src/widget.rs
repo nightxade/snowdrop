@@ -68,6 +68,7 @@ impl List {
     }
 
     pub fn go_to_end(&self) {
+        self.stop_fling();
         let imp = self.imp();
         imp.held.set(false);
         imp.places.borrow_mut().set_anchor(Anchor::End);
@@ -80,10 +81,24 @@ impl List {
         if imp.places.borrow().index_of(key).is_none() {
             return;
         }
+        self.stop_fling();
         imp.held.set(align != Align::Nearest);
         imp.sent_to.replace(Some((key.clone(), align)));
         imp.moved_since.set(0.0);
         self.queue_allocate();
+    }
+
+    /// What is left of the reader's last push would carry the list away from where it is sent.
+    fn stop_fling(&self) {
+        let scroller = self.ancestor(gtk::ScrolledWindow::static_type());
+        let Some(scroller) = scroller.and_downcast::<gtk::ScrolledWindow>() else {
+            return;
+        };
+        // The one way GTK has to stop it.
+        if scroller.is_kinetic_scrolling() {
+            scroller.set_kinetic_scrolling(false);
+            scroller.set_kinetic_scrolling(true);
+        }
     }
 
     /// Moves by so many px, as the reader does.

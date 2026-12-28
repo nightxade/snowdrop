@@ -3,19 +3,35 @@
 //! For test builds only: whoever can reach the socket can read every message shown. It listens only
 //! when `SNOWDROP_INSPECT` names a socket.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use futures_util::future::LocalBoxFuture;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
 use serde_json::{Value, json};
 
 /// Longer than any frame takes.
 const FRAME: Duration = Duration::from_millis(200);
+
+/// What the program itself does when a journey asks for it, with why it can't.
+type Does = Rc<dyn Fn(Value) -> LocalBoxFuture<'static, Result<Value, String>>>;
+
+thread_local! {
+    static DOES: RefCell<Option<Does>> = const { RefCell::new(None) };
+}
+
+/// Has `does` answer to what a journey asks to have happen. For the main thread.
+pub fn on_request(
+    does: impl Fn(Value) -> LocalBoxFuture<'static, Result<Value, String>> + 'static,
+) {
+    DOES.set(Some(Rc::new(does)));
+}
 
 /// Starts answering, if the environment asks for it.
 pub fn start() -> io::Result<()> {
@@ -50,7 +66,7 @@ fn on_main_thread(question: Value) -> Value {
     glib::MainContext::default().invoke_with_priority(glib::Priority::LOW, move || {
         glib::spawn_future_local(async move {
             in_place().await;
-            let _ = send.send(answer(&question));
+            let _ = send.send(answer(&question).await);
         });
     });
     receive
@@ -77,7 +93,17 @@ async fn in_place() {
     }
 }
 
-fn answer(question: &Value) -> Value {
+async fn answer(question: &Value) -> Value {
+    if let Some(what) = question.get("happens") {
+        let does = DOES.with_borrow(Clone::clone);
+        let Some(does) = does else {
+            return json!({ "error": "nothing can happen here" });
+        };
+        return match does(what.clone()).await {
+            Ok(value) => json!({ "ok": value }),
+            Err(error) => json!({ "error": error }),
+        };
+    }
     if let Some(selector) = question["find"].as_str() {
         let mut found = Vec::new();
         for root in roots() {
@@ -87,7 +113,7 @@ fn answer(question: &Value) -> Value {
     }
     if let Some(file) = question["screenshot"].as_str() {
         return match screenshot(file) {
-            Ok(()) => json!({ "ok": null }),
+            Ok(value) => json!({ "ok": value }),
             Err(error) => json!({ "error": error }),
         };
     }

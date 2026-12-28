@@ -59,6 +59,8 @@ struct Inner {
     reply: ReplyBar,
     _preview: LinkBar,
     stickers: gtk::Button,
+    /// Of emojis or stickers, while it is open.
+    picker: glib::WeakRef<gtk::Popover>,
     emoji: gtk::Button,
     typing: Typing,
     mode: ModePill,
@@ -227,6 +229,7 @@ impl Composer {
             reply,
             _preview: preview,
             stickers,
+            picker: glib::WeakRef::new(),
             emoji,
             typing,
             mode: pill,
@@ -281,6 +284,12 @@ impl Composer {
     /// Records a voice note, if there is nothing else to send.
     pub fn record(&self) {
         self.inner.model.record();
+    }
+
+    pub fn close_picker(&self) {
+        if let Some(picker) = self.inner.picker.upgrade() {
+            picker.popdown();
+        }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -706,7 +715,7 @@ impl Inner {
 
     fn pick_emoji(self: &Rc<Self>) {
         let this = Rc::downgrade(self);
-        emoji::open_with_own(
+        let picker = emoji::open_with_own(
             &self.here.context,
             self.emoji.upcast_ref(),
             self.above(),
@@ -717,11 +726,12 @@ impl Inner {
             },
             self.opens(&self.emoji),
         );
+        self.picker.set(picker.as_ref());
     }
 
     fn pick_sticker(self: &Rc<Self>) {
         let this = Rc::downgrade(self);
-        stickers::open(
+        let picker = stickers::open(
             &self.here.context,
             &self.here.chat,
             self.stickers.upcast_ref(),
@@ -733,5 +743,6 @@ impl Inner {
             },
             self.opens(&self.stickers),
         );
+        self.picker.set(picker.as_ref());
     }
 }

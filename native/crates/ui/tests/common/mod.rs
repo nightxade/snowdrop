@@ -7,6 +7,9 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
 
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -138,4 +141,56 @@ pub fn tab_to(app: &mut App<'_>, selector: &str, there: impl Fn(&[Node]) -> bool
         app.wait_until(".", |all| focus(all) != before);
     }
     panic!("Tab does not come to {selector}");
+}
+
+pub const COMPOSER: &str = ".sd-composer .composer-text";
+pub const WORDS: &str = ".sd-message-body .words";
+
+/// Has so many messages arrive in a chat of a direct contact: "filler 1" and so on.
+pub fn fill(app: &mut App<'_>, chat: &str, count: u32) {
+    app.happens(&json!({"what": "message", "chat": chat, "text": "filler", "count": count}));
+}
+
+/// Whether `selector` shows nothing but `text`, or shows it last.
+pub fn ends_with(text: &str) -> impl Fn(&[Node]) -> bool {
+    move |nodes| texts(nodes).last() == Some(&text)
+}
+
+/// The newest message says `text`, and all of it is seen, for as long as anything could still move
+/// it. Gives how far it is from what is below.
+#[track_caller]
+pub fn newest_is_seen(app: &mut App<'_>, text: &str) -> f64 {
+    let gap = |app: &mut App<'_>| {
+        let last = app.find(WORDS).unwrap().pop()?;
+        let is_it = last.text.as_deref() == Some(text);
+        let field = app.find(COMPOSER).unwrap().pop()?;
+        let pane = app.find(".sd-message-pane").unwrap().pop()?;
+        let end = (pane.y + pane.height).min(field.y);
+        let gap = end - (last.y + last.height);
+        (is_it && last.y >= pane.y && gap > 0.0).then_some(gap)
+    };
+    let start = Instant::now();
+    let mut still_since: Option<(f64, Instant)> = None;
+    loop {
+        let now = gap(app);
+        still_since = match (now, still_since) {
+            (Some(now), Some((then, since))) if (now - then).abs() < 0.5 => Some((then, since)),
+            (Some(now), _) => Some((now, Instant::now())),
+            (None, _) => None,
+        };
+        if let Some((gap, since)) = still_since
+            && since.elapsed() > Duration::from_millis(500)
+        {
+            return gap;
+        }
+        if start.elapsed() > Duration::from_secs(8) {
+            picture(app, "not-in-view.png");
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(8),
+            "{text:?} is not in view at the end: {now:?}, {:?}",
+            app.find(WORDS).unwrap().pop()
+        );
+        std::thread::sleep(Duration::from_millis(30));
+    }
 }

@@ -34,11 +34,8 @@ pub fn open(
     at: At,
     picked: impl Fn(StickerContent) + 'static,
     closed: impl FnOnce() + 'static,
-) {
-    let Some(popover) = popover::picker(context, from, "Sticker picker", "sticker-picker", SIZE)
-    else {
-        return;
-    };
+) -> Option<gtk::Popover> {
+    let popover = popover::picker(context, from, "Sticker picker", "sticker-picker", SIZE)?;
     let closing = popover.downgrade();
     let panel = Panel::new(context, chat, move |sticker| {
         if let Some(popover) = closing.upgrade() {
@@ -52,10 +49,11 @@ pub fn open(
         closed();
         drop(panel);
     });
-    if is_open {
+    is_open.then(|| {
         first.root.grab_focus();
         first.focus_sticker();
-    }
+        popover
+    })
 }
 
 struct Panel {

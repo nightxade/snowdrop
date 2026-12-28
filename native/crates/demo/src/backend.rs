@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -41,6 +41,7 @@ use snowdrop_domain::{ContactId, ConversationId, ConversationKind, Message};
 use crate::content::{CONTENT, Pack};
 use crate::images::{face, sticker_url};
 use crate::liveliness::Liveliness;
+use crate::outside::Happening;
 use crate::random::Random;
 use crate::script::base36;
 use crate::world::{Bulk, Chat, World, WorldOptions};
@@ -74,14 +75,22 @@ const MAX_INLINE_BYTES: u64 = 1_500_000;
 
 /// The phone an account is on, and what a computer still lacks to use that. Clones are the same
 /// one.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Phone(Rc<AtHand>);
 
-#[derive(Debug, Default)]
+impl fmt::Debug for Phone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Phone").finish_non_exhaustive()
+    }
+}
+
+#[derive(Default)]
 struct AtHand {
     lacks: Cell<Option<ErrorKind>>,
     /// Waits for a scan of the code; hears whether it is on the right account.
     scan: RefCell<Option<oneshot::Sender<bool>>>,
+    /// The computer it is on.
+    backend: RefCell<Weak<Inner>>,
 }
 
 impl Phone {
@@ -94,6 +103,11 @@ impl Phone {
     pub fn scan(&self, right_account: bool) -> bool {
         let scan = self.0.scan.borrow_mut().take();
         scan.is_some_and(|scan| scan.send(right_account).is_ok())
+    }
+
+    /// The demo it belongs to, once there is one.
+    pub fn demo(&self) -> Option<DemoBackend> {
+        self.0.backend.borrow().upgrade().map(DemoBackend)
     }
 
     async fn scanned(&self) -> Result<bool> {
@@ -118,6 +132,9 @@ pub struct Options {
     /// What it says it is. Under another name the app treats it as a real account.
     pub kind: &'static str,
     pub phone: Phone,
+    /// It does not say by itself that everything has arrived, and says when that begins, as the
+    /// patched signal-cli does.
+    pub holds_catch_up: bool,
 }
 
 impl Default for Options {
@@ -130,13 +147,14 @@ impl Default for Options {
             faces: false,
             kind: "mock",
             phone: Phone::default(),
+            holds_catch_up: false,
         }
     }
 }
 
 /// Clones are the same demo.
 #[derive(Clone)]
-pub struct DemoBackend(Rc<Inner>);
+pub struct DemoBackend(pub(crate) Rc<Inner>);
 
 impl fmt::Debug for DemoBackend {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -154,9 +172,14 @@ pub(crate) struct Inner {
     features: Cell<Features>,
     latency: Duration,
     kind: &'static str,
-    history_delay: Cell<Duration>,
+    pub(crate) history_delay: Cell<Duration>,
     /// No two messages of the user's have the same time.
     last_sent: Cell<Millis>,
+    pub(crate) send_delay: Cell<Duration>,
+    pub(crate) reads_taken: Cell<u32>,
+    pub(crate) answer_delay: Cell<Duration>,
+    /// What happened since the connection was lost, while it is.
+    pub(crate) missed: RefCell<Option<Vec<Happening>>>,
     failures: RefCell<VecDeque<Error>>,
     lookups_limited: Cell<bool>,
     trust: RefCell<HashMap<ContactId, IdentityTrust>>,
@@ -166,6 +189,7 @@ pub(crate) struct Inner {
     /// The answers so far, to who has which picture.
     faces: RefCell<HashMap<AvatarRef, Option<Media>>>,
     phone: Phone,
+    holds_catch_up: bool,
 }
 
 /// The demo refuses before anything happens.
@@ -282,7 +306,12 @@ impl DemoBackend {
         let changed = world.changed_keys.iter();
         let trust = changed.map(|id| (id.clone(), IdentityTrust::Untrusted));
         let installed = CONTENT.sticker_packs.iter().filter(|p| p.installed);
-        Self(Rc::new(Inner {
+        if options.holds_catch_up {
+            features = features
+                .with(Feature::CatchingUpSignal)
+                .with(Feature::OrderedCatchingUp);
+        }
+        let inner = Rc::new(Inner {
             runtime,
             emitter: Emitter::default(),
             random: RefCell::new(Random::new(options.seed ^ 0x5eed)),
@@ -292,6 +321,10 @@ impl DemoBackend {
             latency: options.latency,
             kind: options.kind,
             history_delay: Cell::default(),
+            send_delay: Cell::default(),
+            reads_taken: Cell::default(),
+            answer_delay: Cell::default(),
+            missed: RefCell::default(),
             last_sent: Cell::default(),
             failures: RefCell::default(),
             lookups_limited: Cell::default(),
@@ -301,7 +334,11 @@ impl DemoBackend {
             installed: RefCell::new(installed.map(|p| p.id.as_str()).collect()),
             phone: options.phone,
             world: RefCell::new(world),
-        }))
+            holds_catch_up: options.holds_catch_up,
+        });
+        let phone = &inner.phone.0;
+        phone.backend.replace(Rc::downgrade(&inner));
+        Self(inner)
     }
 
     /// Reads what the demo holds. `look` must not call the backend.
@@ -375,16 +412,31 @@ impl DemoBackend {
 }
 
 impl Inner {
-    fn set_status(&self, status: ConnectionStatus) {
+    pub(crate) fn set_status(&self, status: ConnectionStatus) {
         if self.status.replace(status) != status {
             self.emitter.emit(&Event::Status(status));
         }
     }
 
-    async fn round_trip(&self) {
+    pub(crate) async fn round_trip(&self) {
         if !self.latency.is_zero() {
             self.runtime.sleep(self.latency).await;
         }
+    }
+
+    /// Something has more to wait for than usual.
+    async fn also_wait(&self, delay: &Cell<Duration>) {
+        if !delay.get().is_zero() {
+            self.runtime.sleep(delay.get()).await;
+        }
+    }
+
+    /// A real server hears of nothing while there is no connection.
+    fn check_not_gone(&self) -> Result<()> {
+        if self.missed.borrow().is_some() {
+            return Err(Error::new(ErrorKind::Unreachable, "Not connected"));
+        }
+        Ok(())
     }
 
     fn check_online(&self) -> Result<()> {
@@ -405,13 +457,13 @@ impl Inner {
     }
 
     /// A time for something the user does now.
-    fn stamp(&self) -> Millis {
+    pub(crate) fn stamp(&self) -> Millis {
         let at = self.runtime.now().max(self.last_sent.get() + 1);
         self.last_sent.set(at);
         at
     }
 
-    fn me(&self) -> ContactId {
+    pub(crate) fn me(&self) -> ContactId {
         self.world.borrow().me.clone()
     }
 
@@ -445,7 +497,7 @@ impl Inner {
         });
     }
 
-    fn emit(&self, mut event: Event) {
+    pub(crate) fn emit(&self, mut event: Event) {
         if let Event::ConversationUpdated(update) = &mut event {
             let world = self.world.borrow();
             let known = world.chats.get(&update.id);
@@ -464,7 +516,7 @@ impl Inner {
         known.ok_or_else(|| refused("Unknown conversation"))
     }
 
-    fn group(&self, chat: &ConversationId) -> Result<Conversation> {
+    pub(crate) fn group(&self, chat: &ConversationId) -> Result<Conversation> {
         let known = self.conversation(chat)?;
         if known.kind == ConversationKind::Group {
             Ok(known)
@@ -498,7 +550,7 @@ impl Inner {
     }
 
     /// Stores a new or changed chat, and says so.
-    fn put_chat(&self, conversation: Conversation) {
+    pub(crate) fn put_chat(&self, conversation: Conversation) {
         {
             let chats = &mut self.world.borrow_mut().chats;
             if let Some(chat) = chats.get_mut(&conversation.id) {
@@ -511,7 +563,11 @@ impl Inner {
         self.emitter.emit(&event);
     }
 
-    fn change_contact(&self, who: Option<&ContactId>, change: impl FnOnce(&mut Contact)) {
+    pub(crate) fn change_contact(
+        &self,
+        who: Option<&ContactId>,
+        change: impl FnOnce(&mut Contact),
+    ) {
         let contact = {
             let contacts = &mut self.world.borrow_mut().contacts;
             let Some(contact) = who.and_then(|who| contacts.get_mut(who)) else {
@@ -707,7 +763,9 @@ impl ChatBackend for DemoBackend {
         }
         self.0.set_status(ConnectionStatus::Online);
         // Nothing waited on a server meanwhile.
-        self.0.emitter.emit(&Event::CaughtUp(None));
+        if !self.0.holds_catch_up {
+            self.0.emitter.emit(&Event::CaughtUp(None));
+        }
         Ok(())
     }
 
@@ -741,6 +799,7 @@ impl ChatBackend for DemoBackend {
 
     async fn send(&self, input: SendInput) -> Result<SendResult> {
         let this = &self.0;
+        this.also_wait(&this.send_delay).await;
         this.command().await?;
         let conversation = this.open_chat(&input.chat)?;
         let me = this.me();
@@ -868,6 +927,8 @@ impl ChatBackend for DemoBackend {
         _sync_only: bool,
     ) -> Result<Option<ReadSummary>> {
         self.0.round_trip().await;
+        self.0.check_not_gone()?;
+        self.0.reads_taken.update(|taken| taken + 1);
         let newest = messages.iter().map(|m| m.sent_at).max();
         if let Some(chat) = self.0.world.borrow_mut().chats.get_mut(chat) {
             chat.read_up_to = chat.read_up_to.max(newest.unwrap_or(0));
@@ -1042,6 +1103,7 @@ impl ChatBackend for DemoBackend {
     }
 
     async fn answer_request(&self, chat: &ConversationId, answer: RequestAnswer) -> Result<()> {
+        self.0.also_wait(&self.0.answer_delay).await;
         self.0.round_trip().await;
         self.0.check_online()?;
         let conversation = self.0.conversation(chat)?;
@@ -1125,10 +1187,7 @@ impl ChatBackend for DemoBackend {
 
     async fn history(&self, chat: &ConversationId, query: HistoryQuery) -> Result<HistoryPage> {
         self.0.round_trip().await;
-        let delay = self.0.history_delay.get();
-        if !delay.is_zero() {
-            self.0.runtime.sleep(delay).await;
-        }
+        self.0.also_wait(&self.0.history_delay).await;
         let world = self.0.world.borrow();
         let Some(chat) = world.chats.get(chat) else {
             return Ok(HistoryPage::default());
@@ -1213,7 +1272,7 @@ impl ChatBackend for DemoBackend {
     ) -> Result<()> {
         // There is no other device.
         self.0.round_trip().await;
-        Ok(())
+        self.0.check_not_gone()
     }
 
     async fn start_link(&self) -> Result<String> {

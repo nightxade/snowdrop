@@ -225,6 +225,7 @@ impl Context {
         Around {
             scale: Rc::new(move || scale(&settings.get())),
             chat: self.chat.clone(),
+            chats: self.chats.clone(),
         }
     }
 

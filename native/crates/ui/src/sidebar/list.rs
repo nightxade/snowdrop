@@ -67,6 +67,17 @@ impl Handle {
         parts.is_some_and(|parts| parts.row_of(chat).is_some_and(|row| row.grab_focus()))
     }
 
+    /// The open chat is gone: gives the focus to the row beside where its own was.
+    pub fn focus_beside_gone(&self) -> bool {
+        let parts = self.0.borrow().upgrade();
+        parts.is_some_and(|parts| {
+            let open = parts.open.borrow();
+            let mut beside = open.iter().flat_map(Spot::neighbours);
+            let row = beside.find_map(|chat| parts.row_of(chat));
+            row.is_some_and(|row| row.grab_focus())
+        })
+    }
+
     /// Gives the focus to what Tab comes to.
     pub fn focus_list(&self) -> bool {
         let parts = self.0.borrow().upgrade();
@@ -126,6 +137,8 @@ pub struct Parts {
     drop_line: gtk::Box,
     /// The archive opened or closed: the keyboard goes with it.
     move_focus: Rc<Cell<bool>>,
+    /// Where the open chat is, or was before it went.
+    open: RefCell<Option<Spot>>,
 }
 
 struct Archive {
@@ -203,6 +216,7 @@ impl Parts {
             archive,
             drop_line: gtk::Box::builder().css_classes(["drop-line"]).build(),
             move_focus,
+            open: RefCell::default(),
         }
     }
 
@@ -265,6 +279,9 @@ impl Parts {
             seen.keep(&self.scroller, &self.roving, || self.spans());
         }
         self.settle_focus(chats, left);
+        if let Some(open) = self.spot(|row| row.selected.get()) {
+            self.open.replace(Some(open));
+        }
     }
 
     fn show_drop(&self, at: Option<Point>) -> Option<Landing> {
@@ -340,18 +357,22 @@ impl Parts {
     }
 
     /// The row with the focus, among those shown.
-    fn focused_row(&self) -> Option<Focused> {
+    fn focused_row(&self) -> Option<Spot> {
+        self.spot(|row| row.button.is_focus())
+    }
+
+    fn spot(&self, is_it: impl Fn(&Row) -> bool) -> Option<Spot> {
         let (mut order, mut at) = (Vec::new(), None);
         self.with_rows(|(_, chat), row| {
             if row.button.is_mapped() {
-                if row.button.is_focus() {
+                if is_it(row) {
                     at = Some(order.len());
                 }
                 order.push(chat.clone());
             }
             None::<()>
         });
-        Some(Focused { at: at?, order })
+        Some(Spot { at: at?, order })
     }
 
     /// The row of a chat, if it is shown.
@@ -363,7 +384,7 @@ impl Parts {
     }
 
     /// After a change the focus is never left on something that is gone.
-    fn settle_focus(&self, chats: &ChatList, left: Option<Focused>) {
+    fn settle_focus(&self, chats: &ChatList, left: Option<Spot>) {
         if self.move_focus.replace(false) {
             if chats.archive.is_some() {
                 self.archive.back.grab_focus();
@@ -392,13 +413,13 @@ impl Parts {
     }
 }
 
-/// The rows before a change, one of which had the focus.
-struct Focused {
+/// The place of a row among those that were shown.
+struct Spot {
     order: Vec<ConversationId>,
     at: usize,
 }
 
-impl Focused {
+impl Spot {
     fn chat(&self) -> &ConversationId {
         &self.order[self.at]
     }

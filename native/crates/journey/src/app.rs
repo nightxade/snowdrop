@@ -82,6 +82,18 @@ impl<'a> App<'a> {
             .and_then(|answer| serde_json::from_value(answer).map_err(io::Error::other))
     }
 
+    /// Has something happen away from the computer, or whatever else the program does on request.
+    ///
+    /// # Panics
+    /// When it cannot.
+    #[track_caller]
+    pub fn happens(&mut self, what: &Value) -> Value {
+        match self.ask(&json!({ "happens": what })) {
+            Ok(answer) => answer,
+            Err(error) => panic!("{what} does not happen: {error}"),
+        }
+    }
+
     /// Saves what the window shows as a PNG.
     pub fn screenshot(&mut self, file: &Path) -> io::Result<()> {
         self.ask(&json!({ "screenshot": file })).map(drop)

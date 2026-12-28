@@ -41,6 +41,7 @@ use snowdrop_domain::{ConversationId, MessageId};
 use crate::banner::Connection;
 use crate::boxed;
 use crate::context::Context;
+use crate::parts::holds_focus;
 use crate::style::Mark;
 pub use commands::register;
 use empty::Empty;
@@ -232,6 +233,7 @@ impl Chat {
         let nothing = empty.root.clone();
         let selected = |ui: &Ui| ui.selected().cloned();
         let watching = context.app.stores.ui.watch(selected, move |chat| {
+            let leaves_focus = chat.is_none() && holds_focus(&inside);
             // The one before goes first: it says that nobody reads it any more.
             if let Some(before) = shown.take() {
                 messages.remove(&before.pane.root);
@@ -252,6 +254,9 @@ impl Chat {
                 below: now.foot.below(),
             }));
             shown.replace(now);
+            if leaves_focus {
+                with.chats.focus_beside_gone();
+            }
         });
         release_mark(&root, context);
         Self {

@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 cargo fmt --check
+python3 ported/check.py
 # It says what the TypeScript does, and writes only what is no longer so.
 (cd .. && npx vitest run --config native/oracle/vitest.config.ts) &
 oracle=$!

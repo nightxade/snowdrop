@@ -125,6 +125,7 @@ impl GateWindow {
         let around = Around {
             scale,
             chat: crate::chat::Handle::default(),
+            chats: crate::sidebar::Handle::default(),
         };
         let front = Front::new(&around, &ground.root, |front| front.close());
         let above = gtk::Overlay::builder().child(&ground.root).build();

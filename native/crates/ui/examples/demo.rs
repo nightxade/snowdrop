@@ -23,6 +23,8 @@
 //! this computer. F7 has the phone scan the code that is shown, F8 has one with another account do it,
 //! or nobody.
 //! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
+//! With `catching-up` nobody says that all messages have arrived, until a journey does.
+//! With `long` the first chat of the first space has 400 messages.
 //! With `tui` the window has the boxed layout.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
@@ -800,6 +802,7 @@ fn connections(phone: &Phone) -> Rc<[Box<dyn Connection>]> {
         zone: jiff::tz::TimeZone::UTC,
         latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
         faces: is_asked_for("faces"),
+        bulk: is_asked_for("long").then_some(snowdrop_demo::Bulk { messages: 400 }),
         ..snowdrop_demo::Options::default()
     });
     let posing = Posing(Demo(snowdrop_demo::Options {
@@ -812,7 +815,12 @@ fn connections(phone: &Phone) -> Rc<[Box<dyn Connection>]> {
     } else if is_asked_for("signal-cli") || is_asked_for("welcome") {
         Rc::new([Box::new(demo), Box::new(posing)])
     } else {
-        Rc::new([Box::new(demo)])
+        // What a journey has happen outside, happens to this one.
+        Rc::new([Box::new(Demo(snowdrop_demo::Options {
+            phone: phone.clone(),
+            holds_catch_up: is_asked_for("catching-up"),
+            ..demo.0
+        }))])
     }
 }
 
@@ -1126,6 +1134,15 @@ fn main() -> glib::ExitCode {
         glib::ControlFlow::Break
     });
     application.connect_activate(move |application| {
+        let phone = shown.phone.clone();
+        snowdrop_inspector::on_request(move |what| {
+            let demo = phone.demo();
+            Box::pin(async move {
+                let demo = demo.ok_or("there is no demo yet")?;
+                let what = serde_json::from_value(what).map_err(|e| e.to_string())?;
+                demo.happens(what).await
+            })
+        });
         snowdrop_inspector::start().expect("the socket is ours alone");
         shown.begin(application);
     });

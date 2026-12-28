@@ -9,8 +9,8 @@ use gtk::prelude::*;
 use snowdrop_list::List;
 
 use crate::arrange::Scale;
-use crate::chat;
 use crate::style::Mark;
+use crate::{chat, sidebar};
 
 /// As long as desktops allow between the two clicks of a double-click: a click that soon after
 /// was not meant for what is in front.
@@ -27,10 +27,12 @@ enum Part {
 pub struct Around {
     pub scale: Scale,
     pub chat: chat::Handle,
+    pub chats: sidebar::Handle,
 }
 
 pub struct Behind {
     chat: chat::Handle,
+    chats: sidebar::Handle,
     root: gtk::Widget,
     since: Cell<Option<Instant>>,
     /// What had the focus, and gets it back.
@@ -64,6 +66,7 @@ impl Behind {
     pub fn new(around: &Around, root: &impl IsA<gtk::Widget>) -> Self {
         Self {
             chat: around.chat.clone(),
+            chats: around.chats.clone(),
             root: root.clone().upcast(),
             since: Cell::default(),
             opener: glib::WeakRef::new(),
@@ -151,6 +154,7 @@ impl Behind {
         match (self.from.get(), chat.rows()) {
             (Some(Part::Messages), Some(rows)) => rows.focus_list(),
             (Some(Part::Below), Some(_)) => chat.focus_below(),
+            (Some(_), None) if self.chats.focus_beside_gone() => {}
             _ => {
                 self.root.child_focus(gtk::DirectionType::TabForward);
             }

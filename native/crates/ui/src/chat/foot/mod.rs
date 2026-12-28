@@ -12,9 +12,11 @@ use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
+use snowdrop_core::stores::ui::Modal;
 use snowdrop_view::Foot as Shows;
 
 use super::Here;
+use crate::modal::dismiss;
 pub use composer::Composer;
 use request::RequestBar;
 
@@ -103,6 +105,7 @@ impl Inner {
             }
             _ => {}
         }
+        self.close_what_is_open(shows);
         let held = self.held();
         let part = match shows {
             None => Part::Nothing,
@@ -142,6 +145,27 @@ impl Inner {
             self.root.remove(&before);
         }
         drop(gone);
+    }
+
+    /// What was opened from here goes along with it.
+    fn close_what_is_open(&self, now: Option<&Shows>) {
+        match &*self.part.borrow() {
+            Part::Composer(composer) => composer.close_picker(),
+            // Its questions, once it was answered elsewhere.
+            Part::Request(..) if !matches!(now, Some(Shows::Request(_))) => {
+                let (context, here) = (&self.here.context, &self.here.chat);
+                let asks = matches!(
+                    context.app.stores.ui.get().modal(),
+                    Some(
+                        Modal::DeleteRequest { chat } | Modal::Block { chat, unblock: false }
+                    ) if chat == here
+                );
+                if asks {
+                    dismiss(context);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn held(&self) -> Option<Held> {
