@@ -44,7 +44,6 @@ use snowdrop_core::services::{App, Stores};
 use snowdrop_core::signal_cli::SignalCliCare;
 use snowdrop_core::storage::Storage;
 use snowdrop_core::stores::settings::SettingsSchema;
-use snowdrop_core::stores::settings_tiers::PrivateSettingsSchema;
 use snowdrop_core::stores::spaces::Spaces;
 use snowdrop_core::stores::ui::{NewToast, ToastKind};
 use snowdrop_core::{Closing, Runtime, Store, Subscription};
@@ -54,7 +53,7 @@ use snowdrop_plugins::{Plugins, Slots};
 
 use actions::LastArchived;
 use commands::add_core_commands;
-use connections::{Connection, Environment, Opened, choose};
+use connections::{Connection, Environment, choose};
 use saved::{Saved, scope_of};
 use scan::scan;
 use wiring::Wiring;
@@ -88,8 +87,8 @@ fn log_as_set(computer: &Rc<dyn Computer>, stores: &Stores) -> Subscription {
 pub struct Parts {
     pub runtime: Runtime,
     pub records: Rc<dyn Records>,
-    /// The settings that are plain files.
-    pub config: Rc<dyn ConfigFiles>,
+    /// The settings that are plain files. Without a folder for them they are records, too.
+    pub config: Option<Rc<dyn ConfigFiles>>,
     /// In the order the settings list them. The first is used until the user has chosen.
     pub connections: Rc<[Box<dyn Connection>]>,
     /// Shows notifications.
@@ -119,7 +118,7 @@ impl Parts {
     pub fn new(
         runtime: Runtime,
         records: Rc<dyn Records>,
-        config: Rc<dyn ConfigFiles>,
+        config: Option<Rc<dyn ConfigFiles>>,
         connections: Rc<[Box<dyn Connection>]>,
         desktop: Rc<dyn Desktop>,
     ) -> Self {
@@ -185,6 +184,20 @@ impl fmt::Debug for Snowdrop {
     }
 }
 
+/// Safe mode looks like a mistake to who does not know of it.
+fn tell_what_is_off(stores: &Stores) {
+    let what_is_off = "Safe mode: imported themes, Custom CSS and plugins are off until you open \
+                       Snowdrop normally again.";
+    let toast = NewToast::new(ToastKind::Info, what_is_off);
+    stores.ui.update(|ui| ui.push_toast(toast));
+}
+
+/// How the settings are stored. A connection this app does not have cannot be chosen.
+fn settings_schema(connections: &[Box<dyn Connection>]) -> SettingsSchema {
+    let kinds: Vec<_> = connections.iter().map(|c| c.kind()).collect();
+    SettingsSchema::new(Rc::new(move |kind| kinds.contains(&kind)))
+}
+
 /// A name nothing else has.
 fn unique(what: &str) -> String {
     format!("{what}-{:032x}", fastrand::u128(..))
@@ -206,9 +219,7 @@ impl Snowdrop {
             is_safe,
             archive,
         } = parts;
-        let kinds: Vec<_> = connections.iter().map(|c| c.kind()).collect();
-        let schema = SettingsSchema::new(Rc::new(move |kind| kinds.contains(&kind)));
-        let schema = PrivateSettingsSchema(schema);
+        let schema = settings_schema(&connections);
         let settings = load(&*records, &schema).data;
         let connection = choose(&connections, settings.connection.backend.as_deref())?;
         let kind = connection.kind();
@@ -220,7 +231,8 @@ impl Snowdrop {
             ..Stores::default()
         };
         // Before anything reads the settings.
-        let config = ConfigSync::new(&runtime, &stores.settings, config, complain(&stores));
+        let config = config
+            .map(|files| ConfigSync::new(&runtime, &stores.settings, files, complain(&stores)));
         let spaces = Store::new(Spaces::new(spaces, Box::new(unique)));
         let saved = Saved::new(
             runtime.clone(),
@@ -228,13 +240,10 @@ impl Snowdrop {
             &stores,
             spaces.clone(),
             schema,
+            config.is_some(),
             scope,
         );
-        let Opened {
-            backend,
-            history,
-            after_connect,
-        } = connection.open(Environment {
+        let opened = connection.open(Environment {
             runtime: runtime.clone(),
             records: Rc::clone(&records),
             settings: stores.settings.get().connection.clone(),
@@ -242,8 +251,8 @@ impl Snowdrop {
         })?;
         let app = Rc::new(App {
             runtime: runtime.clone(),
-            backend,
-            archive: archive(history)?,
+            backend: opened.backend,
+            archive: archive(opened.history)?,
             stores: stores.clone(),
             closing: Closing::default(),
         });
@@ -261,10 +270,13 @@ impl Snowdrop {
         debug_assert!(added.is_ok(), "a command is there twice");
         let news = services.sync.news();
         let plugins = Plugins::start(slots, &stores, news, &commands, &runtime, is_safe);
-        services.add_steps(after_connect);
+        services.add_steps(opened.after_connect);
         let last_input = Rc::default();
         let mut watching = services.watch(&last_input);
         watching.extend(computer.as_ref().map(|c| log_as_set(c, &stores)));
+        if is_safe {
+            tell_what_is_off(&stores);
+        }
         Ok(Self {
             stores,
             spaces,
@@ -288,7 +300,7 @@ impl Snowdrop {
             app,
             records,
             saved,
-            config: RefCell::new(Some(config)),
+            config: RefCell::new(config),
             last_input,
             archived: LastArchived::default(),
             _watching: watching,

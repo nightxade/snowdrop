@@ -8,8 +8,10 @@
 //! does not take it into account, as its Wayland and X11 ones do.
 
 mod app;
+mod bus;
 mod display;
 mod wire;
 
 pub use app::{App, Colour, Node, WAIT_LIMIT};
+pub use bus::Bus;
 pub use display::{Button, Display, Key, Modifiers};

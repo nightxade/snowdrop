@@ -52,7 +52,7 @@ fn start(shell: &Shell, records: &Rc<MemoryRecords>) -> Snowdrop {
     let parts = Parts::new(
         runtime(),
         Rc::clone(records) as Rc<dyn Records>,
-        Rc::new(MemoryConfig::default()),
+        Some(Rc::new(MemoryConfig::default())),
         connections,
         Rc::new(Silent),
     );

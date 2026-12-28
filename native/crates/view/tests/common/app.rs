@@ -89,7 +89,7 @@ pub fn app_on(
         ..Parts::new(
             time.runtime.clone(),
             Rc::new(MemoryRecords::default()),
-            Rc::new(MemoryConfig::default()),
+            Some(Rc::new(MemoryConfig::default())),
             connections,
             Rc::new(Silent),
         )

@@ -970,7 +970,7 @@ impl Shown {
         let parts = Parts::new(
             runtime.clone(),
             Rc::clone(&self.records) as _,
-            self.config(&runtime),
+            Some(self.config(&runtime)),
             connections(&self.phone),
             Rc::new(self.desktop.clone()),
         );

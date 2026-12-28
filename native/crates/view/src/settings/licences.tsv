@@ -43,6 +43,7 @@ Lucide	1.49.0	ISC	https://lucide.dev
 moxcms	0.8.2	BSD-3-Clause OR Apache-2.0	https://github.com/awxkee/moxcms
 notify	8.2.2	CC0-1.0	https://github.com/notify-rs/notify
 pango	0.21.5	MIT	https://github.com/gtk-rs/gtk-rs-core
+png	0.18.1	MIT OR Apache-2.0	https://github.com/image-rs/image-png
 qrcodegen	1.8.0	MIT	https://github.com/nayuki/QR-Code-generator
 regex	1.13.2	MIT OR Apache-2.0	https://github.com/rust-lang/regex
 reqwest	0.12.28	MIT OR Apache-2.0	https://github.com/seanmonstar/reqwest

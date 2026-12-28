@@ -1,7 +1,9 @@
 //! A private display, its pointer and its keyboard.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command as Process, Stdio};
@@ -11,8 +13,11 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
+use crate::bus::Bus;
 use crate::wire::{self, Command, Event, Frame};
 
+/// A file system in memory that every Linux has.
+const MEMORY: &str = "/dev/shm";
 const GST_REGISTRY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/gst-registry.bin");
 const DISPLAY_NAME: &str = ":1";
 const START_LIMIT: Duration = Duration::from_secs(10);
@@ -90,6 +95,7 @@ pub struct Display {
     /// The runtime folder of the display and the app: the sockets are in it, so any number of
     /// displays can have the same name, and the app cannot reach the desktop's own.
     folder: TempDir,
+    bus: Option<Bus>,
 }
 
 #[derive(Debug)]
@@ -123,7 +129,12 @@ impl Button {
 impl Display {
     /// Starts a display of this size.
     pub fn start(width: i32, height: i32) -> io::Result<Self> {
-        let folder = tempfile::Builder::new().prefix("sd-journey-").tempdir()?;
+        // As the runtime folder of a real session: only for the user, and in memory, where the app
+        // keeps what must never reach the disk.
+        let folder = tempfile::Builder::new()
+            .prefix("sd-journey-")
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir_in(MEMORY)?;
         let web = folder.path().join("web");
         let mut server = Process::new("gtk4-broadwayd")
             .arg("--unixsocket")
@@ -177,9 +188,20 @@ impl Display {
             server,
             state,
             folder,
+            bus: None,
         };
         display.resize(width, height)?;
         Ok(display)
+    }
+
+    /// Gives what runs here a session bus, too: one of its own.
+    pub fn with_bus(mut self) -> io::Result<Self> {
+        self.bus = Some(Bus::start()?);
+        Ok(self)
+    }
+
+    pub fn bus(&self) -> Option<&str> {
+        self.bus.as_ref().map(Bus::address)
     }
 
     /// Makes `command` open its windows here, and cuts it off from the real desktop.
@@ -191,11 +213,15 @@ impl Display {
         for name in [
             "HOME",
             "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
             "XDG_STATE_HOME",
             "XDG_CACHE_HOME",
         ] {
             command.env(name, self.folder.path());
+        }
+        // Programs keep both settings and data under their name: not in one folder.
+        command.env("XDG_DATA_HOME", self.folder.path().join("data"));
+        if let Some(bus) = &self.bus {
+            command.env("DBUS_SESSION_BUS_ADDRESS", bus.address());
         }
         command
             .env("GDK_BACKEND", "broadway")

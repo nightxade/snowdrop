@@ -250,6 +250,18 @@ impl Notifications {
     }
 }
 
+/// Not there yet.
+#[cfg(not(target_os = "linux"))]
+impl Notifications {
+    pub fn show(&self, _tag: String, _title: String, _body: String) -> Result<(), String> {
+        Err("there are no notifications on this system yet".into())
+    }
+
+    pub fn close(&self, _tag: String) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;

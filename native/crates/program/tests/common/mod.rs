@@ -1,0 +1,150 @@
+//! The real program, on a display, a bus and a desktop of its own, with a stand-in for signal-cli.
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    reason = "each test uses its part, and ends where a step fails"
+)]
+
+pub mod desktop;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus};
+
+use desktop::Desktop;
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+
+pub const ROW: &str = ".sd-conversation-row";
+pub const TITLE: &str = ".first-title";
+pub const PASSPHRASE: &str = "a long passphrase";
+
+/// What the program finds around it, and what it leaves for its next start.
+pub struct Computer {
+    desktop: Option<Desktop>,
+    pub display: Display,
+    /// What the shell looks through for signal-cli.
+    programs: PathBuf,
+}
+
+/// Cargo builds the examples beside the tests.
+fn program() -> Command {
+    let mut path = std::env::current_exe().unwrap();
+    path.pop();
+    path.pop();
+    Command::new(path.join("examples/watched"))
+}
+
+impl Computer {
+    pub fn new() -> Self {
+        let mut computer = Self::without_a_desktop();
+        computer.desktop = Some(Desktop::on(computer.display.bus().unwrap()));
+        computer
+    }
+
+    /// Nobody shows an icon or a notification here.
+    pub fn without_a_desktop() -> Self {
+        let display = Display::start(1200, 900).unwrap().with_bus().unwrap();
+        let programs = display.folder().join("programs");
+        fs::create_dir(&programs).unwrap();
+        let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../scripts/fake-signal-cli/signal-cli");
+        symlink(fake.canonicalize().unwrap(), programs.join("signal-cli")).unwrap();
+        Self {
+            desktop: None,
+            display,
+            programs,
+        }
+    }
+
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = program();
+        let path = std::env::var("PATH").unwrap();
+        command
+            .args(arguments)
+            .env("PATH", format!("{}:{path}", self.programs.display()))
+            .env("LANG", "C.UTF-8");
+        command
+    }
+
+    pub fn start(&self, arguments: &[&str]) -> App<'_> {
+        App::start(&self.display, self.command(arguments)).unwrap()
+    }
+
+    /// Starts it where it need not show a window.
+    pub fn start_unseen(&self, arguments: &[&str]) -> App<'_> {
+        App::start_unseen(&self.display, self.command(arguments)).unwrap()
+    }
+
+    /// Starts it although it runs already: it hands over what it was asked for, and ends.
+    pub fn start_again(&self, arguments: &[&str]) -> ExitStatus {
+        let mut command = self.command(arguments);
+        self.display.attach(&mut command);
+        command.status().unwrap()
+    }
+
+    pub fn desktop(&self) -> &Desktop {
+        self.desktop.as_ref().unwrap()
+    }
+
+    /// Everything the program keeps on the disk.
+    pub fn kept(&self) -> PathBuf {
+        self.display.folder().join("data/snowdrop-native")
+    }
+}
+
+pub fn texts(nodes: &[Node]) -> Vec<&str> {
+    nodes
+        .iter()
+        .filter_map(|node| node.text.as_deref())
+        .collect()
+}
+
+pub fn titled(app: &mut App<'_>, title: &str) {
+    app.wait_until(TITLE, |all| texts(all) == [title]);
+}
+
+pub fn press(app: &mut App<'_>, selector: &str, label: &str) {
+    let of = |all: &[Node]| {
+        let found = all.iter().find(|one| one.text.as_deref() == Some(label));
+        found.cloned()
+    };
+    let all = app.wait_until(selector, |all| of(all).is_some());
+    app.click_on(&of(&all).unwrap(), Button::Left).unwrap();
+}
+
+pub fn key(app: &App<'_>, key: Key) {
+    app.display.key(key, Modifiers::NONE).unwrap();
+}
+
+fn typing(app: &mut App<'_>, field: &str) {
+    app.wait_until(field, |all| all.first().is_some_and(|one| one.focused));
+}
+
+/// The first start of all, up to the choice of what to connect to. There is no keyring here.
+pub fn protect(app: &mut App<'_>) {
+    titled(app, "Protect your data");
+    typing(app, ".passphrase .field .");
+    app.display.type_text(PASSPHRASE).unwrap();
+    key(app, Key::TAB);
+    app.display.type_text(PASSPHRASE).unwrap();
+    key(app, Key::ENTER);
+    titled(app, "Create a recovery key?");
+    press(app, ".button .", "Skip for now");
+    app.wait_for(".welcome-demo");
+}
+
+pub fn unlock(app: &mut App<'_>) {
+    typing(app, ".first-fields .field .");
+    app.display.type_text(PASSPHRASE).unwrap();
+    key(app, Key::ENTER);
+}
+
+/// Connects to the account of the stand-in, where two messages wait.
+pub fn use_account(app: &mut App<'_>) {
+    app.wait_until(".welcome-choice", |all| {
+        all.first().is_some_and(|one| one.focused)
+    });
+    key(app, Key::ENTER);
+    app.wait_until(ROW, |rows| rows.len() == 1);
+}

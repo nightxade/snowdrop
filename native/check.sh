@@ -23,7 +23,7 @@ tests=$(cargo metadata --no-deps --format-version 1 | node -e '
   for (const { name, targets } of packages)
     for (const target of targets) if (target.kind.includes("test")) console.log(name, target.name);
 ')
-journeys=$(awk '$1 ~ /-(ui|list)$/ { print $2 }' <<<"$tests" | sort -u)
+journeys=$(awk '$1 ~ /-(ui|list|program)$/ { print $2 }' <<<"$tests" | sort -u)
 others=$(comm -13 <(echo "$journeys") <(awk '{ print $2 }' <<<"$tests" | sort -u))
 out=$(mktemp -d)
 trap 'rm -r "$out"' EXIT

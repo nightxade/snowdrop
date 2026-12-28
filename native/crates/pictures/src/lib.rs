@@ -5,6 +5,7 @@
 
 mod color;
 mod portrait;
+mod preview;
 
 use std::fmt;
 use std::io::Cursor;
@@ -22,6 +23,7 @@ use image::{
 };
 
 pub use portrait::portrait;
+pub use preview::{Preview, preview};
 
 /// The most memory one picture may take: more than a hundred million pixels.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;

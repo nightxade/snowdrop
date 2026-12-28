@@ -1,0 +1,160 @@
+//! The program from its first start to its end, with everything in it real but signal-cli and the
+//! desktop.
+
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
+mod common;
+
+use common::{Computer, ROW, TITLE, press, protect, texts, titled, unlock, use_account};
+use snowdrop_journey::{App, Modifiers, Node};
+
+#[track_caller]
+fn is_away(app: &mut App<'_>) {
+    app.wait_until(".sd-app", <[Node]>::is_empty);
+}
+
+#[test]
+fn what_the_user_set_up_is_there_at_the_next_start() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    protect(&mut app);
+    use_account(&mut app);
+    app.click(ROW).unwrap();
+    app.wait_until(".message-row .words", |all| {
+        texts(all) == ["fake message 1", "fake message 2"]
+    });
+    press(&mut app, ".request-actions .button .", "Accept");
+    app.click(".composer-text").unwrap();
+    app.wait_until(".composer-text", |all| all.iter().any(|one| one.focused));
+    computer.display.type_text("not sent yet").unwrap();
+    app.wait_until(".composer-text", |all| texts(all) == ["not sent yet"]);
+    // Just typed: it is stored on the way out.
+    computer.desktop().choose("Quit Snowdrop");
+    assert!(app.ended().success());
+
+    // Nothing of it can be read on the disk.
+    for file in ["records.db", "messages.db"] {
+        let bytes = std::fs::read(computer.kept().join(file)).unwrap();
+        for word in ["fake message", "Fake Friend", "not sent yet"] {
+            let found = bytes
+                .windows(word.len())
+                .any(|part| part == word.as_bytes());
+            assert!(!found, "{word:?} is in {file}");
+        }
+    }
+
+    let mut app = computer.start(&[]);
+    unlock(&mut app);
+    app.wait_until(ROW, |rows| rows.len() == 1);
+    app.click(ROW).unwrap();
+    app.wait_until(".composer-text", |all| texts(all) == ["not sent yet"]);
+}
+
+#[test]
+fn the_icon_says_how_many_are_unread() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    protect(&mut app);
+    use_account(&mut app);
+    computer.desktop().click_icon();
+    computer
+        .desktop()
+        .wait_until_icon_says("Snowdrop — 2 unread");
+    computer.desktop().choose("Mark all as read");
+    computer.desktop().wait_until_icon_says("Snowdrop");
+}
+
+#[test]
+fn closing_the_window_leaves_the_program_in_the_tray() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    protect(&mut app);
+    use_account(&mut app);
+    // A click on the icon takes the window away, and one more brings it back.
+    computer.desktop().click_icon();
+    is_away(&mut app);
+    computer.desktop().click_icon();
+    app.wait_until(ROW, |rows| rows.len() == 1);
+    app.click(".close").unwrap();
+    is_away(&mut app);
+    // So does starting it once more.
+    assert!(computer.start_again(&[]).success());
+    app.wait_until(ROW, |rows| rows.len() == 1);
+    // In safe mode it opens anew.
+    assert!(computer.start_again(&["--safe"]).success());
+    app.wait_until(".toast .title", |all| {
+        texts(all).iter().any(|text| text.starts_with("Safe mode"))
+    });
+    computer.desktop().choose("Quit Snowdrop");
+    assert!(app.ended().success());
+}
+
+#[test]
+fn erasing_everything_leads_back_to_the_first_start() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    protect(&mut app);
+    use_account(&mut app);
+    computer.display.key(',', Modifiers::CTRL).unwrap();
+    press(&mut app, ".settings-item .", "Privacy & security");
+    press(&mut app, ".setting-section .button .", "Erase…");
+    app.wait_until(".modal .field .", |all| all.iter().any(|one| one.focused));
+    computer.display.type_text("ERASE").unwrap();
+    app.wait_until(".modal-footer .button", |all| all.iter().all(|b| b.enabled));
+    press(&mut app, ".modal .button .", "Erase and restart");
+    app.started_again().unwrap();
+    titled(&mut app, "Protect your data");
+    for file in ["keys.json", "records.db", "messages.db"] {
+        assert!(!computer.kept().join(file).exists(), "{file} is left");
+    }
+}
+
+#[test]
+fn it_starts_in_the_tray_when_there_is_one() {
+    let computer = Computer::new();
+    let mut app = computer.start_unseen(&["--start-in-tray"]);
+    computer.desktop().wait_until_icon_says("Snowdrop");
+    // The window is made, and nobody sees it.
+    assert!(app.find(TITLE).unwrap().is_empty());
+    computer.desktop().choose("Show Snowdrop");
+    titled(&mut app, "Protect your data");
+}
+
+#[test]
+fn without_a_tray_the_window_is_all_there_is() {
+    let computer = Computer::without_a_desktop();
+    let mut app = computer.start(&["--start-in-tray"]);
+    titled(&mut app, "Protect your data");
+    protect(&mut app);
+    app.click(".close").unwrap();
+    assert!(app.ended().success());
+}
+
+#[test]
+fn closing_a_window_that_waits_for_the_passphrase_ends_the_program() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    titled(&mut app, "Protect your data");
+    app.click(".close").unwrap();
+    assert!(app.ended().success());
+}
+
+#[test]
+fn the_user_looks_at_the_demo_before_they_use_their_account() {
+    let computer = Computer::new();
+    let mut app = computer.start(&[]);
+    protect(&mut app);
+    press(
+        &mut app,
+        ".welcome-demo .",
+        "Not ready to link? Try the demo first",
+    );
+    app.wait_until(ROW, |rows| rows.len() > 3);
+    press(
+        &mut app,
+        ".sd-demo-banner .button .",
+        "Use your Signal account",
+    );
+    use_account(&mut app);
+    assert!(app.find(".sd-demo-banner").unwrap().is_empty());
+}

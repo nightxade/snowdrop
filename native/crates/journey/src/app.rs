@@ -2,8 +2,8 @@
 
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
-use std::process::{Child, Command as Process};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command as Process, ExitStatus};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -15,6 +15,8 @@ use crate::display::{Button, Display, wait_for};
 const START_LIMIT: Duration = Duration::from_secs(15);
 /// How long something may take to appear before a journey fails.
 pub const WAIT_LIMIT: Duration = Duration::from_secs(5);
+/// How long a program may take to store what it has and end.
+const ENDING_LIMIT: Duration = Duration::from_secs(15);
 /// A colour may be this far off for each of its parts, by rounding.
 const NEARLY: u8 = 2;
 
@@ -60,32 +62,62 @@ pub struct App<'a> {
     process: Child,
     out: UnixStream,
     input: BufReader<UnixStream>,
+    socket: PathBuf,
 }
 
 impl<'a> App<'a> {
     /// Starts `command` on `display` and waits until it shows a window.
-    pub fn start(display: &'a Display, mut command: Process) -> io::Result<Self> {
+    pub fn start(display: &'a Display, command: Process) -> io::Result<Self> {
+        let app = Self::start_unseen(display, command)?;
+        wait_for(START_LIMIT, || display.main_window().ok().flatten())
+            .ok_or_else(|| io::Error::other("the app opened no window"))?;
+        Ok(app)
+    }
+
+    /// Starts `command` on `display`, where it need not show anything.
+    pub fn start_unseen(display: &'a Display, mut command: Process) -> io::Result<Self> {
         let socket = display.folder().join("inspect");
         display.attach(&mut command);
         let mut process = command.env(SOCKET_VARIABLE, &socket).spawn()?;
         match connect(&mut process, &socket) {
-            Ok((out, input)) => {
-                let app = Self {
-                    display,
-                    process,
-                    out,
-                    input,
-                };
-                wait_for(START_LIMIT, || display.main_window().ok().flatten())
-                    .ok_or_else(|| io::Error::other("the app opened no window"))?;
-                Ok(app)
-            }
+            Ok((out, input)) => Ok(Self {
+                display,
+                process,
+                out,
+                input,
+                socket,
+            }),
             Err(error) => {
                 let _ = process.kill();
                 let _ = process.wait();
                 Err(error)
             }
         }
+    }
+
+    /// Waits for the program to end by itself.
+    ///
+    /// # Panics
+    /// When it does not.
+    #[track_caller]
+    pub fn ended(mut self) -> ExitStatus {
+        let ended = wait_for(ENDING_LIMIT, || self.process.try_wait().ok().flatten());
+        ended.expect("the app does not end")
+    }
+
+    /// Goes on with the program that takes the place of this one, once it has started itself again.
+    pub fn started_again(&mut self) -> io::Result<()> {
+        self.out.set_read_timeout(Some(ENDING_LIMIT))?;
+        let mut rest = String::new();
+        // The old one says nothing more.
+        self.input.read_line(&mut rest)?;
+        let answers = wait_for(START_LIMIT, || {
+            // The old one may still take a connection while it goes, but it answers no more.
+            (self.out, self.input) = connect(&mut self.process, &self.socket).ok()?;
+            self.focus().ok()
+        });
+        answers.ok_or_else(|| io::Error::other("the app did not start again"))?;
+        Ok(())
     }
 
     /// The widgets on screen that match: class names from the outside in, as in `.chat .message`.
@@ -236,6 +268,9 @@ impl Drop for App<'_> {
     /// # Panics
     /// When it does not, or was still holding on to something.
     fn drop(&mut self) {
+        if self.process.try_wait().is_ok_and(|ended| ended.is_some()) {
+            return;
+        }
         let id = self.process.id().to_string();
         let asked = Process::new("kill").args(["-TERM", &id]).status();
         let ended = wait_for(WAIT_LIMIT, || self.process.try_wait().ok().flatten());

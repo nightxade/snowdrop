@@ -201,6 +201,16 @@ impl Fixture {
     }
 
     fn all(disk: Rc<Disk>, config: Rc<MemoryConfig>, latency: Duration) -> Self {
+        Self::changed(disk, config, latency, |_| ())
+    }
+
+    /// With other parts, and not started.
+    pub fn changed(
+        disk: Rc<Disk>,
+        config: Rc<MemoryConfig>,
+        latency: Duration,
+        change: impl FnOnce(&mut Parts),
+    ) -> Self {
         let time = TestRuntime::starting_at(NOW);
         let demo = OpenDemo::default();
         demo.options.set(latency);
@@ -216,16 +226,17 @@ impl Fixture {
             }),
         ]);
         let screen = Rc::new(Screen::default());
-        let parts = Parts {
+        let mut parts = Parts {
             archive: |history| Ok(Archive::here(history)),
             ..Parts::new(
                 time.runtime.clone(),
                 Rc::clone(&disk) as _,
-                Rc::clone(&config) as _,
+                Some(Rc::clone(&config) as _),
                 connections,
                 Rc::clone(&screen) as _,
             )
         };
+        change(&mut parts);
         let app = Rc::new(Snowdrop::new(parts).expect("everything is in place"));
         Self {
             time,

@@ -43,7 +43,6 @@ These are in both. Changing one is a decision of its own.
 - The transport retries the event stream, not the adapter. A connect that fails shows as an error, one that was called
   off as offline.
 - Sticker packs are sorted by their title in lower case, not by the rules of the user's language.
-- The settings that are plain files are always in the config folder; there is no build without one.
 - Retry after signing out connects again; in the TypeScript it does nothing. No button leads there.
 - What is on screen at once, such as the badge, close-to-tray and the focus after a change of space, is the window's
   business. The look needs no copy for the time before unlocking: `config.json` can be read then.
@@ -75,6 +74,9 @@ These are in both. Changing one is a decision of its own.
   what a spoiler hides.
 - Letters are drawn without hinting, unless the desktop has font settings of its own: GTK cuts the tops off small
   hinted ones.
+- Sent pictures are kept as small JPEG copies, or PNG where they are see-through, not WebP.
+- With no tray running, closing the window ends the program. The TypeScript only asks whether the library for an icon is
+  installed, and hides a window that no icon can bring back.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.
 - A voice note that was just recorded is kept if the message it answers is gone; on the web it is lost. The waveform of
   one that was sent is worked out from the file again.

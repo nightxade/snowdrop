@@ -3432,6 +3432,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowdrop-program"
+version = "0.1.0"
+dependencies = [
+ "futures-channel",
+ "futures-util",
+ "gtk4",
+ "jiff",
+ "log",
+ "snowdrop-app",
+ "snowdrop-core",
+ "snowdrop-crypto",
+ "snowdrop-demo",
+ "snowdrop-desktop",
+ "snowdrop-domain",
+ "snowdrop-history",
+ "snowdrop-inspector",
+ "snowdrop-journey",
+ "snowdrop-pictures",
+ "snowdrop-shell",
+ "snowdrop-signal-cli",
+ "snowdrop-tray",
+ "snowdrop-ui",
+ "snowdrop-view",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "snowdrop-shell"
 version = "0.1.0"
 dependencies = [
@@ -3496,6 +3524,17 @@ dependencies = [
  "snowdrop-journey",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "snowdrop-tray"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "png",
+ "serde",
+ "snowdrop-journey",
+ "zbus",
 ]
 
 [[package]]

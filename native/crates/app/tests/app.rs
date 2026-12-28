@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::{Disk, Fixture, NOW};
+use snowdrop_app::Parts;
 use snowdrop_app::commands::mark_all_read;
 use snowdrop_core::archive::Step;
 use snowdrop_core::backend::{
@@ -96,6 +97,35 @@ fn the_demo_starts_with_its_chats_and_spaces() {
     f.close();
     assert!(!f.demo().is_lively());
     assert_eq!(f.app.stores.session.get().link(), ConnectionStatus::Offline);
+}
+
+#[test]
+fn without_a_folder_for_them_all_settings_are_records() {
+    let disk = Rc::new(Disk::default());
+    let start = || {
+        let without = |parts: &mut Parts| parts.config = None;
+        Fixture::changed(Rc::clone(&disk), Rc::default(), Duration::ZERO, without)
+    };
+    let mut f = start();
+    f.app.stores.settings.update(|s| {
+        s.behaviour.close_to_tray = false;
+        s.connection.mock_liveliness = false;
+    });
+    f.close();
+    let settings = start().app.stores.settings.get().clone();
+    assert!(!settings.behaviour.close_to_tray);
+    assert!(!settings.connection.mock_liveliness);
+}
+
+#[test]
+fn safe_mode_is_told() {
+    let safe = |parts: &mut Parts| parts.is_safe = true;
+    let f = Fixture::changed(Rc::default(), Rc::default(), Duration::ZERO, safe);
+    let ui = f.app.stores.ui.get();
+    let told: Vec<_> = ui.toasts().iter().map(|toast| &toast.message).collect();
+    let off = "Safe mode: imported themes, Custom CSS and plugins are off until you open Snowdrop \
+               normally again.";
+    assert_eq!(told, [off]);
 }
 
 #[test]

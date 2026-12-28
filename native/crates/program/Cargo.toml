@@ -1,0 +1,43 @@
+[package]
+name = "snowdrop-program"
+description = "The program: puts the parts together, and starts and ends them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "snowdrop-native"
+path = "src/main.rs"
+
+[dependencies]
+futures-channel = "0.3.34"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+gtk.workspace = true
+jiff = "1.1.1"
+log = "0.4"
+snowdrop-app = { path = "../app" }
+snowdrop-core = { path = "../core" }
+snowdrop-crypto.workspace = true
+snowdrop-demo = { path = "../demo" }
+snowdrop-desktop = { path = "../desktop" }
+snowdrop-domain.workspace = true
+snowdrop-history = { path = "../history" }
+snowdrop-pictures = { path = "../pictures" }
+snowdrop-shell = { path = "../shell" }
+snowdrop-signal-cli = { path = "../signal-cli" }
+snowdrop-tray = { path = "../tray" }
+snowdrop-ui = { path = "../ui" }
+snowdrop-view = { path = "../view" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+snowdrop-inspector = { path = "../inspector" }
+snowdrop-journey = { path = "../journey" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = "4"
+
+[lints]
+workspace = true

@@ -116,6 +116,7 @@ const methods = {
   send: () => ({ timestamp: Date.now(), results: [{ type: 'SUCCESS' }] }),
   sendTyping: () => ({}),
   sendReceipt: () => ({}),
+  sendMessageRequestResponse: () => ({}),
   sendReaction: () => ({ timestamp: Date.now(), results: [] }),
   getAttachment: () => ({ data: Buffer.from('hello attachment').toString('base64') }),
   // Removes the file and its preview, like the real one; an id with neither still counts.

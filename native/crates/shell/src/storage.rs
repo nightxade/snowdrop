@@ -64,6 +64,9 @@ pub struct StoragePaths {
     /// Snowdrop's plain config folder (`configdir.rs`, `$XDG_CONFIG_HOME/snowdrop`). Erase
     /// deletes it (a symlink is unlinked, never followed); sign-out keeps it.
     pub config_dir: Option<PathBuf>,
+    /// The app's own databases, sealed with the web cache key. Erase deletes them, and so does
+    /// setting up: what an earlier key left is unreadable for good. Sign-out keeps them.
+    pub databases: Vec<PathBuf>,
 }
 
 impl StoragePaths {
@@ -75,7 +78,13 @@ impl StoragePaths {
             log_file,
             external_override,
             config_dir: None,
+            databases: Vec::new(),
         }
+    }
+
+    pub fn with_databases(mut self, databases: Vec<PathBuf>) -> Self {
+        self.databases = databases;
+        self
     }
 
     pub fn with_config_dir(mut self, config_dir: PathBuf) -> Self {
@@ -550,6 +559,14 @@ impl<S: SecretStore> StorageService<S> {
                 "Storage has already been set up.",
             ));
         }
+        let mut failures = Vec::new();
+        remove_databases(&self.paths.databases, &mut failures);
+        if let Some(failure) = failures.first() {
+            return Err(Error::new(
+                ErrorKind::Internal,
+                format!("Old data is in the way: {failure}"),
+            ));
+        }
         let unlocked = match mode {
             SetupMode::Keyring => {
                 keyslots::init_with_keyring(&self.paths.keys_path, &self.keyring_slot)?
@@ -767,6 +784,7 @@ impl<S: SecretStore> StorageService<S> {
         if let Ok(runtime_dir) = (self.resolve_runtime_dir)() {
             remove_dir_best_effort(&runtime_dir, &mut failures);
         }
+        remove_databases(&self.paths.databases, &mut failures);
         remove_file_best_effort(&self.paths.keys_path, &mut failures);
         // Deletes the one account `keys.json` referenced. The `keyring`
         // crate exposes no cross-backend way to enumerate every
@@ -1020,6 +1038,17 @@ fn remove_file_best_effort(path: &Path, failures: &mut Vec<String>) {
     }
 }
 
+/// Removes each database with what `SQLite` keeps beside it.
+fn remove_databases(databases: &[PathBuf], failures: &mut Vec<String>) {
+    for database in databases {
+        for beside in ["", "-wal", "-shm"] {
+            let mut file = database.as_os_str().to_owned();
+            file.push(beside);
+            remove_file_best_effort(Path::new(&file), failures);
+        }
+    }
+}
+
 /// Removes `log_file` and its rotated `.1` sibling (`logfile::LogFile`'s own
 /// rotation scheme), best-effort. Shared by erase and sign-out: both must
 /// leave no trace of this account's (possibly months of) history sitting
@@ -1219,6 +1248,65 @@ mod tests {
                 Arc::new(FakeStore::new()),
                 always_no_ram_dir(),
             )
+        }
+    }
+
+    /// The app's databases, each with what is beside it, and a service that knows of them.
+    fn with_databases(fx: &Fixture) -> (StorageService<Arc<FakeStore>>, impl Fn(bool)) {
+        let files: Vec<_> = ["records.db", "messages.db"]
+            .iter()
+            .flat_map(|name| ["", "-wal", "-shm"].map(|beside| format!("{name}{beside}")))
+            .map(|name| fx.base.path().join("app-data").join(name))
+            .collect();
+        for file in &files {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "sealed").unwrap();
+        }
+        let databases = vec![files[0].clone(), files[3].clone()];
+        let runtime = fx.base.path().join("runtime");
+        let service = StorageService::new(
+            fx.paths().with_databases(databases),
+            Arc::new(FakeStore::new()),
+            fake_runtime_resolver(runtime),
+        );
+        let are_there = move |there: bool| {
+            for file in &files {
+                assert_eq!(file.exists(), there, "{}", file.display());
+            }
+        };
+        (service, are_there)
+    }
+
+    #[test]
+    fn databases_of_an_earlier_key_go_when_there_is_a_new_one() {
+        let fx = Fixture::new("databases-setup");
+        let (mut svc, are_there) = with_databases(&fx);
+        svc.setup().unwrap();
+        // Looking is not enough: the user may still find the keys.
+        are_there(true);
+        svc.setup_new(SetupMode::Keyring, None).unwrap();
+        are_there(false);
+    }
+
+    #[test]
+    fn erasing_takes_the_databases_and_signing_out_leaves_them() {
+        for erases in [true, false] {
+            let fx = Fixture::new("databases-end");
+            let mut svc = fx.service();
+            svc.setup().unwrap();
+            svc.setup_new(SetupMode::Passphrase, Some("a long passphrase"))
+                .unwrap();
+            drop(svc);
+            let (mut svc, are_there) = with_databases(&fx);
+            svc.setup().unwrap();
+            if erases {
+                svc.erase_all("ERASE").unwrap();
+            } else {
+                svc.unlock(UnlockMethod::Passphrase, "a long passphrase", false)
+                    .unwrap();
+                svc.sign_out().unwrap();
+            }
+            are_there(!erases);
         }
     }
 

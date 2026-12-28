@@ -1,0 +1,22 @@
+[package]
+name = "snowdrop-tray"
+description = "The icon in the system tray, with the number of unread messages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+png = "0.18"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+log = "0.4"
+serde.workspace = true
+zbus = "4"
+
+[dev-dependencies]
+snowdrop-journey = { path = "../journey" }
+
+[lints]
+workspace = true

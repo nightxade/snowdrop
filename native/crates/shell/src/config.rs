@@ -104,7 +104,7 @@ pub(crate) fn is_executable(path: &Path) -> bool {
 /// every time the directory is touched, not only when it's first created, so
 /// an install made before this existed gets fixed too.
 #[cfg(unix)]
-pub(crate) fn secure_dir(path: &Path) -> Result<(), Error> {
+pub fn secure_dir(path: &Path) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt;
     let mut perm = path
         .metadata()
@@ -125,7 +125,7 @@ pub(crate) fn secure_dir(path: &Path) -> Result<(), Error> {
 }
 
 #[cfg(not(unix))]
-pub(crate) fn secure_dir(_path: &Path) -> Result<(), Error> {
+pub fn secure_dir(_path: &Path) -> Result<(), Error> {
     Ok(())
 }
 

@@ -10,6 +10,7 @@ use snowdrop_core::error::{Error, Result};
 use snowdrop_core::records::{self, Binding, Records, Schema, bind, load};
 use snowdrop_core::services::Stores;
 use snowdrop_core::stores::local::{Local, LocalSchema};
+use snowdrop_core::stores::settings::SettingsSchema;
 use snowdrop_core::stores::settings::{Connection, PluginEntry, Settings};
 use snowdrop_core::stores::settings_tiers::PrivateSettingsSchema;
 use snowdrop_core::stores::spaces::{Spaces, SpacesData, SpacesSchema};
@@ -94,13 +95,15 @@ pub fn read(records: &dyn Records, scope: &Scope) -> (SpacesData, Local) {
 }
 
 impl Saved {
-    /// Keeps the stores, which hold what is stored for `scope`, in step with `records`.
+    /// Keeps the stores, which hold what is stored for `scope`, in step with `records`. With
+    /// `has_files` their half of the settings is not among the records.
     pub fn new(
         runtime: Runtime,
         records: Rc<dyn Records>,
         stores: &Stores,
         spaces: Store<Spaces>,
-        settings: PrivateSettingsSchema,
+        settings: SettingsSchema,
+        has_files: bool,
         scope: Scope,
     ) -> Self {
         let this = Self(Rc::new(Inner {
@@ -121,14 +124,27 @@ impl Saved {
         let failures = inner.records.failures();
         let late = failures.map(|failures| failures.subscribe(told));
         inner.late_failures.replace(late);
-        let writing = bind(
-            &stores.settings,
-            Rc::clone(&inner.records),
-            settings,
-            private_half,
-            None,
-            inner.when_refused(),
-        );
+        let (records, told) = (Rc::clone(&inner.records), inner.when_refused());
+        let writing = if has_files {
+            let settings = PrivateSettingsSchema(settings);
+            bind(
+                &stores.settings,
+                records,
+                settings,
+                private_half,
+                None,
+                told,
+            )
+        } else {
+            bind(
+                &stores.settings,
+                records,
+                settings,
+                Settings::clone,
+                None,
+                told,
+            )
+        };
         inner.writing_settings.replace(Some(writing));
         inner.write_spaces();
         inner.write_local();

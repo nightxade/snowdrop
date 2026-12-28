@@ -81,6 +81,11 @@ impl ConfigFolder {
         }))
     }
 
+    /// The watching itself, for who has to end it before the folder goes.
+    pub fn service(&self) -> Arc<ConfigService> {
+        Arc::clone(&self.service)
+    }
+
     fn change(
         &self,
         change: impl FnOnce(&ConfigService) -> Result<Written, ShellError> + Send + 'static,

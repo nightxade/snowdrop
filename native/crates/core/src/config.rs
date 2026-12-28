@@ -14,7 +14,7 @@ use crate::emitter::Emitter;
 use crate::error::Result;
 
 pub use file::{Extra, ParseError, Parsed, Sections, parse, serialise};
-pub use sync::ConfigSync;
+pub use sync::{ConfigSync, settings_in};
 
 /// A file in the config folder. Shown as its path there.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

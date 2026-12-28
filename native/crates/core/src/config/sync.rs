@@ -389,6 +389,14 @@ impl fmt::Debug for ConfigSync {
     }
 }
 
+/// The settings with what the files say, for a look at them before there is anything to keep in step.
+pub fn settings_in(files: &ConfigSnapshot) -> Settings {
+    let mut settings = Settings::default();
+    let mut state = State::new(&settings);
+    state.take_all(files, &mut settings);
+    settings
+}
+
 impl ConfigSync {
     /// Applies the files to the settings, which have not been read by anything yet, and keeps the
     /// two in step. `notify` tells the user of a problem with a file.

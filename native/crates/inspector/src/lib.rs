@@ -4,6 +4,7 @@
 //! when `SNOWDROP_INSPECT` names a socket.
 
 use std::cell::{Cell, RefCell};
+use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
@@ -38,6 +39,12 @@ pub fn start() -> io::Result<()> {
     let Some(path) = std::env::var_os("SNOWDROP_INSPECT") else {
         return Ok(());
     };
+    // An earlier start of the program left it.
+    if let Err(error) = fs::remove_file(&path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
     let listener = UnixListener::bind(path)?;
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {

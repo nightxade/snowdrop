@@ -56,8 +56,9 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
 - [x] **N1 Domain**: the pure rules (`src/core/domain`), checked against the oracle.
 - [x] **N2 Core**: stores, services, persistence, demo backend, commands, and the app put together. Whole stories
       (`oracle/scenarios.golden.ts`) go the same in both, step by step.
-- [ ] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications.
-      Left: connecting the tray and notifications, the release profile.
+- [x] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications. The program
+      itself is `crates/program`; its journeys run it whole, on a session bus of their own, with a stand-in for
+      signal-cli. Not tried yet: a real desktop's tray and notifications, a real keyring, a release build.
 - [x] **N4 signal-cli adapter**, checked against the same fake daemon conversations. `crates/desktop` joins it to the
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
@@ -93,9 +94,6 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       signal-cli first in its list of connections. The strips about the demo and the connection.
       Setting up and unlocking the storage: `GateWindow` over `snowdrop_view::gate::Gate`, whose `open` opens the app.
       The program must drop the `GateWindow` before it builds the app's window, and give both the same settings.
-      For the real program's assembly: erasing in the shell knows nothing of the native history and records yet, and must
-      delete them too. `Options::start_over` closes the app and opens it anew, as the demo does.
-      `Parts::signal_cli` is `SignalCliPrograms`.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the

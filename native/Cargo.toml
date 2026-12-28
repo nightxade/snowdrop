@@ -41,3 +41,11 @@ opt-level = 3
 
 [profile.dev.package.sha2]
 opt-level = 3
+
+# As the Tauri build has it: small, and with nothing in it that names its insides.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
