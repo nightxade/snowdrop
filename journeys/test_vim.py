@@ -14,6 +14,7 @@ from common import (
     VIM_WITH_COMPOSER_ON_OPEN,
     click_text,
     colour_of,
+    is_current,
     open_conversation,
     quiet,
     select_space,
@@ -168,14 +169,16 @@ def vim_leaves_the_composer_as_it_is_until_that_is_switched_on(page):
     page.expect(f'!document.querySelector({MODE_PILL!r}) && !document.querySelector({VIM_CARET!r})', 'the composer shows a mode')
     page.key('Escape')
     page.wait_for(ON_LIST)
-    newest = page.eval('document.activeElement.getAttribute("data-message-id")')
+    page.wait_for(is_current(0))
     page.key('k')
-    page.wait_for(f'document.activeElement.getAttribute("data-message-id") !== {newest!r}')
+    page.wait_for(is_current(1))
     page.expect(ON_LIST, 'k left the messages')
     page.key('A', ['shift'])
     page.wait_for(IN_COMPOSER)
     page.type('!')
     page.wait_for(f'{COMPOSER_VALUE} === "jk dw!"')
+    page.key('Escape')
+    page.wait_for(is_current(0))  # the newest message, not the one the composer was entered from
 
 
 MODE = f'document.querySelector({MODE_PILL!r})?.getAttribute("data-vim-mode")'
@@ -289,15 +292,15 @@ EDITOR = '[data-snowdrop=message] textarea'
 @journey(
     settings=VIM_SETTINGS,
 )
-def vim_escape_cancels_a_voice_recording(page):
-    """Vim mode on, a voice message started with Mod+Shift+Y: one Esc cancels it, as without Vim mode."""
+def vim_escape_stops_a_voice_recording(page):
+    """Vim mode on, a voice message started with Mod+Shift+Y: one Esc ends it, as without Vim mode. In under a second there is nothing to keep, so the field is back with the focus."""
     open_conversation(page, 'dm-priya')
     page.click(COMPOSER)
     page.key('y', ['ctrl', 'shift'])
     page.wait_for(f'!!document.querySelector({RECORDER!r})')
     page.key('Escape')
     settle(page, 500)
-    page.expect(f'!document.querySelector({RECORDER!r})', 'Esc did not cancel the recording')
+    page.expect(f'!document.querySelector({RECORDER!r})', 'Esc did not stop the recording')
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'focus did not return to the composer')
 
 

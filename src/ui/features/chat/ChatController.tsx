@@ -29,6 +29,8 @@ export interface ListNavigation {
   act(action: MessageAction): boolean;
   /** Focuses the list's tab stop. */
   focus(): void;
+  /** Focuses this message; false if it isn't among the rendered ones (then the list has focus). */
+  focusMessage(id: MessageId): boolean;
   /** Focuses the newest message and scrolls it into view (composer → messages). */
   focusLatest(): void;
   /** Loads older history when there is any, as ↑ on the oldest loaded message does; focus stays. */

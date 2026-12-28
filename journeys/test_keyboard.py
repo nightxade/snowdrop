@@ -53,6 +53,33 @@ REPLY_BAR = '!!document.querySelector("[data-snowdrop=reply-bar]")'
 
 
 @journey()
+def esc_goes_back_to_the_message_being_answered(page):
+    """R on an older message, then Esc: with nothing typed the reply is over, with text it stays for a second Esc, which drops only the reply. Each time that older message has the focus."""
+    open_conversation(page, 'dm-priya')
+    for text in ('one', 'two', 'three'):
+        send(page, text)
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    page.key('ArrowUp')
+    page.key('ArrowUp')
+    page.wait_for(is_current(2))
+    page.key('r')
+    page.wait_for(f'{REPLY_BAR} && {IN_COMPOSER}')
+    page.key('Escape')
+    page.wait_for(f'!({REPLY_BAR}) && {is_current(2)}')
+    page.key('r')
+    page.wait_for(f'{REPLY_BAR} && {IN_COMPOSER}')
+    page.type_fast('half typed')
+    page.key('Escape')
+    page.wait_for(is_current(2))
+    page.expect(REPLY_BAR, 'the reply went although something was typed')
+    page.key('Escape')
+    page.wait_for(f'!({REPLY_BAR})')
+    page.expect(is_current(2), 'focus left the message')
+    page.expect(f'document.querySelector({COMPOSER!r}).value === "half typed"', 'the text is gone')
+
+
+@journey()
 def quick_reply_keys_step_and_cancel(page):
     """Ctrl+Up twice from the composer moves a reply to older messages, Ctrl+Down twice moves it back and then cancels it; the typed text and the composer's focus stay."""
     open_conversation(page, 'dm-priya')

@@ -55,11 +55,8 @@ export interface TextSurface {
   write(next: TextSelectionState): void;
   /** Sends / submits, like the field's own Enter. */
   submit(): void;
-  /**
-   * Runs the field's own Escape behaviour (cancel reply → mark read when
-   * empty) and reports what it did.
-   */
-  escape(): 'reply' | 'read' | 'none';
+  /** Runs the field's own Escape: back to where the user came from, keeping what is written. */
+  leave(): void;
   /** Suggestions (@, :, /) only make sense while inserting text. */
   setSuggestionsEnabled(enabled: boolean): void;
 }

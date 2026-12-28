@@ -42,7 +42,7 @@ export function ReplyBar({
     <div
       className={styles.reply}
       data-snowdrop="reply-bar"
-      // The button says "Esc": with focus on it, Esc cancels the reply, as it does in the field.
+      // With focus on the button, Esc cancels the reply.
       // Not conditional on `defaultPrevented`: the button's own tooltip claims that Esc first and
       // must not cost a press.
       onKeyDown={(e) => {
@@ -60,7 +60,7 @@ export function ReplyBar({
           {name}
         </strong>
       </span>
-      <IconButton size="sm" label="Cancel reply (Esc)" icon={<X />} onClick={onCancel} />
+      <IconButton size="sm" label="Cancel reply" icon={<X />} onClick={onCancel} />
     </div>
   );
 }

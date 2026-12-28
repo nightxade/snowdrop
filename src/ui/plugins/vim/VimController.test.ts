@@ -184,7 +184,7 @@ describe("VimController: the leader in the composer's Normal mode", () => {
           state = next;
         },
         submit: () => undefined,
-        escape: () => 'none' as const,
+        leave: () => undefined,
         setSuggestionsEnabled: () => undefined,
       },
       text: () => state.text,

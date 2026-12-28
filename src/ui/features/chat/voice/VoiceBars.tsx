@@ -89,7 +89,7 @@ export function VoiceRecorderBar({
         <span className={styles.srOnly} role="status">
           {phase === 'starting'
             ? 'Starting the microphone'
-            : 'Recording voice message. Press Escape to cancel.'}
+            : 'Recording voice message. Press Escape to stop.'}
         </span>
       </div>
       <p className={styles.hint}>
@@ -106,6 +106,8 @@ export interface VoiceDraftBarProps {
   duration: number;
   onCancel: () => void;
   onSend: () => void;
+  /** Escape: the recording stays. */
+  onLeave: () => void;
 }
 
 /** A finished recording waiting in the composer: listen, then Send or Cancel. */
@@ -116,9 +118,27 @@ export function VoiceDraftBar({
   duration,
   onCancel,
   onSend,
+  onLeave,
 }: VoiceDraftBarProps) {
+  const bar = useRef<HTMLDivElement>(null);
+  // The keyboard continues from here if it was on the recorder, which is gone.
+  useEffect(() => {
+    if (document.activeElement === document.body) bar.current?.focus();
+  }, []);
   return (
-    <div className={styles.bar}>
+    <div
+      ref={bar}
+      className={styles.bar}
+      role="group"
+      aria-label="Voice message to send"
+      tabIndex={-1}
+      data-owns-escape=""
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        onLeave();
+      }}
+    >
       <VoicePlayer
         variant="draft"
         playKey={playKey}

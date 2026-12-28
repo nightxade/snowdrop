@@ -304,14 +304,14 @@ describe('<Composer />', () => {
   describe('Escape leaves the field', () => {
     async function escSetup() {
       const ctx = await setup();
-      const focusMessages = vi.fn();
+      const focusLatest = vi.fn();
       ctx.snowdrop.commands.register({
-        id: NavCommand.FocusMessages,
-        title: 'Focus messages',
-        run: focusMessages,
+        id: NavCommand.FocusLatestMessage,
+        title: 'Focus the latest message',
+        run: focusLatest,
       });
       const read = vi.spyOn(ctx.snowdrop.sync, 'markConversationRead');
-      return { ...ctx, focusMessages, read };
+      return { ...ctx, focusLatest, read };
     }
     const setUnread = (s: Snowdrop, id: ConversationId, count: number) => {
       act(() => {
@@ -319,46 +319,62 @@ describe('<Composer />', () => {
       });
     };
 
-    it('moves focus to the message list and keeps the draft', async () => {
-      const { input, typeText, focusMessages, snowdrop, conv } = await escSetup();
+    it('goes to the newest message and keeps the draft', async () => {
+      const { input, typeText, focusLatest, snowdrop, conv } = await escSetup();
       setUnread(snowdrop, conv.id, 0);
       typeText('half typed');
       fireEvent.keyDown(input, { key: 'Escape' });
       await settle(snowdrop);
-      expect(focusMessages).toHaveBeenCalledOnce();
+      expect(focusLatest).toHaveBeenCalledOnce();
       expect(input.value).toBe('half typed');
     });
 
-    it('goes autocomplete, reply, mark read, then leaves', async () => {
-      const { input, typeText, focusMessages, read, snowdrop, conv } = await escSetup();
+    it('closes suggestions first, then leaves, marking an unread chat read', async () => {
+      const { input, typeText, focusLatest, read, snowdrop, conv } = await escSetup();
       setUnread(snowdrop, conv.id, 2);
       typeText('@');
       expect(await screen.findByRole('listbox')).toBeTruthy();
-      act(() => {
-        snowdrop.stores.ui.getState().setReplyTo(conv.id, 'x' as never);
-      });
       fireEvent.keyDown(input, { key: 'Escape' });
       expect(screen.queryByRole('listbox')).toBeNull();
-      expect(snowdrop.stores.ui.getState().replyTo[conv.id]).toBeTruthy();
-      fireEvent.keyDown(input, { key: 'Escape' });
-      expect(snowdrop.stores.ui.getState().replyTo[conv.id]).toBeFalsy();
+      expect(focusLatest).not.toHaveBeenCalled();
       typeText('');
       fireEvent.keyDown(input, { key: 'Escape' });
       await settle(snowdrop);
       expect(read).toHaveBeenCalledOnce();
-      expect(focusMessages).not.toHaveBeenCalled();
-      setUnread(snowdrop, conv.id, 0);
-      fireEvent.keyDown(input, { key: 'Escape' });
-      await settle(snowdrop);
-      expect(focusMessages).toHaveBeenCalledOnce();
+      expect(focusLatest).toHaveBeenCalledOnce();
     });
 
+    it.each([
+      ['', undefined],
+      ['half an answer', 'kept'],
+    ])(
+      'goes back to the message being answered; with "%s" typed the reply is %s',
+      async (text, kept) => {
+        const { input, typeText, focusLatest, chat, snowdrop, conv } = await escSetup();
+        const focusMessage = vi.fn(() => true);
+        chat.registerList({ conversationId: conv.id, focusMessage } as never);
+        const answered = Object.values(
+          snowdrop.stores.messages.getState().windows[conv.id]!.byId,
+        ).find((m) => m.kind === 'normal' && m.deleted !== true)!.id;
+        act(() => {
+          snowdrop.stores.ui.getState().setReplyTo(conv.id, answered);
+        });
+        typeText(text);
+        fireEvent.keyDown(input, { key: 'Escape' });
+        await settle(snowdrop);
+        expect(focusMessage).toHaveBeenCalledExactlyOnceWith(answered);
+        expect(focusLatest).not.toHaveBeenCalled();
+        expect(snowdrop.stores.ui.getState().replyTo[conv.id]).toBe(kept && answered);
+        expect(input.value).toBe(text);
+      },
+    );
+
     it('leaves from an empty draft with nothing unread, without marking read', async () => {
-      const { input, focusMessages, read, snowdrop, conv } = await escSetup();
+      const { input, focusLatest, read, snowdrop, conv } = await escSetup();
       setUnread(snowdrop, conv.id, 0);
       fireEvent.keyDown(input, { key: 'Escape' });
       await settle(snowdrop);
-      expect(focusMessages).toHaveBeenCalledOnce();
+      expect(focusLatest).toHaveBeenCalledOnce();
       expect(read).not.toHaveBeenCalled();
     });
 
@@ -548,11 +564,11 @@ describe('<Composer />', () => {
     act(() => {
       snowdrop.stores.ui.getState().setReplyTo(conv.id, target.id);
     });
-    const cancel = screen.getByRole('button', { name: 'Cancel reply (Esc)' });
+    const cancel = screen.getByRole('button', { name: 'Cancel reply' });
     cancel.focus();
     fireEvent.keyDown(cancel, { key: 'Escape' });
     expect(snowdrop.stores.ui.getState().replyTo[conv.id]).toBeFalsy();
-    expect(screen.queryByRole('button', { name: 'Cancel reply (Esc)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel reply' })).toBeNull();
     expect(document.activeElement).toBe(input);
   });
 
@@ -864,7 +880,7 @@ describe('<Composer />', () => {
       act(() => {
         t.snowdrop.stores.ui.getState().setReplyTo(t.conv.id, target.id);
       });
-      const bar = () => screen.queryByRole('button', { name: 'Cancel reply (Esc)' });
+      const bar = () => screen.queryByRole('button', { name: 'Cancel reply' });
       expect(bar()).toBeTruthy();
       return { ...t, target, bar };
     }

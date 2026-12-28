@@ -298,8 +298,9 @@ describe('Vim mode: navigation', () => {
     expect(focused()).toBe(composer());
     expect(pill()).toBe('INSERT');
     press('Escape');
-    press('Escape'); // Normal-mode Esc: cancels the reply first
+    press('Escape'); // Normal-mode Esc: nothing typed, so the reply is over
     expect(snowdrop.stores.ui.getState().replyTo[id]).toBeUndefined();
+    expect(focused()?.dataset.messageId).toBe(messageId);
     focusLiveMessage(snowdrop, id);
     keys('dd');
     await settle();
@@ -546,6 +547,59 @@ describe('Vim mode: modal editing without the navigation keys', () => {
   });
 });
 
+describe.each([
+  ['with', true],
+  ['without', false],
+])('Vim mode: leaving the composer %s modal editing', (_, modal) => {
+  /** Out of the composer: with modal editing the first Esc is for Normal mode. */
+  const leave = async () => {
+    if (modal) press('Escape');
+    press('Escape');
+    await settle();
+  };
+
+  it.each(['', 'half typed'])('with "%s" typed goes to the newest message', async (text) => {
+    await bootVim(true, modal);
+    blur();
+    keys('3k');
+    await settle();
+    expect(focused()).not.toBe(rows().at(-1));
+    press('i');
+    if (text) typeIn(text);
+    await leave();
+    expect(focused()).toBe(rows().at(-1));
+    expect(composer().value).toBe(text);
+  });
+
+  it('goes back to the message being answered, and Esc there drops the reply but not the text', async () => {
+    const { snowdrop, id } = await bootVim(true, modal);
+    const reply = () => snowdrop.stores.ui.getState().replyTo[id];
+    const answered = focusLiveMessage(snowdrop, id);
+    press('r');
+    await settle();
+    typeIn('half an answer');
+    await leave();
+    expect(focused()?.dataset.messageId).toBe(answered);
+    expect(reply()).toBe(answered);
+    const read = vi.spyOn(snowdrop.sync, 'markConversationRead');
+    press('Escape');
+    expect(reply()).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(focused()?.dataset.messageId).toBe(answered);
+    expect(composer().value).toBe('half an answer');
+  });
+
+  it('with nothing typed one Esc ends the reply', async () => {
+    const { snowdrop, id } = await bootVim(true, modal);
+    const answered = focusLiveMessage(snowdrop, id);
+    press('r');
+    await settle();
+    await leave();
+    expect(focused()?.dataset.messageId).toBe(answered);
+    expect(snowdrop.stores.ui.getState().replyTo[id]).toBeUndefined();
+  });
+});
+
 describe('Vim mode: Esc returns to Normal mode from anywhere', () => {
   const railTile = () =>
     document.querySelector<HTMLElement>('[data-snowdrop="rail"] button[data-roving-item]')!;
@@ -676,8 +730,11 @@ describe('Vim mode: composer', () => {
   });
 
   it('keeps Escape-marks-read for Normal mode on an empty draft, and returns to the messages', async () => {
-    const { snowdrop } = await bootVim();
+    const { snowdrop, id } = await bootVim();
     const markRead = vi.spyOn(snowdrop.sync, 'markConversationRead');
+    act(() => {
+      snowdrop.stores.local.getState().setMarkedUnread(id, true);
+    });
     blur();
     press('i');
     press('Escape');

@@ -42,8 +42,8 @@ export interface UseVoiceRecorder {
 export interface UseVoiceRecorderOptions {
   onRecorded: (recording: VoiceRecording, outcome: VoiceOutcome, limit: boolean) => void;
   onError: (message: string) => void;
-  /** Escape threw the recording away (the Cancel button's owner moves focus itself). */
-  onEscapeCancel?: () => void;
+  /** A recording ended with nothing to keep (the Cancel button's owner moves focus itself). */
+  onDiscarded?: () => void;
   deps?: RecorderDeps;
 }
 
@@ -56,7 +56,7 @@ export interface UseVoiceRecorderOptions {
 export function useVoiceRecorder({
   onRecorded,
   onError,
-  onEscapeCancel,
+  onDiscarded,
   deps = defaultRecorderDeps,
 }: UseVoiceRecorderOptions): UseVoiceRecorder {
   const [phase, setPhase] = useState<VoicePhase>('idle');
@@ -65,9 +65,9 @@ export function useVoiceRecorder({
   const recorder = useRef<VoiceRecorder | null>(null);
   const alive = useRef(true);
   const phaseRef = useRef<VoicePhase>('idle');
-  const handlers = useRef({ onRecorded, onError, onEscapeCancel });
+  const handlers = useRef({ onRecorded, onError, onDiscarded });
   useEffect(() => {
-    handlers.current = { onRecorded, onError, onEscapeCancel };
+    handlers.current = { onRecorded, onError, onDiscarded };
   });
   const move = useCallback((next: VoicePhase) => {
     phaseRef.current = next;
@@ -93,7 +93,10 @@ export function useVoiceRecorder({
           move('idle');
           setLevels([]);
           // A tap and release (or no audio at all) is not a message: thrown away like Cancel.
-          if (recording.durationSeconds < VOICE_NOTE_MIN_SECONDS) return;
+          if (recording.durationSeconds < VOICE_NOTE_MIN_SECONDS) {
+            handlers.current.onDiscarded?.();
+            return;
+          }
           handlers.current.onRecorded(recording, outcome, limit);
         },
         (error: unknown) => {
@@ -171,7 +174,8 @@ export function useVoiceRecorder({
     };
   }, [phase, finish]);
 
-  // Escape cancels, ahead of the global Escape (mark read) that would otherwise also run.
+  // Escape stops and keeps what was said, ahead of the global Escape (mark read) that would
+  // otherwise also run. Before the microphone is on there is nothing to keep.
   useEffect(() => {
     if (phase === 'idle') return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -179,14 +183,17 @@ export function useVoiceRecorder({
       // An open menu's Escape closes the menu (also the one a shortcut sends to close it first).
       if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
       event.preventDefault();
-      cancel();
-      handlers.current.onEscapeCancel?.();
+      if (phaseRef.current === 'recording') finish('draft');
+      else if (phaseRef.current === 'starting') {
+        cancel();
+        handlers.current.onDiscarded?.();
+      }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [phase, cancel]);
+  }, [phase, cancel, finish]);
 
   return { phase, levels, startedAt, start, finish, cancel };
 }
