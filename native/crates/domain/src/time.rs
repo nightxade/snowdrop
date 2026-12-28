@@ -133,10 +133,6 @@ pub fn day_key(ts: Millis, zone: &TimeZone) -> String {
     })
 }
 
-pub fn is_same_day(a: Millis, b: Millis, zone: &TimeZone) -> bool {
-    day_key(a, zone) == day_key(b, zone)
-}
-
 /// Whole calendar days between two instants, whatever the clocks did in between.
 pub fn calendar_days_between(from: Millis, to: Millis, zone: &TimeZone) -> Option<i64> {
     let span = start_of_day(to, zone)? - start_of_day(from, zone)?;

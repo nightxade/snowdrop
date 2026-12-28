@@ -8,8 +8,8 @@ use std::rc::Rc;
 use serde::Deserialize;
 use snowdrop_core::records::{MemoryRecords, Schema, encode, load};
 use snowdrop_core::stores::spaces::{
-    CategoryId, FolderId, HomeSection, Position, RailEntry, RailRef, SpaceId, SpaceInput,
-    SpacePatch, SpaceSeed, Spaces, SpacesData, SpacesSchema,
+    CategoryId, FolderId, HomeSection, RailEntry, SpaceId, SpaceInput, SpacePatch, SpaceSeed,
+    Spaces, SpacesData, SpacesSchema,
 };
 use snowdrop_domain::{ConversationId, ConversationKind};
 
@@ -33,12 +33,6 @@ struct Seed {
     name: String,
     emoji: String,
     categories: Vec<SeedCategory>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-struct Ref {
-    folder: bool,
-    n: usize,
 }
 
 /// Which space, category or folder is meant is "the nth there is", as the recording picks it.
@@ -114,11 +108,6 @@ enum Op {
     Dissolve {
         folder: usize,
     },
-    Place {
-        entry: Ref,
-        target: Ref,
-        after: bool,
-    },
     MoveCategory {
         space: usize,
         category: usize,
@@ -158,14 +147,6 @@ fn folder_at(s: &Spaces, n: usize) -> FolderId {
         RailEntry::Space(_) => None,
     });
     nth(folders.collect(), n).unwrap_or_else(|| "none".into())
-}
-
-fn rail_ref(s: &Spaces, r: Ref) -> RailRef {
-    if r.folder {
-        RailRef::Folder(folder_at(s, r.n))
-    } else {
-        RailRef::Space(space_at(s, r.n))
-    }
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -253,18 +234,6 @@ fn apply(s: &mut Spaces, op: &Op) -> Option<Answer> {
         Op::RenameFolder { folder, name } => s.rename_folder(&folder_at(s, *folder), name),
         Op::FolderHue { folder, hue } => s.set_folder_hue(&folder_at(s, *folder), *hue),
         Op::Dissolve { folder } => s.dissolve_folder(&folder_at(s, *folder)),
-        Op::Place {
-            entry,
-            target,
-            after,
-        } => {
-            let position = if *after {
-                Position::After
-            } else {
-                Position::Before
-            };
-            s.place_rail_entry(&rail_ref(s, *entry), &rail_ref(s, *target), position);
-        }
         Op::MoveCategory {
             space,
             category,

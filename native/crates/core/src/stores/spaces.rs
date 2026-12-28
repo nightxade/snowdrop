@@ -129,19 +129,6 @@ impl RailEntry {
     }
 }
 
-/// One thing on the rail, as a drag names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RailRef {
-    Space(SpaceId),
-    Folder(FolderId),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Position {
-    Before,
-    After,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum HomeSection {
@@ -622,41 +609,6 @@ impl Spaces {
                 other => vec![other],
             })
             .collect();
-    }
-
-    /// Puts a space or folder before or after another. A space is taken out of its folder first.
-    pub fn place_rail_entry(&mut self, entry: &RailRef, target: &RailRef, position: Position) {
-        if entry == target {
-            return;
-        }
-        let is = |e: &RailEntry, wanted: &RailRef| match (e, wanted) {
-            (RailEntry::Space(a), RailRef::Space(b)) => a == b,
-            (RailEntry::Folder(f), RailRef::Folder(b)) => f.id == *b,
-            _ => false,
-        };
-        let mut rail = self.data.rail.clone();
-        let moving = if let Some(at) = rail.iter().position(|e| is(e, entry)) {
-            rail.remove(at)
-        } else {
-            let RailRef::Space(space) = entry else { return };
-            if !rail.iter().any(|e| e.spaces().contains(space)) {
-                return;
-            }
-            rail = without_space(&rail, space);
-            RailEntry::Space(space.clone())
-        };
-        // A folder that lost a space may have turned the target into a plain space.
-        let found = rail.iter().position(|e| {
-            is(e, target)
-                || matches!((e, target), (RailEntry::Folder(f), RailRef::Space(s)) if f.spaces.contains(s))
-        });
-        let Some(at) = found else { return };
-        let at = match position {
-            Position::Before => at,
-            Position::After => at + 1,
-        };
-        rail.insert(at, moving);
-        self.data.rail = rail;
     }
 
     pub fn toggle_home_section(&mut self, section: HomeSection) {

@@ -15,8 +15,8 @@ use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::storage::{KeyringKind, LockedBy, Methods, Secret, StorageStatus};
 use snowdrop_core::testing::{FakeStorage, TestRuntime};
 use snowdrop_view::encryption::{
-    NO_MATCH, Purpose, Strength, WhyLocked, is_last_group, judge, new_passphrase_problem,
-    passphrase_problem, recovery_groups,
+    NO_MATCH, Purpose, Strength, WhyLocked, is_last_group, judge, passphrase_problem,
+    recovery_groups,
 };
 use snowdrop_view::settings::encryption::{
     Encryption, Known, how_it_unlocks, passphrase, recovery_key,
@@ -32,8 +32,6 @@ struct Case<I, O> {
 struct Judged {
     strength: String,
     problem: Option<String>,
-    confirmed: Option<String>,
-    other: Option<String>,
 }
 
 #[test]
@@ -46,8 +44,6 @@ fn a_passphrase_is_judged_as_before() {
         let judged = Judged {
             strength: Strength::of(&input).name().to_owned(),
             problem: owned(passphrase_problem(&input)),
-            confirmed: owned(new_passphrase_problem(&input, &input)),
-            other: owned(new_passphrase_problem(&input, &format!("{input}x"))),
         };
         assert_eq!(judged, output, "{input:?}");
     }

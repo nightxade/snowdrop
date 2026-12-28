@@ -8,7 +8,6 @@ import {
   base64ToBytes,
   safeMediaType,
   sniffStickerMediaType,
-  thumbnailEdge,
 } from '@/core/backend/signal-cli/attachments';
 import { kindForRpcCode, SignalCliError } from '@/core/backend/signal-cli/errors';
 import { fixtures } from '@/core/backend/signal-cli/fixtures/envelopes';
@@ -1656,7 +1655,7 @@ function historyInputs(): HistoryInput[] {
 
 type MiscInput =
   | { version: string | null }
-  | { bytes: string; type: string; ratio: number }
+  | { bytes: string; type: string }
   | { code: number; message: string }
   | { kind: string; status: number | null; requestSent: boolean; outcome: string | null }
   | { peers: unknown[][]; stored: string | null }
@@ -1716,7 +1715,6 @@ function misc(input: MiscInput): unknown {
       decoded,
       sticker: Array.isArray(decoded) ? sniffStickerMediaType(new Uint8Array(decoded)) : null,
       safe: safeMediaType(input.type),
-      edge: thumbnailEdge(input.ratio),
       concurrency: AVATAR_CONCURRENCY,
     };
   }
@@ -1821,7 +1819,6 @@ function miscInputs(): MiscInput[] {
     return {
       bytes,
       type: r.pick([...TYPES, 'IMAGE/JPEG ; a=b', 'audio/amr', 'video/3gpp', 'image/heic']),
-      ratio: r.pick([0, 1, 1.25, 1.5, 2, 3, 4, 10, -1, 1.2801]),
     };
   });
 

@@ -216,12 +216,3 @@ pub enum ConnectionStatus {
     Offline,
     Error,
 }
-
-/// What the interface draws: both halves of a chat.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConversationView {
-    #[serde(flatten)]
-    pub conversation: Conversation,
-    #[serde(flatten)]
-    pub local: LocalState,
-}

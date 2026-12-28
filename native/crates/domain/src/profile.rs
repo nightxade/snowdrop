@@ -18,9 +18,6 @@ pub const ABOUT_LIMIT: FieldLimit = FieldLimit {
     bytes: 512,
 };
 
-/// Longest side of a profile photo, in pixels.
-pub const PROFILE_AVATAR_MAX_SIDE: u32 = 512;
-
 /// A name as saved: trimmed, on one line.
 pub fn normalize_profile_text(text: &str) -> String {
     single_line(text)

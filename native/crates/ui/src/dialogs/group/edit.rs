@@ -10,7 +10,7 @@ use snowdrop_core::backend::GroupChange;
 use snowdrop_domain::ConversationId;
 use snowdrop_view::dialog::group::{Access, Doing, GroupForm};
 
-use super::form::NameLine;
+use super::form::{NameLine, take_photo};
 use crate::context::Context;
 use crate::controls::{Alert, Area, Variant, button, heading, on_enter, set_busy};
 use crate::modal::{Dialog, Frame, Size, dismiss};
@@ -44,15 +44,7 @@ impl EditGroup {
             let with = this.clone();
             let photo = Photo::new(context, "Choose a group photo", move |told| {
                 let Some(this) = with.upgrade() else { return };
-                let failure = match told {
-                    Some(Ok(photo)) => {
-                        this.form.borrow_mut().photo = Some(photo);
-                        None
-                    }
-                    Some(Err(why)) => Some(why),
-                    None => None,
-                };
-                this.doing.say(failure);
+                take_photo(&this.form, &this.doing, told);
                 this.draw();
             });
             let name = NameLine::new("Group name");

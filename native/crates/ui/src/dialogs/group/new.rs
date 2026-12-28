@@ -11,7 +11,7 @@ use snowdrop_domain::ConversationId;
 use snowdrop_domain::groups::normalize_group_title;
 use snowdrop_view::dialog::group::{Doing, GroupForm, People};
 
-use super::form::NameLine;
+use super::form::{NameLine, take_photo};
 use crate::context::Context;
 use crate::controls::{Alert, Variant, button, on_enter, set_busy};
 use crate::dialogs::people::Picker;
@@ -56,15 +56,7 @@ impl NewGroup {
             let with = this.clone();
             let photo = Photo::new(context, "Choose a group photo", move |told| {
                 let Some(this) = with.upgrade() else { return };
-                let failure = match told {
-                    Some(Ok(photo)) => {
-                        this.form.borrow_mut().photo = Some(photo);
-                        None
-                    }
-                    Some(Err(why)) => Some(why),
-                    None => None,
-                };
-                this.doing.say(failure);
+                take_photo(&this.form, &this.doing, told);
             });
             let name = NameLine::new("Group name (required)");
             let error = Alert::new();

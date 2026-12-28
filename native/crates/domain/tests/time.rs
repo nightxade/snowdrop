@@ -16,7 +16,7 @@ use snowdrop_domain::gallery::{
 use snowdrop_domain::group_messages::{GroupOptions, group_messages};
 use snowdrop_domain::time::{
     Clock, DateFormat, calendar_days_between, day_key, format_clock, format_duration,
-    format_remaining, is_same_day, is_sent_time, is_valid_timestamp,
+    format_remaining, is_sent_time, is_valid_timestamp,
 };
 use snowdrop_domain::{ContactId, Message, Seq};
 
@@ -47,7 +47,6 @@ fn clocks_and_days_are_the_same() {
         json!({
             "clock": format_clock(it.ts, clock(it.h24), &zone),
             "day": day_key(it.ts, &zone),
-            "same": is_same_day(it.ts, it.now, &zone),
             "days": calendar_days_between(it.ts, it.now, &zone),
         })
     });

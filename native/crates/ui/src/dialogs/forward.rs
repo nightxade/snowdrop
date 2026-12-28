@@ -15,7 +15,7 @@ use crate::controls::{Area, Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::palette::{About, Item, Line, Nothing, Palette, Picture};
-use crate::parts::{flowing, key_caps, name};
+use crate::parts::{flowing, key_caps, limit_height, name, part_of_window};
 use crate::style::Mark;
 
 /// How high the text to change can get, as a part of the window.
@@ -283,8 +283,7 @@ impl Forward {
             .build();
         frame.body.append(&pick);
         frame.body.append(&edit);
-        #[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
-        above_scroller.set_max_content_height((168.0 * context.scale()).round() as i32);
+        limit_height(&above_scroller, 168.0 * context.scale());
         let footer = Footer::new(&frame);
         Inner {
             context: context.clone(),
@@ -450,12 +449,7 @@ impl Inner {
     }
 
     fn draw_text(&self, view: &ForwardView) {
-        let window = self.frame.root.root().map(|window| window.height());
-        if let Some(window) = window {
-            #[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
-            let tallest = (f64::from(window) * PART).round() as i32;
-            self.field.set_max_content_height(tallest);
-        }
+        limit_height(&self.field, part_of_window(&self.frame.root, PART));
         self.text.set_editable(!view.sending);
         self.field.mark("busy", view.sending);
         let Some(message) = view.messages.first() else {

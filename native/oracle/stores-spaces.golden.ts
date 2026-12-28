@@ -91,12 +91,6 @@ function maker(random: Random): () => Op {
     () => ({ op: 'renameFolder', folder: nth(), name: name() }),
     () => ({ op: 'folderHue', folder: nth(), hue: random.chance(0.3) ? null : hue() }),
     () => ({ op: 'dissolve', folder: nth() }),
-    () => ({
-      op: 'place',
-      entry: { folder: random.chance(0.3), n: nth() },
-      target: { folder: random.chance(0.3), n: nth() },
-      after: random.chance(0.5),
-    }),
     () => ({ op: 'moveCategory', space: nth(), category: nth(), index: random.int(0, 4) }),
     () => ({ op: 'toggleHome', section: random.pick(['conversations', 'direct', 'groups']) }),
   ];
@@ -146,11 +140,9 @@ interface Fields {
   index: number;
   from: number;
   to: number;
-  /** A space to put in a folder, or a rail entry to place beside. */
-  target: number & { folder: boolean; n: number };
+  /** A space to put in a folder. */
+  target: number;
   dragged: number;
-  entry: { folder: boolean; n: number };
-  after: boolean;
   section: HomeSection;
   seeds: Parameters<ReturnType<SpacesStore['getState']>['seedDefaults']>[0];
 }
@@ -220,12 +212,6 @@ function apply(store: SpacesStore, o: Op): string | boolean | null {
     case 'dissolve':
       s.dissolveFolder(folderAt(store, v.folder));
       break;
-    case 'place': {
-      const ref = (r: { folder: boolean; n: number }) =>
-        r.folder ? folderAt(store, r.n) : spaceAt(store, r.n);
-      s.placeRailEntry(ref(v.entry), ref(v.target), v.after ? 'after' : 'before');
-      break;
-    }
     case 'moveCategory':
       s.moveCategory(space(), ownCategory(store, space(), v.category), v.index);
       break;

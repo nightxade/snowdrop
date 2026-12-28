@@ -37,12 +37,6 @@ test('types', () => {
     return s;
   };
   golden('domain', 'local_state', Array.from({ length: 200 }, local), same);
-  golden(
-    'domain',
-    'conversation_view',
-    Array.from({ length: 200 }, () => ({ ...conversation(random), ...local() })),
-    same,
-  );
   golden('domain', 'connection_status', ['connecting', 'online', 'offline', 'error'], same);
   golden('domain', 'group_link_mode', ['off', 'on', 'approval'], same);
 });

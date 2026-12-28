@@ -154,23 +154,6 @@ pub fn sticker_media(base64: &str) -> Result<Media> {
     })
 }
 
-/// The longest edge of the preview kept of a sent picture, for a screen of this pixel density:
-/// sharp, but never huge.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "clamped to the range first"
-)]
-pub fn thumbnail_edge(pixel_ratio: f64) -> u32 {
-    let ratio = if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
-        pixel_ratio
-    } else {
-        1.0
-    };
-    // A photo is shown at up to 400 logical pixels.
-    (400.0 * ratio).ceil().clamp(512.0, 1600.0) as u32
-}
-
 fn refused(message: String) -> Error {
     failure(ErrorKind::User, message)
 }

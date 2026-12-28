@@ -112,7 +112,6 @@ fn answer(input: &Value) -> Value {
             "decoded": decoded.as_ref().map_or_else(|| json!({ "error": true }), |d| json!(d)),
             "sticker": decoded.as_deref().map(media::sniff_sticker_media_type),
             "safe": media::safe_media_type(str_of(input, "type")),
-            "edge": media::thumbnail_edge(input["ratio"].as_f64().unwrap()),
             "concurrency": media::AVATAR_CONCURRENCY,
         });
     }

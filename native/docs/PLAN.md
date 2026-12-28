@@ -59,7 +59,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
 - [x] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications. The program
       itself is `crates/program`; its journeys run it whole, on a session bus of their own, with a stand-in for
       signal-cli, and against the real snowdrop-daemon with a pretend Signal (`native/daemon.sh`).
-      Every journey of the web app has its counterpart (`ported/journeys.txt`). Not tried yet: a real desktop's tray and notifications, a real keyring, a release build.
+      Every journey of the web app has its counterpart (`ported/journeys.txt`), and every unit test file (`ported/units.txt`). Not tried yet: a real desktop's tray and notifications, a real keyring, a release build.
 - [x] **N4 signal-cli adapter**, checked against the same fake daemon conversations. `crates/desktop` joins it to the
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.

@@ -17,7 +17,7 @@ use crate::context::Context;
 use crate::controls::{Tick, heading, search_field};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{line, name, row};
+use crate::parts::{limit_height, line, name, part_of_window, row};
 use crate::wrap::wrapping;
 
 /// The pointer lies still when it has not moved for this long.
@@ -285,14 +285,9 @@ impl Picker {
 
     fn fit(&self) {
         let scale = self.context.scale();
-        let window = self.root.root().map(|window| window.height());
-        let part = window.map_or(f64::INFINITY, |height| f64::from(height) * PART);
-        #[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
-        let px = |height: f64| height.round() as i32;
-        self.list
-            .set_max_content_height(px((TALLEST * scale).min(part)));
-        self.picked
-            .set_max_content_height(px(TALLEST_PICKED * scale));
+        let part = part_of_window(&self.root, PART);
+        limit_height(&self.list, (TALLEST * scale).min(part));
+        limit_height(&self.picked, TALLEST_PICKED * scale);
     }
 }
 

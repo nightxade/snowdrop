@@ -95,7 +95,6 @@ test('clocks and days', { timeout: 120_000 }, async () => {
       answers.set(it, {
         clock: time.formatClock(it.ts, { clock24h: it.h24 }),
         day: time.dayKey(it.ts),
-        same: time.isSameDay(it.ts, it.now),
         days: Number.isNaN(days) ? null : days,
       });
     }

@@ -298,6 +298,18 @@ pub fn muted_note(text: &str) -> gtk::Label {
         .build()
 }
 
+/// How much this part of its window is, in px. Without a window there is no limit.
+pub fn part_of_window(widget: &impl IsA<gtk::Widget>, part: f64) -> f64 {
+    let window = widget.root().map(|window| window.height());
+    window.map_or(f64::INFINITY, |height| f64::from(height) * part)
+}
+
+/// Lets a list get this high, in px, before it scrolls.
+#[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
+pub fn limit_height(list: &gtk::ScrolledWindow, tallest: f64) {
+    list.set_max_content_height(tallest.round() as i32);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

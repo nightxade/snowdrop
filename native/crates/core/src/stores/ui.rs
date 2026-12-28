@@ -150,14 +150,6 @@ pub struct Editing {
     pub session: EditSession,
 }
 
-/// Where the list was scrolled, so that switching back restores the position.
-#[derive(Clone, PartialEq)]
-pub struct ScrollAnchor {
-    pub message: MessageId,
-    pub offset: f64,
-    pub at_bottom: bool,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct Reply {
     pub to: MessageId,
@@ -173,7 +165,6 @@ struct PerChat {
     parked_edit: Option<Editing>,
     /// Edits with typed text that gave way to an edit of another message.
     parked_drafts: BTreeMap<MessageId, Editing>,
-    anchor: Option<ScrollAnchor>,
     /// The read cursor as the chat was opened, for a "new messages" divider that stays put.
     unread_marker: Option<Seq>,
     /// Away from the newest message, so what arrives is not seen.
@@ -241,13 +232,6 @@ pub struct ZoomNotice {
     pub id: u64,
 }
 
-/// A jump to a message asked for from outside the chat column.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Reveal {
-    pub chat: ConversationId,
-    pub message: MessageId,
-}
-
 #[allow(clippy::struct_excessive_bools, reason = "each is on or off by itself")]
 pub struct Ui {
     place: Place,
@@ -260,7 +244,6 @@ pub struct Ui {
     window_focused: bool,
     /// Overlays over the chat besides a full-screen modal.
     covers: u32,
-    reveal: Option<Reveal>,
     toasts: Vec<Toast>,
     archive_open_in: Option<Place>,
     signing_out: bool,
@@ -284,7 +267,6 @@ impl Default for Ui {
             editing: None,
             window_focused: true,
             covers: 0,
-            reveal: None,
             toasts: Vec::new(),
             archive_open_in: None,
             signing_out: false,
@@ -313,12 +295,10 @@ quiet_debug!(
     MessageDialog,
     Modal,
     Editing,
-    ScrollAnchor,
     Reply,
     ToastAction,
     Toast,
     NewToast,
-    Reveal,
     Ui
 );
 
@@ -376,10 +356,6 @@ impl Ui {
         self.editing.as_ref()
     }
 
-    pub fn reveal(&self) -> Option<&Reveal> {
-        self.reveal.as_ref()
-    }
-
     pub fn toasts(&self) -> &[Toast] {
         &self.toasts
     }
@@ -418,10 +394,6 @@ impl Ui {
             .get(chat)
             .into_iter()
             .flat_map(|c| c.parked_drafts.values())
-    }
-
-    pub fn scroll_anchor(&self, chat: &ConversationId) -> Option<&ScrollAnchor> {
-        self.chats.get(chat)?.anchor.as_ref()
     }
 
     pub fn unread_marker(&self, chat: &ConversationId) -> Option<Seq> {
@@ -512,9 +484,6 @@ impl Ui {
         if self.editing.as_ref().is_some_and(|e| e.chat == *chat) {
             self.editing = None;
         }
-        if self.reveal.as_ref().is_some_and(|r| r.chat == *chat) {
-            self.reveal = None;
-        }
     }
 
     pub fn toggle_member_list(&mut self) {
@@ -531,16 +500,6 @@ impl Ui {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-    }
-
-    /// Opens the chat and asks its list to scroll to the message.
-    pub fn request_reveal(&mut self, reveal: Reveal, place: Option<Place>) {
-        self.select_conversation(&reveal.chat, place);
-        self.reveal = Some(reveal);
-    }
-
-    pub fn clear_reveal(&mut self) {
-        self.reveal = None;
     }
 
     /// `source` is kept only if it is the message replied to.
@@ -614,10 +573,6 @@ impl Ui {
         if let Some(editing) = &mut self.editing {
             editing.dismissed_preview = Some(url);
         }
-    }
-
-    pub fn set_scroll_anchor(&mut self, chat: &ConversationId, anchor: Option<ScrollAnchor>) {
-        self.chat_mut(chat).anchor = anchor;
     }
 
     pub fn window_focused(&self) -> bool {

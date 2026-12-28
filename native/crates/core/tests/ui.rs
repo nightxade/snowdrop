@@ -7,7 +7,7 @@ use std::rc::Rc;
 use serde::Deserialize;
 use snowdrop_core::store::Store;
 use snowdrop_core::stores::ui::{
-    ChatCover, Editing, Modal, NewToast, Place, Reveal, ScrollAnchor, ToastAction, ToastKind, Ui,
+    ChatCover, Editing, Modal, NewToast, Place, ToastAction, ToastKind, Ui,
 };
 use snowdrop_domain::conversation::DraftMention;
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId, Seq};
@@ -29,7 +29,6 @@ struct Op {
     text: String,
     label: String,
     url: String,
-    offset: f64,
     n: usize,
     seq: Option<Seq>,
     percent: u32,
@@ -88,14 +87,6 @@ fn apply(ui: &Store<Ui>, covers: &mut Vec<ChatCover>, o: &Op) {
                 _ => Modal::Shortcuts,
             }),
             "closeModal" => ui.close_modal(),
-            "reveal" => {
-                let reveal = Reveal {
-                    chat: chat(),
-                    message: o.msg.clone().expect("a message"),
-                };
-                ui.request_reveal(reveal, there());
-            }
-            "clearReveal" => ui.clear_reveal(),
             "reply" => {
                 let source = o.source.as_ref().map(|id| message(&chat(), id));
                 ui.set_reply(&chat(), o.msg.clone(), source);
@@ -109,14 +100,6 @@ fn apply(ui: &Store<Ui>, covers: &mut Vec<ChatCover>, o: &Op) {
                 label: o.label.clone(),
             }]),
             "preview" => ui.dismiss_edit_preview(o.url.clone()),
-            "anchor" => ui.set_scroll_anchor(
-                &chat(),
-                o.msg.clone().map(|message| ScrollAnchor {
-                    message,
-                    offset: o.offset,
-                    at_bottom: false,
-                }),
-            ),
             "focus" => ui.set_window_focused(o.on),
             "marker" => ui.set_unread_marker(&chat(), o.seq),
             "scrolled" => ui.set_scrolled_up(&chat(), o.on),
@@ -179,7 +162,6 @@ struct ChatSeen {
     reply: Option<MessageId>,
     source: Option<MessageId>,
     parked: Option<Edit>,
-    anchor: Option<(MessageId, f64)>,
     marker: Option<Seq>,
     scrolled: bool,
     viewing: bool,
@@ -193,7 +175,6 @@ struct Seen {
     open: std::collections::BTreeMap<String, ConversationId>,
     members: bool,
     modal: Option<String>,
-    reveal: Option<(ConversationId, MessageId)>,
     editing: Option<Edit>,
     themes: bool,
     signing_out: bool,
@@ -223,7 +204,6 @@ fn seen(ui: &Ui) -> Seen {
                 "shortcuts".to_owned()
             }
         }),
-        reveal: ui.reveal().map(|r| (r.chat.clone(), r.message.clone())),
         editing: ui.editing().map(edit),
         themes: ui.themes_open(),
         signing_out: ui.signing_out(),
@@ -245,7 +225,6 @@ fn seen(ui: &Ui) -> Seen {
                     .and_then(|r| r.source.as_ref())
                     .map(|m| m.id.clone()),
                 parked: ui.parked_edit(c).map(edit),
-                anchor: ui.scroll_anchor(c).map(|a| (a.message.clone(), a.offset)),
                 marker: ui.unread_marker(c),
                 scrolled: ui.scrolled_up(c),
                 viewing: ui.viewing(c),

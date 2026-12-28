@@ -7,9 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use snowdrop_domain::contact::Contact;
-use snowdrop_domain::conversation::{
-    ConnectionStatus, Conversation, ConversationView, GroupLinkMode, LocalState,
-};
+use snowdrop_domain::conversation::{ConnectionStatus, Conversation, GroupLinkMode, LocalState};
 use snowdrop_domain::{Message, Seq};
 
 /// The input is read as `T` and written again.
@@ -27,7 +25,6 @@ fn the_model_round_trips() {
     round_trip::<Conversation>("conversation");
     round_trip::<Message>("message");
     round_trip::<LocalState>("local_state");
-    round_trip::<ConversationView>("conversation_view");
     round_trip::<ConnectionStatus>("connection_status");
     round_trip::<GroupLinkMode>("group_link_mode");
 }

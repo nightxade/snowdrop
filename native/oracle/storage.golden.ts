@@ -3,7 +3,6 @@ import { test } from 'vitest';
 import {
   groupRecoveryCode,
   passphraseFieldProblem,
-  passphraseProblem,
   passphraseStrength,
   unlockReasonCopy,
   tryAgainLabel,
@@ -48,8 +47,6 @@ test('passphrases', () => {
   golden('view', 'passphrases', PASSPHRASES, (value) => ({
     strength: passphraseStrength(value),
     problem: passphraseFieldProblem(value),
-    confirmed: passphraseProblem(value, value),
-    other: passphraseProblem(value, `${value}x`),
   }));
 });
 

@@ -32,14 +32,11 @@ function maker(random: Random): () => Op {
     () => ({ op: 'members', open: random.chance(0.5) ? on() : null }),
     () => ({ op: 'modal', type: random.pick(['settings', 'shortcuts']) }),
     () => ({ op: 'closeModal' }),
-    () => ({ op: 'reveal', chat: chat(), msg: msg(), space: maybePlace() }),
-    () => ({ op: 'clearReveal' }),
     () => ({ op: 'reply', chat: chat(), msg: on() ? msg() : null, source: on() ? msg() : null }),
     () => ({ op: 'stopEdit' }),
     () => ({ op: 'closeKeeping' }),
     () => ({ op: 'mentions', label: random.pick(['@X', '@Y']) }),
     () => ({ op: 'preview', url: 'https://example.org' }),
-    () => ({ op: 'anchor', chat: chat(), msg: on() ? msg() : null, offset: random.int(0, 9) }),
     () => ({ op: 'focus', on: on() }),
     () => ({ op: 'cover' }),
     () => ({ op: 'uncover', n: random.int(0, 3) }),
@@ -71,7 +68,6 @@ function apply(store: UiStore, releases: (() => void)[], o: Op): void {
     text: string;
     label: string;
     url: string;
-    offset: number;
     n: number;
     seq: number | null;
     percent: number;
@@ -97,12 +93,6 @@ function apply(store: UiStore, releases: (() => void)[], o: Op): void {
       break;
     case 'closeModal':
       s.closeModal();
-      break;
-    case 'reveal':
-      s.requestReveal({ conversationId: v.chat, messageId: v.msg }, v.space ?? undefined);
-      break;
-    case 'clearReveal':
-      s.clearRevealRequest();
       break;
     case 'reply':
       s.setReplyTo(
@@ -136,12 +126,6 @@ function apply(store: UiStore, releases: (() => void)[], o: Op): void {
       break;
     case 'preview':
       s.dismissEditPreview(v.url);
-      break;
-    case 'anchor':
-      s.setScrollAnchor(
-        v.chat,
-        v.msg === null ? null : { messageId: v.msg, offset: v.offset, atBottom: false },
-      );
       break;
     case 'focus':
       s.setWindowFocused(v.on);
@@ -205,7 +189,6 @@ function seen(s: UiState) {
     open: s.selectedConversationBySpace,
     members: s.memberListOpen,
     modal: s.modal?.type ?? null,
-    reveal: s.revealRequest ? [s.revealRequest.conversationId, s.revealRequest.messageId] : null,
     editing: s.editing ? edit(s.editing) : null,
     themes: s.themesOpen,
     signingOut: s.signingOut,
@@ -218,7 +201,6 @@ function seen(s: UiState) {
       reply: s.replyTo[c] ?? null,
       source: s.replySource[c]?.id ?? null,
       parked: s.parkedEdits[c] ? edit(s.parkedEdits[c]) : null,
-      anchor: s.scrollAnchors[c] ? [s.scrollAnchors[c].messageId, s.scrollAnchors[c].offset] : null,
       marker: s.unreadMarkers[c] ?? null,
       scrolled: uiSelectors.scrolledUp(c)(s),
       viewing: uiSelectors.viewing(c)(s),

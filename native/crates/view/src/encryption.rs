@@ -27,11 +27,6 @@ pub fn passphrase_problem(passphrase: &str) -> Option<&'static str> {
     }
 }
 
-/// The same, once it was typed again.
-pub fn new_passphrase_problem(passphrase: &str, again: &str) -> Option<&'static str> {
-    passphrase_problem(passphrase).or_else(|| (passphrase != again).then_some(NO_MATCH))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Strength {
     Weak,
