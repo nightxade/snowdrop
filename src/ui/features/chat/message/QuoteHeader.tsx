@@ -53,6 +53,7 @@ export function QuoteHeader({ quote, nameFor, onJump, conversationId, deleted }:
         />
         <span
           className={styles.name}
+          data-quote-name=""
           style={
             { '--name-color': author?.color ?? 'var(--snowdrop-text-strong)' } as CSSProperties
           }

@@ -153,6 +153,8 @@
 
 /* ─── Reply quote: one dim line above the body, no connector or avatar ──── */
 
+/* Those two are not in the page here (`useShowAvatars`): there is nothing to hide. */
+
 :root[data-shell='tui'] [data-snowdrop='message-quote'] {
   position: static;
   height: auto;
@@ -179,18 +181,8 @@
   padding-left: 0;
 }
 
-/* The curved connector (`<span aria-hidden>`) is the quote's first child. */
-:root[data-shell='tui'] [data-snowdrop='message-quote'] > :first-child {
-  display: none;
-}
-
 :root[data-shell='tui'] [data-snowdrop='message-quote'] button {
   line-height: inherit;
-}
-
-/* The avatar dot is the jump button's first child. */
-:root[data-shell='tui'] [data-snowdrop='message-quote'] button > :first-child {
-  display: none;
 }
 
 :root[data-shell='tui'] [data-snowdrop='message-quote']::before {
@@ -204,7 +196,7 @@
   color: var(--snowdrop-text-faint);
 }
 
-:root[data-shell='tui'] [data-snowdrop='message-quote'] button > span:nth-child(2)::after {
+:root[data-shell='tui'] [data-snowdrop='message-quote'] [data-quote-name]::after {
   content: ':';
   color: var(--snowdrop-text-faint);
 }

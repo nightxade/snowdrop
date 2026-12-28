@@ -4,6 +4,7 @@ from pathlib import Path
 
 from common import (
     JUMP_PILL,
+    LAST_MESSAGE,
     DISTANCE,
     SCROLLER,
     COMPOSER,
@@ -13,9 +14,11 @@ from common import (
     click_text,
     colour_of,
     fill,
+    is_current,
     open_conversation,
     open_theme_picker,
     quiet,
+    send,
     settle,
 )
 from harness import journey
@@ -196,6 +199,30 @@ def tui_messages_sit_in_aligned_columns(page):
             && getComputedStyle(b, '::before').content === '"["' && getComputedStyle(b, '::after').content === '"]"');
         })()""",
         'an unread count does not read [n]',
+    )
+
+
+@journey(settings=TUI_SETTINGS)
+def tui_replies_show_what_they_answer(page):
+    """The TUI shell: above a reply stands who and what it answers, in the text column (`└ Name: text`), not the corner alone."""
+    open_conversation(page, 'dm-priya')
+    send(page, 'the words it answers')
+    page.key('Escape')
+    page.wait_for(is_current(0))
+    page.key('r')
+    page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
+    page.type_fast('an answer')
+    page.key('Enter')
+    page.wait_for(f'!!{LAST_MESSAGE}?.querySelector("[data-snowdrop=message-quote]")')
+    quiet(page)
+    page.expect(
+        f"""(() => {{
+          const quote = {LAST_MESSAGE}.querySelector('[data-snowdrop=message-quote]'), text = {LAST_MESSAGE}.querySelector('[data-snowdrop=message-body]');
+          const parts = [...quote.querySelectorAll('button > span')].filter((e) => e.getBoundingClientRect().width > 0);
+          return parts.length === 2 && getComputedStyle(parts[0], '::after').content === '":"' && parts[1].textContent === 'the words it answers'
+            && Math.abs(quote.getBoundingClientRect().left - text.getBoundingClientRect().left) < 2;
+        }})()""",
+        'a reply does not show what it answers',
     )
 
 
