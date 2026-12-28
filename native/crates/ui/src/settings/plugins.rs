@@ -54,6 +54,7 @@ impl Tools {
             .into_iter()
             .chain(tags().into_iter().map(|tag| (Some(tag), tag)));
         let tag = Select::new("Filter by tag", "", &all.collect::<Vec<_>>());
+        field.remove_css_class("small");
         field.set_hexpand(true);
         toolbar.append(&field);
         toolbar.append(&only.root);

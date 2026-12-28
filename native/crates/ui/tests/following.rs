@@ -8,10 +8,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use common::{demo_with, picture, texts};
+use common::{demo, demo_with, picture, texts};
 use serde_json::{Value, json};
 use snowdrop_journey::{App, Colour, Display, Modifiers, WAIT_LIMIT};
 use snowdrop_theme::tokens::Token;
+
+/// What is behind the spaces.
+const RAIL: Colour = Colour(0x0f, 0x11, 0x15);
 
 struct Files(PathBuf);
 
@@ -95,6 +98,22 @@ fn a_theme_that_another_program_writes_is_followed() {
     app.wait_until(".toast .title", |all| {
         texts(all).iter().any(|says| says.contains("Using Dusk"))
     });
+}
+
+#[test]
+fn what_is_picked_stands_out() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    let accent = Colour(0x5f, 0xbf, 0x9f);
+    let home = app.wait_for(".rail-item.accent .tile");
+    let over = |by| (home.x + home.width / 2.0, home.y - by);
+    // The ring is free of the tile.
+    app.wait_for_colour(over(3.5), accent);
+    app.wait_for_colour(over(1.0), RAIL);
+    display.key(',', Modifiers::CTRL).unwrap();
+    let icon = app.wait_for(".settings-item.data-current .icon-18");
+    // Of the palette: the left end of its outline.
+    app.wait_for_colour((icon.x + 1.5, icon.y + icon.height / 2.0), accent);
 }
 
 #[test]

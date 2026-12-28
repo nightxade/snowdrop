@@ -32,6 +32,28 @@ fn selector(web: &str) -> String {
         .to_owned()
 }
 
+/// The web has the first shadow on top, GTK the last.
+#[test]
+fn shadows_lie_on_each_other_as_on_the_web() {
+    assert_eq!(
+        clean(".a { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 0 1px red, 0 0 0 4px blue }"),
+        ".a { box-shadow: 0 0 0 4px blue, inset 0 0 1px red, 0 0 0 2px rgba(0, 0, 0, 0.5); }"
+    );
+    assert_eq!(
+        clean(".a { text-shadow: 0 0 red, 0 0 blue; color: red }"),
+        ".a { text-shadow: 0 0 blue, 0 0 red; color: red; }"
+    );
+    // What is written with a variable is turned round in both places.
+    assert_eq!(
+        clean(":root { --snowdrop-shadow-menu: 0 0 red, 0 0 blue }"),
+        ":root { --snowdrop-shadow-menu: 0 0 blue, 0 0 red; }"
+    );
+    assert_eq!(
+        clean(".a { box-shadow: var(--snowdrop-shadow-menu), 0 0 green }"),
+        ".a { box-shadow: 0 0 green, var(--snowdrop-shadow-menu); }"
+    );
+}
+
 #[test]
 fn rules_for_elements_stay_off_the_title_bar() {
     let out = translate("* { opacity: 0 } button, .a button, headerbar { color: red }");

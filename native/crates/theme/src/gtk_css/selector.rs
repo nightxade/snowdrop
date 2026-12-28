@@ -354,14 +354,15 @@ fn add(alternatives: &mut [Compound], part: &str) {
 const PAGE: &str = ".sd-app";
 const BESIDE_THE_PAGE: [&str; 3] = ["headerbar", "tooltip", "window"];
 
-/// GTK's own node names, for CSS written for this app.
-const GTK_NODES: [&str; 22] = [
+/// GTK's own node names and that of our icons, for CSS written for this app.
+const GTK_NODES: [&str; 23] = [
     "box",
     "button",
     "check",
     "dropdown",
     "entry",
     "headerbar",
+    "icon",
     "image",
     "label",
     "link",

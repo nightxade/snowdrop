@@ -157,8 +157,12 @@ impl Translation {
 
 /// A token's value for GTK. It must stay one value: a brace or a `;` would end its declaration.
 fn token_value(token: Token, value: &str, context: Context) -> Result<String, String> {
-    let written = value::rewrite(&syntax::parse(value), context)?;
-    let colour = token_kind(token) == TokenKind::Color;
+    let (kind, value) = (token_kind(token), syntax::parse(value));
+    let written = match kind {
+        TokenKind::Shadow => value::rewrite_shadows(&value, context)?,
+        _ => value::rewrite(&value, context)?,
+    };
+    let colour = kind == TokenKind::Color;
     if written.is_empty() || (colour && value::is_unknown_colour_name(&written)) {
         return Err("it is not a value GTK knows".to_owned());
     }

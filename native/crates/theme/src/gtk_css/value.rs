@@ -186,6 +186,14 @@ pub(super) fn rewrite(nodes: &[Node], context: Context) -> Result<String, Why> {
     join(nodes, context, false)
 }
 
+/// Shadows as GTK is to read them: it has the last one on top, the web the first. A variable stays
+/// one of them, as its own value is turned round where it is set.
+pub(super) fn rewrite_shadows(nodes: &[Node], context: Context) -> Result<String, Why> {
+    let shadows = nodes.split(|node| node.is(&Token::Comma));
+    let written: Result<Vec<_>, _> = shadows.rev().map(|one| rewrite(one, context)).collect();
+    Ok(written?.join(", "))
+}
+
 /// `math`: inside `calc()` and its like, where brackets group.
 fn join(nodes: &[Node], context: Context, math: bool) -> Result<String, Why> {
     let mut out = String::new();

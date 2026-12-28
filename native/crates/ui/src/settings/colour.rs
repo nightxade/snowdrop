@@ -78,6 +78,7 @@ impl ColourField {
             .placeholder_text("#5fbf9f")
             .max_length(7)
             .width_chars(8)
+            .max_width_chars(8)
             .build();
         name(&hex, "Hex value");
         let custom = gtk::Box::builder().css_classes(["colour-custom"]).build();

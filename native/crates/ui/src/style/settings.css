@@ -82,7 +82,7 @@
   gap: var(--snowdrop-space-4);
 }
 
-.settings-item .icon {
+.settings-item icon {
   color: var(--snowdrop-text-faint);
 }
 
@@ -91,7 +91,7 @@
   color: var(--snowdrop-text-strong);
 }
 
-.settings-item[data-current] .icon {
+.settings-item[data-current] icon {
   color: var(--snowdrop-accent-text);
 }
 
@@ -308,12 +308,12 @@
   font-size: var(--snowdrop-font-size-sm);
 }
 
-.theme-picker .icon {
+.theme-picker icon {
   color: var(--snowdrop-text-muted);
   transition: transform var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
-.theme-picker[data-open] .icon {
+.theme-picker[data-open] icon {
   transform: rotate(180deg);
 }
 
@@ -510,7 +510,7 @@
   font-size: var(--snowdrop-font-size-sm);
 }
 
-.shortcut-question .icon,
+.shortcut-question icon,
 .shortcut-question .keys,
 .shortcut-asks,
 .shortcut-question .button {
@@ -522,9 +522,13 @@
   gap: var(--snowdrop-space-4);
 }
 
+.plugin-tools > * {
+  margin-bottom: var(--snowdrop-space-3);
+}
+
 .plugin-tools > .field,
 .plugin-tools > .segmented {
-  margin: 0 var(--snowdrop-space-3) var(--snowdrop-space-3) 0;
+  margin-right: var(--snowdrop-space-3);
 }
 
 .plugin-tools > .field {
@@ -685,7 +689,7 @@
   gap: var(--snowdrop-space-2);
 }
 
-.css-help-line .icon {
+.css-help-line icon {
   color: var(--snowdrop-text-muted);
 }
 

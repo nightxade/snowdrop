@@ -14,14 +14,14 @@ const SUPPORTED: &str = "animation animation-delay animation-direction animation
     border-left-style border-left-width border-radius border-right border-right-color \
     border-right-style border-right-width border-spacing border-style border-top border-top-color \
     border-top-left-radius border-top-right-radius border-top-style border-top-width border-width \
-    box-shadow caret-color color filter font font-family font-feature-settings font-kerning \
+    caret-color color filter font font-family font-feature-settings font-kerning \
     font-size font-stretch font-style font-variant font-variant-alternates font-variant-caps \
     font-variant-east-asian font-variant-ligatures font-variant-numeric font-variant-position \
     font-variation-settings font-weight letter-spacing margin margin-bottom \
     margin-left margin-right margin-top min-height min-width opacity outline outline-color \
     outline-offset outline-style outline-width padding padding-bottom padding-left padding-right \
     padding-top text-decoration text-decoration-color text-decoration-line text-decoration-style \
-    text-shadow text-transform transform transform-origin transition \
+    text-transform transform transform-origin transition \
     transition-delay transition-duration transition-property transition-timing-function \
     -gtk-dpi -gtk-icon-filter -gtk-icon-palette -gtk-icon-shadow -gtk-icon-size -gtk-icon-style \
     -gtk-icon-transform -gtk-secondary-caret-color";
@@ -32,6 +32,8 @@ pub(super) enum Rewrite {
     Same,
     /// One property under another name.
     Named(String),
+    /// The list the other way round.
+    Shadows,
     /// The whole value to both.
     Both(String, String),
     /// The first word to the first, the second (or the first again) to the second.
@@ -139,6 +141,9 @@ fn why_not(name: &str) -> Why {
 
 /// How `name` (lower-case) is written for GTK, or why it is not.
 pub(super) fn rewrite(name: &str) -> Result<Rewrite, Why> {
+    if matches!(name, "box-shadow" | "text-shadow") {
+        return Ok(Rewrite::Shadows);
+    }
     if SUPPORTED.split_ascii_whitespace().any(|p| p == name) {
         return Ok(Rewrite::Same);
     }

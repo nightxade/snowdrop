@@ -7,6 +7,9 @@ use super::syntax::{self, Node, NodeKind, Token};
 use super::value::{self, Context};
 use super::{Origin, Translation};
 
+/// How the variables for shadows begin.
+const SHADOWS: &str = "snowdrop-shadow-";
+
 /// How deep rules may nest, and how many selectors one nested rule may stand for.
 const MAX_NESTING: usize = 8;
 const MAX_NESTED_SELECTORS: usize = 256;
@@ -216,7 +219,11 @@ impl Walker<'_> {
             );
         }
         if let Some(custom) = name.strip_prefix("--") {
-            let written = value::rewrite(value, self.context)?;
+            let written = if custom.starts_with(SHADOWS) {
+                value::rewrite_shadows(value, self.context)?
+            } else {
+                value::rewrite(value, self.context)?
+            };
             out.push(Declaration {
                 property: format!("--{}", syntax::ident(custom)),
                 value: written,
@@ -235,6 +242,7 @@ impl Walker<'_> {
         };
         match rewrite {
             Rewrite::Same => add(name, whole()?),
+            Rewrite::Shadows => add(name, value::rewrite_shadows(value, context)?),
             Rewrite::Named(property) => add(property, whole()?),
             Rewrite::Both(first, second) => {
                 let value = whole()?;
