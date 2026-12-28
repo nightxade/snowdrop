@@ -137,11 +137,8 @@ fn a_click_puts_the_block_where_it_was() {
     app.wait_until(BLOCK, |blocks| texts(blocks) == ["f"]);
     let block = app.wait_for(BLOCK);
     let field = app.wait_for(TEXT);
-    let first = Node {
-        width: 6.0,
-        ..field
-    };
-    app.click_on(&first, Button::Left).unwrap();
+    let first = (field.x + 3.0, field.y + field.height / 2.0);
+    app.click_at(first, Button::Left).unwrap();
     let blocks = app.wait_until(BLOCK, |blocks| texts(blocks) == ["a"]);
     assert!(blocks[0].x < block.x);
     assert!((blocks[0].y - block.y).abs() < 1.0);
@@ -282,12 +279,9 @@ fn the_block_is_hollow_while_the_keyboard_is_elsewhere() {
     picture(&mut app, "vim-hollow.png");
     // In another place than before, where it would be a double click for one who is this fast.
     let field = app.wait_for(TEXT);
-    let end = Node {
-        x: field.x + field.width - 20.0,
-        width: 10.0,
-        ..field
-    };
-    app.click_on(&end, Button::Left).unwrap();
+    let end = field.x + field.width - 15.0;
+    app.click_at((end, field.y + field.height / 2.0), Button::Left)
+        .unwrap();
     writes(&mut app);
     app.wait_until(BLOCK, |blocks| blocks.iter().any(is_solid));
     display.type_text("i").unwrap();

@@ -172,11 +172,9 @@ fn the_profile_of_an_author_gives_the_focus_back() {
     });
     // Its row, beside the name.
     let name = names.last().unwrap();
-    let place = Node {
-        x: name.x + name.width + 250.0,
-        ..name.clone()
-    };
-    app.click_on(&place, Button::Left).unwrap();
+    let beside = name.x + name.width * 1.5 + 250.0;
+    app.click_at((beside, name.y + name.height / 2.0), Button::Left)
+        .unwrap();
     app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
     enter_message(&mut app);
     let is_on = |names: &[Node]| names.iter().any(|name| name.focused);

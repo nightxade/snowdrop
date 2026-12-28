@@ -288,9 +288,8 @@ fn a_theme_from_a_file_is_tried_and_kept() {
 /// A button by its word, brought into sight.
 fn labelled(app: &mut App<'_>, text: &str) -> Node {
     // On what is in sight of the page, however far it is scrolled.
-    let mut page = app.wait_for(".settings-within");
-    (page.y, page.height) = (600.0, 0.0);
-    app.hover_on(&page).unwrap();
+    let page = app.wait_for(".settings-within");
+    app.hover_at((page.middle().0, 600.0)).unwrap();
     let is_it = |node: &&Node| {
         node.text.as_deref() == Some(text) && node.y > 60.0 && node.y + node.height < 740.0
     };

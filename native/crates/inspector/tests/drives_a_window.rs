@@ -1,5 +1,7 @@
 //! The driver and the inspector together, on a real window.
 
+#![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+
 use std::process::Command;
 
 use snowdrop_journey::{App, Button, Display, Key, Modifiers};
@@ -46,6 +48,47 @@ fn the_pointer_goes_from_one_thing_to_the_other() {
         app.click(&format!(".{name}")).unwrap();
         app.wait_until(".heard", |heard| heard[0].text.as_deref() == Some(name));
     }
+}
+
+/// What was found may not be ready for the pointer yet. A click waits for that, as a person does.
+fn pressed_as_soon_as_it_is_there(name: &str) {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    app.click(".begin").unwrap();
+    app.wait_until(".busy", |all| all.len() == 1);
+    let it = app.wait_for(&format!(".{name}"));
+    app.click_on(&it, Button::Left).unwrap();
+    app.wait_until(".heard", |heard| {
+        let text = heard[0].text.as_deref();
+        assert!([Some("begin"), Some(name)].contains(&text), "{text:?}");
+        text == Some(name)
+    });
+}
+
+#[test]
+fn a_click_waits_for_what_is_busy() {
+    pressed_as_soon_as_it_is_there("busy");
+}
+
+#[test]
+fn a_click_waits_for_what_moves() {
+    pressed_as_soon_as_it_is_there("sliding");
+}
+
+#[test]
+fn a_click_waits_for_what_is_covered() {
+    pressed_as_soon_as_it_is_there("covered");
+}
+
+#[test]
+fn a_click_on_what_is_gone_says_so() {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    app.click(".begin").unwrap();
+    let cover = app.wait_for(".cover");
+    app.wait_until(".cover", <[_]>::is_empty);
+    let error = app.click_on(&cover, Button::Left).unwrap_err();
+    assert!(error.to_string().contains("gone"), "{error}");
 }
 
 #[test]

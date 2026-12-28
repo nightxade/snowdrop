@@ -5,7 +5,7 @@
 mod common;
 
 use common::{
-    COMPOSER, CURRENT, WORDS, demo, enter_message, item, nth, open, picture, tab_to, texts,
+    COMPOSER, CURRENT, PENDING, WORDS, demo, enter_message, item, nth, open, picture, tab_to, texts,
 };
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -239,9 +239,8 @@ fn the_bar_comes_with_the_pointer() {
     display.hold(Modifiers::NONE).unwrap();
     app.hover_on(&bar).unwrap();
     app.wait_until(".sd-hover-bar .danger", <[Node]>::is_empty);
-    app.hover_on(&delete).unwrap();
-    // The menu keeps the bar.
-    app.click_on(&delete, Button::Left).unwrap();
+    // Where that was is the button of the menu again, which keeps the bar.
+    app.click_at(delete.middle(), Button::Left).unwrap();
     app.wait_until(".menu-item", |items| items.len() > 5);
     app.wait_for(BAR);
     picture(&mut app, "more-menu.png");
@@ -294,6 +293,12 @@ fn a_message_that_arrives_leaves_the_focus_on_its_author() {
     app.click(COMPOSER).unwrap();
     display.type_text("see you there").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    // It is drawn anew once it is sent.
+    message(&mut app, "see you there");
+    app.wait_until(PENDING, <[Node]>::is_empty);
+    // It is drawn anew once it is sent.
+    message(&mut app, "see you there");
+    app.wait_until(PENDING, <[Node]>::is_empty);
     let words = message(&mut app, "see you there");
     app.click_on(&words, Button::Left).unwrap();
     app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));

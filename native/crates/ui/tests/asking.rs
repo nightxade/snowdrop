@@ -226,7 +226,7 @@ fn a_quick_hand_does_not_close_the_dialog_it_opened() {
     app.click_on(&words, Button::Right).unwrap();
     let details = item(&mut app, "Message details");
     app.click_on(&details, Button::Left).unwrap();
-    app.click_on(&details, Button::Left).unwrap();
+    app.click_at(details.middle(), Button::Left).unwrap();
     titled(&mut app, "Message details");
     a_while();
     titled(&mut app, "Message details");
@@ -498,7 +498,7 @@ fn a_menu_is_used_with_the_button_held_down() {
     app.hover_on(&details).unwrap();
     display.release(Button::Right).unwrap();
     titled(&mut app, "Message details");
-    app.click_on(&details, Button::Left).unwrap();
+    app.click_at(details.middle(), Button::Left).unwrap();
     a_while();
     titled(&mut app, "Message details");
     // Later a click beside it is meant.

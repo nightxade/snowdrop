@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{WORDS, demo, demo_with, ends_with, open, picture, texts};
+use common::{WORDS, demo, demo_with, ends_with, open, open_unread, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
@@ -88,7 +88,7 @@ fn the_messages_keep_one_scale_from_top_to_bottom() {
     app.happens(&json!({
         "what": "message", "chat": "dm-ines", "text": "while you were away", "count": 3,
     }));
-    open(&mut app, "Ines Okafor");
+    open_unread(&mut app, "Ines Okafor");
     let fresh = app.wait_for(".sd-new-divider");
     picture(&mut app, "scale.png");
     let rows = app.find(".message-row").unwrap();

@@ -92,11 +92,17 @@ pub fn send(app: &mut App<'_>, text: &str) {
     app.wait_until(".message-row.data-pending", <[Node]>::is_empty);
 }
 
+/// Waits until the open chat is on screen and its messages are read, as those of all others are.
+#[track_caller]
+pub fn is_read(app: &mut App<'_>) {
+    app.wait_until(".sd-conversation-row.data-unread", <[Node]>::is_empty);
+}
+
 /// Goes from the composer to the message that is `back` before the last one.
 #[track_caller]
 pub fn go_to(app: &mut App<'_>, back: usize) {
     app.click(COMPOSER).unwrap();
-    app.wait_until(".sd-conversation-row.data-unread", <[Node]>::is_empty);
+    is_read(app);
     key(app, Key::ESCAPE);
     for step in 0..=back {
         app.wait_until(".message-row", |rows| {
@@ -115,6 +121,14 @@ pub fn choose(app: &mut App<'_>, label: &str) {
     let labels = app.wait_until(".menu-item .text", |all| texts(all).contains(&label));
     let item = labels.iter().find(|one| one.text.as_deref() == Some(label));
     app.click_on(item.unwrap(), Button::Left).unwrap();
+}
+
+/// Waits until a photo was read, where there was none. Until then there is no saving.
+#[track_caller]
+pub fn photo_is_picked(app: &mut App<'_>) {
+    app.wait_until(".photo-actions .", |all| {
+        texts(all).contains(&"Change photo")
+    });
 }
 
 /// Presses the button of the open dialog that says so.

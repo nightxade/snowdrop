@@ -12,9 +12,10 @@ use serde_json::{Value, json};
 
 use crate::display::{Button, Display, wait_for};
 
-const START_LIMIT: Duration = Duration::from_secs(15);
-/// How long something may take to appear before a journey fails.
-pub const WAIT_LIMIT: Duration = Duration::from_secs(5);
+const START_LIMIT: Duration = Duration::from_secs(30);
+/// How long something may take to appear before a journey fails. Far longer than it takes: checking
+/// a passphrase alone needs 8 s where 36 journeys do so at once, and only a failure waits this long.
+pub const WAIT_LIMIT: Duration = Duration::from_secs(20);
 /// How long a program may take to store what it has and end.
 const ENDING_LIMIT: Duration = Duration::from_secs(15);
 /// A colour may be this far off for each of its parts, by rounding.
@@ -32,6 +33,8 @@ const SOCKET_VARIABLE: &str = "SNOWDROP_INSPECT";
 /// A widget as it is now.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Node {
+    /// Of the widget, for as long as it is there.
+    pub id: u64,
     pub kind: String,
     pub classes: Vec<String>,
     /// What it says, for a label or a text field.
@@ -42,6 +45,20 @@ pub struct Node {
     pub height: f64,
     pub focused: bool,
     pub enabled: bool,
+}
+
+impl Node {
+    pub fn middle(&self) -> (f64, f64) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
+/// Whether the pointer can reach a widget.
+#[derive(Debug, Deserialize)]
+struct Target {
+    node: Node,
+    busy: bool,
+    obstacle: Option<String>,
 }
 
 /// Red, green and blue.
@@ -214,51 +231,91 @@ impl<'a> App<'a> {
 
     /// Clicks the middle of the one widget that matches.
     pub fn click(&mut self, selector: &str) -> io::Result<()> {
-        let (x, y) = self.middle_of(selector)?;
-        self.display.click(x, y, Button::Left)
+        let node = self.wait_for(selector);
+        self.click_on(&node, Button::Left)
     }
 
-    /// Clicks the middle of `node` with `button`.
+    /// Clicks the middle of `node` with `button`, once it can be pressed: it stands still, is not
+    /// covered, switched off or busy.
     pub fn click_on(&mut self, node: &Node, button: Button) -> io::Result<()> {
-        let (x, y) = self.middle(node)?;
+        let (x, y) = self.ready(node, true)?;
         self.display.click(x, y, button)
     }
 
-    /// Moves the pointer over `node`.
+    /// Clicks a place in the window, with places as [`Node`] has them, whatever is there.
+    pub fn click_at(&mut self, place: (f64, f64), button: Button) -> io::Result<()> {
+        let (x, y) = self.on_display(place)?;
+        self.display.click(x, y, button)
+    }
+
+    /// Moves the pointer to a place in the window, whatever is there.
+    pub fn hover_at(&mut self, place: (f64, f64)) -> io::Result<()> {
+        let (x, y) = self.on_display(place)?;
+        self.display.move_pointer(x, y)
+    }
+
+    /// Moves the pointer over `node`, once it stands still and is not covered.
     pub fn hover_on(&mut self, node: &Node) -> io::Result<()> {
-        let (x, y) = self.middle(node)?;
+        let (x, y) = self.ready(node, false)?;
         self.display.move_pointer(x, y)
     }
 
     /// Moves the pointer over the one widget that matches.
     pub fn hover(&mut self, selector: &str) -> io::Result<()> {
-        let (x, y) = self.middle_of(selector)?;
-        self.display.move_pointer(x, y)
+        let node = self.wait_for(selector);
+        self.hover_on(&node)
     }
 
-    /// Once it stands still, as a person would wait for it to.
-    fn middle_of(&mut self, selector: &str) -> io::Result<(i32, i32)> {
-        let mut last = None;
-        let node = wait_for(WAIT_LIMIT, || {
-            let now = self.wait_for(selector);
-            let before = last.replace(now.clone());
-            sleep(FRAME);
-            before.filter(|before| *before == now)
+    /// Where to point at `node`, once the pointer can reach it. What is `pressed` must also be on.
+    fn ready(&mut self, node: &Node, pressed: bool) -> io::Result<(i32, i32)> {
+        let mut before = None;
+        let mut why = "does not stand still".to_owned();
+        let found = wait_for(WAIT_LIMIT, || {
+            let now = match self.ask(&json!({ "target": node.id })) {
+                Ok(Value::Null) => return Some(Err(io::Error::other("it is gone"))),
+                Ok(answer) => serde_json::from_value::<Target>(answer).map_err(io::Error::other),
+                Err(error) => Err(error),
+            };
+            let Target {
+                node,
+                busy,
+                obstacle,
+            } = match now {
+                Ok(target) => target,
+                Err(error) => return Some(Err(error)),
+            };
+            let place = (node.x, node.y, node.width, node.height);
+            let stands_still = before.replace(place) == Some(place);
+            let obstacle = match obstacle {
+                None if pressed && !node.enabled => Some("is switched off".to_owned()),
+                None if pressed && busy => Some("is busy".to_owned()),
+                None if !stands_still => Some("does not stand still".to_owned()),
+                other => other,
+            };
+            if let Some(obstacle) = obstacle {
+                why = obstacle;
+                sleep(FRAME);
+                return None;
+            }
+            Some(self.on_display(node.middle()))
         });
-        let node =
-            node.ok_or_else(|| io::Error::other(format!("{selector} never stands still")))?;
-        self.middle(&node)
+        found
+            .unwrap_or_else(|| Err(io::Error::other(why)))
+            .map_err(|error| {
+                let what = node.text.as_deref().unwrap_or(&node.kind);
+                io::Error::other(format!(
+                    "can't point at {what:?} {:?}: {error}",
+                    node.classes
+                ))
+            })
     }
 
-    fn middle(&self, node: &Node) -> io::Result<(i32, i32)> {
+    /// Where a place in the window is on the display.
+    fn on_display(&self, (x, y): (f64, f64)) -> io::Result<(i32, i32)> {
         let window = self.display.main_window()?.unwrap_or_default();
         #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
-        let at =
-            |start: i16, offset: f64, size: f64| (f64::from(start) + offset + size / 2.0) as i32;
-        Ok((
-            at(window.x, node.x, node.width),
-            at(window.y, node.y, node.height),
-        ))
+        let at = |start: i16, offset: f64| (f64::from(start) + offset) as i32;
+        Ok((at(window.x, x), at(window.y, y)))
     }
 
     fn ask(&mut self, question: &Value) -> io::Result<Value> {

@@ -177,7 +177,7 @@ fn links_open_but_not_a_strangers() {
     tab(&mut app, 2);
     let links = app.wait_until(".gallery-url", |all| all.len() == 2);
     assert!(app.find(".gallery-thumb").unwrap().is_empty());
-    app.click_on(&links[1], Button::Left).unwrap();
+    app.click_at(links[1].middle(), Button::Left).unwrap();
     app.display.move_pointer(5, 5).unwrap();
     assert_eq!(app.find(".toast").unwrap().len(), 1);
 }

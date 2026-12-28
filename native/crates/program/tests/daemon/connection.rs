@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use snowdrop_journey::Node;
 
-use crate::steps::{open_chat, row_of, shows};
+use crate::steps::{is_read, open_chat, row_of, shows};
 use crate::world::World;
 
 const BANNER: &str = ".sd-connection-banner";
@@ -37,6 +37,8 @@ fn a_message_in_another_chat_is_announced_and_one_in_the_chat_we_look_at_is_not(
     let mut app = world.open();
     ada.says("hello");
     open_chat(&mut app, &ada);
+    // Until then what comes in is not seen, and announced.
+    is_read(&mut app);
     ada.says("seen as it came");
     shows(&mut app, "seen as it came");
     bo.says("in the other chat");

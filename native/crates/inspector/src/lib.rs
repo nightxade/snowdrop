@@ -4,6 +4,7 @@
 //! when `SNOWDROP_INSPECT` names a socket.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -17,14 +18,43 @@ use gtk::prelude::*;
 use gtk::{gdk, glib, graphene};
 use serde_json::{Value, json};
 
-/// Longer than any frame takes.
-const FRAME: Duration = Duration::from_millis(200);
+/// Longer than any frame takes, also on a computer that is busy with other tests.
+const FRAME: Duration = Duration::from_secs(3);
 
 /// What the program itself does when a journey asks for it, with why it can't.
 type Does = Rc<dyn Fn(Value) -> LocalBoxFuture<'static, Result<Value, String>>>;
 
 thread_local! {
     static DOES: RefCell<Option<Does>> = const { RefCell::new(None) };
+    static KNOWN: RefCell<Known> = RefCell::default();
+}
+
+/// The widgets a journey was told of, so that it can ask about the same one again. It must not keep
+/// them.
+#[derive(Default)]
+struct Known {
+    last: u64,
+    /// By where they are in memory, which another one may take over.
+    ids: HashMap<usize, (u64, glib::WeakRef<gtk::Widget>)>,
+}
+
+impl Known {
+    fn id_of(&mut self, widget: &gtk::Widget) -> u64 {
+        let place = widget.as_ptr() as usize;
+        if let Some((id, known)) = self.ids.get(&place)
+            && known.upgrade().is_some()
+        {
+            return *id;
+        }
+        self.last += 1;
+        self.ids.insert(place, (self.last, widget.downgrade()));
+        self.last
+    }
+
+    fn widget(&self, id: u64) -> Option<gtk::Widget> {
+        let mut known = self.ids.values();
+        known.find(|(its, _)| *its == id)?.1.upgrade()
+    }
 }
 
 /// Has `does` answer to what a journey asks to have happen. For the main thread.
@@ -131,6 +161,9 @@ async fn answer(question: &Value) -> Value {
             Err(error) => json!({ "error": error }),
         };
     }
+    if let Some(id) = question["target"].as_u64() {
+        return json!({ "ok": target(id) });
+    }
     if let Some([x, y]) = question["colour"].as_array().map(Vec::as_slice) {
         let place = (x.as_f64().unwrap_or(-1.0), y.as_f64().unwrap_or(-1.0));
         return match colour(place) {
@@ -175,9 +208,46 @@ fn collect(widget: &gtk::Widget, wanted: &[Vec<&str>], found: &mut Vec<Value>) {
     }
 }
 
+/// The widget as it is now, and what keeps the pointer from it. `null` if it is not on screen.
+fn target(id: u64) -> Value {
+    let widget = KNOWN.with_borrow(|known| known.widget(id));
+    let Some(widget) = widget.filter(WidgetExt::is_mapped) else {
+        return Value::Null;
+    };
+    let around = std::iter::successors(Some(widget.clone()), WidgetExt::parent);
+    let is_busy = around.into_iter().any(|one| one.has_css_class("data-busy"));
+    let obstacle = if widget.width() == 0 || widget.height() == 0 {
+        Some("has no size")
+    } else if is_covered(&widget) {
+        Some("is under something else")
+    } else {
+        None
+    };
+    json!({ "node": describe(&widget), "busy": is_busy, "obstacle": obstacle })
+}
+
+/// Whether the pointer meets something else in the middle of it.
+fn is_covered(widget: &gtk::Widget) -> bool {
+    #[allow(clippy::cast_precision_loss, reason = "a size on a screen")]
+    let middle = graphene::Point::new(widget.width() as f32 / 2.0, widget.height() as f32 / 2.0);
+    let meets = widget.native().and_then(|native| {
+        let at = widget.compute_point(&native, &middle)?;
+        native.pick(at.x().into(), at.y().into(), gtk::PickFlags::DEFAULT)
+    });
+    // What lets the pointer through leaves it to what it is in.
+    let mut takes = widget.clone();
+    let around = std::iter::successors(Some(widget.clone()), WidgetExt::parent);
+    for one in around.filter(|one| !one.can_target()) {
+        takes = one.parent().unwrap_or(one);
+    }
+    // A button has its label on top.
+    !meets.is_some_and(|it| it == takes || it.is_ancestor(&takes) || takes.is_ancestor(&it))
+}
+
 fn describe(widget: &gtk::Widget) -> Value {
     let (x, y) = place(widget);
     json!({
+        "id": KNOWN.with_borrow_mut(|known| known.id_of(widget)),
         "kind": widget.type_().name(),
         "classes": widget.css_classes().iter().map(ToString::to_string).collect::<Vec<_>>(),
         "text": text(widget),

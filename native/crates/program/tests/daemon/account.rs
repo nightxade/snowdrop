@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use snowdrop_journey::{App, Button, Key, Modifiers, Node};
 
 use crate::common::{ROW, key, press, texts, titled};
-use crate::steps::{open_chat, open_titled, row_of, select_all, shows, write};
+use crate::steps::{open_chat, open_titled, photo_is_picked, row_of, select_all, shows, write};
 use crate::world::{Contact, Phone, World};
 
 /// Opens a page of the settings over the chat with `ada`.
@@ -74,6 +74,7 @@ fn choosing_a_profile_photo_writes_an_avatar_and_shows_it() {
     // Without a first name there is no saving, and ours comes some time after the page.
     fill(&mut app, 0, "Old");
     app.click(".photo-actions .button").unwrap();
+    photo_is_picked(&mut app);
     save(&mut app);
     let (count, last) = profile(&world);
     assert!(count > before && !last["avatar"].is_null(), "{last}");

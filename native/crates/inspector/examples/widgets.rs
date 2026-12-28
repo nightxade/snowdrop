@@ -1,5 +1,7 @@
 //! A small window to try the driver and the inspector on.
 
+use std::time::Duration;
+
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -63,6 +65,7 @@ fn main() -> glib::ExitCode {
         }
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        content.append(&traps(&heard));
         content.append(&pair);
         content.append(&field);
         content.append(&menu);
@@ -77,4 +80,66 @@ fn main() -> glib::ExitCode {
             .present();
     });
     app.run()
+}
+
+/// How long the buttons of [`traps`] can't be pressed.
+const NOT_YET: Duration = Duration::from_millis(400);
+
+/// `.begin` shows buttons that can't be pressed yet: one is busy, one still slides about,
+/// and one is under another.
+fn traps(heard: &gtk::Label) -> gtk::Fixed {
+    let place = gtk::Fixed::new();
+    let button = |name: &'static str, x: f64| {
+        let button = gtk::Button::builder()
+            .label(name)
+            .css_classes([name])
+            .build();
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            heard,
+            move |button| {
+                let early = ["data-busy", "moves"].map(|class| button.has_css_class(class));
+                heard.set_text(if early.contains(&true) {
+                    "too early"
+                } else {
+                    name
+                });
+            }
+        ));
+        place.put(&button, x, 0.0);
+        button
+    };
+    let begin = button("begin", 0.0);
+    let (busy, sliding) = (button("busy", 100.0), button("sliding", 200.0));
+    let (_covered, cover) = (button("covered", 480.0), button("cover", 480.0));
+    let late = [busy.clone(), sliding.clone(), cover.clone()];
+    for button in &late {
+        button.set_visible(false);
+    }
+    begin.connect_clicked(glib::clone!(
+        #[weak]
+        place,
+        move |_| {
+            for button in &late {
+                button.set_visible(true);
+            }
+            busy.add_css_class("data-busy");
+            sliding.add_css_class("moves");
+            let since = std::time::Instant::now();
+            let (busy, sliding, cover) = (busy.clone(), sliding.clone(), cover.clone());
+            place.add_tick_callback(move |place, _| {
+                let part = since.elapsed().as_secs_f64() / NOT_YET.as_secs_f64();
+                let swing = (part.min(1.0) * 16.0).sin().abs();
+                place.move_(&sliding, 200.0 + 200.0 * swing, 0.0);
+                if part < 1.0 {
+                    return glib::ControlFlow::Continue;
+                }
+                busy.remove_css_class("data-busy");
+                sliding.remove_css_class("moves");
+                cover.set_visible(false);
+                glib::ControlFlow::Break
+            });
+        }
+    ));
+    place
 }

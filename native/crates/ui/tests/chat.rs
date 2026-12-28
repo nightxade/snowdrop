@@ -186,6 +186,10 @@ fn older_messages_come_while_the_reader_goes_up() {
             break;
         }
     }
+    // It is made before it is in sight.
+    app.scroll_until(-2, ".code-block", |all| {
+        all.first().is_some_and(|block| block.y > 100.0)
+    });
     let block = app.wait_for(".code-block");
     assert!(block.height > 60.0, "{block:?}");
     app.click_on(&block, Button::Left).unwrap();
@@ -337,20 +341,19 @@ fn one_message_at_a_time_stands_out() {
         body(&mut app, &format!("to {text}"));
     }
     app.wait_until(".message-row.data-pending", <[Node]>::is_empty);
-    let quotes = app.find(".quote-button").unwrap();
-    let [first, second] = &quotes[quotes.len() - 2..] else {
-        panic!("two answers were sent");
-    };
     let stands_out = |app: &mut App<'_>, words: &Node| {
         app.wait_until(".data-flash", |rows| {
             rows.len() == 1 && (rows[0].y..rows[0].y + rows[0].height).contains(&words.y)
         });
     };
     let (alpha, bravo) = (body(&mut app, "alpha"), body(&mut app, "bravo"));
-    app.click_on(second, Button::Left).unwrap();
-    stands_out(&mut app, &bravo);
-    app.click_on(first, Button::Left).unwrap();
-    stands_out(&mut app, &alpha);
+    for (from_end, answered) in [(1, bravo), (2, alpha)] {
+        // The jump may have made them anew.
+        let quotes = app.find(".quote-button").unwrap();
+        let quote = &quotes[quotes.len() - from_end];
+        app.click_on(quote, Button::Left).unwrap();
+        stands_out(&mut app, &answered);
+    }
 }
 
 #[test]

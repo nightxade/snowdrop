@@ -107,7 +107,7 @@ fn a_click_beside_the_picture_closes_but_not_the_second_of_a_double_click() {
     let mut app = pictures(&display);
     let tiles = app.find(TILE).unwrap();
     app.click_on(&tiles[4], Button::Left).unwrap();
-    app.click_on(&tiles[4], Button::Left).unwrap();
+    app.click_at(tiles[4].middle(), Button::Left).unwrap();
     // A wide one is made to fit.
     let shown = app.wait_for(PICTURE);
     says(&mut app, "Lucía Fenwick");

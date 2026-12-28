@@ -108,6 +108,15 @@ pub fn open(app: &mut App<'_>, title: &str) {
     app.wait_until(".message-row", |rows| !rows.is_empty());
 }
 
+/// Opens a chat that messages are just coming to. It goes up in the list with them, away from under
+/// the pointer.
+pub fn open_unread(app: &mut App<'_>, title: &str) {
+    app.wait_until(".sd-conversation-row.data-unread .title", |all| {
+        texts(all).contains(&title)
+    });
+    open(app, title);
+}
+
 /// Hides the members of the open group, so that its messages have the whole width.
 pub fn without_members(app: &mut App<'_>) {
     app.click(".sd-member-toggle").unwrap();

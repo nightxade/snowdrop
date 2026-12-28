@@ -275,8 +275,10 @@ fn a_dialog_stays_until_what_it_asked_is_done() {
     app.click(".button.danger").unwrap();
     app.wait_until(".button.data-busy", |buttons| buttons.len() == 2);
     // Neither key nor click takes it away now.
-    app.click(".modal-close").unwrap();
-    app.click(".button.ghost").unwrap();
+    for selector in [".modal-close", ".button.ghost"] {
+        let button = app.wait_for(selector);
+        app.click_at(button.middle(), Button::Left).unwrap();
+    }
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     display.click(30, 760, Button::Left).unwrap();
     app.wait_until(".button.data-busy", |buttons| buttons.len() == 2);

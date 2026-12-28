@@ -7,7 +7,7 @@ mod common;
 
 use common::{
     COMPOSER, PENDING, WORDS, demo, demo_with, ends_with, fill, first_space, key, newest_is_seen,
-    open, texts,
+    open, open_unread, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
@@ -174,7 +174,7 @@ fn an_answer_from_where_the_new_messages_begin_is_seen() {
             "what": "message", "chat": "dm-ines", "text": "while away", "count": count
         }));
         slow(&mut app, ms);
-        open(&mut app, "Ines Okafor");
+        open_unread(&mut app, "Ines Okafor");
         app.wait_for(".sd-new-divider");
         let text = format!("answering {count}");
         type_and_enter(&mut app, &text);

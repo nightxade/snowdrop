@@ -325,11 +325,8 @@ fn a_picture_or_what_was_quoted_is_opened_by_a_letter() {
         let around = |row: &Node| row.y <= photo.y && row.y + row.height >= photo.y;
         rows.into_iter().find(around).unwrap()
     };
-    let beside = Node {
-        width: 8.0,
-        ..row.clone()
-    };
-    app.click_on(&beside, Button::Left).unwrap();
+    let beside = (row.x + 4.0, row.y + row.height / 2.0);
+    app.click_at(beside, Button::Left).unwrap();
     wait_focused(&mut app, |now, _| (now.y - row.y).abs() < 30.0);
     types(&display, "o");
     app.wait_until(".viewer", |all| all.len() == 1);

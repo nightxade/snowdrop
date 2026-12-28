@@ -6,7 +6,8 @@ use snowdrop_journey::{App, Button, Key, Modifiers, Node};
 
 use crate::common::{key, press, texts};
 use crate::steps::{
-    COMPOSER, answer, choose, closed, digits, open_titled, row, row_of, select_all, shows, tells,
+    COMPOSER, answer, choose, closed, digits, open_titled, photo_is_picked, row, row_of,
+    select_all, shows, tells,
 };
 use crate::world::{Contact, World, until};
 
@@ -210,6 +211,7 @@ fn a_photo_chosen_for_a_group_we_made_is_set_on_the_group() {
     about(&mut app, "Edit group");
     app.wait_until(FIELD, has_focus);
     app.click(".group-photo .button").unwrap();
+    photo_is_picked(&mut app);
     answer(&mut app, "Save");
     closed(&mut app);
     ours.is_there("have a photo", |group| group["avatar"] == true);
