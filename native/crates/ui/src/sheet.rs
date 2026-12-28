@@ -53,7 +53,7 @@ impl Sheet {
             root,
             context: context.clone(),
             slide,
-            behind: Rc::new(Behind::new(context, behind)),
+            behind: Rc::new(Behind::new(&context.around(), behind)),
         };
         sheet.listen(Rc::new(closes));
         sheet

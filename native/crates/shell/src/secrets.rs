@@ -350,6 +350,11 @@ impl<S: SecretStore> KeyringSlot<S> {
         Self { store }
     }
 
+    /// Whether a keyring answers at all. It may have to ask the user first.
+    pub fn status(&self) -> KeyringStatus {
+        status(&self.store)
+    }
+
     /// The stored key for `entry`, or `None` if that account is empty.
     pub fn get(&self, entry: &str) -> Result<Option<Key32>, Error> {
         match self.store.get(&account_name(entry))? {

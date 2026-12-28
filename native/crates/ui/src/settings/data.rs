@@ -196,7 +196,8 @@ fn export_row(context: &Context, page: &mut Content) -> (Row, gtk::Button) {
         let dialog = ExportHistory::new(&with, can_encrypt, move |passphrase| {
             let to = context.clone();
             let save: SaveFile = Rc::new(move |name, media| {
-                Box::pin(downloads::write(&to, Some(name), media)) as LocalBoxFuture<'_, _>
+                Box::pin(downloads::write(&to.downloads, Some(name), media))
+                    as LocalBoxFuture<'_, _>
             });
             let (numbers, doing) = (&context.numbers, context.exporting.clone());
             export(&context.app, numbers, save, passphrase, doing);

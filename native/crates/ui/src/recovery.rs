@@ -6,21 +6,24 @@ use std::rc::Rc;
 use futures_util::future::LocalBoxFuture;
 use gtk::accessible::Property;
 use gtk::prelude::*;
+use snowdrop_core::Runtime;
 use snowdrop_core::backend::Media;
 use snowdrop_core::storage::Secret;
 use snowdrop_view::encryption::{is_last_group, recovery_groups};
 
-use crate::context::Context;
 use crate::controls::{Alert, Line, Variant, button, on_enter, set_busy, with_icon};
-use crate::downloads::keep;
 use crate::icon::Shape;
 use crate::parts::muted_note;
 use crate::passphrase::labelled;
 
-type Confirm = Box<dyn Fn() -> LocalBoxFuture<'static, Result<(), String>>>;
+type Done = LocalBoxFuture<'static, Result<(), String>>;
+type Confirm = Box<dyn Fn() -> Done>;
+/// Saves a file the user asked for, by its name.
+type Keep = Rc<dyn Fn(String, Media) -> Done>;
 
 pub struct RecoveryKey {
-    context: Context,
+    runtime: Runtime,
+    keep: Keep,
     pub root: gtk::Box,
     key: Secret,
     typed: Line,
@@ -60,9 +63,10 @@ fn shown(key: &str) -> gtk::Label {
 impl RecoveryKey {
     /// `confirm` writes the key, and says why if it can't. It closes what this is in.
     pub fn new(
-        context: &Context,
+        runtime: Runtime,
         key: &Secret,
-        confirm: impl Fn() -> LocalBoxFuture<'static, Result<(), String>> + 'static,
+        keep: impl Fn(String, Media) -> Done + 'static,
+        confirm: impl Fn() -> Done + 'static,
     ) -> Rc<Self> {
         let key = Secret::new(recovery_groups(key.reveal()).join("-"));
         let root = gtk::Box::builder()
@@ -110,7 +114,8 @@ impl RecoveryKey {
         root.append(&way_out);
 
         let this = Rc::new(Self {
-            context: context.clone(),
+            runtime,
+            keep: Rc::new(keep),
             root,
             key,
             typed,
@@ -142,7 +147,15 @@ impl RecoveryKey {
                 bytes: format!("{}\n", this.key.reveal()).into_bytes().into(),
             };
             let name = "snowdrop-recovery-key.txt".to_owned();
-            keep(&this.context, Some(name), media);
+            let kept = (this.keep)(name, media);
+            let with = Rc::downgrade(&this);
+            let keeping = async move {
+                let kept = kept.await;
+                if let Some(this) = with.upgrade() {
+                    this.error.say(kept.err().as_deref());
+                }
+            };
+            this.runtime.spawn(keeping).detach();
         });
         let with = Rc::downgrade(self);
         self.typed.on_change(move |_| {
@@ -193,6 +206,6 @@ impl RecoveryKey {
                 this.way_out.set_visible(true);
             }
         };
-        self.context.app.app().runtime.spawn(work).detach();
+        self.runtime.spawn(work).detach();
     }
 }

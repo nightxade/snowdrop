@@ -14,6 +14,9 @@
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
 //! With `encrypted` there is storage to look after, as on a desktop, and with `stubborn` some of it
 //! can't be deleted.
+//! With `new`, `new-no-keyring`, `locked`, `lost` or `second` the storage has to be opened first: it is
+//! not set up, there is no keyring, a key and a passphrase open it, the keyring lost the key, or
+//! another Snowdrop has it. The passphrase is "open sesame".
 //! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
@@ -37,19 +40,21 @@ use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::services::send::OutgoingDraft;
+use snowdrop_core::storage::{LockedBy, Methods, Secret, StorageState, StorageStatus, Unusable};
 use snowdrop_core::stores::conversations::compute_unread;
 use snowdrop_core::stores::custom_emoji::CustomEmoji;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
-use snowdrop_core::{Runtime, data_url};
+use snowdrop_core::{Runtime, Store, data_url};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
 use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
-use snowdrop_ui::{Options, Sound, Wanted, Window, runtime};
+use snowdrop_ui::{GateOptions, GateWindow, Options, Sound, Wanted, Window, runtime};
+use snowdrop_view::gate::Gate;
 
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
@@ -747,11 +752,50 @@ fn connections() -> Rc<[Box<dyn Connection>]> {
     }
 }
 
+/// One that the app can't read yet.
+fn closed_storage() -> Option<FakeStorage> {
+    let passphrase_and_key = Methods {
+        keyring: true,
+        recovery: true,
+        passphrase: true,
+    };
+    let (state, methods) = if is_asked_for("new") || is_asked_for("new-no-keyring") {
+        (StorageState::NeedsSetup, Methods::default())
+    } else if is_asked_for("locked") {
+        let state = StorageState::Locked(LockedBy::KeyringLocked);
+        (state, passphrase_and_key)
+    } else if is_asked_for("lost") {
+        let state = StorageState::Locked(LockedBy::KeyringSecretMissing);
+        (state, Methods::default())
+    } else if is_asked_for("second") {
+        let state = StorageState::Unavailable(Unusable::AlreadyRunning);
+        (state, Methods::default())
+    } else {
+        return None;
+    };
+    let storage = FakeStorage::default();
+    storage.status.set(StorageStatus {
+        state,
+        methods,
+        ..StorageStatus::default()
+    });
+    storage.passphrase.replace(Some(Secret::new("open sesame")));
+    storage.keyring.always(Ok(!is_asked_for("new-no-keyring")));
+    if is_asked_for("stubborn") {
+        let stays = "~/.config/snowdrop-native: permission denied";
+        storage.stays.replace(vec![stays.to_owned()]);
+    }
+    Some(storage)
+}
+
 /// What is there of the app at a time, and what stays when it starts over.
 #[derive(Default)]
 struct Shown {
     records: Rc<MemoryRecords>,
     config: Rc<MemoryConfig>,
+    /// What has to be opened first, and the window for it.
+    gate: RefCell<Option<GateWindow>>,
+    storage: RefCell<Option<Rc<FakeStorage>>>,
     now: RefCell<Option<(Rc<Snowdrop>, Window)>>,
 }
 
@@ -766,14 +810,21 @@ impl Shown {
             Rc::new(Silent),
         );
         let app = Snowdrop::new(Parts {
-            storage: is_asked_for("encrypted").then(|| {
-                let storage = FakeStorage::default();
-                if is_asked_for("stubborn") {
-                    let stays = "~/.config/snowdrop-native: permission denied";
-                    storage.stays.replace(vec![stays.to_owned()]);
-                }
-                Rc::new(storage) as _
-            }),
+            storage: self
+                .storage
+                .borrow()
+                .clone()
+                .map(|storage| storage as _)
+                .or_else(|| {
+                    is_asked_for("encrypted").then(|| {
+                        let storage = FakeStorage::default();
+                        if is_asked_for("stubborn") {
+                            let stays = "~/.config/snowdrop-native: permission denied";
+                            storage.stays.replace(vec![stays.to_owned()]);
+                        }
+                        Rc::new(storage) as _
+                    })
+                }),
             computer: is_asked_for("encrypted").then(|| {
                 let computer = FakeComputer::default();
                 computer.disk.set(DiskUse {
@@ -855,6 +906,56 @@ impl Shown {
             .detach();
     }
 
+    /// Has the user open the storage first, if there is something to do about it.
+    fn begin(self: &Rc<Self>, application: &gtk::Application) {
+        let Some(storage) = closed_storage() else {
+            return self.open(application);
+        };
+        let storage = Rc::new(storage);
+        self.storage.replace(Some(Rc::clone(&storage)));
+        let (this, to) = (Rc::downgrade(self), application.clone());
+        let gate = Gate::new(Runtime::new(Afternoon::new()), storage as _, move || {
+            let (this, to) = (this.clone(), to.clone());
+            Box::pin(async move {
+                if let Some(this) = this.upgrade() {
+                    this.go_through(&to);
+                }
+                Ok(())
+            })
+        });
+        let options = GateOptions {
+            settings: Store::default(),
+            open_link: Box::new(|link| println!("Opened {link}")),
+            downloads: glib::user_runtime_dir().join("downloads"),
+            safe_mode: false,
+        };
+        let window = GateWindow::new(application, &gate, options);
+        window.root.present();
+        self.gate.replace(Some(window));
+        glib::spawn_future_local(gate.begin());
+    }
+
+    fn go_through(self: &Rc<Self>, application: &gtk::Application) {
+        let gate = self.gate.take().map(|gate| gate.root.clone());
+        self.open(application);
+        let Some(gate) = gate else { return };
+        gate.destroy();
+        let gone = gate.downgrade();
+        drop(gate);
+        let this = Rc::downgrade(self);
+        // A journey looks whether anything still holds it.
+        glib::spawn_future_local(async move {
+            while gone.upgrade().is_some() {
+                glib::timeout_future(Duration::from_millis(20)).await;
+            }
+            if let Some(this) = this.upgrade()
+                && let Some((_, window)) = &*this.now.borrow()
+            {
+                window.root.add_css_class("demo-gate-gone");
+            }
+        });
+    }
+
     fn start_over(self: &Rc<Self>, application: &gtk::Application) {
         let (this, application) = (Rc::clone(self), application.clone());
         glib::spawn_future_local(async move {
@@ -883,20 +984,34 @@ impl Shown {
 
     /// Ends it all, and says what still holds the app.
     async fn end(&self) {
+        if let Some(gate) = self.gate.take() {
+            let root = gate.root.clone();
+            drop(gate);
+            root.destroy();
+            let old = root.downgrade();
+            drop(root);
+            return end_when(|| old.upgrade().is_none()).await;
+        }
         let Some((old, root)) = self.close().await else {
             return;
         };
         root.destroy();
         drop(root);
-        for _ in 0..50 {
-            if old.strong_count() == 0 {
-                std::process::exit(0);
-            }
-            glib::timeout_future(Duration::from_millis(20)).await;
-        }
-        eprintln!("{} still hold the app", old.strong_count());
-        std::process::exit(HELD);
+        end_when(|| old.strong_count() == 0).await;
     }
+}
+
+/// Ends the demo once nothing holds what there was. If something goes on doing that, the journey
+/// hears of it.
+async fn end_when(is_free: impl Fn() -> bool) {
+    for _ in 0..50 {
+        if is_free() {
+            std::process::exit(0);
+        }
+        glib::timeout_future(Duration::from_millis(20)).await;
+    }
+    eprintln!("something still holds what was closed");
+    std::process::exit(HELD);
 }
 
 /// How the demo ends if something of it could not be freed.
@@ -918,7 +1033,7 @@ fn main() -> glib::ExitCode {
     });
     application.connect_activate(move |application| {
         snowdrop_inspector::start().expect("the socket is ours alone");
-        shown.open(application);
+        shown.begin(application);
     });
     // The arguments are the example's own.
     application.run_with_args(&["demo"])

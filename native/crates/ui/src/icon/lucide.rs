@@ -1,6 +1,7 @@
 //! Written by `oracle/icons.golden.ts`. The shapes are Lucide icons (ISC licence).
 
 pub(super) const ACCESSIBILITY: &str = "M15 4a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM18 19l1-7-6 1M5 8l3-3 5.5 3-2.36 3.5M4.24 14.5a5 5 0 0 0 6.88 6M13.76 17.5a5 5 0 0 0-6.88-6";
+pub(super) const APP_WINDOW: &str = "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2zM10 4v4M2 8h20M6 4v4";
 pub(super) const ARCHIVE: &str = "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4";
 pub(super) const ARCHIVE_RESTORE: &str = "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM4 8v11a2 2 0 0 0 2 2h2M20 8v11a2 2 0 0 1-2 2h-2M9 15l3-3 3 3M12 12v9";
 pub(super) const ARROW_DOWN: &str = "M12 5v14M19 12l-7 7-7-7";
@@ -66,6 +67,7 @@ pub(super) const LINK: &str = "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l
 pub(super) const LINK_2: &str = "M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12L16 12";
 pub(super) const LIST_PLUS: &str = "M16 5H3M11 12H3M16 19H3M18 9v6M21 12h-6";
 pub(super) const LOADER_CIRCLE: &str = "M21 12a9 9 0 1 1-6.219-8.56";
+pub(super) const LOCK_KEYHOLE: &str = "M11 16a1 1 0 0 1 2 0a1 1 0 0 1 -2 0zM5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM7 10V7a5 5 0 0 1 10 0v3";
 pub(super) const LOG_OUT: &str = "M16 17l5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4";
 pub(super) const MEGAPHONE: &str = "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14M8 6v8";
 pub(super) const MENU: &str = "M4 5h16M4 12h16M4 19h16";

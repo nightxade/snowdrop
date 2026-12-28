@@ -111,3 +111,5 @@ These are in both. Changing one is a decision of its own.
 - Settings, Connection: "Re-download" shows how it went also after a look at another page, and what is changed but not
   applied stays there too. No address of a proxy and no "Disconnect", which are for the browser only.
 - Settings, About: the packages are those of the native app, and no file with all licence texts is linked yet.
+- Setting up and unlocking: a failure to read or write is not said to be signal-cli's. A recovery key that could not be
+  saved as a file is told below it, not in a corner of the window.

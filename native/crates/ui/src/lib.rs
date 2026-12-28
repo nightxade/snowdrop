@@ -12,6 +12,7 @@ mod dialogs;
 mod downloads;
 mod drag;
 mod emoji;
+mod first;
 mod fonts;
 mod front;
 mod icon;
@@ -59,6 +60,7 @@ mod window;
 mod wrap;
 mod zoom;
 
+pub use first::{GateOptions, GateWindow};
 pub use picking::{Wanted, choose_files};
 pub use platform::runtime;
 pub use snowdrop_player::Output as Sound;

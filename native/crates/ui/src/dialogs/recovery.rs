@@ -3,12 +3,14 @@
 
 use std::rc::Rc;
 
+use futures_util::future::LocalBoxFuture;
 use gtk::prelude::*;
 use snowdrop_core::storage::Secret;
 use snowdrop_view::settings::encryption::Encryption;
 
 use crate::context::Context;
 use crate::controls::Alert;
+use crate::downloads;
 use crate::modal::{Dialog, Frame, Size};
 use crate::recovery::RecoveryKey;
 
@@ -32,8 +34,13 @@ impl Reveal {
         frame.close.set_visible(false);
         let stays = Alert::new();
         frame.body.append(&stays.0);
+        let runtime = context.app.app().runtime.clone();
+        let folder = Rc::clone(&context.downloads);
+        let keep = move |name, media| -> LocalBoxFuture<'static, _> {
+            Box::pin(downloads::write(&folder, Some(name), media))
+        };
         let (over, encryption) = (context.over.clone(), encryption.clone());
-        let key = RecoveryKey::new(context, key, move || {
+        let key = RecoveryKey::new(runtime, key, keep, move || {
             let (over, confirmed) = (over.clone(), encryption.confirm_recovery());
             Box::pin(async move {
                 confirmed.await?;

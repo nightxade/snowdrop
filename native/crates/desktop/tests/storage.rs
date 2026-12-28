@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Shell, on_a_window};
 use snowdrop_core::error::ErrorKind;
-use snowdrop_core::storage::{Methods, Secret, Storage, StorageState};
+use snowdrop_core::storage::{LockedBy, Methods, Secret, Storage, StorageState, Unlock};
 use snowdrop_desktop::{EncryptedStorage, Worker};
 use snowdrop_shell::error::Error;
 use snowdrop_shell::export_crypto::open_export;
@@ -107,6 +107,62 @@ fn ways_to_unlock_come_and_go_but_the_last_one_stays() {
         let status = storage.set_passphrase(None).await.unwrap();
         assert_eq!(status.methods, only);
         assert_eq!(storage.enroll_keyring().await.unwrap().methods, only);
+        shell.stop().await;
+    });
+}
+
+#[test]
+fn a_new_storage_is_set_up_and_locked_ones_are_unlocked() {
+    on_a_window(async |worker| {
+        let shell = Shell::new(worker, "{}");
+        let (data, ram) = (
+            shell.folder.path().join("app"),
+            shell.folder.path().join("ram"),
+        );
+        std::fs::create_dir_all(&data).unwrap();
+        // What another start of the app finds.
+        let open = || {
+            let ram = ram.clone();
+            let paths = StoragePaths::new(data.clone(), None, false);
+            let resolve = Box::new(move || Ok(ram.clone()));
+            let mut storage = StorageService::new(paths, Keyring::default(), resolve);
+            storage.setup().unwrap();
+            EncryptedStorage::new(
+                shell.worker.clone(),
+                Arc::new(Mutex::new(storage)),
+                Arc::clone(&shell.service),
+                || Box::pin(std::future::ready(Ok(()))),
+            )
+        };
+        let storage = open();
+        assert!(storage.has_keyring().await.unwrap());
+        let status = storage.status().await.unwrap();
+        assert_eq!(status.state, StorageState::NeedsSetup);
+        let passphrase = || Some(Secret::new("a long passphrase"));
+        let status = storage.set_up(passphrase()).await.unwrap();
+        assert_eq!(status.state, StorageState::Unlocked);
+        let key = storage.create_recovery().await.unwrap();
+        storage.confirm_recovery().await.unwrap();
+        let again = storage.set_up(None).await.unwrap_err();
+        assert_eq!(again.kind, ErrorKind::Config);
+        drop(storage);
+
+        let storage = open();
+        let status = storage.status().await.unwrap();
+        let asks = StorageState::Locked(LockedBy::PassphraseRequired);
+        assert_eq!(status.state, asks);
+        let wrong = Unlock::Passphrase(Secret::new("another one"));
+        assert!(storage.unlock(wrong, false).await.is_err());
+        assert_eq!(storage.status().await.unwrap().state, asks);
+        let status = storage.unlock(Unlock::Recovery(key), false).await.unwrap();
+        assert_eq!(status.state, StorageState::Unlocked);
+        assert!(!status.methods.keyring);
+        drop(storage);
+
+        let storage = open();
+        let right = Unlock::Passphrase(passphrase().unwrap());
+        let status = storage.unlock(right, true).await.unwrap();
+        assert!(status.methods.keyring);
         shell.stop().await;
     });
 }

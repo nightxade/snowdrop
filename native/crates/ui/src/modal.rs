@@ -202,7 +202,7 @@ struct Layer {
 impl Modals {
     pub fn new(context: &Context, behind: &impl IsA<gtk::Widget>) -> Self {
         let with = context.clone();
-        let front = Front::new(context, behind, move |_| dismiss(&with));
+        let front = Front::new(&context.around(), behind, move |_| dismiss(&with));
         let root = front.root.clone();
         let layer = Rc::new(Layer {
             context: context.clone(),

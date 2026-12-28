@@ -333,6 +333,11 @@ impl<S: SecretStore> StorageService<S> {
         self.on_erase.push(Arc::new(hook));
     }
 
+    /// For a call to the keyring with no lock on this held.
+    pub fn keyring_slot(&self) -> Arc<KeyringSlot<S>> {
+        Arc::clone(&self.keyring_slot)
+    }
+
     /// Called once at app start: takes the single-instance lock and loads
     /// `keys.json`, if any, to establish the initial state. Only the lock's
     /// `AlreadyRunning` failure becomes a state ([`UnavailableReason::AlreadyRunning`]);

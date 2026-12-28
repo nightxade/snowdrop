@@ -29,6 +29,7 @@ macro_rules! icons {
 
 icons! {
     Accessibility = ACCESSIBILITY,
+    AppWindow = APP_WINDOW,
     Archive = ARCHIVE,
     ArchiveRestore = ARCHIVE_RESTORE,
     ArrowDown = ARROW_DOWN,
@@ -84,11 +85,13 @@ icons! {
     Inbox = INBOX,
     Info = INFO,
     Key = KEY_ROUND,
+    KeyRound = KEY_ROUND,
     Keyboard = KEYBOARD,
     Link = LINK,
     Links = LINK_2,
     ListPlus = LIST_PLUS,
     Loader = LOADER_CIRCLE,
+    LockKeyhole = LOCK_KEYHOLE,
     LogOut = LOG_OUT,
     Megaphone = MEGAPHONE,
     Menu = MENU,

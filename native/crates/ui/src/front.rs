@@ -7,15 +7,15 @@ use std::rc::{Rc, Weak};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::behind::Behind;
-use crate::context::Context;
+use crate::arrange::Scale;
+use crate::behind::{Around, Behind};
 use crate::modal::Dialog;
 use crate::stage::{Place, Stage};
 
 type TurnedAway = Box<dyn Fn(&Rc<Front>)>;
 
 pub struct Front {
-    context: Context,
+    scale: Scale,
     pub root: gtk::Box,
     stage: Stage,
     behind: Behind,
@@ -69,7 +69,7 @@ impl Handle {
 
 impl Front {
     pub fn new(
-        context: &Context,
+        around: &Around,
         behind: &impl IsA<gtk::Widget>,
         turned_away: impl Fn(&Rc<Self>) + 'static,
     ) -> Rc<Self> {
@@ -80,10 +80,10 @@ impl Front {
             .build();
         root.append(&stage);
         let front = Rc::new(Self {
-            context: context.clone(),
+            scale: Rc::clone(&around.scale),
             root,
             stage,
-            behind: Behind::new(context, behind),
+            behind: Behind::new(around, behind),
             open: RefCell::default(),
             turned_away: Box::new(turned_away),
         });
@@ -144,7 +144,7 @@ impl Front {
     }
 
     fn stage(&self, dialog: &dyn Dialog) {
-        self.stage.set_scale(self.context.scale());
+        self.stage.set_scale((self.scale)());
         let frame = dialog.frame();
         self.stage
             .show(Some(&frame.root), frame.size.width(), frame.place);

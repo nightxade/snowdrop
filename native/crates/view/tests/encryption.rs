@@ -81,6 +81,17 @@ fn fields_are_only_judged_once_the_user_was_there() {
         ([None; 2], None)
     );
     // A file is exported once, so everything that is missing is said.
+    let missing = Some("Enter a passphrase.");
+    assert_eq!(of(Purpose::SetUp, ["", ""], false), ([None; 2], missing));
+    assert_eq!(
+        of(Purpose::SetUp, ["", ""], true),
+        ([missing, None], missing)
+    );
+    let confirm = Some("Confirm your passphrase.");
+    assert_eq!(
+        of(Purpose::SetUp, ["long enough", ""], true),
+        ([None, confirm], Some(NO_MATCH))
+    );
     assert_eq!(of(Purpose::Export, ["", ""], true), ([short, None], short));
     assert_eq!(
         of(Purpose::Export, ["long enough", ""], true),

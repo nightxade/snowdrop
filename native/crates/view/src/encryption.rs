@@ -177,6 +177,8 @@ const TRY_AGAIN: &str = "Try again";
 /// What a new passphrase is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
+    /// The app is set up with it.
+    SetUp,
     /// It unlocks the app. Fields the user has not come to yet are left alone.
     Unlock,
     /// It opens an exported file.
@@ -195,10 +197,18 @@ pub struct Judged {
 /// `is_tried`: the user is done typing, or thinks so. Nothing is said before.
 pub fn judge(purpose: Purpose, [first, again]: [&str; 2], is_tried: bool) -> Judged {
     let problem = match purpose {
-        Purpose::Unlock => passphrase_problem(first),
+        Purpose::SetUp | Purpose::Unlock => passphrase_problem(first),
         Purpose::Export => (length(first) < SHORTEST).then_some(TOO_SHORT),
     };
     let other = (first != again).then_some(NO_MATCH);
+    if purpose == Purpose::SetUp {
+        let missing = again.is_empty().then_some("Confirm your passphrase.");
+        let other = other.filter(|_| problem.is_none());
+        return Judged {
+            hints: [problem, other.and(missing).or(other)].map(|hint| hint.filter(|_| is_tried)),
+            problem: problem.or(other),
+        };
+    }
     let is_said = |typed: &str| is_tried && (purpose == Purpose::Export || !typed.is_empty());
     Judged {
         hints: [

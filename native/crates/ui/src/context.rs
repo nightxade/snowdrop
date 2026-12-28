@@ -27,6 +27,7 @@ use snowdrop_view::settings::connection::ConnectionEdits;
 use snowdrop_view::settings::profile::ProfileEdits;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
+use crate::behind::Around;
 use crate::chat::Composer;
 use crate::layout::{Layout, Navigation};
 use crate::window::ChooseFiles;
@@ -198,6 +199,14 @@ impl Context {
 
     /// What a px of the design comes to on the screen. The look is scaled by itself; this is for
     /// what is placed or measured here.
+    pub fn around(&self) -> Around {
+        let settings = self.app.stores.settings.clone();
+        Around {
+            scale: Rc::new(move || scale(&settings.get())),
+            chat: self.chat.clone(),
+        }
+    }
+
     pub fn scale(&self) -> f64 {
         scale(&self.app.stores.settings.get())
     }

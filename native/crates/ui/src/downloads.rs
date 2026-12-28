@@ -74,11 +74,11 @@ fn plain(name: &str) -> String {
 
 /// Writes a file the user asked for. Why it could not is in words.
 pub fn write(
-    context: &Context,
+    folder: &Path,
     name: Option<String>,
     media: Media,
 ) -> impl Future<Output = Result<(), String>> + use<> {
-    let folder = context.downloads.to_path_buf();
+    let folder = folder.to_path_buf();
     async move {
         let save = move || save(&folder, name.as_deref(), &media.bytes);
         let failed = match gio::spawn_blocking(save).await {
@@ -93,7 +93,10 @@ pub fn write(
 
 /// Saves a file that the user asked to keep. Only a failure is told.
 pub fn keep(context: &Context, name: Option<String>, media: Media) {
-    let (app, written) = (Rc::clone(&context.app), write(context, name, media));
+    let (app, written) = (
+        Rc::clone(&context.app),
+        write(&context.downloads, name, media),
+    );
     glib::spawn_future_local(async move {
         if let Err(why) = written.await {
             app.tell(ToastKind::Error, why);

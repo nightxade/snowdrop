@@ -109,7 +109,7 @@ impl NewPassphrase {
             };
             let typed = draw.clone();
             line.on_change(move |_| typed());
-            if purpose == Purpose::Unlock {
+            if purpose != Purpose::Export {
                 let focus = gtk::EventControllerFocus::new();
                 let tried = Rc::downgrade(&this);
                 focus.connect_leave(move |_| {

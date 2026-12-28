@@ -80,7 +80,7 @@ impl Layer {
         let inner = Rc::new(Inner {
             context: context.clone(),
             root: root.clone(),
-            behind: Behind::new(context, behind),
+            behind: Behind::new(&context.around(), behind),
             open: RefCell::default(),
         });
         let this = Rc::downgrade(&inner);

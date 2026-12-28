@@ -4,9 +4,9 @@ use std::cell::{Cell, RefCell};
 
 use async_trait::async_trait;
 
-use super::give_way;
+use super::{Answers, give_way};
 use crate::error::{Error, ErrorKind, Result};
-use crate::storage::{Methods, Secret, Storage, StorageState, StorageStatus};
+use crate::storage::{Methods, Secret, Storage, StorageState, StorageStatus, Unlock};
 
 /// Unlocked, with the key in the keyring, until told otherwise.
 #[derive(Debug)]
@@ -17,6 +17,8 @@ pub struct FakeStorage {
     /// What cannot be deleted.
     pub stays: RefCell<Vec<String>>,
     pub passphrase: RefCell<Option<Secret>>,
+    /// Whether there is one.
+    pub keyring: Answers<bool>,
     asked: RefCell<Vec<&'static str>>,
     is_staged: Cell<bool>,
 }
@@ -36,6 +38,7 @@ impl Default for FakeStorage {
             broken: RefCell::default(),
             stays: RefCell::default(),
             passphrase: RefCell::default(),
+            keyring: Answers::usually(true),
             asked: RefCell::default(),
             is_staged: Cell::default(),
         }
@@ -57,6 +60,16 @@ impl FakeStorage {
         self.broken.take().map_or(Ok(()), Err)
     }
 
+    fn open_with(&self, methods: Methods) -> StorageStatus {
+        let status = StorageStatus {
+            state: StorageState::Unlocked,
+            methods,
+            ..self.status.get()
+        };
+        self.status.set(status);
+        status
+    }
+
     /// The way that would leave none is refused.
     fn change(&self, change: impl Fn(&mut Methods)) -> Result<StorageStatus> {
         let mut status = self.status.get();
@@ -74,6 +87,42 @@ impl Storage for FakeStorage {
     async fn status(&self) -> Result<StorageStatus> {
         self.call("status").await?;
         Ok(self.status.get())
+    }
+
+    async fn has_keyring(&self) -> Result<bool> {
+        self.keyring.get().await
+    }
+
+    async fn set_up(&self, passphrase: Option<Secret>) -> Result<StorageStatus> {
+        self.call("set up").await?;
+        let methods = Methods {
+            keyring: passphrase.is_none(),
+            recovery: false,
+            passphrase: passphrase.is_some(),
+        };
+        self.passphrase.replace(passphrase);
+        Ok(self.open_with(methods))
+    }
+
+    async fn unlock(&self, with: Unlock, remember: bool) -> Result<StorageStatus> {
+        self.call("unlock").await?;
+        let is_right = match &with {
+            Unlock::Recovery(key) => key.reveal() == Self::KEY,
+            Unlock::Passphrase(typed) => {
+                let passphrase = self.passphrase.borrow();
+                let passphrase = passphrase.as_ref().map(Secret::reveal);
+                passphrase == Some(typed.reveal())
+            }
+        };
+        if !is_right {
+            return Err(Error::new(
+                ErrorKind::Config,
+                "That recovery key or passphrase is incorrect.",
+            ));
+        }
+        let mut methods = self.status.get().methods;
+        methods.keyring |= remember;
+        Ok(self.open_with(methods))
     }
 
     async fn create_recovery(&self) -> Result<Secret> {

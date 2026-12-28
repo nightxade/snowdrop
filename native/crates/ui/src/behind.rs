@@ -8,7 +8,8 @@ use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_list::List;
 
-use crate::context::Context;
+use crate::arrange::Scale;
+use crate::chat;
 use crate::style::Mark;
 
 /// As long as desktops allow between the two clicks of a double-click: a click that soon after
@@ -21,8 +22,15 @@ enum Part {
     Below,
 }
 
+/// What the layers in front have to know of the rest.
+#[derive(Clone)]
+pub struct Around {
+    pub scale: Scale,
+    pub chat: chat::Handle,
+}
+
 pub struct Behind {
-    context: Context,
+    chat: chat::Handle,
     root: gtk::Widget,
     since: Cell<Option<Instant>>,
     /// What had the focus, and gets it back.
@@ -53,9 +61,9 @@ impl Handle {
 }
 
 impl Behind {
-    pub fn new(context: &Context, root: &impl IsA<gtk::Widget>) -> Self {
+    pub fn new(around: &Around, root: &impl IsA<gtk::Widget>) -> Self {
         Self {
-            context: context.clone(),
+            chat: around.chat.clone(),
             root: root.clone().upcast(),
             since: Cell::default(),
             opener: glib::WeakRef::new(),
@@ -72,7 +80,7 @@ impl Behind {
             if opener.ancestor(List::static_type()).is_some() {
                 return Some(Part::Messages);
             }
-            let below = self.context.chat.below()?;
+            let below = self.chat.below()?;
             below.contains(opener).then_some(Part::Below)
         }));
         self.was_nowhere.set(opener.is_none());
@@ -139,7 +147,7 @@ impl Behind {
         if back {
             return;
         }
-        let chat = &self.context.chat;
+        let chat = &self.chat;
         match (self.from.get(), chat.rows()) {
             (Some(Part::Messages), Some(rows)) => rows.focus_list(),
             (Some(Part::Below), Some(_)) => chat.focus_below(),

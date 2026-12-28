@@ -211,7 +211,7 @@ impl Layer {
         let this = Rc::new(Self {
             root,
             context: context.clone(),
-            behind: Behind::new(context, behind),
+            behind: Behind::new(&context.around(), behind),
             title,
             caption,
             save,

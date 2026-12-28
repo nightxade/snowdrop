@@ -152,7 +152,7 @@ impl Window {
         above.add_overlay(&context.drag.layer());
         let settings = settings::Layer::new(&context, &layout.root);
         above.add_overlay(&settings.root);
-        let over = Front::new(&context, &settings.root, |front| front.close());
+        let over = Front::new(&context.around(), &settings.root, |front| front.close());
         above.add_overlay(&over.root);
         *context.over.0.borrow_mut() = Rc::downgrade(&over);
         let modals = Modals::new(&context, &layout.root);

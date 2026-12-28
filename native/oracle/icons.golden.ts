@@ -6,6 +6,7 @@ import { write } from './golden';
 /** The icons the native app draws, by the names lucide-react gives them. */
 const NAMES = [
   'accessibility',
+  'app-window',
   'archive',
   'archive-restore',
   'arrow-down',
@@ -66,6 +67,7 @@ const NAMES = [
   'link-2',
   'list-plus',
   'loader-circle',
+  'lock-keyhole',
   'log-out',
   'megaphone',
   'menu',

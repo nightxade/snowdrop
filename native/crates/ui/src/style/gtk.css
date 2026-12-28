@@ -61,7 +61,8 @@ popover.suggestions > contents {
 }
 
 /* The mark is what has the focus, not all of the line. */
-.poll-choice:focus-visible .check-box {
+.poll-choice:focus-visible .check-box,
+.first-remember:focus-visible .check-box {
   outline: 2px solid var(--snowdrop-focus-ring);
   outline-offset: 2px;
 }
@@ -115,6 +116,7 @@ text > placeholder {
 .check-row > check,
 .switch-row > check,
 .poll-choice > check,
+.first-remember > check,
 .segment > radio,
 .theme-card > radio,
 .hue-choice > radio {
@@ -190,7 +192,8 @@ text > placeholder {
 
 .made-link link { color: var(--snowdrop-text); }
 
-.setting-about link {
+.setting-about link,
+.first-hint link {
   color: var(--snowdrop-text-link);
   text-decoration: underline;
 }

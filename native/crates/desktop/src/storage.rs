@@ -8,14 +8,16 @@ use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
 use snowdrop_core::error::{Error, Result};
 use snowdrop_core::storage::{
-    KeyringKind, LockedBy, Methods, Secret, Storage, StorageState, StorageStatus, Unusable,
+    KeyringKind, LockedBy, Methods, Secret, Storage, StorageState, StorageStatus, Unlock, Unusable,
 };
 use snowdrop_shell::control;
 use snowdrop_shell::error::Error as ShellError;
 use snowdrop_shell::export_crypto::seal_export;
 use snowdrop_shell::secrets::SecretStore;
 use snowdrop_shell::service::Service;
-use snowdrop_shell::storage::{StorageService, StorageStatus as ShellStatus};
+use snowdrop_shell::storage::{
+    SetupMode, StorageService, StorageStatus as ShellStatus, UnlockMethod,
+};
 
 use crate::{Worker, to_core};
 
@@ -95,6 +97,7 @@ fn status(shell: &ShellStatus) -> StorageStatus {
             _ => KeyringKind::SecretService,
         },
         is_outside: shell.vault_disabled,
+        has_plain_copy: shell.legacy_plaintext,
     }
 }
 
@@ -107,6 +110,40 @@ impl<S: SecretStore + 'static> Storage for EncryptedStorage<S> {
             .worker
             .block(move || control::status(&storage, &service, &threads));
         Ok(status(&asked.await))
+    }
+
+    async fn has_keyring(&self) -> Result<bool> {
+        let storage = Arc::clone(&self.storage);
+        let asked = self.worker.block(move || {
+            // It may have to ask the user: the storage is not kept from anyone meanwhile.
+            let keyring = storage
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .keyring_slot();
+            keyring.status().available
+        });
+        Ok(asked.await)
+    }
+
+    async fn set_up(&self, passphrase: Option<Secret>) -> Result<StorageStatus> {
+        let set_up = move |storage: &mut StorageService<S>| match &passphrase {
+            None => storage.setup_new(SetupMode::Keyring, None),
+            Some(passphrase) => storage.setup_new(SetupMode::Passphrase, Some(passphrase.reveal())),
+        };
+        self.change(set_up).await
+    }
+
+    async fn unlock(&self, with: Unlock, remember: bool) -> Result<StorageStatus> {
+        let (storage, service) = (Arc::clone(&self.storage), Arc::clone(&self.service));
+        let threads = self.worker.threads().clone();
+        let unlocked = self.worker.block(move || {
+            let (method, secret) = match &with {
+                Unlock::Recovery(key) => (UnlockMethod::Recovery, key.reveal()),
+                Unlock::Passphrase(typed) => (UnlockMethod::Passphrase, typed.reveal()),
+            };
+            control::unlock(&storage, &service, &threads, method, secret, remember)
+        });
+        unlocked.await.map(|s| status(&s)).map_err(|e| to_core(&e))
     }
 
     async fn create_recovery(&self) -> Result<Secret> {

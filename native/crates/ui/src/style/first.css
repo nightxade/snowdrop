@@ -1,0 +1,126 @@
+/* The screens before there are chats. */
+
+.first {
+  background: var(--snowdrop-bg-rail);
+}
+
+/* Early light on snow: a faint cool glow from the top, and a breath of accent from below. */
+.first-screen {
+  padding: var(--snowdrop-space-9) var(--snowdrop-space-5);
+  background-image:
+    radial-gradient(
+      70% 45% at 50% -8%,
+      color-mix(in oklab, var(--snowdrop-text-strong) 5%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      120% 55% at 50% 112%,
+      color-mix(in oklab, var(--snowdrop-accent) 9%, transparent),
+      transparent 65%
+    );
+}
+
+.first-column {
+  gap: var(--snowdrop-space-7);
+}
+
+.first-brand {
+  gap: var(--snowdrop-space-4);
+  color: var(--snowdrop-accent-text);
+}
+
+.first-wordmark {
+  color: var(--snowdrop-text-strong);
+  font-size: calc(var(--snowdrop-font-size-hero) * 0.8);
+  font-weight: var(--snowdrop-font-weight-bold);
+  letter-spacing: -0.03em;
+}
+
+.first-card {
+  gap: var(--snowdrop-space-5);
+  min-height: 120px;
+  padding: var(--snowdrop-space-8);
+  border: 1px solid var(--snowdrop-border);
+  border-radius: var(--snowdrop-radius-lg);
+  background: var(--snowdrop-bg-elevated);
+}
+
+.first-title-row {
+  gap: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-strong);
+}
+
+.first-title {
+  font-size: var(--snowdrop-font-size-title);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.first-lede {
+  color: var(--snowdrop-text-muted);
+  line-height: 1.55;
+}
+
+.first-error {
+  padding: var(--snowdrop-space-3) var(--snowdrop-space-4);
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-text);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.5;
+}
+
+.first-actions {
+  gap: var(--snowdrop-space-4);
+}
+
+.first-fields {
+  gap: var(--snowdrop-space-4);
+}
+
+.first-method {
+  gap: var(--snowdrop-space-4);
+  padding: var(--snowdrop-space-5);
+  border: 1px solid var(--snowdrop-border-strong);
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-active);
+}
+
+.first-method-row {
+  gap: var(--snowdrop-space-3);
+}
+
+.first-method-name {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.first-method-icon {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--snowdrop-radius-sm);
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+}
+
+.first-wait {
+  min-height: 160px;
+  color: var(--snowdrop-text-faint);
+}
+
+.disclosure {
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-link);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.disclosure-line {
+  gap: var(--snowdrop-space-2);
+}
+
+.disclosure:hover {
+  text-decoration: underline;
+}
+
+.first-remember .check-box {
+  margin-right: var(--snowdrop-space-3);
+}

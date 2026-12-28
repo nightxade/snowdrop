@@ -17,6 +17,7 @@ mod foot;
 pub mod forward;
 mod found;
 mod gallery;
+pub mod gate;
 mod header;
 mod hold;
 mod look;

@@ -290,12 +290,14 @@
   opacity: 0;
 }
 
-.check-row[data-checked] .check-box {
+.check-row[data-checked] .check-box,
+.first-remember[data-checked] .check-box {
   border-color: var(--snowdrop-accent);
   background: var(--snowdrop-accent);
 }
 
-.check-row[data-checked] .check-box .icon-14 {
+.check-row[data-checked] .check-box .icon-14,
+.first-remember[data-checked] .check-box .icon-14 {
   opacity: 1;
 }
 

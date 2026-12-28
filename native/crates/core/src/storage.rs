@@ -55,6 +55,8 @@ pub struct StorageStatus {
     pub keyring_kind: KeyringKind,
     /// signal-cli's own data is kept by something else, and not encrypted by the app.
     pub is_outside: bool,
+    /// An early version left some of it unencrypted. That is put right once this is set up.
+    pub has_plain_copy: bool,
 }
 
 /// Something the user must not lose and nobody else may see. It is never in a log, and is wiped
@@ -77,10 +79,26 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// What the user typed to unlock it.
+#[derive(Debug)]
+pub enum Unlock {
+    Recovery(Secret),
+    Passphrase(Secret),
+}
+
 /// The encrypted storage of the desktop app. The demo has none.
 #[async_trait(?Send)]
 pub trait Storage {
+    /// How it is, once a keyring that can open it by itself has.
     async fn status(&self) -> Result<StorageStatus>;
+
+    /// Whether a keyring answers. A locked one does.
+    async fn has_keyring(&self) -> Result<bool>;
+    /// Makes the key everything is encrypted with. The keyring keeps it, unless there is a
+    /// passphrase.
+    async fn set_up(&self, passphrase: Option<Secret>) -> Result<StorageStatus>;
+    /// `remember`: the keyring opens it from then on, if there is one.
+    async fn unlock(&self, with: Unlock, remember: bool) -> Result<StorageStatus>;
 
     /// Makes a recovery key. It is only written by [`Storage::confirm_recovery`], once the user
     /// has it somewhere safe: one that is there already works until then.
