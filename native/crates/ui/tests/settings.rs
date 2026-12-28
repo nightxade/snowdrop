@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, key, nth, picture, texts};
+use common::{demo, demo_with, is_in_sight, key, nth, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -290,9 +290,8 @@ fn labelled(app: &mut App<'_>, text: &str) -> Node {
     // On what is in sight of the page, however far it is scrolled.
     let page = app.wait_for(".settings-within");
     app.hover_at((page.middle().0, 600.0)).unwrap();
-    let is_it = |node: &&Node| {
-        node.text.as_deref() == Some(text) && node.y > 60.0 && node.y + node.height < 740.0
-    };
+    let is_it =
+        |node: &&Node| node.text.as_deref() == Some(text) && node.y > 60.0 && is_in_sight(node);
     app.scroll_until(5, ".button .", |all| all.iter().any(|node| is_it(&node)));
     // Until the page stands still, a click would go past it.
     let before = std::cell::Cell::new(None);

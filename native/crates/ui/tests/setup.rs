@@ -158,6 +158,12 @@ fn an_account_is_named_or_another_way_is_taken() {
     app.wait_for(".sd-demo-banner");
 }
 
+/// How many are kept beyond the edge of the view is the list's business.
+fn in_view(words: &[Node]) -> Vec<Node> {
+    let is_in = |node: &&Node| node.y > 120.0;
+    words.iter().filter(is_in).cloned().collect()
+}
+
 #[test]
 fn a_computer_that_was_removed_is_linked_again() {
     let display = Display::start(1100, 800).unwrap();
@@ -201,7 +207,9 @@ fn a_computer_that_was_removed_is_linked_again() {
     app.wait_until(".first-title", <[Node]>::is_empty);
     app.wait_until(".sd-connection-banner", <[Node]>::is_empty);
     // With the messages that were there.
-    app.wait_until(common::WORDS, |all| texts(all) == texts(&before));
+    app.wait_until(common::WORDS, |all| {
+        texts(&in_view(all)) == texts(&in_view(&before))
+    });
 }
 
 #[test]

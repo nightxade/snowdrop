@@ -113,7 +113,7 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     };
     display.move_pointer(700, 300).unwrap();
     app.scroll_until(-1, ".sd-message-body .words", |all| {
-        all.iter().any(|node| has(node) && node.y > 140.0)
+        all.iter().any(|node| has(node) && node.y > 180.0)
     });
     at_message(&mut app, "Orchard · Engineering", "Quick summary");
     are(&mut app, &["👍*", "💯"]);

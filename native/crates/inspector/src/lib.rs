@@ -11,7 +11,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::future::LocalBoxFuture;
 use gtk::prelude::*;
@@ -78,7 +78,7 @@ pub fn waits_while(works: impl Fn() -> bool + 'static) {
     WORKS.set(Some(Rc::new(works)));
 }
 
-/// Starts answering, if the environment asks for it.
+/// Starts answering, if the environment asks for it. Before a window is open: see [`meet_display`].
 pub fn start() -> io::Result<()> {
     let Some(path) = std::env::var_os("SNOWDROP_INSPECT") else {
         return Ok(());
@@ -90,6 +90,7 @@ pub fn start() -> io::Result<()> {
         return Err(error);
     }
     let listener = UnixListener::bind(path)?;
+    meet_display()?;
     follow_display();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -97,6 +98,30 @@ pub fn start() -> io::Result<()> {
             let _ = serve(stream);
         }
     });
+    Ok(())
+}
+
+/// Waits until GTK knows how large the display is. Until it hears from it, its web display counts as
+/// 1024 × 768, and a window that was opened then never grows beyond that.
+fn meet_display() -> io::Result<()> {
+    let Some(size) = std::env::var("SNOWDROP_DISPLAY_SIZE").ok() else {
+        return Ok(());
+    };
+    let is_met = || {
+        let monitor = gdk::Display::default()?.monitors().item(0)?;
+        let its = monitor.downcast::<gdk::Monitor>().ok()?.geometry();
+        Some(format!("{}x{}", its.width(), its.height()) == size)
+    };
+    let context = glib::MainContext::default();
+    let end = Instant::now() + WORK;
+    while is_met() != Some(true) {
+        if Instant::now() > end {
+            return Err(io::Error::other(format!("the display is not {size}")));
+        }
+        if !context.iteration(false) {
+            thread::sleep(SOON);
+        }
+    }
     Ok(())
 }
 

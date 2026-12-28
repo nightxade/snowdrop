@@ -7,7 +7,7 @@ mod common;
 use std::cell::Cell;
 use std::fs;
 
-use common::{TITLE, closed, demo_with, nth, picture, texts};
+use common::{TITLE, closed, demo_with, is_in_sight, nth, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELDS: &str = ".modal .field .";
@@ -49,7 +49,7 @@ fn ask_to_reset(app: &mut App<'_>) {
     let heading = app.find(".setting-heading").unwrap().remove(0);
     app.hover_on(&heading).unwrap();
     // A page of its own height ends with this row.
-    let is_there = |node: &Node| node.text.as_deref() == Some("Reset…") && node.y < 720.0;
+    let is_there = |node: &Node| node.text.as_deref() == Some("Reset…") && is_in_sight(node);
     app.scroll_until(3, ".setting-section .button .", |all| {
         all.iter().any(is_there)
     });
@@ -149,7 +149,7 @@ fn nothing_is_left_of_the_app_before() {
     let first = app.find(".settings-item").unwrap().remove(0);
     app.hover_on(&first).unwrap();
     for page in pages {
-        let is_it = |node: &&Node| node.text.as_ref() == Some(&page) && node.y < 740.0;
+        let is_it = |node: &&Node| node.text.as_ref() == Some(&page) && is_in_sight(node);
         app.scroll_until(1, ".settings-item .", |all| {
             all.iter().any(|node| is_it(&node))
         });

@@ -178,6 +178,8 @@ pub(crate) struct Inner {
     pub(crate) send_delay: Cell<Duration>,
     pub(crate) reads_taken: Cell<u32>,
     pub(crate) answer_delay: Cell<Duration>,
+    /// Extra time until a message is received and read.
+    pub(crate) receipts_delay: Cell<Duration>,
     /// What happened since the connection was lost, while it is.
     pub(crate) missed: RefCell<Option<Vec<Happening>>>,
     failures: RefCell<VecDeque<Error>>,
@@ -324,6 +326,7 @@ impl DemoBackend {
             send_delay: Cell::default(),
             reads_taken: Cell::default(),
             answer_delay: Cell::default(),
+            receipts_delay: Cell::default(),
             missed: RefCell::default(),
             last_sent: Cell::default(),
             failures: RefCell::default(),
@@ -621,7 +624,8 @@ impl Inner {
                 sent_ats: vec![sent_at],
                 kind,
             };
-            self.emit_after(Duration::from_millis(after), receipt);
+            let after = Duration::from_millis(after) + self.receipts_delay.get();
+            self.emit_after(after, receipt);
         }
     }
 

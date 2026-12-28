@@ -7,6 +7,7 @@ mod common;
 use common::{
     COMPOSER, CURRENT, PENDING, WORDS, demo, enter_message, item, nth, open, picture, tab_to, texts,
 };
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 /// The words of a message that has `part` in them.
@@ -289,13 +290,11 @@ fn tab_goes_past_the_messages() {
 fn a_message_that_arrives_leaves_the_focus_on_its_author() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
+    app.happens(&json!({"what": "slow", "call": "receipts", "ms": 60_000}));
     open(&mut app, "Book Nook");
     app.click(COMPOSER).unwrap();
     display.type_text("see you there").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
-    // It is drawn anew once it is sent.
-    message(&mut app, "see you there");
-    app.wait_until(PENDING, <[Node]>::is_empty);
     // It is drawn anew once it is sent.
     message(&mut app, "see you there");
     app.wait_until(PENDING, <[Node]>::is_empty);
@@ -308,7 +307,8 @@ fn a_message_that_arrives_leaves_the_focus_on_its_author() {
     let sent = app.find(".message-mark.sd-message-status").unwrap();
     let is_read = |mark: &Node| mark.classes.iter().any(|class| class == "data-status-read");
     assert!(!is_read(sent.last().unwrap()));
-    // It is drawn again each time it came further.
+    // It is drawn again when it came further.
+    app.happens(&json!({"what": "receipts", "chat": "books", "read": true}));
     app.wait_until(".message-header .message-mark.sd-message-status", |marks| {
         marks.last().is_some_and(is_read)
     });

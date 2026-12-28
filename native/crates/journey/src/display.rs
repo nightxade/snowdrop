@@ -102,6 +102,7 @@ pub struct Display {
 struct State {
     out: UnixStream,
     started: Instant,
+    size: (i32, i32),
     serial: u32,
     surfaces: BTreeMap<u16, Surface>,
     /// Topmost last.
@@ -159,6 +160,7 @@ impl Display {
         let state = Arc::new(Mutex::new(State {
             out,
             started: Instant::now(),
+            size: (width, height),
             serial: 0,
             surfaces: BTreeMap::new(),
             stacking: Vec::new(),
@@ -220,6 +222,8 @@ impl Display {
         }
         // Programs keep both settings and data under their name: not in one folder.
         command.env("XDG_DATA_HOME", self.folder.path().join("data"));
+        let (width, height) = lock(&self.state).size;
+        command.env("SNOWDROP_DISPLAY_SIZE", format!("{width}x{height}"));
         if let Some(bus) = &self.bus {
             command.env("DBUS_SESSION_BUS_ADDRESS", bus.address());
         }
@@ -238,8 +242,9 @@ impl Display {
     }
 
     pub fn resize(&self, width: i32, height: i32) -> io::Result<()> {
-        self.state()?
-            .send(Event::ScreenSizeChanged, &[width, height, 1])
+        let mut state = self.state()?;
+        state.size = (width, height);
+        state.send(Event::ScreenSizeChanged, &[width, height, 1])
     }
 
     /// Presses and lets go of a key.

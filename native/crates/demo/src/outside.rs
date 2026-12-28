@@ -200,6 +200,8 @@ pub enum Slow {
     History,
     Send,
     Answer,
+    /// That others got or read what the user writes, unless a journey has it happen.
+    Receipts,
 }
 
 /// The error is for whoever wrote the journey.
@@ -222,6 +224,7 @@ impl DemoBackend {
                     Slow::History => &this.history_delay,
                     Slow::Send => &this.send_delay,
                     Slow::Answer => &this.answer_delay,
+                    Slow::Receipts => &this.receipts_delay,
                 };
                 delay.set(Duration::from_millis(ms));
             }

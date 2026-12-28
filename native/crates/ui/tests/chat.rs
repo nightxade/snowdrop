@@ -218,7 +218,9 @@ fn what_is_drawn_behind_the_text_stays_behind_it_when_zoomed() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     open_in_space(&mut app, 0, "Orchard · Release Train");
-    let covered = app.wait_for(".covered");
+    let covered = app
+        .wait_until(".covered", |parts| !parts.is_empty())
+        .remove(0);
     display.key('=', Modifiers::CTRL).unwrap();
     display.key('=', Modifiers::CTRL).unwrap();
     let zoomed = app.wait_until(".covered", |c| {

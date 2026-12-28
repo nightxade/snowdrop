@@ -26,6 +26,19 @@ fn slid_in(app: &mut App<'_>) {
     app.wait_until(DRAWER, |rail| rail.iter().any(|rail| rail.x >= 0.0));
 }
 
+/// It wants 1280 × 800, of which a part is the title bar.
+#[test]
+fn the_window_is_as_large_as_there_is_room_for() {
+    let size = |width, height| {
+        let display = Display::start(width, height).unwrap();
+        let app = demo(&display).find(".sd-app").unwrap().remove(0);
+        (app.width, app.height)
+    };
+    let (width, height) = size(1400, 1000);
+    assert!((width - 1280.0).abs() < 1.0, "{width}");
+    assert_eq!(size(1200, 700), (1200.0, height - 100.0));
+}
+
 #[test]
 fn the_chats_are_over_the_chat_until_one_is_picked() {
     let display = Display::start(560, 700).unwrap();

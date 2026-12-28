@@ -206,12 +206,12 @@ fn a_message_among_long_ones_and_pictures_is_seen() {
     // After a look further up.
     app.hover(".sd-message-pane").unwrap();
     display.scroll(-5).unwrap();
-    app.wait_until(WORDS, |all| {
-        !ends_with("into all that")(all) || all.last().unwrap().y > 700.0
-    });
-    app.scroll_until(3, WORDS, |all| {
-        all.last().is_some_and(|last| last.y < 700.0) && ends_with("into all that")(all)
-    });
+    let end = app.wait_for(COMPOSER).y;
+    let shows_it = |all: &[Node]| {
+        ends_with("into all that")(all) && all.last().is_some_and(|last| last.y + last.height < end)
+    };
+    app.wait_until(WORDS, |all| !shows_it(all));
+    app.scroll_until(3, WORDS, shows_it);
     newest_is_seen(&mut app, "into all that");
     type_and_enter(&mut app, "back from up there");
     sent_and_seen(&mut app, "back from up there");

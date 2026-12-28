@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, picture, texts};
+use common::{demo_with, is_in_sight, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXTS: &str = ".setting-section .";
@@ -14,7 +14,7 @@ fn open_page(app: &mut App<'_>, page: &str) {
     app.wait_for(".settings");
     let first = app.find(".settings-item").unwrap().remove(0);
     app.hover_on(&first).unwrap();
-    let is_it = |node: &Node| node.text.as_deref() == Some(page) && node.y < 740.0;
+    let is_it = |node: &Node| node.text.as_deref() == Some(page) && is_in_sight(node);
     app.scroll_until(2, ".settings-item .", |all| all.iter().any(is_it));
     // It stands still once it is where it was a moment ago.
     let before = std::cell::Cell::new(None);

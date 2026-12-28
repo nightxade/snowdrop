@@ -23,6 +23,8 @@ pub const WORDS: &str = ".sd-message-body .words";
 pub const CURRENT: &str = ".message-row.data-current";
 pub const PENDING: &str = ".message-row.data-pending";
 pub const PANE: &str = ".sd-message-pane";
+/// Where what is in sight ends in a window as high as it wants to be.
+const LOWEST: f64 = 790.0;
 /// The name of the open chat.
 pub const CHAT: &str = ".chat-title-text";
 /// The title of the open dialog.
@@ -149,6 +151,11 @@ pub fn tab_to(app: &mut App<'_>, selector: &str, there: impl Fn(&[Node]) -> bool
 /// Has so many messages arrive in a chat of a direct contact: "filler 1" and so on.
 pub fn fill(app: &mut App<'_>, chat: &str, count: u32) {
     app.happens(&json!({"what": "message", "chat": chat, "text": "filler", "count": count}));
+}
+
+/// Whether none of it is below the end of a window as high as it wants to be.
+pub fn is_in_sight(node: &Node) -> bool {
+    node.y + node.height < LOWEST
 }
 
 /// Whether `selector` shows nothing but `text`, or shows it last.
