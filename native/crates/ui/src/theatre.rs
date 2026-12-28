@@ -2,15 +2,22 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::backend::Media;
 use snowdrop_player::{NoPlayer, Output, Phase, Player};
 
+use crate::icon::{Icon, Shape};
+use crate::parts::set_label;
 use crate::picture::Size;
 use crate::steering::Steering;
 use crate::style::Mark;
+
+/// Over the whole screen, what it is steered by goes when nothing has moved for this long
+/// while it plays.
+const STILL: Duration = Duration::from_secs(2);
 
 /// What it says of itself: its size once that is known, or that it can't be played.
 type Says = Box<dyn Fn(Option<Size>)>;
@@ -23,6 +30,14 @@ struct Inner {
     steering: Steering,
     size: Cell<Option<Size>>,
     says: Says,
+    /// Makes it as large as the screen, or as before.
+    whole: gtk::Button,
+    whole_shape: Icon,
+    is_whole: Cell<bool>,
+    is_playing: Cell<bool>,
+    /// Ends the time in which something moved.
+    rests: RefCell<Option<glib::SourceId>>,
+    pointer: Cell<(f64, f64)>,
 }
 
 impl Theatre {
@@ -58,12 +73,9 @@ impl Theatre {
         let steering = Steering::new(player);
         steering.root().set_valign(gtk::Align::End);
         root.add_overlay(steering.root());
-        let stage = root.downgrade();
-        steering.on_draw(move |playing| {
-            if let Some(stage) = stage.upgrade() {
-                stage.mark("paused", !playing);
-            }
-        });
+        let whole_shape = Icon::new(Shape::Maximize, 18);
+        let whole = steering.add(&whole_shape);
+        set_label(&whole, "Full screen");
 
         let inner = Rc::new(Inner {
             root,
@@ -71,14 +83,65 @@ impl Theatre {
             steering,
             size: Cell::default(),
             says: Box::new(says),
+            whole,
+            whole_shape,
+            is_whole: Cell::default(),
+            is_playing: Cell::default(),
+            rests: RefCell::default(),
+            pointer: Cell::default(),
         });
         this.replace(Rc::downgrade(&inner));
         inner.listen(&screen);
+        let stage = Rc::downgrade(&inner);
+        inner.steering.on_draw(move |playing| {
+            if let Some(stage) = stage.upgrade() {
+                stage.root.mark("paused", !playing);
+                if stage.is_playing.replace(playing) != playing {
+                    stage.moved();
+                }
+            }
+        });
         Ok(Self(inner))
     }
 
     pub fn root(&self) -> &gtk::Overlay {
         &self.0.root
+    }
+
+    /// `wanted` hears that it should be as large as the screen, or no longer.
+    pub fn on_whole(&self, wanted: impl Fn(bool) + 'static) {
+        let this = Rc::downgrade(&self.0);
+        self.0.whole.connect_clicked(move |_| {
+            if let Some(this) = this.upgrade() {
+                wanted(!this.is_whole.get());
+            }
+        });
+    }
+
+    /// It is as large as the screen now, or not.
+    pub fn set_whole(&self, is_whole: bool) {
+        let this = &self.0;
+        if this.is_whole.replace(is_whole) == is_whole {
+            return;
+        }
+        let (shape, label) = if is_whole {
+            (Shape::Minimize, "Exit full screen")
+        } else {
+            (Shape::Maximize, "Full screen")
+        };
+        this.whole_shape.set_shape(shape);
+        set_label(&this.whole, label);
+        if is_whole {
+            // The arrows are for the video now.
+            this.root.grab_focus();
+        }
+        this.moved();
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.stay_awake();
     }
 }
 
@@ -106,7 +169,60 @@ impl Inner {
         }
     }
 
+    fn stay_awake(&self) {
+        if let Some(rests) = self.rests.take() {
+            rests.remove();
+        }
+    }
+
+    /// Shows what it is steered by, until nothing moves again.
+    fn moved(self: &Rc<Self>) {
+        self.stay_awake();
+        self.set_still(false);
+        if !self.is_whole.get() {
+            return;
+        }
+        let this = Rc::downgrade(self);
+        let rests = glib::timeout_add_local_once(STILL, move || {
+            if let Some(this) = this.upgrade() {
+                this.rests.take();
+                this.set_still(this.is_playing.get());
+            }
+        });
+        self.rests.replace(Some(rests));
+    }
+
+    fn set_still(&self, is_still: bool) {
+        self.root.mark("still", is_still);
+        self.root.set_cursor_from_name(is_still.then_some("none"));
+    }
+
+    fn listen_for_moves(self: &Rc<Self>) {
+        let pointer = gtk::EventControllerMotion::new();
+        let this = Rc::downgrade(self);
+        pointer.connect_motion(move |_, x, y| {
+            // GTK also tells of a pointer that lies still, when something under it changes.
+            if let Some(this) = this.upgrade()
+                && this.pointer.replace((x, y)) != (x, y)
+            {
+                this.moved();
+            }
+        });
+        self.root.add_controller(pointer);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let this = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, _, _, _| {
+            if let Some(this) = this.upgrade() {
+                this.moved();
+            }
+            glib::Propagation::Proceed
+        });
+        self.root.add_controller(keys);
+    }
+
     fn listen(self: &Rc<Self>, screen: &gtk::Picture) {
+        self.listen_for_moves();
         let this = Rc::downgrade(self);
         self.picture.connect_invalidate_size(move |_| {
             // Not while it draws.

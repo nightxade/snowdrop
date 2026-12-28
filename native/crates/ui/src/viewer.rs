@@ -20,6 +20,7 @@ use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name};
 use crate::picture::{Picture, Size};
 use crate::plan::{Plan, Planned};
+use crate::style::Mark;
 use crate::theatre::Theatre;
 
 /// What is looked at.
@@ -77,6 +78,7 @@ pub struct Layer {
     pub root: gtk::Overlay,
     context: Context,
     behind: Behind,
+    bar: gtk::Box,
     title: gtk::Label,
     caption: gtk::Label,
     save: gtk::Button,
@@ -90,6 +92,17 @@ pub struct Layer {
     around: [gtk::Button; 2],
     layout: RefCell<Option<Subscription>>,
     open: RefCell<Option<Rc<Open>>>,
+    /// While a video is as large as the screen.
+    whole: RefCell<Option<Whole>>,
+}
+
+/// A video over the whole screen.
+struct Whole {
+    window: gtk::Window,
+    /// The window was before, and stays so.
+    was_full: bool,
+    /// Hears when the desktop ends it.
+    ends: glib::SignalHandlerId,
 }
 
 /// Held while it is in its place: it goes on working.
@@ -97,7 +110,7 @@ enum Shown {
     /// It is being made.
     Soon(#[allow(dead_code, reason = "held")] Soon),
     Picture(#[allow(dead_code, reason = "held")] Picture),
-    Video(#[allow(dead_code, reason = "held")] Theatre),
+    Video(Theatre),
 }
 
 /// Work that ends with what holds it.
@@ -212,6 +225,7 @@ impl Layer {
             root,
             context: context.clone(),
             behind: Behind::new(&context.around(), behind),
+            bar,
             title,
             caption,
             save,
@@ -224,6 +238,7 @@ impl Layer {
             around,
             layout: RefCell::default(),
             open: RefCell::default(),
+            whole: RefCell::default(),
         });
         this.listen(&close);
         // Beside the picture there is no room for them in a narrow window.
@@ -288,10 +303,51 @@ impl Layer {
     fn close(&self) {
         let Some(open) = self.open.take() else { return };
         drop(open);
+        self.leave_whole();
         self.clear();
         self.behind.blur(false);
         self.behind.give_back();
         self.root.set_visible(false);
+    }
+
+    /// Gives the whole screen to the video, or takes it back.
+    fn set_whole(self: &Rc<Self>, on: bool) {
+        if on {
+            self.enter_whole();
+        } else {
+            self.leave_whole();
+        }
+        self.draw();
+    }
+
+    fn enter_whole(self: &Rc<Self>) {
+        let window = self.root.root().and_downcast::<gtk::Window>();
+        let Some(window) = window.filter(|_| self.whole.borrow().is_none()) else {
+            return;
+        };
+        let was_full = window.is_fullscreen();
+        window.fullscreen();
+        let this = Rc::downgrade(self);
+        let ends = window.connect_fullscreened_notify(move |window| {
+            if let Some(this) = this.upgrade().filter(|_| !window.is_fullscreen()) {
+                this.set_whole(false);
+            }
+        });
+        self.whole.replace(Some(Whole {
+            window,
+            was_full,
+            ends,
+        }));
+    }
+
+    fn leave_whole(&self) {
+        let Some(whole) = self.whole.take() else {
+            return;
+        };
+        whole.window.disconnect(whole.ends);
+        if !whole.was_full {
+            whole.window.unfullscreen();
+        }
     }
 
     fn clear(&self) {
@@ -315,8 +371,14 @@ impl Layer {
             .update_property(&[Property::Label(&title), Property::Description(&caption)]);
         self.title.set_text(&title);
         self.caption.set_text(&caption);
+        let is_whole = self.whole.borrow().is_some();
+        self.root.mark("whole", is_whole);
+        self.bar.set_visible(!is_whole);
         for button in &self.around {
-            button.set_visible(is_one_of_many);
+            button.set_visible(is_one_of_many && !is_whole);
+        }
+        if let Some((Shown::Video(theatre), _)) = &*open.shown.borrow() {
+            theatre.set_whole(is_whole);
         }
         // Before what has the focus goes.
         let lost = |widget: &gtk::Button, stays: bool| {
@@ -356,8 +418,12 @@ impl Layer {
         self.status.set_visible(says.is_some());
         self.place.set_visible(says.is_none());
         if let Some((width, height)) = open.size.get() {
-            self.plan
-                .set_plan(Plan::Within(width, height), self.context.scale());
+            let plan = if is_whole {
+                Plan::Filling(width, height)
+            } else {
+                Plan::Within(width, height)
+            };
+            self.plan.set_plan(plan, self.context.scale());
         }
         if let Some(shown) = self.place.first_child() {
             shown.set_visible(is_seen);
@@ -384,6 +450,12 @@ impl Layer {
             match theatre {
                 Ok(theatre) => {
                     this.put(theatre.root());
+                    let viewer = Rc::downgrade(&this);
+                    theatre.on_whole(move |on| {
+                        if let Some(viewer) = viewer.upgrade() {
+                            viewer.set_whole(on);
+                        }
+                    });
                     let made_from = media.bytes.as_ptr();
                     open.shown.replace(Some((Shown::Video(theatre), made_from)));
                 }
@@ -415,6 +487,7 @@ impl Layer {
             } else {
                 // What failed goes, so that a new try makes another.
                 open.shown.take();
+                this.leave_whole();
                 open.viewer.is_unreadable();
                 this.draw();
             }
@@ -442,6 +515,7 @@ impl Layer {
         let Some(open) = self.open.borrow().clone() else {
             return;
         };
+        self.leave_whole();
         if on {
             open.viewer.next();
         } else {
@@ -479,6 +553,7 @@ impl Layer {
                 return glib::Propagation::Proceed;
             };
             match key {
+                gdk::Key::Escape if this.whole.borrow().is_some() => this.set_whole(false),
                 gdk::Key::Escape => this.close(),
                 gdk::Key::Left | gdk::Key::KP_Left => this.go(false),
                 gdk::Key::Right | gdk::Key::KP_Right => this.go(true),

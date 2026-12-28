@@ -76,6 +76,21 @@
 
 /* A video. Its controls are there while it stands, and when the pointer or the focus is on it. */
 
+/* A video over the whole screen. */
+
+.viewer[data-whole] {
+  background: #000;
+}
+
+.viewer[data-whole] .viewer-stage {
+  padding: 0;
+}
+
+.viewer[data-whole] .viewer-picture {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .theatre {
   background: #000;
   outline: none;
@@ -93,6 +108,10 @@
 .theatre:hover .steering,
 .theatre:focus-within .steering {
   opacity: 1;
+}
+
+.theatre[data-still] .steering {
+  opacity: 0;
 }
 
 .theatre .play-button {

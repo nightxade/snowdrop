@@ -118,3 +118,72 @@ fn a_video_follows_the_window() {
     assert!((shape - 360.0 / 640.0).abs() < 0.01, "{shape}");
     picture(&mut app, "video-small-window.png");
 }
+
+/// Goes to the whole screen, by the last button. This display makes the window larger or smaller
+/// for that, but it stays a window.
+fn fill_the_screen(app: &mut App<'_>) {
+    let whole = app.find(".theatre .play-button").unwrap().pop().unwrap();
+    app.click_on(&whole, Button::Left).unwrap();
+    app.wait_for(".viewer.data-whole");
+}
+
+/// The video is as high as the window, in its own shape.
+fn it_fills_the_window(app: &mut App<'_>) {
+    app.wait_until(".", |all| {
+        let of = |class: &str| {
+            all.iter()
+                .find(|one| one.classes.iter().any(|c| c == class))
+        };
+        of("theatre")
+            .zip(of("sd-app"))
+            .is_some_and(|(video, window)| {
+                let shape = video.width / video.height;
+                size(video).1 == size(window).1 && (shape - 360.0 / 640.0).abs() < 0.01
+            })
+    });
+}
+
+#[test]
+fn a_video_fills_the_screen_and_escape_goes_back_one_step_at_a_time() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = received(&display);
+    watch(&mut app);
+    fill_the_screen(&mut app);
+    it_fills_the_window(&mut app);
+    assert!(app.find(".viewer-bar").unwrap().is_empty());
+    it_moves_on_from(&mut app, "0:00");
+    // The arrows are for the video.
+    key(&app, Key::RIGHT);
+    time_is(&mut app, |time| time == "0:04");
+    picture(&mut app, "video-whole.png");
+
+    key(&app, Key::ESCAPE);
+    app.wait_until(PLAYER, |all| size(&all[0]) == (324, 576));
+    app.wait_for(".viewer-bar");
+    // By the button as well.
+    fill_the_screen(&mut app);
+    it_fills_the_window(&mut app);
+    let back = app.find(".theatre .play-button").unwrap().pop().unwrap();
+    app.click_on(&back, Button::Left).unwrap();
+    app.wait_until(PLAYER, |all| size(&all[0]) == (324, 576));
+    key(&app, Key::ESCAPE);
+    app.wait_until(".viewer", <[Node]>::is_empty);
+}
+
+#[test]
+fn over_the_whole_screen_only_the_video_is_left_when_nothing_moves() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = received(&display);
+    watch(&mut app);
+    fill_the_screen(&mut app);
+    // It is long enough for that only from its start.
+    key(&app, Key::LEFT);
+    app.wait_for(".theatre.data-still");
+    display.move_pointer(600, 300).unwrap();
+    app.wait_until(".theatre.data-still", <[Node]>::is_empty);
+    key(&app, Key::LEFT);
+    app.wait_for(".theatre.data-still");
+    // Paused, there is something to do.
+    key(&app, ' ');
+    app.wait_until(".theatre.data-still", <[Node]>::is_empty);
+}

@@ -30,6 +30,8 @@ pub enum Plan {
     Squares(usize),
     /// A picture of this size in the middle of whatever place there is.
     Within(u32, u32),
+    /// The same, but as large as there is place for.
+    Filling(u32, u32),
 }
 
 impl Plan {
@@ -38,7 +40,7 @@ impl Plan {
             Self::Alone(width, _) | Self::Card(width) => f64::from(width),
             Self::Grid(_) => WIDTH,
             Self::Squares(_) => SQUARE,
-            Self::Nothing | Self::Own | Self::Within(..) => 0.0,
+            Self::Nothing | Self::Own | Self::Within(..) | Self::Filling(..) => 0.0,
         }
     }
 
@@ -62,7 +64,7 @@ impl Plan {
         match self {
             Self::Nothing | Self::Own | Self::Card(_) => None,
             Self::Alone(wide, high) => Some(width * f64::from(high) / f64::from(wide)),
-            Self::Within(..) => Some(0.0),
+            Self::Within(..) | Self::Filling(..) => Some(0.0),
             Self::Squares(count) => {
                 let (beside, side) = Self::squares(width, scale);
                 #[allow(clippy::cast_precision_loss, reason = "a few rows")]
@@ -86,9 +88,11 @@ impl Plan {
         let half = |all: f64| (all - gap) / 2.0;
         let (w, h) = (half(width), half(height));
         match self {
-            Self::Within(wide, high) => {
+            Self::Within(wide, high) | Self::Filling(wide, high) => {
                 let (wide, high) = (f64::from(wide.max(1)), f64::from(high.max(1)));
-                let scale = scale.min(width / wide).min(height / high);
+                let most = (width / wide).min(height / high);
+                let is_capped = matches!(self, Self::Within(..));
+                let scale = if is_capped { scale.min(most) } else { most };
                 let (w, h) = (wide * scale, high * scale);
                 vec![place((width - w) / 2.0, (height - h) / 2.0, w, h)]
             }

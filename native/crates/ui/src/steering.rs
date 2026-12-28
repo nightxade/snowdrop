@@ -107,6 +107,13 @@ impl Steering {
         self.draw();
     }
 
+    /// Adds a button at the end.
+    pub fn add(&self, icon: &Icon) -> gtk::Button {
+        let button = button(icon);
+        self.0.root.append(&button);
+        button
+    }
+
     pub fn draw(&self) {
         self.0.draw();
     }
