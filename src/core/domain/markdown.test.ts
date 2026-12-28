@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { growth, LINEAR } from '@/test/growth';
 import { escapeMarkdown, parseMarkdownToRanges } from './markdown';
 import type { BodyRange } from './types';
 
@@ -226,25 +227,14 @@ describe('parseMarkdownToRanges', () => {
       Array.from({ length: 750 }, (_, i) => '`'.repeat((i % 50) + 1) + 'x').join(''),
       'int main(int argc, char **argv) { char *p = *argv; if (a || b) x_y = *p; }\n'.repeat(15),
     ];
-    // Growth, not speed, so a slow or busy machine passes too: four times the input takes about four
-    // times as long, and would take sixteen times as long if the parser were quadratic.
-    const best = (input: string) => {
-      let ms = Infinity;
-      const started = performance.now();
-      // Stops early when a run is slow, so a quadratic parser fails here instead of hanging.
-      for (let i = 0; i < 20 && performance.now() - started < 200; i++) {
-        const t = performance.now();
-        p(input);
-        ms = Math.min(ms, performance.now() - t);
-      }
-      return ms;
-    };
     for (const input of inputs) {
-      best(input); // warms up the compiler, which would flatter the longer input
-      const growth = best(input.repeat(4)) / best(input);
-      expect(growth, `${input.slice(0, 20)}… (${input.length})`).toBeLessThan(10);
+      const label = `${input.slice(0, 20)}… (${input.length})`;
+      expect(
+        growth(p, (times) => input.repeat(times)),
+        label,
+      ).toBeLessThan(LINEAR);
     }
-  });
+  }, 60_000);
 });
 
 describe('escapeMarkdown', () => {

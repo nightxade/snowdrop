@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { growth, LINEAR } from '@/test/growth';
 import {
   bodyToPlainText,
   cleanRanges,
@@ -302,23 +303,23 @@ describe('range limits and complexity', () => {
     expect(styled(rangesToSegments(body, ranges))).toBe(MAX_BODY_RANGES);
   });
 
-  it('renders a 20k-range message fast, capped and even uncapped', () => {
-    const body = 'lorem ipsum '.repeat(2000);
+  it('takes no more than linearly longer for more ranges, capped and even uncapped', () => {
     const styles = ['bold', 'italic', 'strikethrough', 'monospace', 'spoiler'] as const;
-    const ranges: BodyRange[] = Array.from({ length: 20_000 }, (_, i) => ({
-      start: (i * 7) % body.length,
-      length: 1 + (i % 40),
-      style: styles[i % styles.length] as (typeof styles)[number],
-    }));
-    let t = performance.now();
-    rangesToSegments(body, ranges);
-    expect(performance.now() - t).toBeLessThan(500);
-    // The algorithm itself is O(R log R): without the cap it still finishes
-    // well inside the old quadratic version's 3 s (generous to avoid flakes).
-    t = performance.now();
-    rangesToSegments(body, ranges, Infinity);
-    expect(performance.now() - t).toBeLessThan(2500);
-  });
+    const message = (times: number) => {
+      const body = 'lorem ipsum '.repeat(500 * times);
+      const ranges = Array.from({ length: 5000 * times }, (_, i): BodyRange => ({
+        start: (i * 7) % body.length,
+        length: 1 + (i % 40),
+        style: styles[i % styles.length] as (typeof styles)[number],
+      }));
+      return { body, ranges };
+    };
+    for (const cap of [undefined, Infinity]) {
+      const run = ({ body, ranges }: ReturnType<typeof message>) =>
+        rangesToSegments(body, ranges, cap);
+      expect(growth(run, message), `cap: ${cap}`).toBeLessThan(LINEAR);
+    }
+  }, 60_000);
 });
 
 describe('messageSummary and bidi controls', () => {

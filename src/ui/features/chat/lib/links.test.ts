@@ -1,4 +1,5 @@
 import LinkifyIt from 'linkify-it';
+import { growth, LINEAR } from '@/test/growth';
 import { describe, expect, it } from 'vitest';
 import { explicitUrls, findLinks } from './links';
 import { firstUrlInText, previewUrlInText } from './linkPreviews';
@@ -92,12 +93,11 @@ describe('link previews', () => {
 
 describe('trailing closers', () => {
   it('trims a huge run of closers in linear time', () => {
-    const text = 'https://a.com/x' + ')'.repeat(60_000);
-    const started = performance.now();
-    const found = explicitUrls(text);
-    expect(performance.now() - started).toBeLessThan(200);
+    const closers = (count: number) => 'https://a.com/x' + ')'.repeat(count);
+    expect(growth(explicitUrls, (times) => closers(15_000 * times))).toBeLessThan(LINEAR);
+    const found = explicitUrls(closers(60_000));
     expect(found.map((l) => l.text)).toEqual(['https://a.com/x']);
-  });
+  }, 60_000);
 
   it('keeps balanced brackets and trims the surplus, mixed with punctuation', () => {
     expect(explicitUrls('https://a.com/x_(y))').map((l) => l.text)).toEqual([
@@ -112,28 +112,16 @@ describe('trailing closers', () => {
 });
 
 /**
- * A hostile 64 KiB body must not cost much more than four times a 16 KiB one. WebKitGTK's regex
- * engine is about 200 times slower here than the one these tests run on: a quadratic scan that
- * reads as a second here freezes the app for minutes.
+ * A hostile 64 KiB body must cost about four times a 16 KiB one. WebKitGTK's regex engine is about
+ * 200 times slower here than the one these tests run on: a quadratic scan that reads as a second here
+ * freezes the app for minutes.
  */
 describe('findLinks on a hostile message', () => {
-  const KIB = 1024;
-  const cost = (unit: string, size: number) => {
-    const text = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-    let best = Infinity;
-    for (let i = 0; i < 2; i++) {
-      const start = performance.now();
-      findLinks(text);
-      best = Math.min(best, performance.now() - start);
-    }
-    return best;
-  };
-
   it.each(['x.co/(', 'x.co/[', 'x.co/{', 'x.co/(a[b{', 'mailto:', 'www.', 'a.com ', 'x.co/"'])(
     'grows no worse than linearly on %j repeated',
     (unit) => {
-      const small = cost(unit, 16 * KIB);
-      expect(cost(unit, 64 * KIB)).toBeLessThan(8 * Math.max(small, 5));
+      const text = unit.repeat(Math.ceil((16 * 1024) / unit.length));
+      expect(growth(findLinks, (times) => text.repeat(times))).toBeLessThan(LINEAR);
     },
     60_000,
   );
