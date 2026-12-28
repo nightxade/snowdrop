@@ -285,6 +285,16 @@ impl History {
         self.write(|ctx| upsert_many(ctx, messages, batch, &merge))
     }
 
+    /// Stores messages from another history, each at the seq it has there.
+    pub fn store_as_they_are(&mut self, messages: Vec<Message>) -> Result<(), HistoryError> {
+        self.write(|ctx| {
+            for message in messages {
+                upsert(ctx, message, &|_, copy| copy)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Changes a stored message; `None` if there is none. Its id and place never change.
     pub fn update(
         &mut self,
@@ -614,7 +624,7 @@ impl History {
                 if !stored.message.deleted {
                     for item in media {
                         if !refused.contains(item.id.as_str()) {
-                            ctx.save_media(&stored.message, item)
+                            ctx.save_media(&stored.message.conversation_id, item)
                                 .inspect_err(|_| failing = Some(item.id.as_str()))?;
                         }
                     }
@@ -674,6 +684,15 @@ impl History {
             out.sort_by(|a, b| (a.created_at, &a.nonce).cmp(&(b.created_at, &b.nonce)));
             Ok(out)
         })
+    }
+
+    /// Keeps the original of a photo in this chat, see [`History::commit_outgoing`].
+    pub fn put_original(
+        &mut self,
+        chat: &ConversationId,
+        original: &SentMedia,
+    ) -> Result<(), HistoryError> {
+        self.write(|ctx| ctx.save_media(chat, original))
     }
 
     /// A kept original, if there is one.

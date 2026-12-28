@@ -12,7 +12,7 @@ import type {
   PollVote,
 } from '@/core/domain';
 import { TEXT_STYLES } from '@/core/domain';
-import type { Random } from './golden';
+import type { Random } from './random';
 
 /** Made-up things shared by the golden files. Small pools, so that they often collide. */
 

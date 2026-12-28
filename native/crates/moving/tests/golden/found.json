@@ -1,0 +1,4466 @@
+{
+ "records": {
+  "snowdrop.settings": "{\"version\":1,\"data\":{\"themeId\":\"dusk\",\"name\":\"Zoë 你好\"}}",
+  "snowdrop.local": "{\"drafts\":{\"dm:ana\":\"half a thought…\"}}",
+  "snowdrop.signal-cli.cursor.+15550100": "42"
+ },
+ "messages": [
+  {
+   "id": "me:8726404001",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8726404001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 6,
+     "length": 4,
+     "mentionId": "+15550100"
+    },
+    {
+     "start": 6,
+     "length": 3,
+     "mentionId": "bo"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:x:1",
+     "contentType": ""
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "image/svg+xml",
+     "height": 20,
+     "voiceNote": true
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 5
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 2
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https://example.org/x",
+     "title": "t",
+     "image": {
+      "id": "",
+      "contentType": "Audio/Mpeg",
+      "height": 20,
+      "blurhash": "h"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "a1"
+   ],
+   "sentEmoji": [],
+   "reactionRemovals": [
+    {
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "edits": 10,
+   "editedAt": 0,
+   "pinned": false,
+   "receipts": {
+    "bo": {
+     "status": "read",
+     "at": 7
+    }
+   },
+   "seq": 5
+  },
+  {
+   "id": "bo:8640006000",
+   "conversationId": "dm:me",
+   "authorId": "bo",
+   "sentAt": 8640006000,
+   "receivedAt": 8640000000,
+   "body": "hi ￼ there",
+   "ranges": [
+    {
+     "start": 8,
+     "length": 0,
+     "style": "spoiler"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 0
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "previews": [],
+   "unshownAttachmentIds": [],
+   "deletedBy": "ana",
+   "nonce": "n1",
+   "seq": 7
+  },
+  {
+   "id": "bo:8467206999",
+   "conversationId": "dm:me",
+   "authorId": "bo",
+   "sentAt": 8467206999,
+   "receivedAt": 8467199999,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 4,
+     "length": 3,
+     "mentionId": "cy"
+    },
+    {
+     "start": -1,
+     "length": 5,
+     "style": "bold"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 4
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 4
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "editedAt": 5,
+   "systemText": "s",
+   "failureReason": "f",
+   "receipts": {
+    "ana": {
+     "status": "read",
+     "at": 5
+    },
+    "cy": {
+     "status": "read",
+     "at": 8
+    }
+   },
+   "seq": 8
+  },
+  {
+   "id": "me:8467209999",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8467209999,
+   "receivedAt": 8467199999,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 12,
+     "length": 2,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "read",
+   "kind": "system",
+   "previews": [
+    {
+     "url": "https:/example.org",
+     "image": {
+      "id": "history:y:sticker:x",
+      "contentType": "application/pdf",
+      "width": 10
+     }
+    }
+   ],
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a1",
+      "contentType": "audio/x-thing",
+      "fileName": "song.mp3",
+      "original": true
+     }
+    }
+   ],
+   "deletedBy": "ana",
+   "historyCursor": "barf",
+   "previewless": true,
+   "receipts": {
+    "ana": {
+     "status": "read",
+     "at": 7
+    }
+   },
+   "nonce": "n2",
+   "seq": 11
+  },
+  {
+   "id": "me:8726411001",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8726411001,
+   "receivedAt": 8726400001,
+   "body": " \n﻿",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "",
+     "contentType": "audio/x-thing",
+     "fileName": "a.png",
+     "width": 10
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 4
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 2
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "unshownAttachmentIds": [
+    "",
+    "thumb",
+    ""
+   ],
+   "sentEmoji": [],
+   "editedAt": 0,
+   "deleted": true,
+   "expiresAt": 5,
+   "expiresAfterReadMs": 7,
+   "pinned": true,
+   "seq": 12
+  },
+  {
+   "id": "bo:8553612001",
+   "conversationId": "dm:me",
+   "authorId": "bo",
+   "sentAt": 8553612001,
+   "receivedAt": 8553600001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 10,
+     "length": 1,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "image/jpeg; q=1",
+     "size": 5,
+     "width": 10,
+     "height": 20,
+     "digest": "d"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 0
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 3
+    }
+   ],
+   "status": "pending",
+   "kind": "system",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "",
+    "a1"
+   ],
+   "sentEmoji": [],
+   "editedAt": 4,
+   "historyCursor": "arc1:1",
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "seq": 13
+  },
+  {
+   "id": "me:8467213999",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8467213999,
+   "receivedAt": 8467199999,
+   "body": "",
+   "ranges": [
+    {
+     "start": 8,
+     "length": 6,
+     "mentionId": "ana"
+    },
+    {
+     "start": 7,
+     "length": 2,
+     "style": "italic"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "pending",
+   "kind": "normal",
+   "previews": [],
+   "unshownAttachmentIds": [],
+   "historyCursor": "a:b:3",
+   "seq": 15
+  },
+  {
+   "id": "ana:8467214999",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8467214999,
+   "receivedAt": 8467199999,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "image/jpeg; q=1",
+     "size": 7,
+     "width": 10,
+     "url": "data:image/svg+xml,x"
+    },
+    {
+     "id": "history:x:sticker:2",
+     "contentType": " video/mp4 ",
+     "fileName": "",
+     "size": 9,
+     "height": 20,
+     "url": "data:image/svg+xml,x"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 1
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "reactionRemovals": [
+    {
+     "authorId": "me",
+     "at": 1
+    },
+    {
+     "authorId": "ana",
+     "at": 5
+    }
+   ],
+   "editedAt": 0,
+   "expiresAfterReadMs": 7,
+   "systemText": "s",
+   "previewless": true,
+   "seq": 16
+  },
+  {
+   "id": "ana:8640024000",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8640024000,
+   "receivedAt": 8640000000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 8,
+     "length": 2,
+     "mentionId": "ana"
+    },
+    {
+     "start": 0,
+     "length": 5,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 0
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 4
+    }
+   ],
+   "status": "sent",
+   "kind": "system",
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "editedAt": 5,
+   "pinned": false,
+   "seq": 25
+  },
+  {
+   "id": "ana:8553625000",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553625000,
+   "receivedAt": 8553600000,
+   "body": "",
+   "ranges": [
+    {
+     "start": -1,
+     "length": 4,
+     "mentionId": "+15550100"
+    },
+    {
+     "start": 8,
+     "length": 0,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 3
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 4
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 1
+    }
+   ],
+   "status": "failed",
+   "kind": "system",
+   "unshownAttachmentIds": [],
+   "sentEmoji": [],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "ana",
+      "optionIndexes": [
+       3
+      ],
+      "voteCount": 2,
+      "at": 40
+     },
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       1,
+       2
+      ],
+      "voteCount": 3,
+      "at": 20
+     }
+    ]
+   },
+   "phoneUnread": true,
+   "deletedBy": "ana",
+   "historyCursor": "arc1:2",
+   "systemText": "s",
+   "viewOnce": true,
+   "nonce": "n2",
+   "seq": 26
+  },
+  {
+   "id": "ana:8553626999",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553626999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [
+    {
+     "start": 7,
+     "length": 1,
+     "style": "spoiler"
+    },
+    {
+     "start": 3,
+     "length": 1,
+     "mentionId": "bo"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:x:1",
+     "contentType": "image/png",
+     "size": 6,
+     "height": 20
+    },
+    {
+     "id": "a1",
+     "contentType": "video/quicktime",
+     "fileName": "",
+     "height": 20
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 0
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 5
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "edits": 1,
+   "nonce": "n2",
+   "seq": 28
+  },
+  {
+   "id": "ana:8640031000",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8640031000,
+   "receivedAt": 8639999000,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 2,
+     "length": 4,
+     "style": "spoiler"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "Audio/Mpeg",
+     "size": 8,
+     "width": 10,
+     "height": 20
+    },
+    {
+     "id": "a1",
+     "contentType": "IMAGE/PNG",
+     "width": 10,
+     "blurhash": "h"
+    },
+    {
+     "id": "a1",
+     "contentType": "audio/aac",
+     "url": "data:image/svg+xml,x",
+     "blurhash": "h",
+     "digest": "d"
+    }
+   ],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "a1",
+    "",
+    "thumb"
+   ],
+   "edits": 0,
+   "editedAt": 3,
+   "nonce": "n2",
+   "seq": 33
+  },
+  {
+   "id": "bo:8553634001",
+   "conversationId": "dm:me",
+   "authorId": "bo",
+   "sentAt": 8553634001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 0,
+     "length": 2,
+     "style": "italic"
+    },
+    {
+     "start": 5,
+     "length": 0,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "HTTP://example.org"
+    },
+    {
+     "url": "https:/example.org",
+     "image": {
+      "id": "",
+      "contentType": "video/quicktime",
+      "fileName": "",
+      "size": 0,
+      "height": 20,
+      "blurhash": "h"
+     }
+    }
+   ],
+   "sentEmoji": [],
+   "expiresAt": 5,
+   "systemText": "s",
+   "viewOnce": true,
+   "nonce": "n1",
+   "seq": 35
+  },
+  {
+   "id": "bo:8467237000",
+   "conversationId": "dm:me",
+   "authorId": "bo",
+   "sentAt": 8467237000,
+   "receivedAt": 8467200000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 6,
+     "length": 5,
+     "mentionId": "ana"
+    },
+    {
+     "start": 8,
+     "length": 1,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 0
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 4
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "a1",
+    "",
+    ""
+   ],
+   "historyCursor": "arc2:1",
+   "receipts": {
+    "cy": {
+     "status": "read",
+     "at": 9
+    },
+    "bo": {
+     "status": "read",
+     "at": 6
+    },
+    "+15550100": {
+     "status": "delivered",
+     "at": 3
+    }
+   },
+   "seq": 38
+  },
+  {
+   "id": "me:8553638001",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8553638001,
+   "receivedAt": 8553600001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 0,
+     "length": 1,
+     "mentionId": "cy"
+    },
+    {
+     "start": 10,
+     "length": 4,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "",
+     "fileName": "song.mp3"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 1
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 0
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "ftp://example.org",
+     "image": {
+      "id": "a1",
+      "contentType": "IMAGE/PNG",
+      "fileName": "",
+      "height": 20,
+      "original": true,
+      "digest": "d"
+     }
+    }
+   ],
+   "reactionRemovals": [],
+   "edits": 11,
+   "expiresAfterReadMs": 7,
+   "historyCursor": "bare",
+   "receipts": {
+    "+15550100": {
+     "status": "delivered",
+     "at": 4
+    }
+   },
+   "seq": 39
+  },
+  {
+   "id": "me:8467247000",
+   "conversationId": "dm:me",
+   "authorId": "me",
+   "sentAt": 8467247000,
+   "receivedAt": 8467200000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "Audio/Mpeg",
+     "fileName": "a.png"
+    },
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "",
+     "blurhash": "h"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 3
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 3
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "IMAGE/PNG"
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a1",
+      "contentType": "video/quicktime",
+      "size": 3,
+      "digest": "d"
+     }
+    }
+   ],
+   "sentEmoji": [],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "ana",
+      "optionIndexes": [
+       0
+      ],
+      "voteCount": 1,
+      "at": 40
+     }
+    ],
+    "ended": true,
+    "endedAt": 0
+   },
+   "viewOnce": true,
+   "nonce": "n2",
+   "seq": 48
+  },
+  {
+   "id": "ana:8726454001",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8726454001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 12,
+     "length": 1,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "image/jpeg; q=1",
+     "size": 6,
+     "width": 10
+    },
+    {
+     "id": "a1",
+     "contentType": "application/pdf",
+     "fileName": "a.png"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 3
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 3
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a1",
+      "contentType": " video/mp4 ",
+      "blurhash": "h",
+      "clientUuid": "u"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "",
+    "",
+    "thumb"
+   ],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       1
+      ],
+      "voteCount": 2,
+      "at": 10
+     },
+     {
+      "voterId": "ana",
+      "optionIndexes": [
+       2,
+       2
+      ],
+      "voteCount": 4,
+      "at": 30
+     }
+    ]
+   },
+   "expiresAt": 5,
+   "expiresAfterReadMs": 7,
+   "failedRecipients": [
+    "bo"
+   ],
+   "seq": 55
+  },
+  {
+   "id": "ana:8553664000",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553664000,
+   "receivedAt": 8553600000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 4
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:1",
+      "contentType": "IMAGE/PNG",
+      "url": "blob:u",
+      "clientUuid": "u",
+      "digest": "d"
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": " video/mp4 ",
+      "fileName": "song.mp3",
+      "url": "data:image/svg+xml,x",
+      "blurhash": "h"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "",
+    "a1",
+    "a1"
+   ],
+   "sentEmoji": [],
+   "edits": 11,
+   "editedAt": 2,
+   "expiresAt": 5,
+   "nonce": "n2",
+   "seq": 64
+  },
+  {
+   "id": "ana:8553677001",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553677001,
+   "receivedAt": 8553600001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 8,
+     "length": 6,
+     "style": "spoiler"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 2
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:1",
+      "contentType": "image/svg+xml",
+      "size": 8,
+      "height": 20,
+      "clientUuid": "u"
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a2",
+      "contentType": "image/png",
+      "fileName": "",
+      "height": 20,
+      "blurhash": "h"
+     }
+    }
+   ],
+   "sentEmoji": [],
+   "nonce": "n1",
+   "seq": 77
+  },
+  {
+   "id": "ana:5",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553599999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb",
+    "a1"
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1
+   },
+   "deleted": true,
+   "deletedBy": "ana",
+   "pinned": true,
+   "seq": 80
+  },
+  {
+   "id": "me:9",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553599999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "sent-1",
+     "contentType": "image/png",
+     "original": true
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb",
+    "a1"
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1
+   },
+   "deleted": false,
+   "deletedBy": "ana",
+   "pinned": true,
+   "sentEmoji": [
+    {
+     "name": "wave",
+     "image": "emoji-key"
+    }
+   ],
+   "seq": 81
+  },
+  {
+   "id": "pending:n2",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553599999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb",
+    "a1"
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1
+   },
+   "deleted": false,
+   "deletedBy": "ana",
+   "pinned": true,
+   "sentEmoji": [
+    {
+     "name": "wave",
+     "image": "emoji-key"
+    }
+   ],
+   "seq": 82
+  },
+  {
+   "id": "bo:8553605001",
+   "conversationId": "dm:ana",
+   "authorId": "bo",
+   "sentAt": 8553605001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 9,
+     "length": 5,
+     "mentionId": "+15550100"
+    },
+    {
+     "start": 7,
+     "length": 4,
+     "style": "bold"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:x:1",
+     "contentType": "",
+     "voiceNote": true
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "Audio/Mpeg",
+     "blurhash": "h"
+    },
+    {
+     "id": "a1",
+     "contentType": "audio/x-thing",
+     "fileName": "song.mp3",
+     "height": 20,
+     "clientUuid": "u",
+     "digest": "d"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 4
+    }
+   ],
+   "status": "delivered",
+   "kind": "system",
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": "",
+    "backupAttachment": {
+     "id": "a2",
+     "contentType": "",
+     "url": "blob:u"
+    }
+   },
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [
+       2,
+       0,
+       3
+      ],
+      "voteCount": 4,
+      "at": 10
+     },
+     {
+      "voterId": "ana",
+      "optionIndexes": [
+       0
+      ],
+      "voteCount": 3,
+      "at": 20
+     }
+    ]
+   },
+   "editedAt": 1,
+   "pinned": true,
+   "receipts": {
+    "ana": {
+     "status": "read",
+     "at": 0
+    }
+   },
+   "seq": 6
+  },
+  {
+   "id": "ana:8467217000",
+   "conversationId": "dm:ana",
+   "authorId": "ana",
+   "sentAt": 8467217000,
+   "receivedAt": 8467200000,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 1,
+     "length": 2,
+     "mentionId": "ana"
+    },
+    {
+     "start": 3,
+     "length": 3,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https:/example.org",
+     "image": {
+      "id": "history:x:1",
+      "contentType": "application/pdf",
+      "size": 9,
+      "height": 20,
+      "voiceNote": true
+     }
+    },
+    {
+     "url": "ftp://example.org"
+    }
+   ],
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:sticker:2",
+      "contentType": "image/svg+xml",
+      "fileName": "",
+      "voiceNote": true,
+      "original": true
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:y:sticker:x",
+      "contentType": "image/jpeg; q=1",
+      "size": 1,
+      "url": "data:image/svg+xml,x",
+      "blurhash": "h"
+     }
+    }
+   ],
+   "sentEmoji": [],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": "",
+    "backupAttachment": {
+     "id": "history:x:1",
+     "contentType": "image/jpeg; q=1",
+     "fileName": "a.png",
+     "url": "blob:u",
+     "blurhash": "h"
+    }
+   },
+   "seq": 18
+  },
+  {
+   "id": "bo:8467221999",
+   "conversationId": "dm:ana",
+   "authorId": "bo",
+   "sentAt": 8467221999,
+   "receivedAt": 8467199999,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 10,
+     "length": 3,
+     "style": "monospace"
+    },
+    {
+     "start": 8,
+     "length": 6,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 3
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 3
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "sentEmoji": [],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": "🐱"
+   },
+   "reactionRemovals": [
+    {
+     "authorId": "me",
+     "at": 3
+    },
+    {
+     "authorId": "bo",
+     "at": 1
+    }
+   ],
+   "edits": 9,
+   "editedAt": 5,
+   "nonce": "n1",
+   "seq": 23
+  },
+  {
+   "id": "me:8553631000",
+   "conversationId": "dm:ana",
+   "authorId": "me",
+   "sentAt": 8553631000,
+   "receivedAt": 8553600000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 1
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https://",
+     "image": {
+      "id": "a1",
+      "contentType": "application/pdf",
+      "size": 0,
+      "url": "data:image/svg+xml,x",
+      "blurhash": "h",
+      "digest": "d"
+     }
+    },
+    {
+     "url": "httpſ://example.org",
+     "image": {
+      "id": "",
+      "contentType": "IMAGE/PNG",
+      "url": "data:image/svg+xml,x",
+      "blurhash": "h",
+      "clientUuid": "u",
+      "digest": "d"
+     }
+    }
+   ],
+   "expiresAfterReadMs": 7,
+   "historyCursor": "arc1:2",
+   "nonce": "n2",
+   "seq": 32
+  },
+  {
+   "id": "bo:8467233000",
+   "conversationId": "dm:ana",
+   "authorId": "bo",
+   "sentAt": 8467233000,
+   "receivedAt": 8467200000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 3,
+     "length": 2,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "",
+     "contentType": "image/jpeg; q=1"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 0
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 3
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 1
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "customEmoji": [],
+   "edits": 9,
+   "receipts": {
+    "+15550100": {
+     "status": "delivered",
+     "at": 7
+    }
+   },
+   "nonce": "n1",
+   "seq": 34
+  },
+  {
+   "id": "me:8553636000",
+   "conversationId": "dm:ana",
+   "authorId": "me",
+   "sentAt": 8553636000,
+   "receivedAt": 8553600000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "status": "read",
+   "kind": "normal",
+   "sentEmoji": [],
+   "edits": 0,
+   "systemText": "s",
+   "pinned": false,
+   "receipts": {
+    "+15550100": {
+     "status": "read",
+     "at": 3
+    }
+   },
+   "nonce": "n1",
+   "seq": 37
+  },
+  {
+   "id": "ana:8726439001",
+   "conversationId": "dm:ana",
+   "authorId": "ana",
+   "sentAt": 8726439001,
+   "receivedAt": 8726400001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 12,
+     "length": 2,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "",
+     "blurhash": "h"
+    },
+    {
+     "id": "a2",
+     "contentType": " video/mp4 ",
+     "width": 10
+    },
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "audio/aac",
+     "blurhash": "h"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https://"
+    }
+   ],
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:y:sticker:x",
+      "contentType": " video/mp4 ",
+      "url": "data:image/svg+xml,x"
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "image/svg+xml",
+      "size": 6,
+      "width": 10,
+      "height": 20
+     }
+    }
+   ],
+   "editedAt": 5,
+   "deletedBy": "ana",
+   "historyCursor": "arc2:1",
+   "seq": 40
+  },
+  {
+   "id": "ana:8553645001",
+   "conversationId": "dm:ana",
+   "authorId": "ana",
+   "sentAt": 8553645001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "unshownAttachmentIds": [],
+   "sentEmoji": [],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "bo",
+      "optionIndexes": [],
+      "voteCount": 3,
+      "at": 40
+     }
+    ]
+   },
+   "reactionRemovals": [
+    {
+     "authorId": "ana",
+     "at": 5
+    },
+    {
+     "authorId": "bo",
+     "at": 2
+    }
+   ],
+   "editedAt": 1,
+   "expiresAt": 5,
+   "previewless": true,
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "receipts": {
+    "+15550100": {
+     "status": "delivered",
+     "at": 7
+    },
+    "me": {
+     "status": "delivered",
+     "at": 9
+    }
+   },
+   "nonce": "n2",
+   "seq": 46
+  },
+  {
+   "id": "me:8640048000",
+   "conversationId": "dm:ana",
+   "authorId": "me",
+   "sentAt": 8640048000,
+   "receivedAt": 8640000000,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 4
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 5
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [
+       0,
+       3
+      ],
+      "voteCount": 3,
+      "at": 50
+     },
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       3,
+       3,
+       2
+      ],
+      "voteCount": 4,
+      "at": 10
+     }
+    ]
+   },
+   "expiresAt": 5,
+   "nonce": "n1",
+   "seq": 49
+  },
+  {
+   "id": "ana:8553651001",
+   "conversationId": "dm:ana",
+   "authorId": "ana",
+   "sentAt": 8553651001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 2,
+     "length": 6,
+     "mentionId": "+15550100"
+    },
+    {
+     "start": -1,
+     "length": 5,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 2
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 2
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "httpſ://example.org",
+     "title": "t"
+    },
+    {
+     "url": "HTTP://example.org",
+     "image": {
+      "id": "history:x:sticker:2",
+      "contentType": "",
+      "size": 9,
+      "height": 20,
+      "voiceNote": true
+     }
+    }
+   ],
+   "unshownAttachmentIds": [],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "expiresAt": 5,
+   "nonce": "n2",
+   "seq": 52
+  },
+  {
+   "id": "bo:8553658000",
+   "conversationId": "dm:ana",
+   "authorId": "bo",
+   "sentAt": 8553658000,
+   "receivedAt": 8553600000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 0,
+     "length": 6,
+     "mentionId": "me"
+    },
+    {
+     "start": 6,
+     "length": 1,
+     "style": "bold"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 4
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 5
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb"
+   ],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b"
+    ],
+    "allowMultiple": false,
+    "votes": []
+   },
+   "expiresAt": 5,
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "nonce": "n2",
+   "seq": 59
+  },
+  {
+   "id": "me:8553663001",
+   "conversationId": "dm:ana",
+   "authorId": "me",
+   "sentAt": 8553663001,
+   "receivedAt": 8553600001,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 0
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 4
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [
+    {
+     "url": "httpſ://example.org",
+     "title": "t"
+    },
+    {
+     "url": "https:/example.org",
+     "image": {
+      "id": "history:y:sticker:x",
+      "contentType": "",
+      "height": 20,
+      "blurhash": "h",
+      "clientUuid": "u"
+     }
+    }
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": ""
+   },
+   "edits": 10,
+   "previewless": true,
+   "receipts": {},
+   "seq": 63
+  },
+  {
+   "id": "bo:8553676000",
+   "conversationId": "dm:ana",
+   "authorId": "bo",
+   "sentAt": 8553676000,
+   "receivedAt": 8553600000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 3
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "failed",
+   "kind": "system",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "unshownAttachmentIds": [
+    "thumb",
+    "",
+    ""
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": "🐱"
+   },
+   "historyCursor": "arc1:2",
+   "seq": 76
+  },
+  {
+   "id": "ana:8553600000",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553600000,
+   "receivedAt": 8553600000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:x:1",
+     "contentType": "image/png",
+     "blurhash": "h"
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "audio/x-thing",
+     "fileName": "",
+     "width": 10,
+     "blurhash": "h",
+     "voiceNote": true
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "customEmoji": [],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "ana",
+      "optionIndexes": [
+       3
+      ],
+      "voteCount": 1,
+      "at": 50
+     },
+     {
+      "voterId": "bo",
+      "optionIndexes": [],
+      "voteCount": 3,
+      "at": 30
+     }
+    ],
+    "ended": true
+   },
+   "reactionRemovals": [],
+   "edits": 1,
+   "editedAt": 4,
+   "receipts": {
+    "me": {
+     "status": "delivered",
+     "at": 2
+    }
+   },
+   "nonce": "n2",
+   "seq": 1
+  },
+  {
+   "id": "ana:8553601999",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553601999,
+   "receivedAt": 8553599999,
+   "body": " \n﻿",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "status": "failed",
+   "kind": "normal",
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       0
+      ],
+      "voteCount": 2,
+      "at": 0
+     }
+    ]
+   },
+   "deletedBy": "ana",
+   "expiresAfterReadMs": 7,
+   "viewOnce": true,
+   "receipts": {
+    "ana": {
+     "status": "read",
+     "at": 9
+    }
+   },
+   "seq": 3
+  },
+  {
+   "id": "ana:8726403001",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8726403001,
+   "receivedAt": 8726400001,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "application/pdf"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 2
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "edits": 9,
+   "deleted": true,
+   "expiresAfterReadMs": 7,
+   "historyCursor": "arc1:1",
+   "sendStarted": true,
+   "seq": 4
+  },
+  {
+   "id": "ana:8553619001",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553619001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 3,
+     "length": 6,
+     "mentionId": "cy"
+    },
+    {
+     "start": 8,
+     "length": 5,
+     "style": "bold"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    ""
+   ],
+   "historyCursor": "bare",
+   "seq": 20
+  },
+  {
+   "id": "bo:8467219999",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8467219999,
+   "receivedAt": 8467199999,
+   "body": " \n﻿",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 4
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "HTTP://example.org",
+     "title": "t",
+     "image": {
+      "id": "a1",
+      "contentType": "",
+      "width": 10,
+      "voiceNote": true
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "thumb",
+    "a1",
+    "thumb"
+   ],
+   "edits": 1,
+   "editedAt": 1,
+   "expiresAt": 5,
+   "viewOnce": true,
+   "nonce": "n2",
+   "seq": 21
+  },
+  {
+   "id": "ana:8553626001",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553626001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "image/png",
+     "width": 10,
+     "url": "data:image/svg+xml,x"
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "image/jpeg; q=1"
+    }
+   ],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       3,
+       2,
+       0
+      ],
+      "voteCount": 2,
+      "at": 30
+     },
+     {
+      "voterId": "ana",
+      "optionIndexes": [],
+      "voteCount": 3,
+      "at": 40
+     }
+    ]
+   },
+   "expiresAt": 5,
+   "historyCursor": "barf",
+   "sendStarted": true,
+   "seq": 27
+  },
+  {
+   "id": "ana:8553627999",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553627999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [
+    {
+     "start": 4,
+     "length": 0,
+     "mentionId": "bo"
+    },
+    {
+     "start": 2,
+     "length": 0,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 1
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a2",
+      "contentType": "Audio/Mpeg",
+      "fileName": "a.png",
+      "width": 10,
+      "height": 20
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a1",
+      "contentType": "audio/x-thing",
+      "size": 6,
+      "original": true,
+      "clientUuid": "u",
+      "digest": "d"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "thumb"
+   ],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [],
+    "ended": true,
+    "endedAt": 50
+   },
+   "sendStarted": true,
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "seq": 29
+  },
+  {
+   "id": "me:8467229999",
+   "conversationId": "dm:+15550100",
+   "authorId": "me",
+   "sentAt": 8467229999,
+   "receivedAt": 8467199999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 4
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 4
+    },
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 0
+    }
+   ],
+   "status": "sent",
+   "kind": "system",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "",
+    ""
+   ],
+   "editedAt": 4,
+   "failureReason": "f",
+   "nonce": "n1",
+   "seq": 31
+  },
+  {
+   "id": "ana:8640035000",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8640035000,
+   "receivedAt": 8640000000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 2,
+     "length": 5,
+     "mentionId": "ana"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 4
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 3
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "reactionRemovals": [
+    {
+     "authorId": "cy",
+     "at": 4
+    }
+   ],
+   "edits": 10,
+   "deleted": true,
+   "receipts": {
+    "cy": {
+     "status": "read",
+     "at": 1
+    },
+    "bo": {
+     "status": "delivered",
+     "at": 4
+    }
+   },
+   "seq": 36
+  },
+  {
+   "id": "me:8726440001",
+   "conversationId": "dm:+15550100",
+   "authorId": "me",
+   "sentAt": 8726440001,
+   "receivedAt": 8726400001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 1,
+     "length": 3,
+     "style": "bold"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "image/svg+xml",
+     "size": 4,
+     "width": 10
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "audio/aac"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 5
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [
+    {
+     "url": "httpſ://example.org",
+     "image": {
+      "id": "history:y:sticker:x",
+      "contentType": "application/pdf"
+     }
+    },
+    {
+     "url": "https://"
+    }
+   ],
+   "unshownAttachmentIds": [
+    "",
+    "thumb",
+    ""
+   ],
+   "historyCursor": "a:b:3",
+   "previewless": true,
+   "failedRecipients": [
+    "bo"
+   ],
+   "seq": 41
+  },
+  {
+   "id": "bo:8553642000",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8553642000,
+   "receivedAt": 8553600000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "image/jpeg; q=1",
+     "blurhash": "h",
+     "digest": "d"
+    },
+    {
+     "id": "a2",
+     "contentType": "audio/aac",
+     "fileName": "song.mp3",
+     "size": 0,
+     "width": 10,
+     "voiceNote": true
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 4
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https://example.org/x"
+    }
+   ],
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "a1",
+    "a1"
+   ],
+   "expiresAt": 5,
+   "expiresAfterReadMs": 7,
+   "viewOnce": true,
+   "seq": 43
+  },
+  {
+   "id": "bo:8640043000",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8640043000,
+   "receivedAt": 8639999000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 8,
+     "length": 6,
+     "style": "strikethrough"
+    },
+    {
+     "start": 4,
+     "length": 5,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 3
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 2
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a2",
+      "contentType": "image/jpeg; q=1",
+      "fileName": "",
+      "voiceNote": true
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:y:sticker:x",
+      "contentType": "audio/aac",
+      "size": 4
+     }
+    }
+   ],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [],
+      "voteCount": 2,
+      "at": 0
+     }
+    ]
+   },
+   "reactionRemovals": [
+    {
+     "authorId": "+15550100",
+     "at": 2
+    },
+    {
+     "authorId": "+15550100",
+     "at": 5
+    }
+   ],
+   "deleted": true,
+   "expiresAfterReadMs": 7,
+   "historyCursor": "arc1:2",
+   "pinned": false,
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "seq": 45
+  },
+  {
+   "id": "ana:8553650000",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553650000,
+   "receivedAt": 8553600000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 9,
+     "length": 2,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "IMAGE/PNG",
+     "fileName": "song.mp3",
+     "url": "data:image/svg+xml,x",
+     "digest": "d"
+    },
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "image/jpeg; q=1",
+     "fileName": "song.mp3",
+     "size": 6,
+     "width": 10,
+     "url": "data:image/svg+xml,x",
+     "blurhash": "h",
+     "original": true,
+     "clientUuid": "u"
+    },
+    {
+     "id": "a2",
+     "contentType": "IMAGE/PNG",
+     "url": "data:image/svg+xml,x"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 5
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "unshownAttachmentIds": [
+    "a1",
+    ""
+   ],
+   "edits": 9,
+   "deletedBy": "ana",
+   "expiresAfterReadMs": 7,
+   "historyCursor": "arc1:1",
+   "pinned": true,
+   "failedRecipients": [
+    "bo"
+   ],
+   "seq": 51
+  },
+  {
+   "id": "bo:8640056000",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8640056000,
+   "receivedAt": 8640000000,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 10,
+     "length": 0,
+     "style": "spoiler"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "",
+     "contentType": "audio/x-thing",
+     "height": 20,
+     "voiceNote": true
+    },
+    {
+     "id": "a1",
+     "contentType": " video/mp4 "
+    }
+   ],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https:/example.org"
+    }
+   ],
+   "unshownAttachmentIds": [
+    "a1",
+    "thumb",
+    "thumb"
+   ],
+   "pinned": true,
+   "seq": 57
+  },
+  {
+   "id": "bo:8553661999",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8553661999,
+   "receivedAt": 8553599999,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 11,
+     "length": 4,
+     "style": "strikethrough"
+    },
+    {
+     "start": 8,
+     "length": 3,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "",
+     "contentType": "image/svg+xml",
+     "height": 20,
+     "original": true
+    },
+    {
+     "id": "a2",
+     "contentType": "image/png",
+     "size": 6,
+     "width": 10,
+     "clientUuid": "u"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "a1",
+    ""
+   ],
+   "reactionRemovals": [
+    {
+     "authorId": "+15550100",
+     "at": 1
+    },
+    {
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "edits": 0,
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "seq": 62
+  },
+  {
+   "id": "me:8553672001",
+   "conversationId": "dm:+15550100",
+   "authorId": "me",
+   "sentAt": 8553672001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 11,
+     "length": 0,
+     "style": "monospace"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:y:sticker:x",
+     "contentType": " video/mp4 ",
+     "clientUuid": "u"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 3
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "thumb",
+    "",
+    "thumb"
+   ],
+   "phoneUnread": true,
+   "expiresAt": 5,
+   "historyCursor": "a:b:3",
+   "viewOnce": true,
+   "seq": 72
+  },
+  {
+   "id": "ana:8553672999",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553672999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [
+    {
+     "start": 9,
+     "length": 2,
+     "mentionId": "bo"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "image/png",
+     "fileName": "a.png",
+     "width": 10,
+     "height": 20
+    },
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "audio/x-thing",
+     "blurhash": "h"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 0
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 4
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "previews": [],
+   "deleted": true,
+   "expiresAfterReadMs": 7,
+   "receipts": {
+    "cy": {
+     "status": "delivered",
+     "at": 2
+    },
+    "ana": {
+     "status": "read",
+     "at": 9
+    }
+   },
+   "nonce": "n1",
+   "seq": 73
+  },
+  {
+   "id": "ana:8553674999",
+   "conversationId": "dm:+15550100",
+   "authorId": "ana",
+   "sentAt": 8553674999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "video/quicktime",
+     "size": 7,
+     "width": 10,
+     "height": 20,
+     "url": "data:image/svg+xml,x"
+    },
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "image/png",
+     "fileName": "a.png",
+     "size": 3
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 4
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 2
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a1",
+      "contentType": "image/png",
+      "width": 10
+     }
+    }
+   ],
+   "edits": 10,
+   "failedRecipients": [
+    "bo"
+   ],
+   "seq": 75
+  },
+  {
+   "id": "bo:8553679001",
+   "conversationId": "dm:+15550100",
+   "authorId": "bo",
+   "sentAt": 8553679001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 1
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "httpſ://example.org",
+     "image": {
+      "id": "history:y:sticker:x",
+      "contentType": "IMAGE/PNG",
+      "fileName": "",
+      "height": 20
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb"
+   ],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [
+       2,
+       2,
+       3
+      ],
+      "voteCount": 1,
+      "at": 30
+     },
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       3,
+       0,
+       2
+      ],
+      "voteCount": 1,
+      "at": 50
+     }
+    ]
+   },
+   "editedAt": 1,
+   "deleted": true,
+   "failureReason": "f",
+   "receipts": {},
+   "seq": 79
+  },
+  {
+   "id": "ana:8553601000",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8553601000,
+   "receivedAt": 8553600000,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "video/quicktime",
+     "blurhash": "h"
+    },
+    {
+     "id": "a1",
+     "contentType": "Audio/Mpeg",
+     "fileName": "",
+     "size": 0
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 0
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "customEmoji": [],
+   "sentEmoji": [],
+   "editedAt": 1,
+   "historyCursor": "barf",
+   "previewless": true,
+   "failureReason": "f",
+   "sendUnconfirmed": true,
+   "sendStarted": true,
+   "seq": 2
+  },
+  {
+   "id": "me:8640007000",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8640007000,
+   "receivedAt": 8639999000,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 4,
+     "length": 5,
+     "style": "monospace"
+    },
+    {
+     "start": 10,
+     "length": 3,
+     "style": "monospace"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": []
+   },
+   "deleted": true,
+   "expiresAfterReadMs": 7,
+   "nonce": "n2",
+   "seq": 9
+  },
+  {
+   "id": "ana:8726409001",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8726409001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 1,
+     "length": 4,
+     "mentionId": "cy"
+    },
+    {
+     "start": -1,
+     "length": 3,
+     "style": "monospace"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "video/quicktime"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "status": "read",
+   "kind": "system",
+   "editedAt": 3,
+   "deleted": true,
+   "failureReason": "f",
+   "seq": 10
+  },
+  {
+   "id": "ana:8553613000",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8553613000,
+   "receivedAt": 8553600000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 5
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 3
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 0
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "edits": 1,
+   "expiresAt": 5,
+   "pinned": false,
+   "receipts": {
+    "bo": {
+     "status": "delivered",
+     "at": 7
+    },
+    "cy": {
+     "status": "delivered",
+     "at": 0
+    }
+   },
+   "seq": 14
+  },
+  {
+   "id": "me:8726416001",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8726416001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 2,
+     "length": 1,
+     "mentionId": "me"
+    },
+    {
+     "start": 8,
+     "length": 4,
+     "mentionId": "cy"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "image/jpeg; q=1",
+     "size": 9,
+     "width": 10,
+     "height": 20,
+     "blurhash": "h",
+     "digest": "d"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 5
+    },
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 2
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "a2",
+      "contentType": "",
+      "size": 9,
+      "voiceNote": true
+     }
+    }
+   ],
+   "unshownAttachmentIds": [],
+   "sentEmoji": [],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "backupAttachment": {
+     "id": "history:y:sticker:x",
+     "contentType": "Audio/Mpeg",
+     "fileName": "a.png",
+     "blurhash": "h",
+     "original": true
+    }
+   },
+   "systemText": "s",
+   "seq": 17
+  },
+  {
+   "id": "me:8467218000",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8467218000,
+   "receivedAt": 8467200000,
+   "body": " \n﻿",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "me",
+     "at": 3
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 0
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [
+    {
+     "url": "HTTP://example.org",
+     "title": "t"
+    }
+   ],
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "",
+    "a1",
+    ""
+   ],
+   "reactionRemovals": [
+    {
+     "authorId": "+15550100",
+     "at": 4
+    },
+    {
+     "authorId": "bo",
+     "at": 1
+    }
+   ],
+   "expiresAt": 5,
+   "expiresAfterReadMs": 7,
+   "systemText": "s",
+   "failureReason": "f",
+   "nonce": "n1",
+   "seq": 19
+  },
+  {
+   "id": "me:8553620999",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8553620999,
+   "receivedAt": 8553599999,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "",
+     "contentType": "video/quicktime",
+     "clientUuid": "u"
+    },
+    {
+     "id": "history:y:sticker:x",
+     "contentType": "",
+     "fileName": ""
+    },
+    {
+     "id": "",
+     "contentType": "",
+     "fileName": "a.png",
+     "size": 8,
+     "width": 10,
+     "height": 20,
+     "blurhash": "h"
+    }
+   ],
+   "reactions": [],
+   "status": "sent",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "audio/x-thing",
+      "width": 10,
+      "height": 20,
+      "url": "data:image/svg+xml,x",
+      "digest": "d"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "a1",
+    "",
+    "a1"
+   ],
+   "reactionRemovals": [
+    {
+     "authorId": "ana",
+     "at": 4
+    }
+   ],
+   "edits": 10,
+   "previewless": true,
+   "receipts": {
+    "me": {
+     "status": "read",
+     "at": 7
+    }
+   },
+   "seq": 22
+  },
+  {
+   "id": "me:8726423001",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8726423001,
+   "receivedAt": 8726400001,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 3
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": " https://example.org",
+     "image": {
+      "id": "history:x:sticker:2",
+      "contentType": "IMAGE/PNG"
+     }
+    },
+    {
+     "url": " https://example.org",
+     "title": "t"
+    }
+   ],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [
+       1,
+       2
+      ],
+      "voteCount": 1,
+      "at": 40
+     }
+    ]
+   },
+   "receipts": {
+    "bo": {
+     "status": "read",
+     "at": 9
+    },
+    "cy": {
+     "status": "read",
+     "at": 7
+    },
+    "+15550100": {
+     "status": "delivered",
+     "at": 1
+    }
+   },
+   "nonce": "n2",
+   "seq": 24
+  },
+  {
+   "id": "me:8553628999",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8553628999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 4
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 0
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "previews": [],
+   "unshownAttachmentIds": [
+    "thumb"
+   ],
+   "sentEmoji": [],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "backupAttachment": {
+     "id": "history:x:sticker:2",
+     "contentType": "image/jpeg; q=1"
+    }
+   },
+   "expiresAfterReadMs": 7,
+   "pinned": true,
+   "failedRecipients": [
+    "bo"
+   ],
+   "receipts": {
+    "+15550100": {
+     "status": "delivered",
+     "at": 2
+    },
+    "bo": {
+     "status": "delivered",
+     "at": 6
+    }
+   },
+   "seq": 30
+  },
+  {
+   "id": "bo:8553641001",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8553641001,
+   "receivedAt": 8553600001,
+   "body": " \n﻿",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 4
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 0
+    },
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "seq": 42
+  },
+  {
+   "id": "bo:8553642999",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8553642999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "audio/aac",
+     "fileName": "song.mp3",
+     "size": 6,
+     "height": 20
+    },
+    {
+     "id": "a1",
+     "contentType": "",
+     "original": true
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 0
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "deleted": true,
+   "historyCursor": "bare",
+   "nonce": "n2",
+   "seq": 44
+  },
+  {
+   "id": "me:8553646001",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8553646001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [
+    {
+     "start": 1,
+     "length": 3,
+     "mentionId": "+15550100"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "failed",
+   "kind": "normal",
+   "failureReason": "f",
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "receipts": {},
+   "nonce": "n1",
+   "seq": 47
+  },
+  {
+   "id": "me:8467249000",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8467249000,
+   "receivedAt": 8467200000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [
+    {
+     "id": "history:x:1",
+     "contentType": "IMAGE/PNG",
+     "fileName": "",
+     "size": 0,
+     "width": 10,
+     "original": true
+    },
+    {
+     "id": "history:x:sticker:2",
+     "contentType": "IMAGE/PNG",
+     "width": 10,
+     "clientUuid": "u"
+    }
+   ],
+   "reactions": [],
+   "status": "read",
+   "kind": "normal",
+   "unshownAttachmentIds": [],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": true,
+    "votes": [
+     {
+      "voterId": "me",
+      "optionIndexes": [
+       2
+      ],
+      "voteCount": 4,
+      "at": 30
+     }
+    ]
+   },
+   "historyCursor": "arc2:1",
+   "viewOnce": true,
+   "nonce": "n2",
+   "seq": 50
+  },
+  {
+   "id": "ana:8726452001",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8726452001,
+   "receivedAt": 8726400001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 11,
+     "length": 0,
+     "style": "italic"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 1
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 3
+    }
+   ],
+   "status": "sent",
+   "kind": "system",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:sticker:2",
+      "contentType": "Audio/Mpeg",
+      "height": 20,
+      "url": "data:image/svg+xml,x",
+      "original": true
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "Audio/Mpeg",
+      "fileName": "a.png",
+      "height": 20
+     }
+    }
+   ],
+   "reactionRemovals": [],
+   "editedAt": 2,
+   "seq": 53
+  },
+  {
+   "id": "me:8553653000",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8553653000,
+   "receivedAt": 8553600000,
+   "body": "hi",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "me",
+     "at": 0
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "ana",
+     "at": 1
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "unshownAttachmentIds": [
+    "",
+    "thumb"
+   ],
+   "poll": {
+    "question": "q",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": []
+   },
+   "editedAt": 1,
+   "historyCursor": "arc1:1",
+   "seq": 54
+  },
+  {
+   "id": "me:8640055000",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8640055000,
+   "receivedAt": 8640000000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 0
+    },
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 1
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "editedAt": 1,
+   "pinned": true,
+   "sendUnconfirmed": true,
+   "seq": 56
+  },
+  {
+   "id": "ana:8640057000",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8640057000,
+   "receivedAt": 8640000000,
+   "body": "hi ￼ there",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 2
+    },
+    {
+     "emoji": "👍",
+     "authorId": "ana",
+     "at": 3
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 0
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "previews": [],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "blockedByIdentity": [
+    "bo"
+   ],
+   "receipts": {
+    "me": {
+     "status": "delivered",
+     "at": 2
+    }
+   },
+   "seq": 58
+  },
+  {
+   "id": "bo:8640059000",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8640059000,
+   "receivedAt": 8639999000,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "status": "sent",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "a1"
+   ],
+   "sentEmoji": [],
+   "seq": 60
+  },
+  {
+   "id": "bo:8726461001",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8726461001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 1,
+     "length": 1,
+     "mentionId": "cy"
+    },
+    {
+     "start": 12,
+     "length": 3,
+     "mentionId": "me"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a2",
+     "contentType": "audio/x-thing",
+     "width": 10,
+     "height": 20,
+     "blurhash": "h"
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "image/jpeg; q=1",
+     "height": 20,
+     "clientUuid": "u"
+    },
+    {
+     "id": "history:x:1",
+     "contentType": "audio/aac",
+     "size": 4,
+     "width": 10,
+     "height": 20,
+     "url": "data:image/svg+xml,x"
+    }
+   ],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "cy",
+     "at": 5
+    },
+    {
+     "emoji": "🎯",
+     "authorId": "ana",
+     "at": 3
+    }
+   ],
+   "status": "read",
+   "kind": "normal",
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "audio/x-thing",
+      "height": 20,
+      "blurhash": "h"
+     }
+    }
+   ],
+   "deleted": true,
+   "viewOnce": true,
+   "seq": 61
+  },
+  {
+   "id": "ana:8640065000",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8640065000,
+   "receivedAt": 8640000000,
+   "body": "hi ￼ there",
+   "ranges": [
+    {
+     "start": 3,
+     "length": 0,
+     "mentionId": "cy"
+    },
+    {
+     "start": -1,
+     "length": 4,
+     "mentionId": "me"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "failed",
+   "kind": "normal",
+   "reactionRemovals": [
+    {
+     "authorId": "bo",
+     "at": 5
+    },
+    {
+     "authorId": "me",
+     "at": 0
+    }
+   ],
+   "edits": 9,
+   "historyCursor": "a:b:3",
+   "previewless": true,
+   "viewOnce": true,
+   "nonce": "n2",
+   "seq": 65
+  },
+  {
+   "id": "bo:8467266000",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8467266000,
+   "receivedAt": 8467200000,
+   "body": "",
+   "ranges": [
+    {
+     "start": 4,
+     "length": 0,
+     "style": "spoiler"
+    },
+    {
+     "start": 8,
+     "length": 6,
+     "mentionId": "bo"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "video/quicktime"
+    }
+   ],
+   "reactions": [],
+   "status": "failed",
+   "kind": "system",
+   "editedAt": 3,
+   "pinned": true,
+   "viewOnce": true,
+   "failureReason": "f",
+   "nonce": "n2",
+   "seq": 66
+  },
+  {
+   "id": "me:8726467001",
+   "conversationId": "group:g1",
+   "authorId": "me",
+   "sentAt": 8726467001,
+   "receivedAt": 8726400001,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 9,
+     "length": 6,
+     "style": "italic"
+    },
+    {
+     "start": 6,
+     "length": 4,
+     "style": "strikethrough"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "sent",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [
+    {
+     "url": "https://"
+    }
+   ],
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "Audio/Mpeg",
+      "fileName": "song.mp3",
+      "width": 10
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "",
+      "contentType": "image/svg+xml",
+      "fileName": "a.png",
+      "size": 3,
+      "blurhash": "h"
+     }
+    }
+   ],
+   "edits": 10,
+   "seq": 67
+  },
+  {
+   "id": "ana:8640067000",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8640067000,
+   "receivedAt": 8639999000,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": -1,
+     "length": 5,
+     "mentionId": "ana"
+    }
+   ],
+   "attachments": [
+    {
+     "id": "a1",
+     "contentType": "image/jpeg; q=1",
+     "fileName": "a.png",
+     "url": "data:image/svg+xml,x",
+     "blurhash": "h"
+    }
+   ],
+   "reactions": [],
+   "status": "delivered",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:y:sticker:x",
+      "contentType": "video/quicktime",
+      "blurhash": "h"
+     }
+    },
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:1",
+      "contentType": "IMAGE/PNG",
+      "width": 10
+     }
+    }
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "emoji": "🐱"
+   },
+   "poll": {
+    "question": "Where?",
+    "options": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowMultiple": false,
+    "votes": [
+     {
+      "voterId": "bo",
+      "optionIndexes": [
+       0,
+       2
+      ],
+      "voteCount": 3,
+      "at": 50
+     }
+    ]
+   },
+   "receipts": {
+    "ana": {
+     "status": "read",
+     "at": 2
+    }
+   },
+   "nonce": "n1",
+   "seq": 68
+  },
+  {
+   "id": "ana:8467268999",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8467268999,
+   "receivedAt": 8467199999,
+   "body": " \n﻿",
+   "ranges": [
+    {
+     "start": 5,
+     "length": 1,
+     "mentionId": "cy"
+    },
+    {
+     "start": 2,
+     "length": 2,
+     "mentionId": "bo"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "bo",
+     "at": 1
+    }
+   ],
+   "status": "pending",
+   "kind": "normal",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 1,
+    "text": "q"
+   },
+   "previews": [
+    {
+     "url": "httpſ://example.org",
+     "image": {
+      "id": "a1",
+      "contentType": "audio/aac",
+      "fileName": "a.png"
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "thumb",
+    ""
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1,
+    "backupAttachment": {
+     "id": "history:x:1",
+     "contentType": "Audio/Mpeg",
+     "fileName": "",
+     "height": 20
+    }
+   },
+   "deleted": true,
+   "expiresAt": 5,
+   "pinned": false,
+   "receipts": {},
+   "seq": 69
+  },
+  {
+   "id": "bo:8553670001",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8553670001,
+   "receivedAt": 8553600001,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "🎯",
+     "authorId": "cy",
+     "at": 4
+    }
+   ],
+   "status": "sent",
+   "kind": "normal",
+   "edits": 1,
+   "previewless": true,
+   "seq": 70
+  },
+  {
+   "id": "ana:8726471001",
+   "conversationId": "group:g1",
+   "authorId": "ana",
+   "sentAt": 8726471001,
+   "receivedAt": 8726400001,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 10,
+     "length": 5,
+     "style": "spoiler"
+    }
+   ],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "👍",
+     "authorId": "bo",
+     "at": 1
+    },
+    {
+     "emoji": "❤️",
+     "authorId": "me",
+     "at": 5
+    }
+   ],
+   "status": "failed",
+   "kind": "normal",
+   "previews": [
+    {
+     "url": "https:/example.org",
+     "image": {
+      "id": "history:x:1",
+      "contentType": "audio/aac",
+      "fileName": ""
+     }
+    }
+   ],
+   "unshownAttachmentIds": [
+    "",
+    ""
+   ],
+   "edits": 10,
+   "deletedBy": "ana",
+   "pinned": false,
+   "previewless": true,
+   "viewOnce": true,
+   "sendStarted": true,
+   "seq": 71
+  },
+  {
+   "id": "bo:8553673999",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8553673999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "status": "failed",
+   "kind": "normal",
+   "previews": [],
+   "customEmoji": [
+    {
+     "name": "x",
+     "attachment": {
+      "id": "history:x:1",
+      "contentType": "Audio/Mpeg",
+      "url": "data:image/svg+xml,x"
+     }
+    }
+   ],
+   "sentEmoji": [
+    {
+     "name": "x",
+     "image": "k"
+    }
+   ],
+   "edits": 0,
+   "seq": 74
+  },
+  {
+   "id": "bo:8640078000",
+   "conversationId": "group:g1",
+   "authorId": "bo",
+   "sentAt": 8640078000,
+   "receivedAt": 8640000000,
+   "body": "hi",
+   "ranges": [
+    {
+     "start": 2,
+     "length": 0,
+     "style": "italic"
+    },
+    {
+     "start": 7,
+     "length": 2,
+     "style": "bold"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "status": "read",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "",
+    "a1",
+    "thumb"
+   ],
+   "sentEmoji": [],
+   "editedAt": 1,
+   "expiresAfterReadMs": 7,
+   "seq": 78
+  }
+ ],
+ "cursors": {
+  "dm:me": 7,
+  "dm:ana": -1
+ },
+ "original": {
+  "id": "sent-1",
+  "length": 5000
+ },
+ "emoji": {
+  "key": "emoji-key",
+  "image": "data:image/png;base64,AQID"
+ },
+ "waiting": [
+  "n2"
+ ]
+}

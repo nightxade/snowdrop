@@ -3395,6 +3395,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowdrop-moving"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "snowdrop-crypto",
+ "snowdrop-domain",
+ "snowdrop-history",
+ "tempfile",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "snowdrop-pictures"
 version = "0.1.0"
 dependencies = [

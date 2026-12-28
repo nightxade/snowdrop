@@ -96,6 +96,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Setting up and unlocking the storage: `GateWindow` over `snowdrop_view::gate::Gate`, whose `open` opens the app.
       The program must drop the `GateWindow` before it builds the app's window, and give both the same settings.
 - [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
+      Done: reading them (`crates/moving`), out of the files WebKitGTK keeps for the web app, checked against storage
+      that the web app's own code wrote there (`oracle/moving/make.py`, run by hand).
+      Left: messages that wait to be sent are shown but no longer wait; nothing in the window offers the move yet; and
+      the linked account, which only one of the two apps may use at a time, needs the user's decision first.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the
       crates, in a file that the About page points to.

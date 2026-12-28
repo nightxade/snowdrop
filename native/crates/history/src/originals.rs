@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use rusqlite::{OptionalExtension, params};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::{Message, MessageId};
+use snowdrop_domain::{ConversationId, Message, MessageId};
 
 use crate::rows::Ctx;
 use crate::walk::{SLICE, Walk};
@@ -55,11 +55,11 @@ fn is_photo(content_type: &str) -> bool {
 impl Ctx<'_> {
     pub(crate) fn save_media(
         &mut self,
-        message: &Message,
+        chat: &ConversationId,
         item: &SentMedia,
     ) -> Result<(), HistoryError> {
         let key = self.keys.blind("media", &item.id);
-        let chat = self.chat_key(&message.conversation_id);
+        let chat = self.chat_key(chat);
         let body = self.keys.seal("media", &[&key, &chat], &item.data);
         self.db
             .prepare_cached(
