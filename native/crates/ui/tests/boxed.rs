@@ -82,6 +82,11 @@ fn messages_sit_in_columns() {
     let quote = app.find(".quote .quote-corner").unwrap().remove(0);
     let text = app.find(".message-row .body").unwrap().remove(0);
     assert!((quote.x - text.x).abs() < 2.0, "{quote:?} {text:?}");
+    // It says who and what that is.
+    let who = app.find(".quote .quote-name").unwrap().remove(0);
+    let what = app.find(".quote .quote-text").unwrap().remove(0);
+    assert!(who.text.unwrap().ends_with(':') && who.width > 0.0);
+    assert!(!what.text.unwrap().is_empty() && what.width > 0.0);
     // Every message says when it was and who wrote it, not only the first of several.
     assert!(app.find(".message-row .time").unwrap().len() >= rows);
     assert!(

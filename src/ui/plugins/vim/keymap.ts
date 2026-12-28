@@ -142,9 +142,12 @@ const rows = (leader: string, list: readonly Row[]) =>
     title,
   }));
 
-/** Help for the Ctrl+/ sheet and the settings panel; follows the leader setting. */
-export function vimHelp(leader: string): KeyHelpGroup[] {
-  return [
+/**
+ * Help for the Ctrl+/ sheet and the settings panel; follows the leader setting, and has the
+ * composer's keys only while it is edited by them.
+ */
+export function vimHelp(leader: string, composer: boolean): KeyHelpGroup[] {
+  const groups: KeyHelpGroup[] = [
     {
       title: 'Vim · Navigation',
       items: rows(leader, [
@@ -156,7 +159,7 @@ export function vimHelp(leader: string): KeyHelpGroup[] {
         ['J|K', 'Next / previous conversation (counts: 3J)'],
         [']u|[u', 'Next / previous unread conversation'],
         ['gt|gT', 'Next / previous space'],
-        ['i|a|I|A', 'Focus the composer in Insert mode'],
+        ['i|a|I|A', composer ? 'Focus the composer in Insert mode' : 'Focus the composer'],
         ['gi', 'Focus the composer, caret at the end of the draft (works from anywhere)'],
         ['<Esc>', 'Clear a pending key sequence, or back to the message list from anywhere'],
       ]),
@@ -187,6 +190,10 @@ export function vimHelp(leader: string): KeyHelpGroup[] {
         ['<leader>p', 'Plugins'],
       ]),
     },
+  ];
+  if (!composer) return groups;
+  return [
+    ...groups,
     {
       title: 'Vim · Composer (Normal mode)',
       items: rows(leader, [

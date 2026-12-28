@@ -359,8 +359,8 @@ def one_row_flashes_after_a_jump(page):
     page.wait_for(is_current(1))
     reply_to_current(page, 'to alpha')
     page.key('Escape')
-    page.wait_for(is_current(2))  # still the message replied to, where the user left the marker
-    page.key('ArrowDown')  # bravo
+    page.wait_for(is_current(0))
+    page.key('ArrowUp')  # bravo
     page.wait_for(is_current(1))
     reply_to_current(page, 'to bravo')
     ids = page.eval(f'[...document.querySelectorAll({MESSAGE!r})].slice(-4).map((e) => e.getAttribute("data-message-id"))')

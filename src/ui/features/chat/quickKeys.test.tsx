@@ -189,14 +189,14 @@ describe('quick reply keys (Mod+↑ / Mod+↓)', () => {
   it('shows the reply bar, like R, and drops it when the reply is cancelled', async () => {
     const { snowdrop, conv } = await boot();
     focusComposer();
-    expect(screen.queryByRole('button', { name: 'Cancel reply (Esc)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel reply' })).toBeNull();
     modUp();
     await settle();
-    expect(screen.getByRole('button', { name: 'Cancel reply (Esc)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel reply' })).toBeTruthy();
     modDown();
     await settle();
     expect(replyOf(snowdrop, conv)).toBeUndefined();
-    expect(screen.queryByRole('button', { name: 'Cancel reply (Esc)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel reply' })).toBeNull();
   });
 
   it('skips what R refuses: deleted and failed messages and system lines', async () => {

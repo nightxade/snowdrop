@@ -14,7 +14,7 @@ export interface ComposerSurfaceOptions {
   setText: (text: string) => void;
   syncCaret: () => void;
   submit: () => void;
-  escape: () => 'reply' | 'read' | 'none';
+  leave: () => void;
 }
 
 /** Smallest replaced span between two strings, never splitting a surrogate pair. */
@@ -69,7 +69,9 @@ export function useComposerSurface(options: ComposerSurfaceOptions): boolean {
       submit: () => {
         latest.current.submit();
       },
-      escape: () => latest.current.escape(),
+      leave: () => {
+        latest.current.leave();
+      },
       setSuggestionsEnabled: setSuggestions,
     };
     const unregister = registerTextSurface(el, surface);

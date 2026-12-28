@@ -80,7 +80,9 @@ def click_text(page, selector, text):
 # ---------------------------------------------------------------- modes
 
 # Stored settings a user would have chosen before the session (`journey(settings=...)`, or the walk's mode).
-VIM_SETTINGS = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True}}}}
+VIM_SETTINGS = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True, 'composer': True}}}}
+# As it is when it is switched on: the composer is written in as without it.
+VIM_KEYS_ONLY = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True}}}}
 # Vim mode with the setting that would put every opened chat's focus in the composer (Vim must ignore it).
 VIM_WITH_COMPOSER_ON_OPEN = {**VIM_SETTINGS, 'behaviour': {'focusComposerOnOpen': True}}
 TUI_SETTINGS = {'appearance': {'shell': 'tui'}}

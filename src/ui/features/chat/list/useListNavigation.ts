@@ -63,8 +63,14 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
       const box = el.getBoundingClientRect();
       return box.bottom > view.top && box.top < view.bottom;
     };
+    /** Focus leaves what is outside the list at once: the next key is for the messages. */
+    const focusList = () => {
+      const list = d().scroller.current;
+      if (list && !list.contains(document.activeElement)) list.focus({ preventScroll: true });
+    };
     /** Jumps to the present (loading it first if detached) and focuses the newest row. */
     const focusLatest = () => {
+      focusList();
       void d()
         .jumpToPresent()
         .then(() => {
@@ -155,6 +161,13 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
         const stop = tabStop();
         if (stop) focusRow(stop);
         else d().scroller.current?.focus();
+      },
+
+      focusMessage(id) {
+        const row = rowEls().find((el) => el.dataset.messageId === id);
+        if (row) focusRow(row);
+        else focusList();
+        return row !== undefined;
       },
 
       focusLatest,

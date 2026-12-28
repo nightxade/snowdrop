@@ -120,7 +120,7 @@ def voice_message_refused_microphone_says_so(page):
 
 @journey()
 def esc_on_the_cancel_reply_button_cancels_the_reply(page):
-    """R opens a reply bar; Shift+Tab from the composer lands on its "Cancel reply (Esc)" button: Esc there cancels the reply, as the button says."""
+    """R opens a reply bar; Shift+Tab from the composer lands on its "Cancel reply" button: Esc there cancels the reply."""
     open_conversation(page, 'dm-priya')
     page.eval('__journey.deliver({ conversation: "dm-priya", count: 1, text: "incoming" })')
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("incoming")')
@@ -130,7 +130,7 @@ def esc_on_the_cancel_reply_button_cancels_the_reply(page):
     page.key('r')
     page.wait_for('!!document.querySelector("[data-snowdrop=reply-bar]")')
     page.key('Tab', ['shift'])
-    page.wait_for('document.activeElement?.getAttribute("aria-label") === "Cancel reply (Esc)"')
+    page.wait_for('document.activeElement?.getAttribute("aria-label") === "Cancel reply"')
     page.key('Escape')
     page.wait_for('!document.querySelector("[data-snowdrop=reply-bar]")', 1500)
 

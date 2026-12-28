@@ -637,8 +637,18 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     loading,
   };
 
-  /** ↑/↓ move between messages; from the scroller itself they step into the newest visible one. */
+  /**
+   * ↑/↓ move between messages; from the scroller itself they step into the newest visible one.
+   * Escape drops the reply that waits in the composer.
+   */
   const onRowKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+      const ui = stores.ui.getState();
+      if (!ui.replyTo[conversationId] || !scroller.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      ui.setReplyTo(conversationId, null);
+      return;
+    }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (!(e.target instanceof HTMLElement)) return;

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Snowdrop } from '@/app/createSnowdrop';
+import { NavCommand } from '@/core/commands';
 import type { ConversationId } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { textSurfaceFor } from '@/ui/hooks';
@@ -137,7 +138,7 @@ describe('<Composer /> voice notes', () => {
     expect(screen.getByRole('textbox')).toBeTruthy();
   });
 
-  it('Cancel and Escape discard the recording and turn the microphone off', async () => {
+  it('Cancel, and Escape before a second has passed, discard the recording and turn the microphone off', async () => {
     const { snowdrop, conv } = await setup();
     await startRecording();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -149,13 +150,40 @@ describe('<Composer /> voice notes', () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     });
+    await screen.findByRole('textbox');
     expect(stopped()).toBe(true);
-    expect(screen.getByRole('textbox')).toBeTruthy();
     expect(lastOwn(snowdrop, conv.id)?.attachments ?? []).toHaveLength(0);
     // Escape, like Cancel, leaves the keyboard in the composer.
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('textbox'));
     });
+  });
+
+  it('Escape stops the recording and keeps it; another one leaves it there for the messages', async () => {
+    const { snowdrop } = await setup();
+    const focusLatest = vi.fn();
+    snowdrop.commands.register({
+      id: NavCommand.FocusLatestMessage,
+      title: 'Focus the latest message',
+      run: focusLatest,
+    });
+    await startRecording();
+    const escape = () => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    };
+    act(() => {
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
+      escape();
+    });
+    await screen.findByRole('button', { name: 'Play voice message' });
+    expect(stopped()).toBe(true);
+    const draft = screen.getByRole('group', { name: 'Voice message to send' });
+    expect(document.activeElement).toBe(draft);
+    escape();
+    await vi.waitFor(() => {
+      expect(focusLatest).toHaveBeenCalledOnce();
+    });
+    expect(screen.getByRole('button', { name: 'Send voice message' })).toBeTruthy();
   });
 
   it('switching away from the window keeps the recording as a draft to listen to, send or drop', async () => {

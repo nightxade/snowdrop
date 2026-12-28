@@ -65,9 +65,15 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   // The same element as state, for what must follow it across the voice recorder's remounts.
   const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null);
+  /** The field is to have the focus as soon as it is back from under a voice message. */
+  const focusNext = useRef(false);
   const bindTextarea = useCallback((el: HTMLTextAreaElement | null) => {
     textarea.current = el;
     setTextareaEl(el);
+    if (el && focusNext.current) {
+      focusNext.current = false;
+      el.focus();
+    }
   }, []);
   const takeEditHint = useEditHint(textareaEl);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -104,36 +110,36 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
     submit: () => {
       void state.submit();
     },
-    escape: () => escape(),
+    leave: () => {
+      leave();
+    },
   });
 
   /**
-   * Escape: cancel the reply, else mark read when the draft is empty.
-   * With `onlyIfUnread` (the plain field, which then leaves) an empty draft in a
-   * conversation with nothing unread is 'none'. Vim's Normal-mode Esc keeps the
-   * default, so its behaviour is unchanged.
+   * Escape in the field and on a recording that waits here, also from Vim's Normal mode: back to
+   * the messages, with the draft kept. That is the message being answered, or else the newest one.
+   * With nothing written the reply is over; otherwise Escape on the messages drops it. An empty
+   * draft marks an unread chat read.
    */
-  const escape = (onlyIfUnread = false): 'reply' | 'read' | 'none' => {
+  const leave = () => {
     const ui = stores.ui.getState();
-    if (ui.replyTo[conversationId]) {
-      ui.setReplyTo(conversationId, null);
-      return 'reply';
-    }
     // The field, not `text`: a key layer may have just edited it in this tick.
     const empty = (textarea.current?.value ?? text) === '' && state.attachments.length === 0;
-    if (!empty) return 'none';
-    if (onlyIfUnread) {
+    const answered = ui.replyTo[conversationId];
+    if (answered) {
+      if (empty) ui.setReplyTo(conversationId, null);
+      const list = chat.navigation;
+      if (list) {
+        if (!list.focusMessage(answered))
+          void chat.reveal(conversationId, answered, { focus: true });
+        return;
+      }
+    } else if (empty) {
       const unread = stores.conversations.getState().unread[conversationId]?.count ?? 0;
-      const marked = conversation.markedUnread === true;
-      if (unread === 0 && !marked) return 'none';
+      if (unread > 0 || conversation.markedUnread === true)
+        void commands.execute(CoreCommand.MarkRead);
     }
-    void commands.execute(CoreCommand.MarkRead);
-    return 'read';
-  };
-
-  /** Moves focus to the message list; with no list to land on, just out of the field. */
-  const leave = () => {
-    void commands.execute(NavCommand.FocusMessages).then((ok) => {
+    void commands.execute(NavCommand.FocusLatestMessage).then((ok) => {
       if (!ok) textarea.current?.blur();
     });
   };
@@ -160,12 +166,18 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
     textarea.current?.focus();
   }, []);
 
+  /** For what the field takes the place of. */
+  const focusWhenBack = () => {
+    if (textarea.current) focus();
+    else focusNext.current = true;
+  };
+
   useEditGuard(conversationId, focus);
 
   const voice = useVoiceRecorder({
     onRecorded: (recording, outcome, limit) => {
-      requestAnimationFrame(focus);
       if (outcome === 'send') {
+        focusWhenBack();
         void state.sendVoiceNote(recording);
         return;
       }
@@ -175,9 +187,7 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
     onError: (message) => {
       state.setError(message);
     },
-    onEscapeCancel: () => {
-      requestAnimationFrame(focus);
-    },
+    onDiscarded: focusWhenBack,
   });
   const voiceDraft =
     state.attachments.length === 1 && state.attachments[0]?.voiceNote === true
@@ -250,8 +260,7 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Nothing left to close, cancel or mark read: leave the field (draft kept).
-      if (escape(true) === 'none') leave();
+      leave();
     }
   };
 
@@ -327,8 +336,8 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
               levels={voice.levels}
               startedAt={voice.startedAt}
               onCancel={() => {
+                focusWhenBack();
                 voice.cancel();
-                requestAnimationFrame(focus);
               }}
               onSend={() => {
                 voice.finish('send');
@@ -341,12 +350,14 @@ function ComposerInner({ conversation }: { conversation: ConversationView }) {
               levels={voiceDraft.levels ?? []}
               duration={voiceDraft.duration ?? 0}
               onCancel={() => {
+                focusWhenBack();
                 state.removeAttachment(voiceDraft.id);
-                requestAnimationFrame(focus);
               }}
               onSend={() => {
+                focusWhenBack();
                 void state.submit();
               }}
+              onLeave={leave}
             />
           ) : (
             <>

@@ -78,18 +78,21 @@ deletes nothing.
 
 ## Composer
 
-| Keys                        | Action                                                                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Enter                       | Send (Shift+Enter: new line; swap them in Settings → Behaviour)                                                              |
-| ↑ in an empty composer      | Edit your last message (on the one already open in the editor: back to it, with what you typed)                              |
-| Esc                         | Close suggestions → cancel the reply → mark read (when empty and unread) → leave the field for the message list (draft kept) |
-| Esc (while recording)       | Cancel the voice message and return to the field (with Vim mode on too)                                                      |
-| Mod+↑ / Mod+↓               | Quick reply: reply to the previous / next message (below)                                                                    |
-| Mod+Shift+↑ / Mod+Shift+↓   | Quick edit: edit your previous / next message (below)                                                                        |
-| Mod+B / Mod+I / Mod+Shift+X | Bold / italic / strikethrough the selection                                                                                  |
-| `@`, `:`, `/`               | Suggest members, emoji and slash commands                                                                                    |
-| ↑ / ↓, Tab or Enter, Esc    | Move through / accept / dismiss suggestions                                                                                  |
+| Keys                        | Action                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| Enter                       | Send (Shift+Enter: new line; swap them in Settings → Behaviour)                                 |
+| ↑ in an empty composer      | Edit your last message (on the one already open in the editor: back to it, with what you typed) |
+| Esc                         | Close suggestions, then back to the messages with the draft kept (below)                        |
+| Esc (while recording)       | Stop and keep what was recorded, to send or drop; again: back to the messages                   |
+| Mod+↑ / Mod+↓               | Quick reply: reply to the previous / next message (below)                                       |
+| Mod+Shift+↑ / Mod+Shift+↓   | Quick edit: edit your previous / next message (below)                                           |
+| Mod+B / Mod+I / Mod+Shift+X | Bold / italic / strikethrough the selection                                                     |
+| `@`, `:`, `/`               | Suggest members, emoji and slash commands                                                       |
+| ↑ / ↓, Tab or Enter, Esc    | Move through / accept / dismiss suggestions                                                     |
 
+- **Esc** goes to the newest message, marking an unread chat read if nothing is typed. While you are
+  replying it goes back to the message you are answering: with nothing typed that ends the reply, with text
+  the reply stays and Esc on the messages drops it.
 - **Quick reply:** Mod+↑ replies to the newest message, then older ones; Mod+↓ goes newer and, past the
   newest, cancels. Your typed text stays.
 - **Quick edit:** Mod+Shift+↑ / ↓ does the same through your own editable messages. Text you typed in an
@@ -110,8 +113,8 @@ deletes nothing.
 
 ## Vim mode
 
-Off by default: **Settings → Plugins → Vim Mode**. It has navigation keys (when you are not typing) and
-modal editing in the composer, each switchable. Counts work (`5j`, `d2w`). Opening a chat focuses the
+Off by default: **Settings → Plugins → Vim Mode**. It has navigation keys (when you are not typing). The
+composer stays as it is; its settings have **Modal editing in the composer** for that. Counts work (`5j`, `d2w`). Opening a chat focuses the
 message list; `i` `a` `I` `A` `gi` go to the composer. Keys marked ◆ also work from the composer's
 Normal mode.
 
@@ -161,9 +164,9 @@ The leader is Space; you can change it to Comma, Backslash or Semicolon.
 
 ### Composer
 
-The composer starts in Insert mode (a setting). **Esc** or **Ctrl+[** goes to Normal mode. In Normal
-mode **Enter sends** and Shift+Enter adds a line, whatever your send key is; Esc cancels a reply, then on
-an empty draft marks the chat read and returns to the list. Suggestions (`@` `:` `/`) appear in Insert
+With modal editing switched on, the composer starts in Insert mode (a setting). **Esc** or **Ctrl+[**
+goes to Normal mode. In Normal mode **Enter sends** and Shift+Enter adds a line, whatever your send key
+is, and Esc leaves the composer as it does without Vim mode. Suggestions (`@` `:` `/`) appear in Insert
 mode only.
 
 | Keys                            | Action                                                                                  |

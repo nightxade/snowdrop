@@ -133,7 +133,8 @@ export class VimController {
       id: 'vim',
       // A getter: the sheet's help follows the leader setting.
       get help() {
-        return vimHelp(host.options().leader);
+        const { leader, composer } = host.options();
+        return vimHelp(leader, composer);
       },
       onKey: (stroke, ctx) => this.onKey(stroke, ctx),
       dispose: () => {
@@ -357,26 +358,31 @@ export class VimController {
     for (const effect of result.effects) {
       if (effect.type === 'submit') surface.submit();
       else if (effect.type === 'clipboard') this.host.copy(effect.text);
-      else if (effect.type === 'escape') {
-        // Normal-mode Esc: the composer's own Escape (cancel reply → mark read);
-        // on an empty draft, focus goes back to the newest message, never
-        // wherever the roving tab stop was last left.
-        if (surface.escape() === 'read') void this.host.execute(NavCommand.FocusLatestMessage);
-      }
+      else if (effect.type === 'escape') surface.leave();
     }
   }
 
   /** The composer gained focus: show the mode (block cursor, suggestions) before any key. */
   onSurfaceFocus(surface: TextSurface): void {
-    if (!this.host.options().composer) return;
-    let state = this.stateFor(surface);
     const where = this.pendingInsert;
     this.pendingInsert = null;
+    if (!this.host.options().composer) {
+      if (where === 'start' || where === 'end') this.placeCaret(surface, where);
+      return;
+    }
+    let state = this.stateFor(surface);
     if (where) state = enterInsert(state, where);
     this.commit(surface, state, state, true);
     if (where && state.mode === 'insert') {
       surface.write({ text: state.text, selectionStart: state.cursor, selectionEnd: state.cursor });
     }
+  }
+
+  /** I, A and gi without modal editing: the field stays native, only its caret moves. */
+  private placeCaret(surface: TextSurface, where: 'start' | 'end'): void {
+    const { text, selectionEnd } = surface.read();
+    const { cursor } = enterInsert(createVimState(text, selectionEnd, 'normal'), where);
+    surface.write({ text, selectionStart: cursor, selectionEnd: cursor });
   }
 
   /**

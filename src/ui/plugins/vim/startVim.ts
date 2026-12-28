@@ -127,6 +127,7 @@ export function startVim(ctx: PluginContext<typeof settings>): void {
     component: makeVimKeysPanel({
       subscribe: subscribeOptions,
       leader: () => ctx.settings.get('leader'),
+      composer: () => ctx.settings.get('composer'),
     }),
   });
   ctx.styles.inject(CARET_CSS, 'block-caret');
@@ -174,7 +175,8 @@ export function startVim(ctx: PluginContext<typeof settings>): void {
   });
 
   if (!ctx.settings.get('introShown')) {
-    ctx.toast('Vim mode on — Esc for Normal mode, ? for keys', 'info');
+    const escape = ctx.settings.get('composer') ? 'Esc for Normal mode, ' : '';
+    ctx.toast(`Vim mode on — ${escape}? for keys`, 'info');
     ctx.settings.set('introShown', true);
   }
 }

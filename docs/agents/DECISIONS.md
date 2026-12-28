@@ -1102,27 +1102,30 @@ typed letter goes to the composer, switching a Normal-mode composer to Insert at
 
 From a sidebar row, rail tile, header button or empty text field, Esc focuses the list. A non-empty field
 clears first (not the search panel's: it owns Esc and closes, M15); with no conversation it blurs. In the
-composer's Normal mode Esc cancels a reply, then (empty draft) marks read and returns to the list; the first
-Esc in Insert never marks read. The app's own Esc comes first: the inline editor (even emptied) cancels the
-edit, and a voice recording is cancelled wherever focus is.
+composer's Normal mode Esc leaves as P1 says; the first Esc in Insert never marks read. The app's own Esc comes
+first: the inline editor (even emptied) cancels the edit, and a voice recording is stopped wherever focus is.
 
 - **Pinned by**: ui/plugins/vim/VimController.test.ts :: runs FocusMessages on Esc from an empty input field;
   leaves Esc to a non-empty input field; blurs to the document body when no conversation is open; leaves Esc to
   what the app marked as owning it; ui/plugins/vim/vim.integration.test.tsx :: keeps Escape-marks-read for
   Normal mode on an empty draft, and returns to the messages; ui/hooks/textSurfaces.test.ts :: describeFocus
   escapeOwned; journeys/test_vim.py :: vim_escape_returns_to_the_list,
-  vim_escape_in_an_emptied_message_editor_cancels_the_edit, vim_escape_cancels_a_voice_recording.
+  vim_escape_in_an_emptied_message_editor_cancels_the_edit, vim_escape_stops_a_voice_recording.
 
 ### M13. Vim: composer
 
-Starts in Insert mode (setting); suggestions only in Insert; IME input in Normal switches to Insert as one
+Modal editing is an option of the plugin, off by default: then the composer is as without Vim mode (Esc leaves
+it for the list), only `I`, `A` and `gi` place the caret, and neither help nor intro toast speaks of its modes.
+With it on: starts in Insert mode (setting); suggestions only in Insert; IME input in Normal switches to Insert as one
 undo step; the Normal/Visual caret is an always-visible block (hollow when unfocused); a mode pill, accessible
 description and the TUI status line show the mode; the mode survives a voice recording. In Normal, Enter sends
 and Shift+Enter adds a line before the cursor character (one undo step, stays Normal), whatever the send-key
 setting (the swap is for Insert).
 
 - **Why**: user request.
-- **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: starts in Insert mode; turns IME input in Normal
+- **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: describe "Vim mode: the composer without modal
+  editing (the default)"; journeys/test_vim.py :: vim_leaves_the_composer_as_it_is_until_that_is_switched_on;
+  ui/plugins/vim/vim.integration.test.tsx :: starts in Insert mode; turns IME input in Normal
   mode into one Insert change; enters Insert mode on the IME keydown (keyCode 229) before compositionstart;
   shows a block in an empty composer; turns hollow while the composer is unfocused; shows its NORMAL/INSERT
   mode on the TUI shell status line; sends on Enter and makes a new line on Shift+Enter in Normal mode,
@@ -1451,19 +1454,25 @@ an edit left this way is kept for next time (Esc drops it). Closing from the inl
 
 ### P1. Esc always makes progress
 
-Each Esc takes the next step: close suggestions, cancel the reply, mark read (empty draft with something
-unread), else move focus to the message list keeping the draft (blur if there is none). Esc on the reply bar's
-Cancel cancels the reply. While recording, Esc cancels the voice message (Vim too) and focus goes to the
-composer. Esc right after sending works: the newest message becomes current.
+One rule, with Vim mode on or off (in Vim's Insert mode the first Esc is for Normal mode). Esc closes
+suggestions, else leaves the composer in one press with the draft kept: to the message being answered, or else
+to the **newest** message (blur if there is no list). Nothing typed or staged: the reply ends, or, without one,
+an unread chat is marked read. Something typed: the reply stays, and Esc on the messages drops it before it
+means anything else there. Esc on the reply bar's Cancel cancels the reply and returns to the field.
 
-- **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: goes autocomplete, reply, mark read, then
-  leaves; moves focus to the message list and keeps the draft; leaves from an empty draft with nothing unread,
-  without marking read; blurs the field when there is no message list to focus; Esc on the reply bar's Cancel
-  button cancels the reply and returns to the field; ui/features/chat/composer/Composer.voice.test.tsx ::
-  Cancel and Escape discard the recording and turn the microphone off; journeys/test_vim.py ::
-  vim_escape_cancels_a_voice_recording; journeys/test_composer.py ::
-  esc_on_the_cancel_reply_button_cancels_the_reply; journeys/test_keyboard.py :: esc_from_the_composer,
-  esc_right_after_sending.
+While recording, Esc stops and keeps the voice message (Vim too) with focus on it; there Esc leaves as above.
+Under a second there is nothing to keep, and the field gets focus. Esc right after sending works: the newest
+message becomes current.
+
+- **Why**: user request. The jump to the newest message was once in Vim's composer code only and went off with it.
+- **Pinned by**: ui/features/chat/composer/Composer.test.tsx :: describe "Escape leaves the field"; Esc on the
+  reply bar's Cancel button cancels the reply and returns to the field; ui/plugins/vim/vim.integration.test.tsx
+  :: describe "Vim mode: leaving the composer with / without modal editing";
+  ui/features/chat/composer/Composer.voice.test.tsx :: Escape stops the recording and keeps it; Cancel, and
+  Escape before a second has passed, discard the recording; journeys/test_vim.py ::
+  vim_escape_stops_a_voice_recording, vim_leaves_the_composer_as_it_is_until_that_is_switched_on;
+  journeys/test_composer.py :: esc_on_the_cancel_reply_button_cancels_the_reply; journeys/test_keyboard.py ::
+  esc_from_the_composer, esc_goes_back_to_the_message_being_answered, esc_right_after_sending.
 
 ### P2. Composer buttons sit right of the field
 
@@ -1676,7 +1685,7 @@ from whoever signal-cli delivers them for, without a membership check (a removed
 ### P13. Voice notes
 
 The mic in an empty composer (and Mod+Shift+Y) records mono MP3 (96 kbit/s, LAME wasm) with timer, levels and
-Cancel/Send, up to one hour; Esc cancels; the mic is released on stop, cancel or leaving. Losing window focus
+Cancel/Send, up to one hour; Esc stops and keeps it (P1); the mic is released on stop, cancel or leaving. Losing window focus
 keeps the recording as a draft; it sends as a Signal voice message; a file next to a voice draft is refused.
 
 - A recording under a second or with no audio is discarded silently (our rule, not Signal's).

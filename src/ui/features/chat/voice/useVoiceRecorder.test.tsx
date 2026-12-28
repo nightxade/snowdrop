@@ -127,18 +127,24 @@ describe('useVoiceRecorder', () => {
     expect(onRecorded).not.toHaveBeenCalled();
   });
 
-  it('Escape cancels, releases the microphone and is claimed ahead of other Escape handlers', async () => {
+  it('Escape stops and keeps the recording, and is claimed ahead of other Escape handlers', async () => {
     const { r, hook, onRecorded, recording } = setup();
     await recording();
+    act(() => {
+      r.capture.deliver(new Float32Array(48_000).fill(0.5));
+    });
     const later = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
     window.addEventListener('keydown', later);
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     });
     window.removeEventListener('keydown', later);
+    await vi.waitFor(() => {
+      expect(onRecorded).toHaveBeenCalledOnce();
+    });
+    expect(onRecorded.mock.calls[0]?.[1]).toBe('draft');
     expect(hook.result.current.phase).toBe('idle');
     expect(stopped(r)).toBe(true);
-    expect(onRecorded).not.toHaveBeenCalled();
     // The global Escape (mark read) sees it as already handled.
     expect(later).toHaveReturnedWith(true);
   });
