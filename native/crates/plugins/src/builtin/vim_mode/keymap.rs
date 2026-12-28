@@ -114,6 +114,8 @@ pub static BINDINGS: &[NavBinding] = &[
 
 type Rows = &'static [(&'static str, &'static str)];
 
+const FOCUS: &str = "Focus the composer";
+
 /// Keys, and others for the same after a "|", with what they do.
 static HELP: &[(&str, Rows)] = &[
     (
@@ -127,7 +129,7 @@ static HELP: &[(&str, Rows)] = &[
             ("J|K", "Next / previous conversation (counts: 3J)"),
             ("]u|[u", "Next / previous unread conversation"),
             ("gt|gT", "Next / previous space"),
-            ("i|a|I|A", "Focus the composer in Insert mode"),
+            ("i|a|I|A", FOCUS),
             (
                 "gi",
                 "Focus the composer, caret at the end of the draft (works from anywhere)",
@@ -164,6 +166,10 @@ static HELP: &[(&str, Rows)] = &[
             ("<leader>p", "Plugins"),
         ],
     ),
+];
+
+/// What a composer has once the user wants it edited this way.
+static COMPOSER_HELP: &[(&str, Rows)] = &[
     (
         "Vim · Composer (Normal mode)",
         &[
@@ -209,8 +215,8 @@ static HELP: &[(&str, Rows)] = &[
     ),
 ];
 
-/// The keys of the leader are those the user set.
-pub fn help(leader: &str) -> Vec<KeyHelpGroup> {
+/// The keys of the leader are those the user set. `has_modes`: composers are edited by Vim's keys.
+pub fn help(leader: &str, has_modes: bool) -> Vec<KeyHelpGroup> {
     let shown = |keys: &str| {
         let tokens = parse_key_sequence(keys, leader);
         let tokens: Vec<_> = tokens.iter().map(|token| format_key_token(token)).collect();
@@ -222,9 +228,13 @@ pub fn help(leader: &str) -> Vec<KeyHelpGroup> {
             .iter()
             .map(|(keys, title)| KeyHelpItem {
                 keys: keys.split('|').map(shown).collect::<Vec<_>>().join("|"),
-                title: (*title).to_owned(),
+                title: match *title {
+                    FOCUS if has_modes => format!("{FOCUS} in Insert mode"),
+                    title => title.to_owned(),
+                },
             })
             .collect(),
     };
-    HELP.iter().map(group).collect()
+    let modes = if has_modes { COMPOSER_HELP } else { &[] };
+    HELP.iter().chain(modes).map(group).collect()
 }

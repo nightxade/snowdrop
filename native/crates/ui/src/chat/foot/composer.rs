@@ -9,10 +9,10 @@ use gtk::{gdk, gio, glib};
 use snowdrop_app::actions::Action;
 use snowdrop_core::Subscription;
 use snowdrop_core::backend::{Feature, OutgoingPoll};
-use snowdrop_core::commands::key_layer::{self, TextSelection, TextSurface};
+use snowdrop_core::commands::key_layer::{TextSelection, TextSurface};
 use snowdrop_core::stores::ui::Modal;
 use snowdrop_plugins::VimMode;
-use snowdrop_view::compose::{Around, Composer as Model, Escaped, Outcome, Phase};
+use snowdrop_view::compose::{Around, Back, Composer as Model, Outcome, Phase};
 use snowdrop_view::menu::composer_menu;
 
 use super::mode::ModePill;
@@ -20,8 +20,8 @@ use super::recorder::{Does, DraftBar, RecorderBar};
 use super::tray::Tray;
 
 use crate::boxed;
-use crate::chat::Here;
 use crate::chat::writing::{Field, LinkBar, Press};
+use crate::chat::{Here, To};
 use crate::context::Context;
 use crate::emoji;
 use crate::icon::Shape;
@@ -114,7 +114,7 @@ impl ReplyBar {
             .build();
         text.append(&gtk::Label::new(Some("Replying to")));
         text.append(&name);
-        let cancel = icon_button(Shape::X, "Cancel reply (Esc)", "small");
+        let cancel = icon_button(Shape::X, "Cancel reply", "small");
         let root = gtk::Box::builder().css_classes(["reply-bar"]).build();
         root.hook("reply-bar");
         root.append(&text);
@@ -370,11 +370,9 @@ impl TextSurface for Surface {
         }
     }
 
-    fn escape(&self) -> key_layer::Escaped {
-        match self.0.upgrade().map(|this| this.model.leave()) {
-            Some(Escaped::Answer) => key_layer::Escaped::ReplyCancelled,
-            Some(Escaped::Read) => key_layer::Escaped::ChatRead,
-            Some(Escaped::Nothing) | None => key_layer::Escaped::Nothing,
+    fn leave(&self) {
+        if let Some(this) = self.0.upgrade() {
+            this.leave();
         }
     }
 
@@ -551,6 +549,11 @@ impl Inner {
             cancel: self.does(|this| this.model.cancel_recording()),
             send: self.does(|this| this.model.finish_recording(Outcome::Send)),
             leave: self.does(|this| this.model.finish_recording(Outcome::Keep)),
+            escape: self.does(|this| {
+                // From wherever it is, the focus goes to what comes of it.
+                this.focus();
+                this.model.stop_recording();
+            }),
         }
     }
 
@@ -564,6 +567,7 @@ impl Inner {
             }),
             send: self.does(|this| this.model.send()),
             leave: Rc::new(|| {}),
+            escape: self.does(Self::leave),
         }
     }
 
@@ -684,13 +688,16 @@ impl Inner {
                 };
                 self.here.rows.reveal(&edited);
             }
-            Press::Escape => {
-                if self.model.escape() == Escaped::Nothing {
-                    self.here.rows.focus_list();
-                }
-            }
+            Press::Escape => self.leave(),
         }
         true
+    }
+
+    fn leave(&self) {
+        match self.model.leave() {
+            Back::ToAnswered(message) => self.here.rows.return_to(&message),
+            Back::ToNewest => self.here.rows.step_to(To::Last),
+        }
     }
 
     /// Marks a button as the one whose picker is open. What this gives is for when it closed.

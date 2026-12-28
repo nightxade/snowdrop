@@ -182,7 +182,7 @@ fn bold_goes_around_what_is_selected_and_undo_takes_it_back() {
 }
 
 #[test]
-fn a_message_is_answered_and_escape_takes_one_thing_back_at_a_time() {
+fn a_message_is_answered_and_escape_leaves_the_composer() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     open(&mut app, "Priya Castellan");
@@ -198,13 +198,13 @@ fn a_message_is_answered_and_escape_takes_one_thing_back_at_a_time() {
     picture(&mut app, "reply.png");
     key(&app, Key::ESCAPE);
     app.wait_until(".sd-reply-bar", <[Node]>::is_empty);
-    says(&mut app, "");
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
     reply(&mut app);
     display.type_text("yes").unwrap();
     key(&app, Key::ENTER);
     last_is(&mut app, "yes");
     app.wait_until(".sd-reply-bar", <[Node]>::is_empty);
-    // With nothing left to take back it goes to the messages, and a letter comes back.
+    // From the messages a letter comes back.
     display.type_text("a").unwrap();
     key(&app, Key::ESCAPE);
     app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));

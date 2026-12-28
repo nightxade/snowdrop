@@ -11,7 +11,8 @@
 //! With `unsized` the video does not say how big it is.
 //! With `config-folder` the settings are in files in the folder of the journey.
 //! With `shift-sends` Shift+Enter sends, and with `safe` the app starts in safe mode.
-//! With `vim-text` Vim is for the composer alone, and with `vim-semicolon` its leader is another key.
+//! With `vim` the app and its composers have Vim's keys. With `vim-keys-only` the composers do not,
+//! with `vim-text` only they do, and with `vim-semicolon` the leader is another key.
 //! With `writes-at-once` a chat that is opened has the keyboard in its composer.
 //! With `twelve-hours` times are like 2:05 PM, and with `large-text` the text is as large as it gets.
 //! With `faces` people and groups have pictures, all but Annika, and with `no-faces` none are shown in
@@ -685,6 +686,9 @@ fn choose_settings(settings: &mut Settings) {
     if is_asked_for("vim") {
         const VIM: &str = "vim-mode";
         settings.set_plugin_enabled(VIM, true);
+        if !is_asked_for("vim-keys-only") {
+            settings.set_plugin_setting(VIM, "composer", true.into());
+        }
         if is_asked_for("vim-text") {
             settings.set_plugin_setting(VIM, "navigation", false.into());
         }

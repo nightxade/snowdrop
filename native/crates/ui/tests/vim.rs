@@ -88,6 +88,31 @@ fn a_chat_is_read_and_answered_by_vims_keys() {
     picture(&mut app, "vim-messages.png");
 }
 
+/// Vim mode as it is when it is switched on.
+#[test]
+fn the_composer_is_written_in_as_without_vim() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim", "vim-keys-only"]);
+    open(&mut app, "Lucía Fenwick");
+    let newest = on_messages(&mut app);
+    display.type_text("i").unwrap();
+    writes(&mut app);
+    display.type_text("jk dw").unwrap();
+    says(&mut app, "jk dw");
+    assert!(app.find(MODE).unwrap().is_empty());
+    assert!(app.find(BLOCK).unwrap().is_empty());
+    key(&app, Key::ESCAPE);
+    on_messages(&mut app);
+    display.type_text("k").unwrap();
+    app.wait_until(CURRENT, |rows| {
+        rows.iter().any(|row| row.focused && row.y < newest.y)
+    });
+    display.type_text("A").unwrap();
+    writes(&mut app);
+    display.type_text("!").unwrap();
+    says(&mut app, "jk dw!");
+}
+
 #[test]
 fn vims_keys_go_from_chat_to_chat() {
     let display = Display::start(1200, 800).unwrap();
@@ -352,7 +377,7 @@ fn dd_deletes_a_message_and_stays_among_them() {
 }
 
 #[test]
-fn escape_throws_a_recording_away() {
+fn escape_stops_a_recording() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo_with(&display, &["vim"]);
     open(&mut app, "Priya Castellan");
@@ -363,8 +388,20 @@ fn escape_throws_a_recording_away() {
         .unwrap();
     app.wait_until(".recorder", |bar| bar.len() == 1 && bar[0].focused);
     key(&app, Key::ESCAPE);
+    // It was too short to be kept.
     app.wait_until(".recorder", <[Node]>::is_empty);
     writes(&mut app);
+    display
+        .key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT)
+        .unwrap();
+    app.wait_until(".recorder-timer", |timer| texts(timer) == ["0:01"]);
+    key(&app, Key::ESCAPE);
+    app.wait_until(".sd-voice-draft .voice-toggle", |all| {
+        all.iter().any(|one| one.focused)
+    });
+    key(&app, Key::ESCAPE);
+    on_messages(&mut app);
+    assert_eq!(app.find(".sd-voice-draft").unwrap().len(), 1);
 }
 
 #[test]

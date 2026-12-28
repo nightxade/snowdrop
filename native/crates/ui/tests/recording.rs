@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{COMPOSER, demo, demo_with, item, nth, open, picture, texts};
+use common::{COMPOSER, CURRENT, demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const RECORDER: &str = ".recorder";
@@ -49,7 +49,7 @@ fn a_voice_note_is_recorded_and_sent() {
 }
 
 #[test]
-fn escape_throws_it_away() {
+fn escape_stops_it_and_keeps_it() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     open(&mut app, "Rafferty Obi");
@@ -62,8 +62,18 @@ fn escape_throws_it_away() {
     press(Key::TAB);
     app.wait_until(".recorder .ghost", nth(0, |one| one.focused));
     press(Key::ESCAPE);
+    app.wait_until(".sd-voice-draft .voice-player", |player| player.len() == 1);
+    app.wait_until(".voice-toggle", nth(0, |one| one.focused));
+    assert!(app.find(TIMER).unwrap().is_empty());
+    // It waits there while the user is with the messages.
+    press(Key::ESCAPE);
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    let cancel = app.wait_for(".sd-voice-draft .ghost");
+    app.click_on(&cancel, Button::Left).unwrap();
     app.wait_until(RECORDER, <[Node]>::is_empty);
-    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+    app.wait_until(COMPOSER, |field| field.len() == 1);
+    app.click(COMPOSER).unwrap();
+    app.wait_until(COMPOSER, |field| field[0].focused);
     // There is something else to send.
     display.type_text("hello").unwrap();
     shortcut().unwrap();

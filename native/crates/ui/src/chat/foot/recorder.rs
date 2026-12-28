@@ -28,6 +28,7 @@ pub struct Does {
     pub send: Rc<dyn Fn()>,
     /// They went to another app.
     pub leave: Rc<dyn Fn()>,
+    pub escape: Rc<dyn Fn()>,
 }
 
 fn small(label: &str, variant: Variant, does: &Rc<dyn Fn()>) -> gtk::Button {
@@ -101,7 +102,7 @@ impl RecorderBar {
         // Wherever the focus is, and before anything else that Escape does.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (cancel, of) = (Rc::clone(&does.cancel), window.downgrade());
+        let (escape, of) = (Rc::clone(&does.escape), window.downgrade());
         keys.connect_key_pressed(move |_, key, _, _| {
             let focus = of
                 .upgrade()
@@ -111,7 +112,7 @@ impl RecorderBar {
                 focus.is_some_and(|focus| focus.ancestor(gtk::Popover::static_type()).is_some());
             let is_for_this = key == gdk::Key::Escape && !is_in_menu;
             if is_for_this {
-                cancel();
+                escape();
             }
             is_for_this.into()
         });
@@ -142,7 +143,7 @@ impl RecorderBar {
                 if starts {
                     "Starting the microphone"
                 } else {
-                    "Recording voice message. Press Escape to cancel."
+                    "Recording voice message. Press Escape to stop."
                 },
                 gtk::AccessibleAnnouncementPriority::Medium,
             );
@@ -223,9 +224,24 @@ impl DraftBar {
                 Kind::Unsent,
             )
         });
-        let root = gtk::Box::builder().css_classes(["recorder"]).build();
+        let root = gtk::Box::builder()
+            .css_classes(["recorder"])
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        root.hook("voice-draft");
+        name(&root, "Voice message to send");
         root.append(voice.root());
         root.append(&actions(does).0);
+        let keys = gtk::EventControllerKey::new();
+        let escape = Rc::clone(&does.escape);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let is_escape = key == gdk::Key::Escape;
+            if is_escape {
+                escape();
+            }
+            is_escape.into()
+        });
+        root.add_controller(keys);
         Some(Self {
             root,
             id: staged.id,

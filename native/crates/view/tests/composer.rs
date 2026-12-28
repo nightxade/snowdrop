@@ -24,7 +24,7 @@ use snowdrop_domain::message::StickerContent;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::Foot;
 use snowdrop_view::compose::{
-    Composer, Edit, Escaped, Hears, NotRecorded, Outcome, Phase, Picked, Staging, Suggestion,
+    Back, Composer, Edit, Hears, NotRecorded, Outcome, Phase, Picked, Staging, Suggestion,
 };
 
 const NOW: Millis = 1_790_770_800_000;
@@ -388,31 +388,43 @@ fn a_message_that_failed_stays_in_the_chat_and_not_in_the_composer() {
 }
 
 #[test]
-fn escape_takes_back_one_thing_at_a_time() {
-    let here = Here::new();
+fn escape_leads_back_to_what_is_answered_and_else_to_the_newest_message() {
+    let mut here = Here::new();
     here.open_window();
     let question = here.wrote("bo", "when?", 5_000);
     let composer = here.composer();
+    let is_answer = || here.app.stores.ui.get().reply(&here.chat).is_some();
+    let local = &here.app.stores.local;
+    let is_marked = || {
+        let local = local.get();
+        local
+            .conversation(&here.chat)
+            .is_some_and(|c| c.marked_unread)
+    };
+    local.update(|l| l.set_marked_unread(&here.chat, true));
     here.answer(&question);
-    here.app
-        .stores
-        .local
-        .update(|l| l.set_marked_unread(&here.chat, true));
-    assert_eq!(composer.escape(), Escaped::Answer);
+    // The answer goes with the first, but it takes one more for the chat to be read.
+    assert_eq!(composer.leave(), Back::ToAnswered(question.clone()));
+    assert!(!is_answer());
+    assert!(is_marked());
+    here.answer(&question);
     types(&composer, "x");
-    assert_eq!(composer.escape(), Escaped::Nothing);
+    assert_eq!(composer.leave(), Back::ToAnswered(question.clone()));
+    assert!(is_answer());
+    composer.cancel_answer();
+    assert_eq!(composer.leave(), Back::ToNewest);
+    assert!(is_marked());
+    assert_eq!(composer.writing.text(), "x");
     composer.writing.edit(Edit {
         at: 0,
         removed: 1,
         inserted: "",
         brings_back: false,
     });
-    assert_eq!(composer.escape(), Escaped::Read);
-    here.app
-        .stores
-        .local
-        .update(|l| l.set_marked_unread(&here.chat, false));
-    assert_eq!(composer.escape(), Escaped::Nothing);
+    assert_eq!(composer.leave(), Back::ToNewest);
+    here.time.settle();
+    assert!(!is_marked());
+    assert_eq!(composer.leave(), Back::ToNewest);
 }
 
 #[test]
@@ -773,6 +785,27 @@ fn a_recording_that_is_kept_waits_alone_and_is_sent_later() {
     assert_eq!(here.voice_notes().len(), 1);
     assert!(here.staging.files(&here.chat).is_empty());
     assert_eq!(error(&composer), None);
+}
+
+#[test]
+fn a_recording_that_is_stopped_is_kept_if_there_is_any() {
+    let mut here = Here::new();
+    here.open_window();
+    let composer = here.composer();
+    composer.record();
+    composer.stop_recording();
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert_eq!(phase(&composer), Phase::Idle);
+    assert!(here.staging.voice(&here.chat).is_none());
+    composer.record();
+    here.time.settle();
+    here.microphone.speaks(3);
+    composer.stop_recording();
+    here.time.settle();
+    assert!(!here.microphone.is_on());
+    assert!(here.staging.voice(&here.chat).is_some());
+    assert!(here.voice_notes().is_empty());
 }
 
 #[test]

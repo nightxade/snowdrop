@@ -78,6 +78,7 @@ These are in both. Changing one is a decision of its own.
 - With no tray running, closing the window ends the program. The TypeScript only asks whether the library for an icon is
   installed, and hides a window that no icon can bring back.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.
+- Esc that stops a recording always takes the keyboard to it. On the web that is so only from the recorder.
 - A voice note that was just recorded is kept if the message it answers is gone; on the web it is lost. The waveform of
   one that was sent is worked out from the file again.
 - Forwarding: a failed copy left in a chat is replaced by the next try, also after a try that stopped early.

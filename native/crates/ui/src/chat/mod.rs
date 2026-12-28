@@ -79,6 +79,8 @@ pub trait Rows {
     /// To ask before a message is deleted. The answer gives the focus to one beside it.
     fn after_deleting(&self, id: &MessageId) -> Box<dyn FnOnce()>;
     fn focus_list(&self);
+    /// Gives a message the focus, and shows it if it is not in view.
+    fn return_to(&self, id: &MessageId);
     /// The focus went elsewhere: a row that was to get it, once it is there, no longer does.
     fn let_go(&self);
     /// Shows a message, unless it is in view already. The focus stays where it is.

@@ -9,8 +9,8 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use common::{
-    COMPOSER, CURRENT, EDITOR, PENDING, WORDS, demo, ends_with, fill, focused, has_focus, item,
-    key, nth, open, row, texts,
+    COMPOSER, CURRENT, EDITOR, PENDING, WORDS, demo, demo_with, ends_with, fill, focused,
+    has_focus, item, key, nth, open, row, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -137,6 +137,64 @@ fn escape_right_after_sending_stays_on_the_message() {
     app.wait_until(PENDING, <[Node]>::is_empty);
     sleep(Duration::from_millis(500));
     is_on(&mut app, "sent in a hurry");
+}
+
+/// Out of the composer, with Vim's keys in it or not.
+fn escape_goes_back(display: &Display, with: &[&str], escapes: usize) {
+    const REPLY: &str = ".sd-reply-bar";
+    let mut app = demo_with(display, with);
+    open(&mut app, "Priya Castellan");
+    for text in ["one", "two", "three"] {
+        arrives(&mut app, text);
+    }
+    let leave = |app: &App<'_>| {
+        for _ in 0..escapes {
+            key(app, Key::ESCAPE);
+        }
+    };
+    let answers = |app: &mut App<'_>| {
+        display.type_text("r").unwrap();
+        app.wait_until(REPLY, |bars| bars.len() == 1);
+        has_focus(app, COMPOSER);
+    };
+    stand_on(&mut app, "one");
+    answers(&mut app);
+    leave(&app);
+    app.wait_until(REPLY, <[Node]>::is_empty);
+    is_on(&mut app, "one");
+    answers(&mut app);
+    display.type_text("half typed").unwrap();
+    app.wait_until(COMPOSER, |field| texts(field) == ["half typed"]);
+    leave(&app);
+    is_on(&mut app, "one");
+    assert_eq!(app.find(REPLY).unwrap().len(), 1);
+    key(&app, Key::ESCAPE);
+    app.wait_until(REPLY, <[Node]>::is_empty);
+    is_on(&mut app, "one");
+    // With no answer it is the newest, not where the user came from.
+    app.click(COMPOSER).unwrap();
+    has_focus(&mut app, COMPOSER);
+    leave(&app);
+    is_on(&mut app, "three");
+    app.wait_until(COMPOSER, |field| texts(field) == ["half typed"]);
+}
+
+#[test]
+fn escape_goes_back_to_what_is_answered_and_else_to_the_newest_message() {
+    let display = Display::start(1200, 800).unwrap();
+    escape_goes_back(&display, &[], 1);
+}
+
+#[test]
+fn escape_goes_to_the_same_messages_with_vim_mode_on() {
+    let display = Display::start(1200, 800).unwrap();
+    escape_goes_back(&display, &["vim", "vim-keys-only"], 1);
+}
+
+#[test]
+fn escape_goes_to_the_same_messages_from_vims_normal_mode() {
+    let display = Display::start(1200, 800).unwrap();
+    escape_goes_back(&display, &["vim"], 2);
 }
 
 /// Goes on from the composer, with the keys, to a chat that was never open.
@@ -472,23 +530,25 @@ fn a_toast_that_goes_hands_the_focus_on() {
         app.click_on(&entry, Button::Left).unwrap();
         app.wait_until(".menu-list", <[Node]>::is_empty);
     };
-    let undo = |app: &mut App<'_>| {
+    // The keyboard comes to the newest, and the one with the action is that or comes before it.
+    let undo = |app: &mut App<'_>, way: Modifiers| {
         app.wait_for(".toast .action");
         app.click(COMPOSER).unwrap();
         has_focus(app, COMPOSER);
         display.key('t', Modifiers::ALT).unwrap();
         has_focus(app, TOAST);
-        common::tab_to(app, ".toast .action", focused);
+        display.key(Key::TAB, way).unwrap();
+        has_focus(app, ".toast .action");
         display.key(Key::ENTER, Modifiers::NONE).unwrap();
         app.wait_until(".toast .action", <[Node]>::is_empty);
     };
     choose(&mut app, "Lucía Fenwick", "Archive");
-    undo(&mut app);
+    undo(&mut app, Modifiers::NONE);
     keeps_focus(&mut app, COMPOSER);
     choose(&mut app, "Lucía Fenwick", "Archive");
     choose(&mut app, "Oren Blackwood", "Mark as unread");
     app.wait_until(TOAST, |all| all.len() == 2);
-    undo(&mut app);
+    undo(&mut app, Modifiers::SHIFT);
     keeps_focus(&mut app, TOAST);
 }
 

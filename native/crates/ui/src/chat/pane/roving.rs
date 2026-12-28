@@ -195,6 +195,7 @@ impl Inner {
             match key {
                 gdk::Key::Up | gdk::Key::KP_Up if plain => this.step(true),
                 gdk::Key::Down | gdk::Key::KP_Down if plain => this.step(false),
+                gdk::Key::Escape if plain && this.drop_answer() => {}
                 _ => return keys::run(&this.list, &this.here.context, (key, code, held)).into(),
             }
             glib::Propagation::Stop
@@ -261,6 +262,15 @@ impl Rows for Weak<Inner> {
         if let Some(this) = self.upgrade() {
             this.focus_list();
         }
+    }
+
+    fn return_to(&self, id: &MessageId) {
+        let Some(this) = self.upgrade() else { return };
+        match this.key_of(id) {
+            Some(key) => this.go_to(&key, true),
+            None => this.reveal(id),
+        }
+        this.hold_focus();
     }
 
     fn let_go(&self) {
@@ -423,7 +433,10 @@ impl Inner {
 
     fn step_to(self: &Rc<Self>, to: To) {
         match to {
-            To::Last => self.go_to_latest(true),
+            To::Last => {
+                self.go_to_latest(true);
+                self.hold_focus();
+            }
             To::First => {
                 let first = {
                     let lines = self.chat.lines.get();
@@ -506,6 +519,15 @@ impl Inner {
         }
     }
 
+    /// The list has the focus until the message that is to have it is there: the next key is for
+    /// the messages.
+    fn hold_focus(&self) {
+        if !self.has_focus() {
+            self.list.set_focusable(true);
+            self.list.grab_focus();
+        }
+    }
+
     /// Where Tab would come to.
     fn focus_list(self: &Rc<Self>) {
         let current = self.current.borrow().clone();
@@ -518,10 +540,19 @@ impl Inner {
                 if self.rows.borrow().is_empty() {
                     self.wanted.replace(current);
                 }
-                self.list.set_focusable(true);
-                self.list.grab_focus();
+                self.hold_focus();
             }
         }
+    }
+
+    /// Whether there was one that waits in the composer.
+    fn drop_answer(&self) -> bool {
+        let (ui, chat) = (&self.here.context.app.stores.ui, &self.here.chat);
+        let waits = ui.get().reply(chat).is_some();
+        if waits {
+            ui.update(|ui| ui.set_reply(chat, None, None));
+        }
+        waits
     }
 }
 

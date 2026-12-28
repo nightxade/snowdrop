@@ -111,9 +111,11 @@ fn around(window: &gtk::Window, context: &Context) -> KeyContext {
             FocusTarget::Other
         }
     });
-    let is_in_search = || {
+    let is_where_it_has_a_use = || {
         let mut up = std::iter::successors(focus.clone(), WidgetExt::parent);
-        up.any(|widget| widget.has_css_class("chat-search"))
+        up.any(|widget| {
+            widget.has_css_class("chat-search") || widget.has_css_class("sd-voice-draft")
+        })
     };
     let (rows, below) = (context.chat.rows(), context.chat.below());
     KeyContext {
@@ -123,7 +125,7 @@ fn around(window: &gtk::Window, context: &Context) -> KeyContext {
             || popover::is_any_open(window),
         is_escape_taken: rows.is_some_and(|rows| rows.is_editing())
             || below.is_some_and(|below| below.is_recording())
-            || is_in_search(),
+            || is_where_it_has_a_use(),
         is_composing,
     }
 }

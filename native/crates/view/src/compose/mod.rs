@@ -16,7 +16,7 @@ mod suggest;
 mod trigger;
 mod writing;
 
-pub use composer::{Answers, Around, Composer, Escaped};
+pub use composer::{Answers, Around, Back, Composer};
 pub use editor::{EditGuard, Editor};
 pub use link::{FoundLink, Link, LinkCard, LinkPicture};
 pub use marks::{Mark, Replace};

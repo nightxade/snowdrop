@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use snowdrop_core::commands::key_layer::{
-    Escaped, FocusTarget, KeyContext, KeyHelpGroup, KeyLayer, TextSelection, TextSurface,
+    FocusTarget, KeyContext, KeyHelpGroup, KeyLayer, TextSelection, TextSurface,
 };
 use snowdrop_core::commands::{
     Binding, Commands, Fed, KeyPress, KeySequencer, navigation_ids as navigation,
@@ -105,7 +105,7 @@ impl VimMode {
         }))
     }
 
-    /// `None` while texts are not edited this way.
+    /// `None` while texts are not edited this way, which is so until the user wants it.
     pub fn shown(&self, field: &str) -> Option<Shown> {
         let options = self.options();
         let states = self.0.states.borrow();
@@ -130,6 +130,11 @@ impl VimMode {
         &self.0.lets_go
     }
 
+    /// Whether composers are edited by Vim's keys.
+    pub fn has_modes(&self) -> bool {
+        self.options().composer
+    }
+
     /// A chat that is opened gets the focus on its messages, whatever opened it and whatever the
     /// user set for that otherwise.
     pub fn lands_on_messages(&self) -> bool {
@@ -138,12 +143,19 @@ impl VimMode {
 
     /// A composer got the focus.
     pub fn focused(&self, surface: &Surface) {
+        let begins = self.0.begins.take();
         if !self.options().composer {
+            // I, A and gi say where writing goes on. For i and a that is where the caret is.
+            if let Some(place @ (Place::Start | Place::End)) = begins {
+                let field = surface.read();
+                let mut vim = Vim::new(&field.text, field.end, Mode::Normal);
+                vim.enter_insert(place, None);
+                surface.write(&caret_in(&vim));
+            }
             return;
         }
         let mut vim = self.state_of(surface);
         let mode = vim.mode();
-        let begins = self.0.begins.take();
         if let Some(place) = begins {
             vim.enter_insert(place, None);
         }
@@ -432,13 +444,7 @@ impl VimMode {
                     .host
                     .tell(ToastKind::Success, "Copied to clipboard".to_owned());
             }
-            // Out of an empty composer it goes to the newest message, not to where the focus was
-            // before.
-            Effect::Escape => {
-                if surface.escape() == Escaped::ChatRead {
-                    self.0.execute(navigation::FOCUS_LATEST_MESSAGE);
-                }
-            }
+            Effect::Escape => surface.leave(),
             Effect::Mode(_) => {}
         }
     }
@@ -488,7 +494,8 @@ impl KeyLayer for VimMode {
     }
 
     fn help(&self) -> Vec<KeyHelpGroup> {
-        help(self.options().leader)
+        let options = self.options();
+        help(options.leader, options.composer)
     }
 }
 

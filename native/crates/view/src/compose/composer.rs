@@ -23,7 +23,7 @@ use snowdrop_plugins::{Said, parse_slash};
 use super::link::Link;
 use super::mentions::Written;
 use super::quote::quote_of;
-use super::recording::{Ended, Microphone, Outcome, Recorded, Recorder, Recording};
+use super::recording::{Ended, Microphone, Outcome, Phase, Recorded, Recorder, Recording};
 use super::staging::{Picked, StagedFile, StagedId, Staging, VOICE_ALONE};
 use super::writing::Writing;
 use crate::look::Look;
@@ -66,15 +66,12 @@ impl fmt::Debug for Answers {
     }
 }
 
-/// What Escape did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Escaped {
-    /// There is no answer any more, only a message.
-    Answer,
-    /// The chat is marked as read.
-    Read,
-    /// There was nothing to do.
-    Nothing,
+/// Where Escape leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Back {
+    /// To the message that is being answered.
+    ToAnswered(MessageId),
+    ToNewest,
 }
 
 /// Dropped, the user is not typing any more. What was written stays with the chat.
@@ -160,34 +157,27 @@ impl Composer {
         ui.update(|ui| ui.set_reply(&self.inner.chat, None, None));
     }
 
-    /// Takes back one thing: the answer, or that there is something new here.
-    pub fn escape(&self) -> Escaped {
+    /// The user goes back to the messages. With nothing written there is no answer any more, or, if
+    /// there was none, nothing new.
+    pub fn leave(&self) -> Back {
         let Inner { app, chat, .. } = &*self.inner;
-        if app.stores.ui.get().reply(chat).is_some() {
-            self.cancel_answer();
-            return Escaped::Answer;
+        let is_empty = self.inner.is_empty();
+        let answered = app
+            .stores
+            .ui
+            .get()
+            .reply(chat)
+            .map(|reply| reply.to.clone());
+        if let Some(answered) = answered {
+            if is_empty {
+                self.cancel_answer();
+            }
+            return Back::ToAnswered(answered);
         }
-        if !self.inner.is_empty() {
-            return Escaped::Nothing;
+        if is_empty && self.inner.has_news() {
+            app.act(Action::MarkRead(chat.clone()));
         }
-        let is_new = app.stores.conversations.get().unread(chat).count > 0;
-        let local = app.stores.local.get();
-        let is_marked = local.conversation(chat).is_some_and(|c| c.marked_unread);
-        drop(local);
-        if !is_new && !is_marked {
-            return Escaped::Nothing;
-        }
-        app.act(Action::MarkRead(chat.clone()));
-        Escaped::Read
-    }
-
-    /// As [`Self::escape`], for a user who leaves an empty composer that way also where all is
-    /// read.
-    pub fn leave(&self) -> Escaped {
-        match self.escape() {
-            Escaped::Nothing if self.inner.is_empty() => Escaped::Read,
-            done => done,
-        }
+        Back::ToNewest
     }
 
     pub fn is_recording(&self) -> bool {
@@ -249,6 +239,16 @@ impl Composer {
 
     pub fn finish_recording(&self, outcome: Outcome) {
         self.inner.recorder.finish(outcome);
+    }
+
+    /// Keeps what is recorded. There is nothing yet while the microphone is waited for.
+    pub fn stop_recording(&self) {
+        let phase = self.inner.recorder.now().get().phase;
+        if phase == Phase::Starting {
+            self.cancel_recording();
+        } else {
+            self.finish_recording(Outcome::Keep);
+        }
     }
 
     /// Throws away what is recorded.
@@ -461,6 +461,16 @@ impl Inner {
             }
         };
         self.app.app().runtime.spawn(sending).detach();
+    }
+
+    /// Something here is unread, or marked as that.
+    fn has_news(&self) -> bool {
+        let stores = &self.app.stores;
+        let local = stores.local.get();
+        let is_marked = local
+            .conversation(&self.chat)
+            .is_some_and(|chat| chat.marked_unread);
+        is_marked || stores.conversations.get().unread(&self.chat).count > 0
     }
 
     /// There is nothing to send.

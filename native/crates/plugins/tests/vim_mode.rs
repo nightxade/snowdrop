@@ -7,9 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use snowdrop_core::Emitter;
-use snowdrop_core::commands::key_layer::{
-    Escaped, FocusTarget, KeyContext, TextSelection, TextSurface,
-};
+use snowdrop_core::commands::key_layer::{FocusTarget, KeyContext, TextSelection, TextSurface};
 use snowdrop_core::commands::{Command, Commands, KeyPress, key_token};
 use snowdrop_core::records::Json;
 use snowdrop_core::services::Stores;
@@ -31,7 +29,6 @@ struct Field {
     now: RefCell<TextSelection>,
     log: RefCell<Vec<String>>,
     suggests: RefCell<Option<bool>>,
-    is_empty_chat: bool,
 }
 
 impl TextSurface for Field {
@@ -52,13 +49,8 @@ impl TextSurface for Field {
         self.now.take();
     }
 
-    fn escape(&self) -> Escaped {
-        self.log.borrow_mut().push("escape".to_owned());
-        if self.is_empty_chat {
-            Escaped::ChatRead
-        } else {
-            Escaped::Nothing
-        }
+    fn leave(&self) {
+        self.log.borrow_mut().push("leave".to_owned());
     }
 
     fn copy(&self, text: &str) {
@@ -76,12 +68,16 @@ struct Here {
     slots: Slots,
     plugins: Option<Plugins>,
     ran: Rc<RefCell<Vec<String>>>,
+    /// Gets the focus when the composer is to have it.
+    focuses: Rc<RefCell<Option<Rc<Field>>>>,
     _entries: Vec<snowdrop_core::list::Entry>,
 }
 
 impl Here {
+    /// The composer is edited by Vim's keys, too, which the user has to ask for.
     fn new(settings: &[(&str, Json)]) -> Self {
-        Self::with(settings, true)
+        let composer = [("composer", Json::Bool(true))];
+        Self::with(&[&composer, settings].concat(), true)
     }
 
     /// Commands like the app's, which only say that they ran.
@@ -91,6 +87,7 @@ impl Here {
         let (stores, slots) = (Stores::default(), Slots::default());
         let commands = Commands::new(runtime.clone());
         let ran: Rc<RefCell<Vec<String>>> = Rc::default();
+        let focuses: Rc<RefCell<Option<Rc<Field>>>> = Rc::default();
         let mut entries = Vec::new();
         for id in [
             COMPOSER,
@@ -103,9 +100,13 @@ impl Here {
             "chat.message.reply",
         ] {
             let (ran, wait) = (Rc::clone(&ran), runtime.clone());
+            let (focuses, vims) = (Rc::clone(&focuses), slots.clone());
             let command = Command::slow(id, id, move || {
                 let (ran, wait) = (Rc::clone(&ran), wait.clone());
                 ran.borrow_mut().push(format!("start {id}"));
+                if let Some(field) = focuses.borrow().as_ref().filter(|_| id == COMPOSER) {
+                    vims.vim.all()[0].focused(&(Rc::clone(field) as _));
+                }
                 async move {
                     wait.sleep(Duration::from_millis(1)).await;
                     ran.borrow_mut().push(format!("end {id}"));
@@ -129,6 +130,7 @@ impl Here {
             slots,
             plugins: Some(plugins),
             ran,
+            focuses,
             _entries: entries,
         }
     }
@@ -338,14 +340,16 @@ fn the_leader_works_in_a_composer_and_leaves_its_text_alone() {
 }
 
 #[test]
-fn escape_in_an_empty_composer_goes_to_the_newest_message() {
-    let here = Here::new(&[("startInInsert", Json::Bool(false))]);
-    let field = Rc::new(Field {
-        is_empty_chat: true,
-        ..Field::default()
-    });
-    here.press(&["<Esc>"], &composer(&field));
-    assert_eq!(here.started(), ["core.focusLatestMessage"]);
+fn escape_leaves_the_composer_from_normal_mode_whatever_is_in_it() {
+    for text in ["", "half typed"] {
+        let here = Here::new(&[]);
+        let field = field(text);
+        here.press(&["<Esc>"], &composer(&field));
+        assert!(field.log.borrow().is_empty());
+        here.press(&["<Esc>"], &composer(&field));
+        assert_eq!(*field.log.borrow(), ["leave"]);
+        assert_eq!(field.read().text, text);
+    }
 }
 
 #[test]
@@ -407,6 +411,41 @@ fn it_greets_once_and_leaves_everything_as_it_was() {
     switch(&here, true);
     assert_eq!(greets(&here), 1, "only the first time");
     drop(here.plugins.take());
+}
+
+#[test]
+fn a_composer_is_as_without_it_until_the_user_wants_it_otherwise() {
+    let here = Here::with(&[], true);
+    here.wait(1);
+    let toasts = here.stores.ui.get().toasts().to_vec();
+    assert_eq!(toasts[0].message, "Vim mode on — ? for keys");
+    let field = field("so far");
+    let on = composer(&field);
+    assert_eq!(here.press(&["x", "<Esc>", "d"], &on), [false; 3]);
+    assert_eq!(here.vim().shown("direct:ana"), None);
+    here.focuses.replace(Some(Rc::clone(&field)));
+    // The keys that go to it still say where writing goes on.
+    let caret_after = |keys: &[&str]| {
+        field.write(&TextSelection {
+            text: "so far".to_owned(),
+            start: 3,
+            end: 3,
+        });
+        here.press(keys, &FocusTarget::Other);
+        let now = field.read();
+        (now.start, now.end)
+    };
+    assert_eq!(caret_after(&["I"]), (0, 0));
+    assert_eq!(caret_after(&["A"]), (6, 6));
+    assert_eq!(caret_after(&["g", "i"]), (6, 6));
+    assert_eq!(caret_after(&["i"]), (3, 3));
+    // Nothing is said of modes there are not.
+    let help = here.slots.keys.help();
+    let titles: Vec<_> = help.iter().map(|group| group.title.as_str()).collect();
+    let app = ["Vim · Navigation", "Vim · Focused message", "Vim · App"];
+    assert_eq!(titles, app);
+    let mut items = help.iter().flat_map(|group| &group.items);
+    assert!(items.any(|item| item.title == "Focus the composer"));
 }
 
 #[test]

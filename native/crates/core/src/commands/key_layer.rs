@@ -17,14 +17,6 @@ pub struct TextSelection {
     pub end: usize,
 }
 
-/// What a field did with its own Escape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Escaped {
-    ReplyCancelled,
-    ChatRead,
-    Nothing,
-}
-
 /// A text field that a layer can edit.
 pub trait TextSurface {
     /// The same for the same field: the composer has the id of its chat.
@@ -34,8 +26,8 @@ pub trait TextSurface {
     fn write(&self, next: &TextSelection);
     /// What Enter does in it.
     fn submit(&self);
-    /// What Escape does in it.
-    fn escape(&self) -> Escaped;
+    /// What Escape does in it: back to where the user came from. What is written stays.
+    fn leave(&self);
     /// Puts it on the clipboard.
     fn copy(&self, text: &str);
     /// Suggestions make sense only while text is being typed.

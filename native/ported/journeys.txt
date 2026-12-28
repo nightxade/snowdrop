@@ -246,7 +246,7 @@ a_message_with_a_long_timer_goes_when_its_time_is_up = core/expiry::a_message_go
 a_message_with_a_four_week_timer_leaves_the_page_idle = core/expiry::the_longest_time_is_met_too
 
 # test_keyboard.py
-esc_from_the_composer = ui/composer::a_message_is_answered_and_escape_takes_one_thing_back_at_a_time
+esc_from_the_composer = ui/composer::a_message_is_answered_and_escape_leaves_the_composer
 reply_then_edit = ui/standing::an_answer_and_an_edit_from_the_keyboard
 quick_reply_keys_step_and_cancel = ui/chat_keys::an_answer_is_moved_from_message_to_message_from_the_composer
 esc_right_after_sending = ui/standing::escape_right_after_sending_stays_on_the_message
@@ -426,7 +426,7 @@ vim_escape_returns_to_the_list = ui/vim::escape_leads_back_to_the_messages
 vim_composer_modes_and_caret = ui/vim::the_block_is_hollow_while_the_keyboard_is_elsewhere
 vim_normal_mode_quick_edit_key_opens_the_edit = ui/vim::an_edit_ends_on_the_messages
 vim_mode_shows_on_the_tui_status_line = ui/boxed::vims_mode_is_on_the_line_below
-vim_escape_cancels_a_voice_recording = ui/vim::escape_throws_a_recording_away
+vim_escape_cancels_a_voice_recording = ui/vim::escape_stops_a_recording
 vim_escape_in_an_emptied_message_editor_cancels_the_edit = ui/vim::an_edit_ends_on_the_messages
 vim_modal_editing_alone_keeps_the_draft_when_typing_from_the_list = ui/vim::without_its_keys_for_moving_a_letter_goes_on_with_the_draft
 vim_normal_mode_enter_sends_and_shift_enter_makes_a_new_line = ui/vim::enter_sends_from_normal_mode_and_with_shift_makes_a_line

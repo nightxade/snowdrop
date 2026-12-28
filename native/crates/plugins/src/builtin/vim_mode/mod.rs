@@ -12,13 +12,13 @@ use crate::{Host, Kind, Plugin, Running, Setting};
 pub static PLUGIN: Plugin = Plugin {
     id: "vim-mode",
     name: "Vim Mode",
-    description: "Modal keyboard control: j/k through messages, J/K through conversations, and Normal/Insert/Visual modes in the composer.",
+    description: "Vim’s keys: j/k through messages, J/K through conversations, and, as an option, Normal/Insert/Visual modes in the composer.",
     tags: &["keyboard", "accessibility"],
     is_on_at_first: false,
     settings: &[
         Setting::new("navigation", "Navigation keys", Kind::Flag(true))
             .about("j/k, gg/G, J/K, ]u, gt and message actions when you aren’t typing."),
-        Setting::new("composer", "Modal editing in the composer", Kind::Flag(true))
+        Setting::new("composer", "Modal editing in the composer", Kind::Flag(false))
             .about("Normal, Insert and Visual modes in the message box."),
         Setting::new("startInInsert", "Start the composer in Insert mode", Kind::Flag(true))
             .about("Type straight away; Esc switches to Normal mode."),
@@ -71,7 +71,13 @@ fn start(host: &Host) -> Running {
     // Later: the settings that switched it on are still being gone through.
     let greeting = host.runtime.spawn(async move {
         if !greets.settings.flag("introShown") {
-            greets.toast("Vim mode on — Esc for Normal mode, ? for keys".to_owned());
+            let has_modes = greets.settings.flag("composer");
+            let escape = if has_modes {
+                "Esc for Normal mode, "
+            } else {
+                ""
+            };
+            greets.toast(format!("Vim mode on — {escape}? for keys"));
             greets.settings.set("introShown", Json::Bool(true));
         }
     });
