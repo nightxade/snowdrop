@@ -36,7 +36,8 @@ use crate::sounds::Speaker;
 use crate::style::{Mark, Style};
 use crate::toasts::Toasts;
 use crate::{
-    behind, drag, fonts, keys, navigation, picture, rail, settings, sidebar, viewer, vim, zoom,
+    banner, behind, drag, first, fonts, keys, navigation, picture, rail, settings, sidebar, viewer,
+    vim, zoom,
 };
 
 /// Calls back with what was chosen, if anything was.
@@ -87,6 +88,7 @@ pub struct Window {
     _viewer: Rc<viewer::Layer>,
     _toasts: Toasts,
     _zoomed: zoom::Notice,
+    _setup: first::Layer,
     _vim: vim::Following,
 }
 
@@ -147,22 +149,31 @@ impl Window {
         let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
         shell.hook("app");
         let toasts = Toasts::new(&context);
-        let above = gtk::Overlay::builder().child(&layout.root).build();
+        let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        if let Some(banner) = banner::of_demo(&context) {
+            below.append(&banner);
+        }
+        below.append(&layout.root);
+        let above = gtk::Overlay::builder().child(&below).build();
         context.top.set(Some(&above));
         above.add_overlay(&context.drag.layer());
-        let settings = settings::Layer::new(&context, &layout.root);
+        let settings = settings::Layer::new(&context, &below);
         above.add_overlay(&settings.root);
         let over = Front::new(&context.around(), &settings.root, |front| front.close());
         above.add_overlay(&over.root);
         *context.over.0.borrow_mut() = Rc::downgrade(&over);
-        let modals = Modals::new(&context, &layout.root);
+        let modals = Modals::new(&context, &below);
         above.add_overlay(&modals.root);
-        let viewer = viewer::Layer::new(&context, &layout.root);
+        let viewer = viewer::Layer::new(&context, &below);
         above.add_overlay(&viewer.root);
         above.add_overlay(&toasts.root);
         let zoomed = zoom::Notice::new(&context);
         above.add_overlay(&zoomed.root);
-        let holder = Room::around(&above);
+        let setup = first::Layer::new(&context, &above);
+        let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        whole.append(&above);
+        whole.append(&setup.root);
+        let holder = Room::around(&whole);
         layout.follow(&holder);
         shell.append(&holder);
         root.set_child(Some(&shell));
@@ -181,6 +192,7 @@ impl Window {
             _viewer: viewer,
             _toasts: toasts,
             _zoomed: zoomed,
+            _setup: setup,
             _vim: vim,
         })
     }

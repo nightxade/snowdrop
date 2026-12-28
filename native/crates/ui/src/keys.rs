@@ -32,6 +32,9 @@ fn controller(window: &gtk::Window, context: &Context, writes: bool) -> gtk::Eve
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |keys, key, code, held| {
+            if context.is_setting_up() {
+                return glib::Propagation::Proceed;
+            }
             let focus = focus_in(&window, &context);
             if run_in(&window, &context, focus, (key, code, held)) {
                 return glib::Propagation::Stop;
@@ -78,6 +81,9 @@ pub fn offer(window: &gtk::Window, context: &Context) {
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |_, key, code, held| {
+            if context.is_setting_up() {
+                return glib::Propagation::Proceed;
+            }
             let layers = &context.app.plugins.slots.keys;
             let press = key_press(key, code, held, false);
             layers.handle(&press, &around(&window, &context)).into()

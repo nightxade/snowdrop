@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{picture, texts};
+use common::{nth, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 /// The demo, on one of the screens before it.
@@ -38,7 +38,7 @@ fn a_keyring_keeps_the_key_and_a_recovery_key_is_saved() {
     app.wait_until(".first-title", |all| {
         texts(all) == ["Create a recovery key?"]
     });
-    app.wait_until(".first-actions .button", |all| all[0].focused);
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_for(".recovery-key");
     picture(&mut app, "gate-key.png");
@@ -57,7 +57,7 @@ fn a_keyring_keeps_the_key_and_a_recovery_key_is_saved() {
 fn a_passphrase_does_where_there_is_no_keyring() {
     let display = Display::start(1100, 900).unwrap();
     let mut app = start(&display, &["new-no-keyring"], "Protect your data");
-    app.wait_until(".passphrase .field .", |all| all[0].focused);
+    app.wait_until(".passphrase .field .", nth(0, |one| one.focused));
     display.type_text("a long passphrase").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".passphrase .", |all| {
@@ -78,10 +78,13 @@ fn a_passphrase_does_where_there_is_no_keyring() {
 fn locked_data_opens_with_the_passphrase() {
     let display = Display::start(1100, 900).unwrap();
     let mut app = start(&display, &["locked"], "Your keyring is locked");
-    app.wait_until(".first-fields .field .", |all| all[0].focused);
-    app.wait_until(".first-remember", |all| {
-        all[0].classes.iter().any(|class| class == "data-checked")
-    });
+    app.wait_until(".first-fields .field .", nth(0, |one| one.focused));
+    app.wait_until(
+        ".first-remember",
+        nth(0, |one| {
+            one.classes.iter().any(|class| class == "data-checked")
+        }),
+    );
     picture(&mut app, "gate-locked.png");
     display.type_text("not it").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
@@ -94,7 +97,7 @@ fn locked_data_opens_with_the_passphrase() {
     app.click_on(other.unwrap(), Button::Left).unwrap();
     app.wait_until(".first-error", <[Node]>::is_empty);
     app.click(".first-fields .field").unwrap();
-    app.wait_until(".first-fields .field .", |all| all[0].focused);
+    app.wait_until(".first-fields .field .", nth(0, |one| one.focused));
     display.type_text("open sesame").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     is_in(&mut app);
@@ -105,13 +108,13 @@ fn data_that_cannot_be_opened_is_given_up() {
     let display = Display::start(1100, 900).unwrap();
     let title = "Your keyring doesn’t have Snowdrop’s key";
     let mut app = start(&display, &["lost", "stubborn"], title);
-    app.wait_until(".first-actions .button", |all| all[0].focused);
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".modal .field .", |all| all.iter().any(|one| one.focused));
     picture(&mut app, "gate-fresh.png");
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
-    app.wait_until(".first-actions .button", |all| all[0].focused);
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".modal .field .", |all| all.iter().any(|one| one.focused));
     display.type_text("ERASE").unwrap();
@@ -132,6 +135,6 @@ fn data_that_cannot_be_opened_is_given_up() {
 fn a_second_snowdrop_says_so() {
     let display = Display::start(1100, 900).unwrap();
     let mut app = start(&display, &["second"], "Snowdrop is already open");
-    app.wait_until(".first-actions .button", |all| all[0].focused);
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
     picture(&mut app, "gate-second.png");
 }

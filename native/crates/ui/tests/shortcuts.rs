@@ -37,7 +37,7 @@ fn vims_keys_are_in_it_and_work_from_the_start() {
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
     assert!(!app.find(".").unwrap().iter().any(|node| node.focused));
-    // Tab begins at the beginning.
+    // Tab begins at the beginning, which is the way out of the demo.
     display.key(Key::TAB, Modifiers::NONE).unwrap();
-    app.wait_until(".tile", |tiles| tiles.iter().any(|tile| tile.focused));
+    app.wait_until(".sd-demo-banner .button", nth(0, |button| button.focused));
 }

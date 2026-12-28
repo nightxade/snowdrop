@@ -25,6 +25,7 @@ use snowdrop_view::emoji::Collection;
 use snowdrop_view::menu::Choice;
 use snowdrop_view::settings::connection::ConnectionEdits;
 use snowdrop_view::settings::profile::ProfileEdits;
+use snowdrop_view::setup::Setup;
 use snowdrop_view::{Files, Overview, Portraits, Voices};
 
 use crate::behind::Around;
@@ -131,6 +132,26 @@ impl Context {
     /// With Vim's keys the user writes only when they say so.
     pub fn prefers_messages(&self) -> bool {
         vim::mode(self).is_some_and(|vim| vim.lands_on_messages())
+    }
+
+    pub fn spawn(&self, work: impl Future<Output = ()> + 'static) {
+        self.app.app().runtime.spawn(work).detach();
+    }
+
+    /// Connects, once there is something new to connect with. A failure is in the session, and
+    /// the window shows it.
+    pub fn connect(&self) {
+        let app = Rc::clone(&self.app);
+        self.spawn(async move {
+            if let Err(error) = app.start().await {
+                log::debug!("not connected: {:?}", error.kind);
+            }
+        });
+    }
+
+    /// There is something to do before there are chats: keys mean nothing for those then.
+    pub fn is_setting_up(&self) -> bool {
+        Setup::of(&self.app).is_some()
     }
 
     /// Has the user go on writing after something else in the chat.

@@ -113,3 +113,6 @@ These are in both. Changing one is a decision of its own.
 - Settings, About: the packages are those of the native app, and no file with all licence texts is linked yet.
 - Setting up and unlocking: a failure to read or write is not said to be signal-cli's. A recovery key that could not be
   saved as a file is told below it, not in a corner of the window.
+- Linking and downloading: a failure to save a choice is told on the screen where it was made, and one to leave the demo
+  through its strip in a corner of the window; the web app says neither. If signal-cli was downloaded but does not
+  start, the reason is told by its kind and not guessed from its text.

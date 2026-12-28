@@ -11,7 +11,7 @@ mod random;
 mod script;
 mod world;
 
-pub use backend::{DemoBackend, Options};
+pub use backend::{DemoBackend, Options, Phone};
 pub use content::ImageKind;
 pub use script::{emoji, sticker};
 pub use world::{Bulk, Chat, World, WorldOptions};

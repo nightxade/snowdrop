@@ -7,7 +7,7 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{demo, open, picture, tab_to, texts, without_members};
+use common::{demo, open, picture, scroll_until, tab_to, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ROW: &str = ".message-row.data-current";
@@ -110,12 +110,18 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     });
     open(&mut app, "Orchard · Engineering");
     without_members(&mut app);
+    // At first a bar is over the middle of it.
+    let has = |node: &Node| {
+        let text = node.text.as_deref();
+        text.is_some_and(|text| text.contains("Quick summary"))
+    };
+    display.move_pointer(700, 300).unwrap();
+    scroll_until(&mut app, -1, ".sd-message-body .words", |all| {
+        all.iter().any(|node| has(node) && node.y > 140.0)
+    });
     at_message(&mut app, "Orchard · Engineering", "Quick summary");
     are(&mut app, &["👍*", "💯"]);
-    // The buttons over it are above what is in view.
-    display.move_pointer(700, 300).unwrap();
-    display.scroll(-4).unwrap();
-    let row = app.wait_until(ROW, |rows| rows.len() == 1 && rows[0].y > 100.0);
+    let row = app.wait_until(ROW, |rows| rows.len() == 1);
     app.hover_on(&row[0]).unwrap();
     react(&mut app, 1);
     are(&mut app, &["👍", "💯", "❤️*"]);

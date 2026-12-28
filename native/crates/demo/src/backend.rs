@@ -72,6 +72,40 @@ const FACELESS: &str = "annika";
 /// A sent file up to this size stays with its message, to be shown later.
 const MAX_INLINE_BYTES: u64 = 1_500_000;
 
+/// The phone an account is on, and what a computer still lacks to use that. Clones are the same
+/// one.
+#[derive(Clone, Debug, Default)]
+pub struct Phone(Rc<AtHand>);
+
+#[derive(Debug, Default)]
+struct AtHand {
+    lacks: Cell<Option<ErrorKind>>,
+    /// Waits for a scan of the code; hears whether it is on the right account.
+    scan: RefCell<Option<oneshot::Sender<bool>>>,
+}
+
+impl Phone {
+    /// Nothing connects until it is there: with `NoAccount` once the phone scanned a code.
+    pub fn set_lacking(&self, what: Option<ErrorKind>) {
+        self.0.lacks.set(what);
+    }
+
+    /// It scans the code. `false`: none was shown.
+    pub fn scan(&self, right_account: bool) -> bool {
+        let scan = self.0.scan.borrow_mut().take();
+        scan.is_some_and(|scan| scan.send(right_account).is_ok())
+    }
+
+    async fn scanned(&self) -> Result<bool> {
+        let (scan, scanned) = oneshot::channel();
+        self.0.scan.borrow_mut().replace(scan);
+        let given_up = |_| Error::new(ErrorKind::Aborted, "Linking was given up");
+        scanned.await.map_err(given_up)
+    }
+}
+
+const LINK: &str = "sgnl://linkdevice?uuid=demo&pub_key=demo";
+
 #[derive(Clone, Debug)]
 pub struct Options {
     pub seed: u32,
@@ -83,6 +117,7 @@ pub struct Options {
     pub faces: bool,
     /// What it says it is. Under another name the app treats it as a real account.
     pub kind: &'static str,
+    pub phone: Phone,
 }
 
 impl Default for Options {
@@ -94,6 +129,7 @@ impl Default for Options {
             bulk: None,
             faces: false,
             kind: "mock",
+            phone: Phone::default(),
         }
     }
 }
@@ -129,8 +165,7 @@ pub(crate) struct Inner {
     installed: RefCell<HashSet<&'static str>>,
     /// The answers so far, to who has which picture.
     faces: RefCell<HashMap<AvatarRef, Option<Media>>>,
-    /// Waits for a phone to scan the code; hears whether it is on the same account.
-    scan: RefCell<Option<oneshot::Sender<bool>>>,
+    phone: Phone,
 }
 
 /// The demo refuses before anything happens.
@@ -241,6 +276,9 @@ impl DemoBackend {
                 contact.has_avatar = Some(id) != faceless;
             }
         }
+        if options.phone.0.lacks.get().is_some() {
+            features = features.with(Feature::DeviceLinking);
+        }
         let changed = world.changed_keys.iter();
         let trust = changed.map(|id| (id.clone(), IdentityTrust::Untrusted));
         let installed = CONTENT.sticker_packs.iter().filter(|p| p.installed);
@@ -261,7 +299,7 @@ impl DemoBackend {
             key_changes: RefCell::default(),
             faces: RefCell::default(),
             installed: RefCell::new(installed.map(|p| p.id.as_str()).collect()),
-            scan: RefCell::default(),
+            phone: options.phone,
             world: RefCell::new(world),
         }))
     }
@@ -332,8 +370,7 @@ impl DemoBackend {
 
     /// A phone scans the code for linking again. `false`: none was shown.
     pub fn scan_code(&self, same_account: bool) -> bool {
-        let scan = self.0.scan.borrow_mut().take();
-        scan.is_some_and(|scan| scan.send(same_account).is_ok())
+        self.0.phone.scan(same_account)
     }
 }
 
@@ -664,6 +701,10 @@ impl ChatBackend for DemoBackend {
     async fn connect(&self) -> Result<()> {
         self.0.set_status(ConnectionStatus::Connecting);
         self.0.round_trip().await;
+        if let Some(what) = self.0.phone.0.lacks.get() {
+            self.0.set_status(ConnectionStatus::Offline);
+            return Err(Error::new(what, ""));
+        }
         self.0.set_status(ConnectionStatus::Online);
         // Nothing waited on a server meanwhile.
         self.0.emitter.emit(&Event::CaughtUp(None));
@@ -1175,32 +1216,45 @@ impl ChatBackend for DemoBackend {
         Ok(())
     }
 
+    async fn start_link(&self) -> Result<String> {
+        self.0.round_trip().await;
+        Ok(LINK.to_owned())
+    }
+
+    async fn finish_link(&self, _uri: &str, _device_name: &str) -> Result<Linked> {
+        if !self.0.phone.scanned().await? {
+            return Err(Error::new(ErrorKind::Timeout, "Nobody scanned the code"));
+        }
+        self.0.phone.set_lacking(None);
+        Ok(Linked {
+            account: self.0.me(),
+            history_warning: None,
+        })
+    }
+
     fn can_relink(&self) -> bool {
         true
     }
 
     async fn start_relink(&self) -> Result<String> {
-        Ok("sgnl://linkdevice?uuid=demo&pub_key=demo".to_owned())
+        Ok(LINK.to_owned())
     }
 
     async fn finish_relink(&self, _uri: &str, _device_name: &str) -> Result<Linked> {
-        let (scan, scanned) = oneshot::channel();
-        self.0.scan.borrow_mut().replace(scan);
-        match scanned.await {
-            Ok(true) => Ok(Linked {
+        if self.0.phone.scanned().await? {
+            return Ok(Linked {
                 account: self.0.me(),
                 history_warning: None,
-            }),
-            Ok(false) => Err(Error::new(
-                ErrorKind::WrongAccount,
-                "That phone is on a different Signal account. Nothing from it was kept.",
-            )),
-            Err(_) => Err(Error::new(ErrorKind::Aborted, "Linking was given up")),
+            });
         }
+        Err(Error::new(
+            ErrorKind::WrongAccount,
+            "That phone is on a different Signal account. Nothing from it was kept.",
+        ))
     }
 
     async fn cancel_relink(&self) -> Result<()> {
-        self.0.scan.borrow_mut().take();
+        self.0.phone.0.scan.borrow_mut().take();
         Ok(())
     }
 }

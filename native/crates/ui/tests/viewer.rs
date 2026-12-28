@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, open, picture, tab_to, texts};
+use common::{demo_with, open, picture, scroll_until, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TILE: &str = ".media-tile.data-state-ready";
@@ -151,11 +151,12 @@ fn a_strangers_other_pictures_still_wait() {
     let mut app = demo_with(&display, &["files"]);
     open(&mut app, "Marlowe Quist");
     display.move_pointer(700, 400).unwrap();
-    display.scroll(-7).unwrap();
-    // Above the message with several is one of the demo's, with one.
-    let offers = app.wait_until(".media-tile .media-offer", |all| {
-        all.len() >= 6 && all[1].y > 100.0
+    // Above the message with several is one of the demo's, with one. A bar is over the top.
+    let offer = ".media-tile .media-offer";
+    scroll_until(&mut app, -1, offer, |all| {
+        all.len() >= 6 && all[1].y > 170.0
     });
+    let offers = app.find(offer).unwrap();
     app.click_on(&offers[1], Button::Left).unwrap();
     app.wait_until(TILE, |tiles| tiles.len() == 1);
     click_tile(&mut app, 0);

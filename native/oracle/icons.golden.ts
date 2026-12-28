@@ -88,6 +88,7 @@ const NAMES = [
   'plug-zap',
   'plus',
   'puzzle',
+  'qr-code',
   'refresh-cw',
   'reply',
   'rotate-ccw',
@@ -126,6 +127,7 @@ const NAMES = [
   'video',
   'volume-2',
   'volume-x',
+  'wifi-off',
   'x',
 ];
 

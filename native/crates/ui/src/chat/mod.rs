@@ -38,6 +38,7 @@ use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::{DeleteFor, EditSession, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
 
+use crate::banner::Connection;
 use crate::context::Context;
 use crate::style::Mark;
 pub use commands::register;
@@ -163,6 +164,7 @@ pub struct Chat {
     _search: search::Slot,
     _gallery: gallery::Slot,
     _playing: NowPlaying,
+    _trouble: Connection,
     _watching: Subscription,
 }
 
@@ -189,6 +191,8 @@ impl Chat {
         root.append(&header.root);
         let playing = NowPlaying::new(context);
         root.append(&playing.root);
+        let trouble = Connection::new(context);
+        root.append(&trouble.root);
         let empty = Empty::new(context);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.append(&empty.root);
@@ -246,6 +250,7 @@ impl Chat {
             _search: search,
             _gallery: gallery,
             _playing: playing,
+            _trouble: trouble,
             _watching: watching,
         }
     }

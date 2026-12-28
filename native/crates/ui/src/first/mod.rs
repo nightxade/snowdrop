@@ -1,13 +1,19 @@
 //! The screens before there are chats to show: the app's mark, and below it one card at a time.
 
+mod ask;
 mod disclosure;
+mod download;
 mod gate;
 mod key;
+mod link;
 mod locked;
 mod set_up;
+mod setup;
 mod start_fresh;
+mod welcome;
 
 pub use gate::{GateOptions, GateWindow};
+pub use setup::Layer;
 
 use gtk::prelude::*;
 
@@ -51,14 +57,23 @@ pub struct Ground {
 
 impl Ground {
     pub fn new(scale: Scale) -> Self {
+        Self::with(scale, 720.0, 40, "first-wordmark")
+    }
+
+    /// The very first one has the name larger.
+    pub fn welcome(scale: Scale) -> Self {
+        Self::with(scale, 560.0, 48, "welcome-wordmark")
+    }
+
+    fn with(scale: Scale, width: f64, mark: u8, wordmark: &str) -> Self {
         let brand = gtk::Box::builder()
             .css_classes(["first-brand"])
             .halign(gtk::Align::Center)
             .build();
-        brand.append(&icon::Mark::new(40));
+        brand.append(&icon::Mark::new(mark));
         let name = gtk::Label::builder()
             .label("Snowdrop")
-            .css_classes(["first-wordmark"])
+            .css_classes([wordmark])
             .accessible_role(gtk::AccessibleRole::Heading)
             .build();
         brand.append(&name);
@@ -67,13 +82,7 @@ impl Ground {
             .css_classes(["first-column"])
             .build();
         column.append(&brand);
-        let middle = arranged(
-            "first-middle",
-            Middle {
-                width: 720.0,
-                scale,
-            },
-        );
+        let middle = arranged("first-middle", Middle { width, scale });
         middle.set_valign(gtk::Align::Center);
         middle.append(&column);
         let screen = gtk::Box::builder().css_classes(["first-screen"]).build();
@@ -94,6 +103,8 @@ impl Ground {
 /// A title, what it is about, and what can be done.
 pub struct Card {
     pub root: gtk::Box,
+    title: gtk::Label,
+    pub about: gtk::Label,
     pub error: Alert,
 }
 
@@ -124,10 +135,22 @@ impl Card {
         title.set_hexpand(true);
         top.append(&title);
         root.append(&top);
-        root.append(&said("first-lede", about));
+        let about = said("first-lede", about);
+        root.append(&about);
         let error = Alert::new();
         error.0.add_css_class("first-error");
-        Self { root, error }
+        Self {
+            root,
+            title,
+            about,
+            error,
+        }
+    }
+
+    pub fn say(&self, title: &str, about: &str) {
+        crate::parts::name(&self.root, title);
+        self.title.set_text(title);
+        self.about.set_text(about);
     }
 
     pub fn add(&self, part: &impl IsA<gtk::Widget>) {
@@ -137,6 +160,29 @@ impl Card {
     pub fn end_with(&self, buttons: &[&gtk::Button]) {
         self.add(&actions(buttons));
     }
+}
+
+/// A field with the button beside it.
+pub fn form(field: &gtk::Box, done: &gtk::Button) -> gtk::Box {
+    let form = gtk::Box::builder().css_classes(["first-form"]).build();
+    done.set_valign(gtk::Align::Start);
+    form.append(field);
+    form.append(done);
+    form
+}
+
+/// The way out, below a card.
+pub fn back(label: &str) -> gtk::Button {
+    let line = gtk::Box::builder().css_classes(["first-back-row"]).build();
+    line.append(&Icon::new(Shape::ArrowLeft, 16));
+    line.append(&gtk::Label::new(Some(label)));
+    let button = gtk::Button::builder()
+        .child(&line)
+        .css_classes(["first-back"])
+        .halign(gtk::Align::Start)
+        .build();
+    crate::parts::name(&button, label);
+    button
 }
 
 /// Buttons side by side.

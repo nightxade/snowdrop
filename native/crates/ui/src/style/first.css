@@ -124,3 +124,263 @@
 .first-remember .check-box {
   margin-right: var(--snowdrop-space-3);
 }
+
+.welcome-wordmark {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-hero);
+  font-weight: var(--snowdrop-font-weight-bold);
+  letter-spacing: -0.03em;
+}
+
+:root[data-below-600] .welcome-wordmark {
+  font-size: calc(var(--snowdrop-font-size-hero) * 0.8);
+}
+
+.welcome-lede {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-header);
+  line-height: 1.55;
+}
+
+.welcome-choices {
+  gap: var(--snowdrop-space-4);
+  margin-top: var(--snowdrop-space-3);
+}
+
+.welcome-choice {
+  padding: var(--snowdrop-space-6);
+  border: 1px solid color-mix(in oklab, var(--snowdrop-accent) 55%, transparent);
+  border-radius: var(--snowdrop-radius-lg);
+  background: color-mix(in oklab, var(--snowdrop-accent) 8%, var(--snowdrop-bg-elevated));
+  transition:
+    border-color var(--snowdrop-duration-base) var(--snowdrop-ease),
+    transform var(--snowdrop-duration-base) var(--snowdrop-ease);
+}
+
+.welcome-choice:hover {
+  border-color: var(--snowdrop-accent);
+  transform: translateY(-2px);
+}
+
+.welcome-inside {
+  gap: var(--snowdrop-space-5);
+}
+
+.welcome-icon {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-accent);
+  color: var(--snowdrop-text-on-accent);
+}
+
+.welcome-text {
+  gap: var(--snowdrop-space-3);
+}
+
+.welcome-title {
+  color: var(--snowdrop-text-strong);
+  font-size: var(--snowdrop-font-size-header);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.welcome-body {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-ui);
+  font-weight: var(--snowdrop-font-weight-normal);
+  line-height: 1.45;
+}
+
+.welcome-prompt {
+  gap: var(--snowdrop-space-2);
+  margin-top: var(--snowdrop-space-2);
+}
+
+.welcome-demo {
+  min-height: 28px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.welcome-demo-row {
+  gap: var(--snowdrop-space-2);
+}
+
+.welcome-demo:hover {
+  color: var(--snowdrop-text-strong);
+  text-decoration: underline;
+}
+
+.welcome-hint {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-xs);
+}
+
+.welcome-footnote {
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.5;
+}
+
+.first-back {
+  min-height: 32px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-sm);
+  color: var(--snowdrop-text-muted);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.first-back-row {
+  gap: var(--snowdrop-space-3);
+}
+
+.first-back:hover {
+  background: var(--snowdrop-bg-hover);
+  color: var(--snowdrop-text-strong);
+}
+
+/* The button stands beside the field, which has its label above. */
+.first-form {
+  gap: var(--snowdrop-space-4);
+}
+
+.first-form > .button {
+  margin-top: 26px;
+}
+
+.first-waiting {
+  gap: var(--snowdrop-space-3);
+}
+
+.first-status {
+  gap: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.first-status[data-done] {
+  color: var(--snowdrop-success);
+}
+
+.first-so-far {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.link-body {
+  margin-top: var(--snowdrop-space-3);
+}
+
+.link-code {
+  border-radius: var(--snowdrop-radius-md);
+  background: var(--snowdrop-bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--snowdrop-border-strong);
+}
+
+.link-code[data-waiting] {
+  background: var(--snowdrop-qr-paper);
+  box-shadow: 0 0 0 4px var(--snowdrop-accent-soft);
+}
+
+.link-placeholder {
+  gap: var(--snowdrop-space-3);
+  color: var(--snowdrop-text-faint);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.link-placeholder[data-tone='success'] {
+  color: var(--snowdrop-success);
+}
+
+.link-placeholder[data-tone='danger'] {
+  color: var(--snowdrop-danger);
+}
+
+.link-side {
+  gap: var(--snowdrop-space-6);
+}
+
+.link-steps {
+  gap: var(--snowdrop-space-3);
+}
+
+.link-step {
+  gap: var(--snowdrop-space-3);
+  line-height: 1.5;
+}
+
+.link-step-number {
+  min-width: 18px;
+  color: var(--snowdrop-accent-text);
+  font-weight: var(--snowdrop-font-weight-bold);
+}
+
+.link-step-text {
+  color: var(--snowdrop-text);
+}
+
+.link-name {
+  gap: var(--snowdrop-space-2);
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.inline-link {
+  border-radius: var(--snowdrop-radius-xs);
+  color: var(--snowdrop-text-link);
+  font-size: var(--snowdrop-font-size-sm);
+}
+
+.inline-link:hover {
+  text-decoration: underline;
+}
+
+:root[data-below-640] .first-card {
+  padding: var(--snowdrop-space-6) var(--snowdrop-space-5);
+}
+
+/* The strips that say what the app is connected to. */
+
+.banner {
+  gap: var(--snowdrop-space-3);
+  min-height: calc(32px - 2 * var(--snowdrop-space-2));
+  padding: var(--snowdrop-space-2) var(--snowdrop-space-5);
+  background: var(--snowdrop-accent-soft);
+  color: var(--snowdrop-accent);
+  font-size: var(--snowdrop-font-size-sm);
+  font-weight: var(--snowdrop-font-weight-medium);
+}
+
+.banner.trouble {
+  background: var(--snowdrop-danger-soft);
+  color: var(--snowdrop-danger);
+}
+
+.banner[data-connecting] {
+  background: var(--snowdrop-highlight-bg);
+  color: var(--snowdrop-warning);
+}
+
+.banner-text {
+  color: var(--snowdrop-text-strong);
+}
+
+.banner-act {
+  min-height: 24px;
+  padding: 0 var(--snowdrop-space-3);
+  border-radius: var(--snowdrop-radius-xs);
+  background: var(--snowdrop-bg-active);
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.banner-act:hover {
+  background: var(--snowdrop-bg-selected);
+}
+
+.banner-act-row {
+  gap: var(--snowdrop-space-2);
+}

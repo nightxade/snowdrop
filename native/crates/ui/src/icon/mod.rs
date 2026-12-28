@@ -88,6 +88,7 @@ icons! {
     KeyRound = KEY_ROUND,
     Keyboard = KEYBOARD,
     Link = LINK,
+    Link2 = LINK_2,
     Links = LINK_2,
     ListPlus = LIST_PLUS,
     Loader = LOADER_CIRCLE,
@@ -112,6 +113,7 @@ icons! {
     PlugZap = PLUG_ZAP,
     Plus = PLUS,
     Puzzle = PUZZLE,
+    QrCode = QR_CODE,
     RefreshCw = REFRESH_CW,
     Reply = REPLY,
     RotateCcw = ROTATE_CCW,
@@ -150,6 +152,7 @@ icons! {
     Video = VIDEO,
     Volume = VOLUME_2,
     VolumeOff = VOLUME_X,
+    WifiOff = WIFI_OFF,
     X = X,
 }
 

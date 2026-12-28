@@ -17,13 +17,18 @@
 //! With `new`, `new-no-keyring`, `locked`, `lost` or `second` the storage has to be opened first: it is
 //! not set up, there is no keyring, a key and a passphrase open it, the keyring lost the key, or
 //! another Snowdrop has it. The passphrase is "open sesame".
+//! With `welcome` the user has not chosen between the demo and signal-cli yet. With `unlinked`,
+//! `nameless`, `missing` and `misplaced` signal-cli runs, but lacks an account, does not say whose it
+//! is, is not there, or not where the user said. With `removed` the phone took the account away from
+//! this computer. F7 has the phone scan the code that is shown, F8 has one with another account do it,
+//! or nobody.
 //! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
 //! With `blocked` two people and a group are.
 //! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -35,6 +40,7 @@ use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::commands::{message_ids, navigation_ids};
 use snowdrop_core::computer::DiskUse;
+use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::records::{Json, MemoryRecords};
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
@@ -47,6 +53,7 @@ use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
 use snowdrop_core::{Runtime, Store, data_url};
+use snowdrop_demo::Phone;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
 use snowdrop_domain::numbers::Numbers;
@@ -55,6 +62,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
 use snowdrop_ui::{GateOptions, GateWindow, Options, Sound, Wanted, Window, runtime};
 use snowdrop_view::gate::Gate;
+use snowdrop_view::setup::is_chosen;
 
 /// 30 September 2026, 15:30 UTC.
 const START: Millis = 1_790_782_200_000;
@@ -684,6 +692,10 @@ async fn prepare(app: &Snowdrop) {
             .settings
             .update(|s| s.appearance.show_avatars = false);
     }
+    if is_asked_for("removed") {
+        let refused = Error::new(ErrorKind::AccountRefused, "");
+        app.stores.session.update(|s| s.mark_failed(refused));
+    }
     if is_asked_for("offline") {
         app.app()
             .backend
@@ -732,7 +744,51 @@ impl Connection for Posing {
     }
 }
 
-fn connections() -> Rc<[Box<dyn Connection>]> {
+/// What signal-cli lacks at first.
+fn lacking() -> Option<ErrorKind> {
+    if is_asked_for("unlinked") {
+        Some(ErrorKind::NoAccount)
+    } else if is_asked_for("nameless") {
+        Some(ErrorKind::AccountRequired)
+    } else if is_asked_for("missing") || is_asked_for("misplaced") {
+        Some(ErrorKind::NotInstalled)
+    } else {
+        None
+    }
+}
+
+/// The demo passes for the user's account.
+fn is_account() -> bool {
+    is_asked_for("account") || is_asked_for("removed") || lacking().is_some()
+}
+
+/// A signal-cli that is there once it was downloaded, still without an account.
+fn care(phone: &Phone) -> FakeSignalCli {
+    let care = FakeSignalCli::default();
+    let phone = phone.clone();
+    let there = move || phone.set_lacking(Some(ErrorKind::NoAccount));
+    if lacking() == Some(ErrorKind::NotInstalled) {
+        care.once_there.replace(Some(Rc::new(there)));
+    }
+    care
+}
+
+fn hold_phone(window: &gtk::Widget, phone: &Phone) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let phone = phone.clone();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let is_scanned = match key {
+            gdk::Key::F7 => phone.scan(true),
+            gdk::Key::F8 => phone.scan(false),
+            _ => false,
+        };
+        is_scanned.into()
+    });
+    window.add_controller(keys);
+}
+
+fn connections(phone: &Phone) -> Rc<[Box<dyn Connection>]> {
     let demo = Demo(snowdrop_demo::Options {
         zone: jiff::tz::TimeZone::UTC,
         latency: Duration::from_millis(if is_asked_for("slow") { 700 } else { 0 }),
@@ -741,11 +797,12 @@ fn connections() -> Rc<[Box<dyn Connection>]> {
     });
     let posing = Posing(Demo(snowdrop_demo::Options {
         kind: "signal-cli",
+        phone: phone.clone(),
         ..demo.0.clone()
     }));
-    if is_asked_for("account") {
+    if is_account() {
         Rc::new([Box::new(posing), Box::new(demo)])
-    } else if is_asked_for("signal-cli") {
+    } else if is_asked_for("signal-cli") || is_asked_for("welcome") {
         Rc::new([Box::new(demo), Box::new(posing)])
     } else {
         Rc::new([Box::new(demo)])
@@ -788,6 +845,26 @@ fn closed_storage() -> Option<FakeStorage> {
     Some(storage)
 }
 
+/// Connects, and makes what the journey asked for once the chats are there.
+async fn run(app: Rc<Snowdrop>, root: glib::WeakRef<gtk::ApplicationWindow>) {
+    // Without a choice the window has the user make one.
+    if is_chosen(&app) {
+        let _ = app.start().await;
+    }
+    // The screens before the chats go on by themselves. An end, or starting over, cuts it short.
+    let clock = app.app().runtime.clone();
+    while !app.stores.session.get().phase().is_synced() {
+        if root.upgrade().is_none() {
+            return;
+        }
+        clock.sleep(Duration::from_millis(20)).await;
+    }
+    prepare(&app).await;
+    if let Some(root) = root.upgrade() {
+        root.add_css_class("demo-ready");
+    }
+}
+
 /// What is there of the app at a time, and what stays when it starts over.
 #[derive(Default)]
 struct Shown {
@@ -797,6 +874,9 @@ struct Shown {
     gate: RefCell<Option<GateWindow>>,
     storage: RefCell<Option<Rc<FakeStorage>>>,
     now: RefCell<Option<(Rc<Snowdrop>, Window)>>,
+    phone: Phone,
+    /// The user's choice stays when the app starts over.
+    has_begun: Cell<bool>,
 }
 
 impl Shown {
@@ -806,7 +886,7 @@ impl Shown {
             runtime.clone(),
             Rc::clone(&self.records) as _,
             Rc::clone(&self.config) as _,
-            connections(),
+            connections(&self.phone),
             Rc::new(Silent),
         );
         let app = Snowdrop::new(Parts {
@@ -834,8 +914,8 @@ impl Shown {
                 computer.log.replace("12:00 INFO made up".to_owned());
                 Rc::new(computer) as _
             }),
-            signal_cli: (is_asked_for("signal-cli") || is_asked_for("account"))
-                .then(|| Rc::new(FakeSignalCli::default()) as _),
+            signal_cli: (is_asked_for("signal-cli") || is_account())
+                .then(|| Rc::new(care(&self.phone)) as _),
             link_previews: is_asked_for("previews").then(|| Rc::new(MadeUp) as _),
             ..parts
         });
@@ -844,6 +924,7 @@ impl Shown {
         app.stores
             .settings
             .update(|s| s.connection.mock_liveliness = false);
+        self.begin_with(&app);
         let told = Rc::downgrade(&app);
         let options = Options {
             dates: DateFormat::new(jiff::tz::TimeZone::UTC, "en-GB").expect("a locale"),
@@ -890,24 +971,30 @@ impl Shown {
         if is_asked_for("demoted") {
             demote(opened.root.upcast_ref(), &app);
         }
+        hold_phone(opened.root.upcast_ref(), &self.phone);
         let root = opened.root.downgrade();
         self.now.replace(Some((Rc::clone(&app), opened)));
-        runtime
-            .spawn(async move {
-                // Only an end, or starting over, cuts it short.
-                if app.start().await.is_err() {
-                    return;
-                }
-                prepare(&app).await;
-                if let Some(root) = root.upgrade() {
-                    root.add_css_class("demo-ready");
-                }
-            })
-            .detach();
+        runtime.spawn(run(app, root)).detach();
+    }
+
+    /// What the user chose before, on the first start.
+    fn begin_with(&self, app: &Snowdrop) {
+        if self.has_begun.replace(true) {
+            return;
+        }
+        app.stores.settings.update(|settings| {
+            let connection = &mut settings.connection;
+            let kind = app.app().backend.kind();
+            connection.backend = (!is_asked_for("welcome")).then(|| kind.to_owned());
+            if is_asked_for("misplaced") {
+                "/opt/signal-cli".clone_into(&mut connection.desktop.binary_path);
+            }
+        });
     }
 
     /// Has the user open the storage first, if there is something to do about it.
     fn begin(self: &Rc<Self>, application: &gtk::Application) {
+        self.phone.set_lacking(lacking());
         let Some(storage) = closed_storage() else {
             return self.open(application);
         };

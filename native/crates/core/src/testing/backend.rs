@@ -18,7 +18,7 @@ use snowdrop_domain::{ContactId, ConversationId, Message};
 use super::give_way;
 use crate::backend::{
     ArchiveRef, ArchiveState, ChatBackend, EditInput, EditResult, Event, Features, GroupChange,
-    HistoryPage, HistoryQuery, Lookup, Media, MessageRef, NewGroup, PhonePrivacy,
+    HistoryPage, HistoryQuery, Linked, Lookup, Media, MessageRef, NewGroup, PhonePrivacy,
     PhonePrivacyChange, PinInput, PollVoteInput, ProfileUpdate, ReactInput, ReadSummary,
     RequestAnswer, SafetyNumber, SendInput, SendResult, StickerPack,
 };
@@ -90,6 +90,10 @@ pub struct FakeBackend {
     pub features: Cell<Features>,
     pub busy: Cell<bool>,
     pub relinkable: Cell<bool>,
+    pub kind: Cell<&'static str>,
+    /// The code of a link, first or again.
+    pub link_code: Answers<String>,
+    pub linked: Answers<Linked>,
     status: Cell<ConnectionStatus>,
     asked: RefCell<Vec<String>>,
 
@@ -154,6 +158,12 @@ impl FakeBackend {
             features: Cell::new(features.into_iter().collect()),
             busy: Cell::new(false),
             relinkable: Cell::new(false),
+            kind: Cell::new("fake"),
+            link_code: Answers::usually("sgnl://linkdevice?uuid=fake".to_owned()),
+            linked: Answers::usually(Linked {
+                account: me.id.clone(),
+                history_warning: None,
+            }),
             status: Cell::new(ConnectionStatus::Offline),
             asked: RefCell::default(),
             connect: Answers::default(),
@@ -239,7 +249,7 @@ fn archive_names(messages: &[ArchiveRef]) -> String {
 #[async_trait(?Send)]
 impl ChatBackend for FakeBackend {
     fn kind(&self) -> &'static str {
-        "fake"
+        self.kind.get()
     }
 
     fn features(&self) -> Features {
@@ -248,6 +258,31 @@ impl ChatBackend for FakeBackend {
 
     fn can_relink(&self) -> bool {
         self.relinkable.get()
+    }
+
+    async fn start_link(&self) -> Result<String> {
+        self.note("start link".into());
+        self.link_code.get().await
+    }
+
+    async fn finish_link(&self, _: &str, device_name: &str) -> Result<Linked> {
+        self.note(format!("finish link as {device_name}"));
+        self.linked.get().await
+    }
+
+    async fn start_relink(&self) -> Result<String> {
+        self.note("start relink".into());
+        self.link_code.get().await
+    }
+
+    async fn finish_relink(&self, _: &str, device_name: &str) -> Result<Linked> {
+        self.note(format!("finish relink as {device_name}"));
+        self.linked.get().await
+    }
+
+    async fn cancel_relink(&self) -> Result<()> {
+        self.note("cancel relink".into());
+        Ok(())
     }
 
     fn subscribe(&self, listener: Rc<dyn Fn(&Event)>) -> Subscription {

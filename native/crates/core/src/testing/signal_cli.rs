@@ -1,6 +1,8 @@
 //! A signal-cli that is not there.
 
 use std::cell::{Cell, RefCell};
+use std::fmt;
+use std::rc::Rc;
 
 use async_trait::async_trait;
 
@@ -13,7 +15,6 @@ use crate::stores::settings::DesktopConnection;
 use super::{Answers, give_way};
 
 /// Unless told otherwise all goes well, and one program is among those of the computer.
-#[derive(Debug)]
 pub struct FakeSignalCli {
     pub probed: Answers<Probed>,
     pub downloads: Answers<Installed>,
@@ -21,7 +22,15 @@ pub struct FakeSignalCli {
     pub lost: RefCell<Option<Error>>,
     pub installed: RefCell<Option<Installed>>,
     pub is_cancelled: Cell<bool>,
+    /// What else a download changes.
+    pub once_there: RefCell<Option<Rc<dyn Fn()>>>,
     asked: RefCell<Vec<String>>,
+}
+
+impl fmt::Debug for FakeSignalCli {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FakeSignalCli").finish_non_exhaustive()
+    }
 }
 
 impl Default for FakeSignalCli {
@@ -40,6 +49,7 @@ impl Default for FakeSignalCli {
             lost: RefCell::default(),
             installed: RefCell::default(),
             is_cancelled: Cell::default(),
+            once_there: RefCell::default(),
             asked: RefCell::default(),
         }
     }
@@ -109,6 +119,10 @@ impl SignalCliCare for FakeSignalCli {
         });
         let done = self.downloads.get().await?;
         self.installed.replace(Some(done.clone()));
+        let once_there = self.once_there.borrow().clone();
+        if let Some(once_there) = once_there {
+            once_there();
+        }
         Ok(done)
     }
 

@@ -3,6 +3,7 @@
 
 mod arrange;
 mod avatar;
+mod banner;
 mod behind;
 mod canvas;
 mod chat;

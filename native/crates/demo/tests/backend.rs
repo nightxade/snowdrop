@@ -17,7 +17,7 @@ use snowdrop_core::backend::{
 };
 use snowdrop_core::testing::TestRuntime;
 use snowdrop_core::{Error, ErrorKind, Outcome, Result, Subscription};
-use snowdrop_demo::{DemoBackend, Options};
+use snowdrop_demo::{DemoBackend, Options, Phone};
 use snowdrop_domain::avatar::AvatarRef;
 use snowdrop_domain::conversation::{Conversation, GroupPermission};
 use snowdrop_domain::ids::Millis;
@@ -964,6 +964,29 @@ fn linking_again_waits_for_a_phone() {
     drop(task);
     f.time.settle();
     assert!(!f.demo.scan_code(true));
+}
+
+#[test]
+fn nothing_connects_before_a_phone_linked_the_account() {
+    let phone = Phone::default();
+    phone.set_lacking(Some(ErrorKind::NoAccount));
+    let mut f = Fixture::offline(Options {
+        phone: phone.clone(),
+        ..Options::default()
+    });
+    assert!(f.demo.features().has(Feature::DeviceLinking));
+    let error = f.ask(|d| async move { d.connect().await }).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NoAccount);
+    for (right_account, lacks) in [(false, true), (true, false)] {
+        let demo = f.demo.clone();
+        let work = async move { drop(demo.finish_link("", "").await) };
+        f.time.runtime.spawn(work).detach();
+        f.time.settle();
+        assert!(phone.scan(right_account));
+        f.time.settle();
+        let connected = f.ask(|d| async move { d.connect().await });
+        assert_eq!(connected.is_err(), lacks);
+    }
 }
 
 #[test]

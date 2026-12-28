@@ -106,6 +106,10 @@ impl Doer {
         set_busy(&self.button, busy);
     }
 
+    pub fn show_icon(&self, shown: bool) {
+        self.icon.set_visible(shown);
+    }
+
     pub fn is_busy(&self) -> bool {
         self.button.has_css_class("data-busy")
     }

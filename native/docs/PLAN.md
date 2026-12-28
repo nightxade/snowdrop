@@ -86,8 +86,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
       member. Safety numbers: comparing one, and what to do when some changed.
-      The settings, with all their pages, and signing out or leaving the demo. After that the app starts anew on its
-      first connection, as there is no Welcome screen yet.
+      The settings, with all their pages, and signing out or leaving the demo. After that the app starts anew.
+      Before there are chats (`snowdrop_view::setup`): the Welcome screen, linking, downloading or finding signal-cli,
+      naming its account, linking again. The program must not call `Snowdrop::start` before `setup::is_chosen`, and has
+      signal-cli first in its list of connections. The strips about the demo and the connection.
       Setting up and unlocking the storage: `GateWindow` over `snowdrop_view::gate::Gate`, whose `open` opens the app.
       The program must drop the `GateWindow` before it builds the app's window, and give both the same settings.
       For the real program's assembly: erasing in the shell knows nothing of the native history and records yet, and must

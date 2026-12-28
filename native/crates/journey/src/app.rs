@@ -4,6 +4,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command as Process};
+use std::thread::sleep;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -14,6 +15,9 @@ use crate::display::{Button, Display, wait_for};
 const START_LIMIT: Duration = Duration::from_secs(15);
 /// How long something may take to appear before a journey fails.
 const WAIT_LIMIT: Duration = Duration::from_secs(5);
+
+/// About as long as a frame is on screen, and one more.
+const FRAME: Duration = Duration::from_millis(20);
 
 /// How a program ends that could not free all of itself. It says what is left.
 const LEFT_SOMETHING: i32 = 86;
@@ -131,8 +135,17 @@ impl<'a> App<'a> {
         self.display.move_pointer(x, y)
     }
 
+    /// Once it stands still, as a person would wait for it to.
     fn middle_of(&mut self, selector: &str) -> io::Result<(i32, i32)> {
-        let node = self.wait_for(selector);
+        let mut last = None;
+        let node = wait_for(WAIT_LIMIT, || {
+            let now = self.wait_for(selector);
+            let before = last.replace(now.clone());
+            sleep(FRAME);
+            before.filter(|before| *before == now)
+        });
+        let node =
+            node.ok_or_else(|| io::Error::other(format!("{selector} never stands still")))?;
         self.middle(&node)
     }
 
