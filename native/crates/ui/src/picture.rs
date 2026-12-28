@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 use snowdrop_core::backend::Media;
 use snowdrop_pictures::{Frame, Room, Unreadable, first, play};
 
+use crate::background::in_background;
 use crate::style::Mark;
 
 /// The app's own drawings (the demo's). Nobody can send one: see `attachment_kind`.
@@ -51,7 +52,7 @@ impl Picture {
         let work = async move {
             let source = media.clone();
             // One that makes the decoder panic is no better than one it refuses.
-            let opened = gio::spawn_blocking(move || open(&source, room)).await;
+            let opened = in_background(move || open(&source, room)).await;
             let Ok(Ok((texture, size, moves))) = opened else {
                 shown(None);
                 return;
@@ -110,7 +111,7 @@ fn texture(frame: Frame) -> Option<gdk::Texture> {
 
 /// How large a picture is in pixels, if it can be shown.
 pub async fn size_of(media: Media) -> Option<Size> {
-    let looking = gio::spawn_blocking(move || first(&media.bytes, Room::Within(1, 1)));
+    let looking = in_background(move || first(&media.bytes, Room::Within(1, 1)));
     looking.await.ok()?.ok().map(|first| first.size)
 }
 

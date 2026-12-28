@@ -10,6 +10,7 @@ use futures_util::future::LocalBoxFuture;
 use snowdrop_history::{History, HistoryError};
 
 use crate::error::{Error, ErrorKind, Result};
+use crate::working::Working;
 
 type Job = Box<dyn FnOnce(&mut History) + Send>;
 
@@ -116,6 +117,7 @@ impl Archive {
             #[cfg(feature = "testing")]
             Place::Here { history, .. } => job(&mut history.borrow_mut()),
         }
+        let working = Working::begin();
         Box::pin(async move {
             #[cfg(feature = "testing")]
             crate::testing::give_way().await;
@@ -123,7 +125,9 @@ impl Archive {
             if let Some(Step::Hold(until)) = step {
                 let _ = until.await;
             }
-            match wait.await {
+            let done = wait.await;
+            drop(working);
+            match done {
                 Ok(result) => result.map_err(Into::into),
                 Err(_) => Err(Error::new(ErrorKind::Internal, "the history has stopped")),
             }

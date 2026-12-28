@@ -478,16 +478,20 @@ fn a_choice_that_can_not_be_saved_is_told_once() {
     app.happens(&json!({"what": "disk_full"}));
     settings(&mut app);
     go(&mut app, "Notifications");
-    for _ in 0..2 {
+    let switches = |app: &mut App<'_>| {
         let switch = app
             .wait_until(".switch-row", |all| !all.is_empty())
             .remove(0);
         app.click_on(&switch, Button::Left).unwrap();
-        common::a_while();
-    }
+    };
+    switches(&mut app);
     app.wait_until(".toast .title", |all| {
         texts(all) == ["Couldn’t save your changes: storage is full or blocked."]
     });
+    switches(&mut app);
+    common::a_while();
+    // The first may be gone by itself, but there is no second.
+    assert!(app.find(".toast .title").unwrap().len() <= 1);
 }
 
 #[test]

@@ -48,7 +48,10 @@ impl LinkPreviews for MadeUp {
 
 fn main() -> ExitCode {
     snowdrop_program::run(Outside {
-        started: Box::new(|| snowdrop_inspector::start().expect("the socket is ours alone")),
+        started: Box::new(|| {
+            snowdrop_inspector::waits_while(snowdrop_core::working::is_working);
+            snowdrop_inspector::start().expect("the socket is ours alone");
+        }),
         choose_files: Box::new(|_, _, then| then(chosen())),
         link_previews: Some(Rc::new(MadeUp)),
     })

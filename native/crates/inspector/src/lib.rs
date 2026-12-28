@@ -21,13 +21,22 @@ use serde_json::{Value, json};
 /// Longer than any frame takes, also on a computer that is busy with other tests.
 const FRAME: Duration = Duration::from_secs(3);
 
+/// Longer than the app works at anything by itself.
+const WORK: Duration = Duration::from_secs(10);
+/// Between two looks at whether it still does.
+const SOON: Duration = Duration::from_millis(2);
+
 /// What the program itself does when a journey asks for it, with why it can't.
 type Does = Rc<dyn Fn(Value) -> LocalBoxFuture<'static, Result<Value, String>>>;
 
 thread_local! {
     static DOES: RefCell<Option<Does>> = const { RefCell::new(None) };
+    static WORKS: RefCell<Option<Works>> = const { RefCell::new(None) };
     static KNOWN: RefCell<Known> = RefCell::default();
 }
+
+/// Whether the program is still at something that goes on without anyone.
+type Works = Rc<dyn Fn() -> bool>;
 
 /// The widgets a journey was told of, so that it can ask about the same one again. It must not keep
 /// them.
@@ -64,6 +73,11 @@ pub fn on_request(
     DOES.set(Some(Rc::new(does)));
 }
 
+/// Has every answer wait while `works` says so. For the main thread.
+pub fn waits_while(works: impl Fn() -> bool + 'static) {
+    WORKS.set(Some(Rc::new(works)));
+}
+
 /// Starts answering, if the environment asks for it.
 pub fn start() -> io::Result<()> {
     let Some(path) = std::env::var_os("SNOWDROP_INSPECT") else {
@@ -76,6 +90,7 @@ pub fn start() -> io::Result<()> {
         return Err(error);
     }
     let listener = UnixListener::bind(path)?;
+    follow_display();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // Whoever asked has gone: nothing to tell anyone.
@@ -83,6 +98,22 @@ pub fn start() -> io::Result<()> {
         }
     });
     Ok(())
+}
+
+/// The windows follow the size of the display. GTK's web display only makes a note of it: a window
+/// takes it over when something else has it laid out again.
+fn follow_display() {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let monitors = display.monitors();
+    for monitor in monitors.iter::<gdk::Monitor>().flatten() {
+        monitor.connect_geometry_notify(|_| {
+            for window in roots() {
+                window.queue_resize();
+            }
+        });
+    }
 }
 
 fn serve(mut stream: UnixStream) -> io::Result<()> {
@@ -102,13 +133,34 @@ fn on_main_thread(question: Value) -> Value {
     let (send, receive) = mpsc::channel();
     glib::MainContext::default().invoke_with_priority(glib::Priority::LOW, move || {
         glib::spawn_future_local(async move {
-            in_place().await;
-            let _ = send.send(answer(&question).await);
+            let ready = glib::future_with_timeout(WORK, at_rest()).await;
+            let _ = send.send(match ready {
+                Ok(()) => answer(&question).await,
+                Err(_) => json!({ "error": "the app is still working" }),
+            });
         });
     });
     receive
         .recv()
         .unwrap_or_else(|_| json!({ "error": "the app is closing" }))
+}
+
+/// Waits until the app is done with what it was at, and that is on screen. From then on it only waits
+/// for time, for the user or for another program.
+async fn at_rest() {
+    let works = || WORKS.with_borrow(Clone::clone).is_some_and(|works| works());
+    loop {
+        // What was waiting is dealt with first, which may begin more.
+        glib::timeout_future_with_priority(glib::Priority::LOW, Duration::ZERO).await;
+        if works() {
+            glib::timeout_future(SOON).await;
+            continue;
+        }
+        in_place().await;
+        if !works() {
+            return;
+        }
+    }
 }
 
 /// Waits until what just changed is laid out: a widget is not where it says before that.

@@ -1,5 +1,7 @@
 //! A small window to try the driver and the inspector on.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::prelude::*;
@@ -19,6 +21,26 @@ fn main() -> glib::ExitCode {
             heard,
             move |field| heard.set_text(&field.text())
         ));
+
+        let works = Rc::new(Cell::new(false));
+        snowdrop_inspector::waits_while({
+            let works = Rc::clone(&works);
+            move || works.get()
+        });
+        let told = heard.downgrade();
+        snowdrop_inspector::on_request(move |_| {
+            works.set(true);
+            let (works, told) = (Rc::clone(&works), told.clone());
+            glib::spawn_future_local(async move {
+                let work = || std::thread::sleep(Duration::from_millis(300));
+                gio::spawn_blocking(work).await.expect("it only sleeps");
+                works.set(false);
+                if let Some(heard) = told.upgrade() {
+                    heard.set_text("worked");
+                }
+            });
+            Box::pin(std::future::ready(Ok(true.into())))
+        });
 
         let choice = gtk::Button::builder()
             .label("Choose")

@@ -3,6 +3,7 @@
 use std::future::{Future, pending};
 use std::panic::resume_unwind;
 
+use snowdrop_core::working::Working;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
@@ -34,7 +35,12 @@ impl Worker {
         T: Send + 'static,
         W: FnOnce() -> T + Send + 'static,
     {
-        answer(self.0.spawn_blocking(work))
+        let (working, work) = (Working::begin(), answer(self.0.spawn_blocking(work)));
+        async move {
+            let done = work.await;
+            drop(working);
+            done
+        }
     }
 }
 

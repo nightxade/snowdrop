@@ -3,6 +3,7 @@
 
 mod arrange;
 mod avatar;
+mod background;
 mod banner;
 mod behind;
 mod boxed;

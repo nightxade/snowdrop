@@ -6,10 +6,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gtk::{gio, glib};
+use gtk::glib;
 use snowdrop_core::backend::Media;
 use snowdrop_core::stores::ui::ToastKind;
 
+use crate::background::in_background;
 use crate::context::Context;
 
 /// The longest name, in bytes, with room left for a number: most disks take 255.
@@ -81,7 +82,7 @@ pub fn write(
     let folder = folder.to_path_buf();
     async move {
         let save = move || save(&folder, name.as_deref(), &media.bytes);
-        let failed = match gio::spawn_blocking(save).await {
+        let failed = match in_background(save).await {
             Ok(Ok(_)) => return Ok(()),
             Ok(Err(error)) => error.kind().to_string(),
             Err(_) => "it stopped".to_owned(),

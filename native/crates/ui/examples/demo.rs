@@ -1270,6 +1270,7 @@ fn main() -> glib::ExitCode {
                 demo.happens(what).await
             })
         });
+        snowdrop_inspector::waits_while(snowdrop_core::working::is_working);
         snowdrop_inspector::start().expect("the socket is ours alone");
         shown.begin(application);
     });

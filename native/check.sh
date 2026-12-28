@@ -6,15 +6,13 @@ cd "$(dirname "$0")"
 cargo fmt --check
 python3 ported/check.py
 # It says what the TypeScript does, and writes only what is no longer so.
-(cd .. && npx vitest run --config native/oracle/vitest.config.ts) &
-oracle=$!
-# The compiler takes every core it gets: the other goes first, or its tests run out of time.
-nice cargo clippy --all-targets --quiet -- -D warnings
-nice cargo test --no-run --quiet
-wait "$oracle"
+# Not beside the compiler, which takes every core there is: that made this nine times as slow.
+(cd .. && npx vitest run --config native/oracle/vitest.config.ts)
 git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json \
   crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv \
   crates/view/src/compose/names.tsv crates/view/src/settings/licences.tsv
+cargo clippy --all-targets --quiet -- -D warnings
+cargo test --no-run --quiet
 
 # The journeys wait more than they work, so the other tests run beside them. A name that both have
 # runs with the journeys. Each part is started for the whole workspace: another choice of crates

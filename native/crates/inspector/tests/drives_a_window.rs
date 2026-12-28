@@ -81,6 +81,18 @@ fn a_click_waits_for_what_is_covered() {
 }
 
 #[test]
+fn nothing_is_told_while_the_app_works() {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    app.happens(&true.into());
+    // Asked once.
+    assert_eq!(
+        app.find(".heard").unwrap()[0].text.as_deref(),
+        Some("worked")
+    );
+}
+
+#[test]
 fn a_click_on_what_is_gone_says_so() {
     let display = Display::start(800, 600).unwrap();
     let mut app = App::start(&display, widgets()).unwrap();
@@ -113,4 +125,21 @@ fn a_picture_of_the_window_can_be_saved() {
     app.screenshot(&file).unwrap();
     assert!(std::fs::metadata(&file).unwrap().len() > 1000);
     display.click(5, 5, Button::Right).unwrap();
+}
+
+/// With nothing else going on that would have it laid out.
+#[test]
+fn the_window_follows_the_size_of_the_display() {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    let list = |app: &mut App<'_>| app.find(".list").unwrap().remove(0);
+    let before = list(&mut app).height;
+    for height in [380, 340] {
+        // Long enough for it to be done with what came before.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        display.resize(800, height).unwrap();
+        app.wait_until(".list", |list| {
+            list[0].height <= before + f64::from(height - 400)
+        });
+    }
 }

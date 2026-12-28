@@ -11,6 +11,8 @@ use snowdrop_theme::custom::MAX_FILE_BYTES;
 use snowdrop_view::compose::Picked;
 use snowdrop_view::emoji::KINDS as EMOJI_KINDS;
 
+use crate::background::in_background;
+
 /// What a file is gets decided by its name and this much of it.
 const LOOKED_AT: usize = 4096;
 /// What Signal takes a photo from.
@@ -81,7 +83,7 @@ fn log_refusal(error: &glib::Error) {
 /// Reads the picture for a custom emoji, though no more of it than shows that it is too large.
 /// The error is for the user.
 pub async fn read_picture(file: gio::File) -> Result<Media, String> {
-    let reading = gio::spawn_blocking(move || {
+    let reading = in_background(move || {
         let path = file.path().ok_or_else(|| NOT_LOCAL.to_owned())?;
         let picked = look(&path)?;
         let name = &picked.file.name;
@@ -102,7 +104,7 @@ pub async fn read_picture(file: gio::File) -> Result<Media, String> {
 /// Reads a theme file, though no more of it than shows that it is too large. The error is for the
 /// user.
 pub async fn read_theme(file: gio::File) -> Result<Vec<u8>, String> {
-    let reading = gio::spawn_blocking(move || {
+    let reading = in_background(move || {
         let path = file
             .path()
             .ok_or("Only a file on this computer can be a theme.")?;
@@ -119,7 +121,7 @@ pub async fn read_theme(file: gio::File) -> Result<Vec<u8>, String> {
 
 /// Reads a picture and makes it a photo as Signal has them. The error is for the user.
 pub async fn read_photo(file: gio::File) -> Result<Media, String> {
-    let reading = gio::spawn_blocking(move || {
+    let reading = in_background(move || {
         let path = file.path()?;
         look(&path).ok()?;
         let bytes = std::fs::read(&path).ok()?;
@@ -136,7 +138,7 @@ pub async fn read_photo(file: gio::File) -> Result<Media, String> {
 /// The files that can be attached, and why the others can't. They stay where they are, and are
 /// read when they are sent.
 pub async fn look_at(files: Vec<gio::File>) -> (Vec<Picked>, Option<String>) {
-    let looking = gio::spawn_blocking(move || {
+    let looking = in_background(move || {
         let mut problem = None;
         let mut picked = Vec::new();
         for file in files {
@@ -229,7 +231,7 @@ pub async fn pasted(clipboard: &gdk::Clipboard) -> Result<Pasted, glib::Error> {
 
 /// A pasted picture as a file.
 pub async fn as_file(picture: gdk::Texture) -> Option<Picked> {
-    let encoding = gio::spawn_blocking(move || picture.save_to_png_bytes());
+    let encoding = in_background(move || picture.save_to_png_bytes());
     let bytes = encoding.await.ok()?;
     let data: std::sync::Arc<[u8]> = (*bytes).into();
     Some(Picked {

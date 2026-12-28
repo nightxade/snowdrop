@@ -23,6 +23,7 @@ pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod turns;
+pub mod working;
 
 pub use archive::Archive;
 pub use closing::Closing;
