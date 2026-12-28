@@ -159,16 +159,7 @@ impl Message {
         for part in [&self.gutter, &self.who, &self.body] {
             empty(part);
         }
-        // The line itself stays: the focus may be on something in it.
-        if let Some(quote) = self.quote_shown.take() {
-            self.parts.remove(&quote);
-        }
-        if let Some(quote) = &now.quote {
-            let quote = self.quote(quote, now.is_line);
-            self.parts.prepend(&quote);
-            self.quote_shown.replace(Some(quote));
-        }
-
+        self.draw_quote(&now);
         self.who.set_visible(now.is_line);
         self.came.set_visible(now.is_line && now.status.is_some());
         if now.is_line {
@@ -211,6 +202,27 @@ impl Message {
             }
         }
         self.shown.replace(Some(now));
+    }
+
+    /// The same one stays, and the line itself always: the focus may be on something in it, or the
+    /// pointer is just pressing it.
+    fn draw_quote(&self, now: &MessageRow) {
+        let is_same = self
+            .shown
+            .borrow()
+            .as_ref()
+            .is_some_and(|before| before.quote == now.quote && before.is_line == now.is_line);
+        if is_same {
+            return;
+        }
+        if let Some(quote) = self.quote_shown.take() {
+            self.parts.remove(&quote);
+        }
+        if let Some(quote) = &now.quote {
+            let quote = self.quote(quote, now.is_line);
+            self.parts.prepend(&quote);
+            self.quote_shown.replace(Some(quote));
+        }
     }
 
     /// When it was, who wrote it and how far it came, each in its column.

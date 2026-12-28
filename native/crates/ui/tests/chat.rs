@@ -356,6 +356,34 @@ fn one_message_at_a_time_stands_out() {
     }
 }
 
+/// It may be pressed just as the message is read.
+#[test]
+fn a_quote_stays_while_its_message_is_received_and_read() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["keys"]);
+    open(&mut app, "Priya Castellan");
+    app.happens(&json!({"what": "message", "chat": "dm-priya", "text": "alpha"}));
+    let words = body(&mut app, "alpha");
+    app.click_on(&words, Button::Left).unwrap();
+    app.wait_until(".message-row.data-current", |all| {
+        all.iter().any(|row| row.focused)
+    });
+    display.key('r', Modifiers::NONE).unwrap();
+    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+    display.type_text("to alpha").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    body(&mut app, "to alpha");
+    let last = |app: &mut App<'_>| app.find(".quote-button").unwrap().pop().unwrap().id;
+    let before = last(&mut app);
+    app.wait_until(".sd-message-status", |marks| {
+        let read = "data-status-read".to_owned();
+        marks
+            .last()
+            .is_some_and(|mark| mark.classes.contains(&read))
+    });
+    assert_eq!(last(&mut app), before);
+}
+
 #[test]
 fn a_chat_marked_unread_is_read_when_it_is_opened_again() {
     let display = Display::start(1200, 800).unwrap();
