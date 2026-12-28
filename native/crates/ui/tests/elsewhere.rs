@@ -5,13 +5,11 @@
 
 mod common;
 
-use common::{demo, item, open, texts};
+use common::{COMPOSER, WORDS, demo, focus_is_somewhere, item, open, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
 const EDITOR: &str = ".message-editor .composer-text";
-const WORDS: &str = ".sd-message-body .words";
 const CURRENT: &str = ".message-row.data-current";
 const TITLE: &str = ".modal-header .title";
 const BAR: &str = ".request-bar";
@@ -45,11 +43,6 @@ fn told(app: &mut App<'_>, what: &str) {
     app.wait_until(".toast .title", |toasts| {
         texts(toasts).iter().any(|said| said.contains(what))
     });
-}
-
-/// The keyboard still has somewhere to go on from.
-fn focus_is_somewhere(app: &mut App<'_>) {
-    app.wait_until(".", |all| all.iter().any(|node| node.focused));
 }
 
 fn write(app: &mut App<'_>, text: &str) {

@@ -194,3 +194,24 @@ pub fn newest_is_seen(app: &mut App<'_>, text: &str) -> f64 {
         std::thread::sleep(Duration::from_millis(30));
     }
 }
+
+/// Leaves the window no room for what is beside the chat: everything in it is larger. The display
+/// can't make a window wide again, but this can be undone with [`wide`].
+pub fn narrow(app: &mut App<'_>) {
+    for level in ["110%", "125%", "150%", "175%", "200%"] {
+        app.display.key('+', Modifiers::CTRL).unwrap();
+        app.wait_until(".zoom-level", |shown| texts(shown) == [level]);
+    }
+    app.wait_for(".sd-navigation-toggle");
+}
+
+pub fn wide(app: &mut App<'_>) {
+    app.display.key('0', Modifiers::CTRL).unwrap();
+    app.wait_until(".sd-navigation-toggle", <[Node]>::is_empty);
+}
+
+/// The keyboard still has somewhere to go on from.
+#[track_caller]
+pub fn focus_is_somewhere(app: &mut App<'_>) {
+    app.wait_until(".", |all| all.iter().any(|node| node.focused));
+}

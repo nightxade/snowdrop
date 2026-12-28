@@ -127,10 +127,13 @@ impl Platform for Afternoon {
     }
 }
 
-struct Silent;
+/// Remembers what it was told, for the journeys, and bothers nobody.
+#[derive(Clone, Default)]
+struct Silent(Rc<RefCell<Vec<String>>>);
 
 impl Desktop for Silent {
-    fn show(&self, _: &str, _: &str, _: &str) -> LocalBoxFuture<'static, bool> {
+    fn show(&self, _: &str, _: &str, body: &str) -> LocalBoxFuture<'static, bool> {
+        self.0.borrow_mut().push(body.to_owned());
         Box::pin(std::future::ready(true))
     }
 
@@ -890,6 +893,7 @@ struct Shown {
     storage: RefCell<Option<Rc<FakeStorage>>>,
     now: RefCell<Option<(Rc<Snowdrop>, Window)>>,
     phone: Phone,
+    desktop: Silent,
     /// The user's choice stays when the app starts over.
     has_begun: Cell<bool>,
 }
@@ -902,7 +906,7 @@ impl Shown {
             Rc::clone(&self.records) as _,
             Rc::clone(&self.config) as _,
             connections(&self.phone),
-            Rc::new(Silent),
+            Rc::new(self.desktop.clone()),
         );
         let app = Snowdrop::new(Parts {
             storage: self
@@ -1134,10 +1138,13 @@ fn main() -> glib::ExitCode {
         glib::ControlFlow::Break
     });
     application.connect_activate(move |application| {
-        let phone = shown.phone.clone();
+        let (phone, desktop) = (shown.phone.clone(), shown.desktop.clone());
         snowdrop_inspector::on_request(move |what| {
-            let demo = phone.demo();
+            let (demo, desktop) = (phone.demo(), desktop.clone());
             Box::pin(async move {
+                if what["what"] == "notified" {
+                    return Ok(desktop.0.borrow().clone().into());
+                }
                 let demo = demo.ok_or("there is no demo yet")?;
                 let what = serde_json::from_value(what).map_err(|e| e.to_string())?;
                 demo.happens(what).await

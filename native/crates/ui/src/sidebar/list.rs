@@ -396,6 +396,10 @@ impl Parts {
         let Some(left) = left else { return };
         let shown: Vec<&ConversationId> = chats.order().collect();
         if shown.contains(&left.chat()) {
+            // Under another heading it is another widget.
+            if let Some(row) = self.row_of(left.chat()) {
+                row.grab_focus();
+            }
             return;
         }
         let next = left
