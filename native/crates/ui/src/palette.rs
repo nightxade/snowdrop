@@ -15,7 +15,7 @@ use snowdrop_view::{Face, Marks, Portraits};
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Badge, hue_class, key_caps, line, name};
+use crate::parts::{Badge, flowing, hue_class, key_caps, line, name};
 use crate::style::Mark;
 
 /// The most the list takes, in px and as a part of the window.
@@ -596,10 +596,8 @@ struct Empty {
 impl Empty {
     fn new() -> Self {
         let label = |class: &str| {
-            gtk::Label::builder()
+            flowing()
                 .css_classes([class])
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
                 .max_width_chars(1)
                 .hexpand(true)
                 .justify(gtk::Justification::Center)

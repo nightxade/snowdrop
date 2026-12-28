@@ -10,7 +10,7 @@ use snowdrop_list::List;
 
 use crate::arrange::Scale;
 use crate::style::Mark;
-use crate::{chat, sidebar};
+use crate::{chat, keep_focus, sidebar};
 
 /// As long as desktops allow between the two clicks of a double-click: a click that soon after
 /// was not meant for what is in front.
@@ -39,8 +39,6 @@ pub struct Behind {
     opener: glib::WeakRef<gtk::Widget>,
     /// Where in the chat it was, whose parts may go meanwhile.
     from: Cell<Option<Part>>,
-    /// Nothing had it.
-    was_nowhere: Cell<bool>,
 }
 
 /// How a panel over the chat lets the keyboard get back there before it goes.
@@ -71,7 +69,6 @@ impl Behind {
             since: Cell::default(),
             opener: glib::WeakRef::new(),
             from: Cell::default(),
-            was_nowhere: Cell::default(),
         }
     }
 
@@ -86,13 +83,11 @@ impl Behind {
             let below = self.chat.below()?;
             below.contains(opener).then_some(Part::Below)
         }));
-        self.was_nowhere.set(opener.is_none());
         self.opener.set(opener.as_ref());
     }
 
     /// What gets the focus back instead.
     pub fn set_opener(&self, opener: &gtk::Widget) {
-        self.was_nowhere.set(false);
         self.opener.set(Some(opener));
     }
 
@@ -125,18 +120,8 @@ impl Behind {
 
     pub fn give_back(&self) {
         self.let_in();
-        if self.was_nowhere.get() {
-            let window = self.root.root().and_downcast::<gtk::Window>();
-            if let Some(window) = window {
-                gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
-            }
-            return;
-        }
-        let opener = self.opener.upgrade();
-        let back = opener.is_some_and(|opener| {
-            if !opener.is_mapped() {
-                return false;
-            }
+        let opener = self.opener.upgrade().filter(WidgetExt::is_mapped);
+        let back = opener.as_ref().is_some_and(|opener| {
             // A button in a message is out of reach once the focus left the message. Focused
             // again, it brings the user back into it.
             let was_in_reach = opener.is_focusable();
@@ -156,8 +141,27 @@ impl Behind {
             (Some(Part::Below), Some(_)) => chat.focus_below(),
             (Some(_), None) if self.chats.focus_beside_gone() => {}
             _ => {
-                self.root.child_focus(gtk::DirectionType::TabForward);
+                // A button that has nothing more to do is still where the user was.
+                let beside = opener.as_ref().and_then(keep_focus::beside);
+                if !beside.is_some_and(|beside| beside.grab_focus()) {
+                    self.fall_back();
+                }
             }
+        }
+    }
+
+    /// The keyboard is always somewhere: where the user writes, else among the chats, else, in a
+    /// window without room for those, on the button that opens them.
+    fn fall_back(&self) {
+        if self.chat.below().is_some() {
+            self.chat.focus_below();
+            return;
+        }
+        // They may be in the very drawer that closes.
+        let chats = self.chats.scroller();
+        let stay = chats.is_some_and(|chats| chats.is_ancestor(&self.root));
+        if !(stay && self.chats.focus_list()) {
+            self.chat.focus_first();
         }
     }
 }

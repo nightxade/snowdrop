@@ -10,6 +10,7 @@ use snowdrop_core::stores::ui::{Toast, ToastId, ToastKind};
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::ids::Millis;
 
+use crate::behind::Behind;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 
@@ -37,7 +38,7 @@ struct List {
     /// The pointer or the keyboard is on them: none goes away by itself.
     held: Cell<bool>,
     /// Where the focus was before it came here.
-    before: glib::WeakRef<gtk::Widget>,
+    behind: Behind,
 }
 
 struct Shown {
@@ -50,7 +51,8 @@ struct Shown {
 }
 
 impl Toasts {
-    pub fn new(context: &Context) -> Self {
+    /// `behind` is the window without them.
+    pub fn new(context: &Context, behind: &impl IsA<gtk::Widget>) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .halign(gtk::Align::End)
@@ -63,7 +65,7 @@ impl Toasts {
             root: root.clone(),
             shown: RefCell::default(),
             held: Cell::new(false),
-            before: glib::WeakRef::new(),
+            behind: Behind::new(&context.around(), behind),
         });
         list.listen();
         let this = Rc::downgrade(&list);
@@ -123,7 +125,7 @@ impl List {
                 Some(next) => {
                     next.root.grab_focus();
                 }
-                None => self.leave(),
+                None => self.behind.give_back(),
             }
         }
         for toast in gone {
@@ -205,12 +207,6 @@ impl List {
         }
     }
 
-    fn leave(&self) {
-        if let Some(before) = self.before.upgrade() {
-            before.grab_focus();
-        }
-    }
-
     fn listen(self: &Rc<Self>) {
         let pointer = gtk::EventControllerMotion::new();
         let focus = gtk::EventControllerFocus::new();
@@ -234,7 +230,7 @@ impl List {
         let this = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, _| match this.upgrade() {
             Some(this) if key == gdk::Key::Escape => {
-                this.leave();
+                this.behind.give_back();
                 glib::Propagation::Stop
             }
             _ => glib::Propagation::Proceed,
@@ -254,7 +250,7 @@ impl List {
                 if let (Some(this), Some(focus)) = (this.upgrade(), focus)
                     && !focus.is_ancestor(&this.root)
                 {
-                    this.before.set(Some(&focus));
+                    this.behind.note_opener();
                 }
             });
         });

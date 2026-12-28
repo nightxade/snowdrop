@@ -14,7 +14,7 @@ use snowdrop_core::backend::{
 use snowdrop_core::{Error, ErrorKind};
 use snowdrop_domain::conversation::{ConnectionStatus, Conversation, GroupPermission};
 use snowdrop_domain::ids::Millis;
-use snowdrop_domain::message::{Attachment, Reaction};
+use snowdrop_domain::message::{Attachment, BodyRange, MENTION_PLACEHOLDER, RangeKind, Reaction};
 use snowdrop_domain::{ContactId, ConversationId, Message};
 
 use crate::backend::{DemoBackend, Inner};
@@ -72,12 +72,18 @@ pub enum GroupChange {
     Removed {
         who: String,
     },
+    /// Someone else let them in, or they were asked by them.
+    Added {
+        who: String,
+    },
     Admin {
         who: String,
         is_admin: bool,
     },
     /// Nobody else can write there any more.
     AdminsOnly,
+    /// Nor change what it is called.
+    AdminsEdit,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -106,6 +112,11 @@ pub enum News {
         who: String,
         name: String,
     },
+    /// Only in their own profile: the user calls them something else.
+    ProfileRenamed {
+        who: String,
+        name: String,
+    },
     CatchingUp,
     CaughtUp,
     /// The phone took the account away from this computer.
@@ -122,6 +133,10 @@ pub struct Arriving {
     #[serde(default = "one")]
     count: u32,
     picture: Option<Picture>,
+    /// Who is named where the text has U+FFFC.
+    mentions: Option<String>,
+    /// So long after it was read it disappears.
+    goes_after_ms: Option<Millis>,
 }
 
 const fn one() -> u32 {
@@ -300,6 +315,17 @@ impl Inner {
                 group.left = true;
             }
             GroupChange::Removed { who } => takes_out(&mut group, &self.who(&who)?),
+            GroupChange::Added { who } => {
+                let who = self.who(&who)?;
+                let waiting = [
+                    &mut group.pending_member_ids,
+                    &mut group.requesting_member_ids,
+                ];
+                for waiting in waiting.into_iter().flatten() {
+                    waiting.retain(|id| *id != who);
+                }
+                group.member_ids.push(who);
+            }
             GroupChange::Admin { who, is_admin } => {
                 let who = self.who(&who)?;
                 group.admin_ids.retain(|id| *id != who);
@@ -311,6 +337,10 @@ impl Inner {
                 let permissions = group.permissions.get_or_insert_default();
                 permissions.send_messages = GroupPermission::OnlyAdmins;
             }
+            GroupChange::AdminsEdit => {
+                let permissions = group.permissions.get_or_insert_default();
+                permissions.edit_details = GroupPermission::OnlyAdmins;
+            }
         }
         self.put_chat(group);
         Ok(())
@@ -321,7 +351,12 @@ impl Inner {
             News::Message(messages) => return self.arrive(&messages),
             News::Renamed { who, name } => {
                 let who = self.who(&who)?;
+                self.rename_profile(&who, &name);
                 self.change_contact(Some(&who), |contact| contact.name = name);
+                return Ok(());
+            }
+            News::ProfileRenamed { who, name } => {
+                self.rename_profile(&self.who(&who)?, &name);
                 return Ok(());
             }
             News::Typing { chat, typing } => {
@@ -363,12 +398,27 @@ impl Inner {
         Ok(())
     }
 
+    fn rename_profile(&self, who: &ContactId, name: &str) {
+        let (given, family) = name.split_once(' ').unwrap_or((name, ""));
+        self.change_contact(Some(who), |contact| {
+            contact.profile_given_name = Some(given.to_owned());
+            contact.profile_family_name = Some(family.to_owned()).filter(|name| !name.is_empty());
+            contact.profile_name = Some(name.to_owned());
+        });
+    }
+
     fn arrive(&self, messages: &Arriving) -> Told {
         let chat = self.chat(&messages.chat)?;
         let author = match &messages.from {
             Some(name) => self.who(name)?,
             None => self.other_member(&chat)?,
         };
+        let mentioned = messages.mentions.as_ref().map(|name| self.who(name));
+        let ranges: Vec<_> = mentioned
+            .transpose()?
+            .and_then(|who| mention_in(&messages.text, who))
+            .into_iter()
+            .collect();
         for number in 1..=messages.count {
             let at = self.stamp();
             self.deliver(Message {
@@ -382,6 +432,8 @@ impl Inner {
                     .map(|p| self.shows(p, at))
                     .into_iter()
                     .collect(),
+                ranges: ranges.clone(),
+                expires_after_read_ms: messages.goes_after_ms,
                 ..Message::new(chat.clone(), author.clone(), at)
             });
         }
@@ -440,6 +492,17 @@ impl Inner {
         let newest = newest.ok_or_else(|| format!("nobody said {text}"))?;
         Ok((chat, newest))
     }
+}
+
+fn mention_in(text: &str, who: ContactId) -> Option<BodyRange> {
+    let place = text
+        .encode_utf16()
+        .position(|unit| char::from_u32(unit.into()) == Some(MENTION_PLACEHOLDER))?;
+    Some(BodyRange {
+        start: i64::try_from(place).ok()?,
+        length: 1,
+        kind: RangeKind::Mention(who),
+    })
 }
 
 fn takes_out(group: &mut Conversation, who: &ContactId) {

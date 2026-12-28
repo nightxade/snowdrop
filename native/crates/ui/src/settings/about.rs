@@ -9,7 +9,7 @@ use super::rows::{Content, Row, Way};
 use crate::arrange::{Shares, arranged};
 use crate::context::Context;
 use crate::icon::{Icon, Mark, Shape};
-use crate::parts::{line, name};
+use crate::parts::{flowing, let_flow, line, name};
 
 pub fn page(context: &Context) -> Content {
     let mut page = Content::new();
@@ -111,11 +111,9 @@ fn link(context: &Context, url: &str, text: &str) -> gtk::Box {
         glib::markup_escape_text(url),
         glib::markup_escape_text(text),
     );
-    let label = gtk::Label::builder()
+    let label = flowing()
         .label(format!("<a href=\"{href}\">{says}</a>"))
         .use_markup(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .xalign(0.0)
         .build();
@@ -212,7 +210,7 @@ fn told(context: &Context, found: &SignalCli) -> gtk::Box {
         path(&found.places.data),
         log.unwrap_or_default()
     ));
-    kept.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    let_flow(&kept);
     root.append(&kept);
     root
 }

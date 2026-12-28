@@ -14,6 +14,7 @@ use super::message::Message;
 use super::start::Top;
 use crate::boxed;
 use crate::icon::{Icon, Shape};
+use crate::parts::flowing;
 use crate::style::Mark;
 
 pub enum Row {
@@ -154,12 +155,7 @@ impl System {
         boxed::never(&icon);
         let gutter = gutter("system-gutter");
         gutter.append(&icon);
-        let text = gtk::Label::builder()
-            .css_classes(["system-text"])
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .build();
+        let text = flowing().css_classes(["system-text"]).xalign(0.0).build();
         let button = gtk::Button::builder()
             .css_classes(["system-action"])
             .valign(gtk::Align::Center)

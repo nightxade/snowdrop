@@ -181,3 +181,40 @@ fn a_link_gets_a_preview_that_can_be_taken_off() {
     is_closed(&mut app);
     app.wait_until(".link-title", <[Node]>::is_empty);
 }
+
+#[test]
+fn what_is_typed_stays_when_another_message_is_edited() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    send(&mut app, "one");
+    send(&mut app, "two");
+    press(&app, Key::UP);
+    says(&mut app, EDITOR, "two");
+    display.type_text(" plus").unwrap();
+    says(&mut app, EDITOR, "two plus");
+    // From message to message, as the user would.
+    for (text, reads) in [("one", "one"), ("two", "two plus")] {
+        let words = message(&mut app, text);
+        app.click_on(&words, Button::Left).unwrap();
+        common::has_focus(&mut app, ".message-row.data-current");
+        display.key('e', Modifiers::NONE).unwrap();
+        says(&mut app, EDITOR, reads);
+    }
+}
+
+#[test]
+fn a_link_added_later_loses_what_it_is_tracked_with_too() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    send(&mut app, "a link");
+    press(&app, Key::UP);
+    says(&mut app, EDITOR, "a link");
+    display
+        .type_text(" https://example.org/b?fbclid=zzz&r=2")
+        .unwrap();
+    press(&app, Key::ENTER);
+    is_closed(&mut app);
+    message(&mut app, "a link https://example.org/b?r=2");
+}

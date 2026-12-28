@@ -58,18 +58,25 @@ pub struct AtMost {
     pub scale: Scale,
 }
 
+impl AtMost {
+    fn limit(&self) -> i32 {
+        px(self.width * (self.scale)())
+    }
+}
+
 impl Plan for AtMost {
     fn widths(&self, children: &[gtk::Widget]) -> (i32, i32) {
         let widths = children
             .iter()
             .map(|child| child.measure(gtk::Orientation::Horizontal, -1));
-        widths.fold((0, 0), |(least, best), (min, nat, ..)| {
+        let (least, best) = widths.fold((0, 0), |(least, best), (min, nat, ..)| {
             (least.max(min), best.max(nat))
-        })
+        });
+        (least, best.min(self.limit()).max(least))
     }
 
     fn places(&self, children: &[gtk::Widget], width: i32, _: Option<i32>) -> Vec<Place> {
-        let width = width.min(px(self.width * (self.scale)()));
+        let width = width.min(self.limit());
         let place = |child: &gtk::Widget| Place {
             width,
             height: height(child, width),

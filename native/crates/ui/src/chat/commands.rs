@@ -175,7 +175,7 @@ fn edit(context: &Context, toward: Toward) {
     let was_in_editor = rows.is_editing();
     match step_edit(&context.app, &chat, toward) {
         Stepped::To(id) => rows.show(&id),
-        Stepped::Past if was_in_editor => context.chat.focus_below(),
+        Stepped::Past if was_in_editor => context.go_on_writing(),
         Stepped::Past | Stepped::AtOldest | Stepped::Nowhere => {}
     }
 }

@@ -198,6 +198,20 @@ fn a_countdown_that_begins_later_is_met_too() {
 }
 
 #[test]
+fn the_longest_time_is_met_too() {
+    const FOUR_WEEKS: u64 = 28 * 24 * 60 * 60 * 1_000;
+    let mut f = Fixture::new();
+    let at = NOW + i64::try_from(FOUR_WEEKS).unwrap();
+    f.store(vec![message(1, Some(at))]);
+    f.expiry.start();
+    f.advance(FOUR_WEEKS - 1);
+    assert!(f.log.take().is_empty());
+    f.advance(1);
+    assert_eq!(f.log.take().len(), 2);
+    assert!(f.left().is_empty());
+}
+
+#[test]
 fn nothing_goes_before_the_start_or_after_the_stop() {
     let mut f = Fixture::new();
     f.store(vec![message(1, Some(NOW + 1_000))]);

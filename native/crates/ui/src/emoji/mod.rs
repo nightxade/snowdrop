@@ -12,7 +12,7 @@ use snowdrop_list::{Align, List, RowKey};
 use snowdrop_view::emoji::{Cell as Place, EmojiPicker, Way};
 
 use crate::context::Context;
-use crate::parts::name;
+use crate::parts::{let_flow, name};
 use crate::popover::{self, At};
 use crate::style::Mark;
 
@@ -185,8 +185,7 @@ impl Panel {
         let preview = Preview::new();
         let nothing = label("emoji-nothing");
         nothing.set_xalign(0.5);
-        nothing.set_wrap(true);
-        nothing.set_wrap_mode(pango::WrapMode::WordChar);
+        let_flow(&nothing);
         nothing.set_justify(gtk::Justification::Center);
         let heading = label("emoji-heading");
         heading.set_accessible_role(gtk::AccessibleRole::Presentation);

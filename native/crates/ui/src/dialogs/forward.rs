@@ -15,7 +15,7 @@ use crate::controls::{Area, Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::palette::{About, Item, Line, Nothing, Palette, Picture};
-use crate::parts::{key_caps, name};
+use crate::parts::{flowing, key_caps, name};
 use crate::style::Mark;
 
 /// How high the text to change can get, as a part of the window.
@@ -70,12 +70,10 @@ fn column(classes: &[&str]) -> gtk::Box {
 }
 
 fn said(class: &str, role: gtk::AccessibleRole) -> gtk::Label {
-    gtk::Label::builder()
+    flowing()
         .css_classes(["forward-notice", class])
         .accessible_role(role)
         .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .visible(false)
         .build()
 }

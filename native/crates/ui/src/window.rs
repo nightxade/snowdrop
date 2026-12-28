@@ -14,7 +14,8 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::{Store, Subscription};
 use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::time::DateFormat;
-use snowdrop_player::{Input, Output};
+use snowdrop_player::Output;
+use snowdrop_view::compose::Microphone;
 use snowdrop_view::compose::{PollDrafts, Staging, StickerShelf};
 use snowdrop_view::emoji::Collection;
 use snowdrop_view::settings::connection::ConnectionEdits;
@@ -25,7 +26,6 @@ use crate::chat::{self, Chat, Handle, MembersHandle};
 use crate::context::Context;
 use crate::front::{self, Front};
 use crate::layout::Shell;
-use crate::microphone::Recorder;
 use crate::modal::Modals;
 use crate::navigation::Follower;
 use crate::picking::Wanted;
@@ -58,8 +58,10 @@ pub struct Options {
     pub downloads: PathBuf,
     /// Closes the app, and opens it anew in a new window.
     pub start_over: Box<dyn Fn()>,
-    /// Where sounds go. Where they go nowhere no microphone is listened to either.
+    /// Where sounds go.
     pub sound: Output,
+    /// What voice notes are recorded with.
+    pub microphone: Rc<dyn Microphone>,
     /// There is a tray the app can go on in without its window.
     pub has_tray: bool,
     /// Leaves out the user's own CSS and themes.
@@ -152,7 +154,7 @@ impl Window {
         let layout = Shell::new(&context, root.upcast_ref(), &navigation, &chat.root, beside);
         let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
         shell.hook("app");
-        let toasts = Toasts::new(&context);
+        let toasts = Toasts::new(&context, &shell);
         let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
         if let Some(banner) = banner::of_demo(&context) {
             below.append(&banner);
@@ -245,10 +247,7 @@ fn context_of(app: &Rc<Snowdrop>, options: Options) -> Context {
         viewer: viewer::Handle::default(),
         portraits: Portraits::new(app),
         voices: Voices::new(&files, Rc::new(Speaker(options.sound))),
-        microphone: Rc::new(Recorder(match options.sound {
-            Output::Speakers => Input::Microphone,
-            Output::Nowhere => Input::Tone,
-        })),
+        microphone: options.microphone,
         files,
         staging: Staging::new(app),
         polls: PollDrafts::default(),

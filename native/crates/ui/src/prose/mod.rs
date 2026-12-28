@@ -393,7 +393,7 @@ mod imp {
 
         fn attributes(&self, drawn: &Drawn) -> pango::AttrList {
             let shown = self.shown.borrow();
-            let list = pango::AttrList::new();
+            let list = crate::parts::unhyphenated();
             for (at, look) in &shown.looks {
                 for attribute in attributes_of(*look, drawn) {
                     insert(&list, attribute, at);

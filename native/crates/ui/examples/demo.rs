@@ -6,6 +6,12 @@
 //! With `voice` Rafferty sent voice notes. With `poll` the user asked something in the Book Nook.
 //! With `emoji` Lucía sent custom emoji, as did Marlowe, and the user has some; with `taken-name`
 //! another one of the same name, too.
+//! With `no-microphone` the microphone is refused, and with `silent-microphone` it never answers.
+//! With `no-markdown` what is typed is sent as it is.
+//! With `shift-sends` Shift+Enter sends, and with `safe` the app starts in safe mode.
+//! With `vim-text` Vim is for the composer alone, and with `vim-semicolon` its leader is another key.
+//! With `writes-at-once` a chat that is opened has the keyboard in its composer.
+//! With `twelve-hours` times are like 2:05 PM, and with `large-text` the text is as large as it gets.
 //! With `faces` people and groups have pictures, all but Annika, and with `no-faces` none are shown in
 //! the chats.
 //! With `previews` the links the user writes get one.
@@ -27,7 +33,6 @@
 //! With `long` the first chat of the first space has 400 messages.
 //! With `tui` the window has the boxed layout.
 //! With `blocked` two people and a group are.
-//! With `demoted` F7 takes away that the user is an admin of the open group.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
@@ -52,6 +57,7 @@ use snowdrop_core::services::send::OutgoingDraft;
 use snowdrop_core::storage::{LockedBy, Methods, Secret, StorageState, StorageStatus, Unusable};
 use snowdrop_core::stores::conversations::compute_unread;
 use snowdrop_core::stores::custom_emoji::CustomEmoji;
+use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
@@ -64,7 +70,10 @@ use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
 use snowdrop_theme::engine::Shell;
-use snowdrop_ui::{GateOptions, GateWindow, Options, Sound, Wanted, Window, runtime};
+use snowdrop_ui::{
+    GateOptions, GateWindow, Options, Recorder, RecordsFrom, Sound, Wanted, Window, runtime,
+};
+use snowdrop_view::compose::{Hears, Microphone, NotRecorded, Tape};
 use snowdrop_view::gate::Gate;
 use snowdrop_view::setup::is_chosen;
 
@@ -140,6 +149,26 @@ impl Desktop for Silent {
     fn close(&self, _: &str) {}
 }
 
+/// A microphone that records nothing.
+#[derive(Clone, Copy)]
+enum Deaf {
+    Refuses,
+    /// The system asks the user, who does not say.
+    NeverAnswers,
+}
+
+impl Microphone for Deaf {
+    fn record(
+        &self,
+        _: Box<dyn Fn(Hears)>,
+    ) -> LocalBoxFuture<'static, Result<Box<dyn Tape>, NotRecorded>> {
+        match self {
+            Self::Refuses => Box::pin(std::future::ready(Err(NotRecorded::Refused))),
+            Self::NeverAnswers => Box::pin(std::future::pending()),
+        }
+    }
+}
+
 /// Files the journey made.
 fn made_files() -> Vec<gio::File> {
     let folder = glib::user_runtime_dir();
@@ -196,27 +225,6 @@ fn drag(window: &gtk::Widget) {
             }
             _ => return glib::Propagation::Proceed,
         }
-        glib::Propagation::Stop
-    });
-    window.add_controller(keys);
-}
-
-/// With F7 someone else takes the user's role in the open group away.
-fn demote(window: &gtk::Widget, app: &Rc<Snowdrop>) {
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let app = Rc::clone(app);
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if key != gdk::Key::F7 {
-            return glib::Propagation::Proceed;
-        }
-        let open = app.stores.ui.get().selected().cloned();
-        app.stores.conversations.update(|chats| {
-            let group = open.and_then(|open| chats.get(&open).cloned());
-            let mut group = (*group.expect("a chat is open")).clone();
-            group.admin_ids.clear();
-            chats.upsert(group);
-        });
         glib::Propagation::Stop
     });
     window.add_controller(keys);
@@ -646,7 +654,39 @@ async fn switch_plugins_on(app: &Snowdrop) {
     }
 }
 
+/// As the user would on the pages of the settings.
+fn choose_settings(settings: &mut Settings) {
+    let (looks, behaves) = (&mut settings.appearance, &mut settings.behaviour);
+    if is_asked_for("tui") {
+        looks.shell = Shell::Tui;
+    }
+    if is_asked_for("large-text") {
+        looks.font_size = 24;
+    }
+    looks.clock24h = !is_asked_for("twelve-hours");
+    looks.show_avatars = !is_asked_for("no-faces");
+    behaves.markdown = !is_asked_for("no-markdown");
+    behaves.focus_composer_on_open = is_asked_for("writes-at-once");
+    behaves.enter_to_send = !is_asked_for("shift-sends");
+    if is_asked_for("keys") {
+        for (command, keys) in KEYS {
+            settings.set_keybind(command, Some(keys));
+        }
+    }
+    if is_asked_for("vim") {
+        const VIM: &str = "vim-mode";
+        settings.set_plugin_enabled(VIM, true);
+        if is_asked_for("vim-text") {
+            settings.set_plugin_setting(VIM, "navigation", false.into());
+        }
+        if is_asked_for("vim-semicolon") {
+            settings.set_plugin_setting(VIM, "leader", ";".into());
+        }
+    }
+}
+
 async fn prepare(app: &Snowdrop) {
+    app.stores.settings.update(choose_settings);
     if is_asked_for("emoji") {
         receive_emoji(app).await;
     }
@@ -668,13 +708,6 @@ async fn prepare(app: &Snowdrop) {
     if is_asked_for("poll") {
         ask(app).await;
     }
-    if is_asked_for("keys") {
-        app.stores.settings.update(|settings| {
-            for (command, keys) in KEYS {
-                settings.set_keybind(command, Some(keys));
-            }
-        });
-    }
     if is_asked_for("plugins") {
         switch_plugins_on(app).await;
     }
@@ -689,20 +722,6 @@ async fn prepare(app: &Snowdrop) {
             };
             assert!(app.requests.block(&chat.expect("a chat of the demo")).await);
         }
-    }
-    if is_asked_for("vim") {
-        let settings = &app.stores.settings;
-        settings.update(|settings| settings.set_plugin_enabled("vim-mode", true));
-    }
-    if is_asked_for("tui") {
-        app.stores
-            .settings
-            .update(|s| s.appearance.shell = Shell::Tui);
-    }
-    if is_asked_for("no-faces") {
-        app.stores
-            .settings
-            .update(|s| s.appearance.show_avatars = false);
     }
     if is_asked_for("removed") {
         let refused = Error::new(ErrorKind::AccountRefused, "");
@@ -935,6 +954,7 @@ impl Shown {
             }),
             signal_cli: (is_asked_for("signal-cli") || is_account())
                 .then(|| Rc::new(care(&self.phone)) as _),
+            is_safe: is_asked_for("safe"),
             link_previews: is_asked_for("previews").then(|| Rc::new(MadeUp) as _),
             ..parts
         });
@@ -966,6 +986,13 @@ impl Shown {
             downloads: glib::user_runtime_dir().join("downloads"),
             // Nor be heard.
             sound: Sound::Nowhere,
+            microphone: if is_asked_for("no-microphone") {
+                Rc::new(Deaf::Refuses)
+            } else if is_asked_for("silent-microphone") {
+                Rc::new(Deaf::NeverAnswers)
+            } else {
+                Rc::new(Recorder(RecordsFrom::Tone))
+            },
             order: TitleOrder::new("en-GB").expect("a locale"),
             start_over: Box::new({
                 let (this, application) = (Rc::downgrade(self), application.clone());
@@ -976,7 +1003,7 @@ impl Shown {
                 }
             }),
             has_tray: false,
-            safe_mode: false,
+            safe_mode: is_asked_for("safe"),
         };
         let opened = Window::new(application, &app, options).expect("each command is there once");
         opened.root.present();
@@ -986,9 +1013,6 @@ impl Shown {
         }
         if is_asked_for("dragged-files") {
             drag(opened.root.upcast_ref());
-        }
-        if is_asked_for("demoted") {
-            demote(opened.root.upcast_ref(), &app);
         }
         hold_phone(opened.root.upcast_ref(), &self.phone);
         let root = opened.root.downgrade();
@@ -1033,7 +1057,7 @@ impl Shown {
             settings: Store::default(),
             open_link: Box::new(|link| println!("Opened {link}")),
             downloads: glib::user_runtime_dir().join("downloads"),
-            safe_mode: false,
+            safe_mode: is_asked_for("safe"),
         };
         let window = GateWindow::new(application, &gate, options);
         window.root.present();
@@ -1139,11 +1163,20 @@ fn main() -> glib::ExitCode {
     });
     application.connect_activate(move |application| {
         let (phone, desktop) = (shown.phone.clone(), shown.desktop.clone());
+        let on_screen = Rc::downgrade(&shown);
         snowdrop_inspector::on_request(move |what| {
             let (demo, desktop) = (phone.demo(), desktop.clone());
+            let app = on_screen
+                .upgrade()
+                .and_then(|shown| Some(Rc::clone(&shown.now.borrow().as_ref()?.0)));
             Box::pin(async move {
                 if what["what"] == "notified" {
                     return Ok(desktop.0.borrow().clone().into());
+                }
+                if let Some(says) = what["notice"].as_str() {
+                    app.ok_or("there is no app yet")?
+                        .tell(ToastKind::Info, says.to_owned());
+                    return Ok(serde_json::Value::Null);
                 }
                 let demo = demo.ok_or("there is no demo yet")?;
                 let what = serde_json::from_value(what).map_err(|e| e.to_string())?;

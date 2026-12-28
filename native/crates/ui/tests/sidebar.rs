@@ -252,3 +252,32 @@ fn ctrl_and_the_wheel_zoom_and_the_level_shows_for_a_moment() {
     let now = app.find(ROW).unwrap();
     assert!((now[0].y - rows[0].y).abs() < 0.1);
 }
+
+#[test]
+fn the_arrows_go_on_from_a_click_and_from_the_ends() {
+    const WALKED: &str = ".sd-sidebar .data-roving-item";
+    let display = Display::start(1200, 1000).unwrap();
+    let mut app = demo(&display);
+    let is_on = |app: &mut App<'_>, at: usize| {
+        app.wait_until(WALKED, |all| {
+            all.iter().position(|one| one.focused) == Some(at)
+        });
+    };
+    let press = |key: Key| display.key(key, Modifiers::NONE).unwrap();
+    open(&mut app, "Priya Castellan");
+    // Opening a chat goes to its messages: back to the row.
+    let row = common::row(&mut app, "Priya Castellan");
+    app.click_on(&row, snowdrop_journey::Button::Left).unwrap();
+    let all = app.wait_until(WALKED, |all| all.iter().any(|one| one.focused));
+    let at = all.iter().position(|one| one.focused).unwrap();
+    press(Key::UP);
+    is_on(&mut app, at - 1);
+    press(Key::HOME);
+    is_on(&mut app, 0);
+    press(Key::DOWN);
+    is_on(&mut app, 1);
+    press(Key::END);
+    is_on(&mut app, all.len() - 1);
+    press(Key::UP);
+    is_on(&mut app, all.len() - 2);
+}

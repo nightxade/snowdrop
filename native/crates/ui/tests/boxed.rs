@@ -172,3 +172,34 @@ fn over_a_narrow_window_the_panels_are_boxes_too() {
     assert!(title[0].y >= whole.y && sheet.y >= whole.y + INSET);
     assert!(bottom(&whole) - bottom(sheet) >= INSET);
 }
+
+#[test]
+fn vims_mode_is_on_the_line_below() {
+    const MODE: &str = ".sd-status-line .sd-vim-mode";
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui", "vim"]);
+    open(&mut app, "Priya Castellan");
+    app.click(common::COMPOSER).unwrap();
+    app.wait_until(MODE, |mode| texts(mode) == ["INSERT"]);
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(MODE, |mode| texts(mode) == ["NORMAL"]);
+    picture(&mut app, "tui-vim.png");
+}
+
+/// The messages have room around them here, so the newest is never quite at the end.
+#[test]
+fn a_chat_that_is_opened_is_read() {
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui"]);
+    app.happens(&serde_json::json!({
+        "what": "message", "chat": "dm-priya", "text": "news", "count": 2,
+    }));
+    let is_unread = |app: &mut App<'_>, unread: bool| {
+        app.wait_until(".sd-conversation-row.data-unread .title", |all| {
+            texts(all).contains(&"Priya Castellan") == unread
+        });
+    };
+    is_unread(&mut app, true);
+    open(&mut app, "Priya Castellan");
+    is_unread(&mut app, false);
+}

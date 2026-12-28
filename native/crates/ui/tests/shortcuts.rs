@@ -36,8 +36,15 @@ fn vims_keys_are_in_it_and_work_from_the_start() {
     picture(&mut app, "shortcuts-vim.png");
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
-    assert!(!app.find(".").unwrap().iter().any(|node| node.focused));
-    // Tab begins at the beginning, which is the way out of the demo.
+    // What was closed leaves the keyboard among the chats.
+    common::keeps_focus(&mut app, ".sd-sidebar .chat-row");
+}
+
+#[test]
+fn tab_begins_at_the_beginning() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = common::demo(&display);
+    // Which is the way out of the demo.
     display.key(Key::TAB, Modifiers::NONE).unwrap();
     app.wait_until(".sd-demo-banner .button", nth(0, |button| button.focused));
 }

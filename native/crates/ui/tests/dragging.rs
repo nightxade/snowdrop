@@ -204,3 +204,35 @@ fn a_list_scrolls_while_something_is_held_at_its_end() {
     app.wait_until(ROW, nth(0, |one| one.y >= list.y));
     display.release(Button::Left).unwrap();
 }
+
+#[test]
+fn what_is_dropped_where_it_is_already_stays_as_it_was() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    // A group of Home, on Home.
+    let before = app.find(TITLE).unwrap();
+    let home = middle(&app.find(".rail-item.accent .tile").unwrap()[0]);
+    let group = middle(&row(&mut app, "Book Nook"));
+    drag(&display, group, home);
+    app.wait_for(DRAGGED);
+    display.release(Button::Left).unwrap();
+    app.wait_until(DRAGGED, <[Node]>::is_empty);
+    common::a_while();
+    assert_eq!(app.find(".toast").unwrap(), []);
+    assert_eq!(texts(&app.find(TITLE).unwrap()), texts(&before));
+    // One in the second category of a space, on that space.
+    let climbing = app.find(SPACES).unwrap().swap_remove(1);
+    app.click_on(&climbing, Button::Left).unwrap();
+    app.wait_for(".space-name");
+    let before = app.wait_until(TITLE, |all| all.len() == 3);
+    let trips = middle(&before[2]);
+    drag(&display, trips, middle(&climbing));
+    app.wait_for(DRAGGED);
+    display.release(Button::Left).unwrap();
+    app.wait_until(DRAGGED, <[Node]>::is_empty);
+    common::a_while();
+    assert_eq!(app.find(".toast").unwrap(), []);
+    let place =
+        |all: &[Node]| -> Vec<_> { all.iter().map(|one| (one.text.clone(), one.y)).collect() };
+    assert_eq!(place(&app.find(TITLE).unwrap()), place(&before));
+}

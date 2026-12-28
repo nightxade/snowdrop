@@ -9,13 +9,13 @@ use snowdrop_core::records::Json;
 use snowdrop_plugins::{Kind, Own, Plugin, Setting, Value};
 use snowdrop_view::settings::plugins::{has_settings, is_customised, reset};
 
-use super::keep_focus;
 use super::rows::{Row, Way};
 use super::slider::Slider;
 use crate::context::Context;
 use crate::controls::{Line, Segments, Switch, Variant, button};
 use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::icon::{Icon, Shape};
+use crate::keep_focus;
 use crate::modal::{Dialog, Frame, Size};
 use crate::parts::name;
 use crate::select::Select;

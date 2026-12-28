@@ -16,7 +16,7 @@ use super::files::Settled;
 use crate::controls::{Tick, Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::name;
+use crate::parts::{flowing, name};
 use crate::plan::{Plan, Planned};
 use crate::style::Mark;
 
@@ -70,12 +70,10 @@ fn column(class: &str) -> gtk::Box {
 
 /// What a sender wrote, whole.
 fn words(class: &str) -> gtk::Label {
-    gtk::Label::builder()
+    flowing()
         .css_classes([class])
         .xalign(0.0)
         .hexpand(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .build()
 }
 

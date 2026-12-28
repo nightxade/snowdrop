@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::controls::{Alert, Switch, Variant, button, heading, set_busy};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
-use crate::parts::{name, row};
+use crate::parts::{flowing, name, row};
 use crate::qr;
 use crate::wrap::wrapping;
 
@@ -94,11 +94,9 @@ impl GroupLinkDialog {
         let switch = Switch::new("Group link", false);
         shows.append(&switch.root);
         let card = column("group-link");
-        let text = gtk::Label::builder()
+        let text = flowing()
             .css_classes(["link-text"])
             .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::Char)
             .max_width_chars(1)
             .hexpand(true)
             .build();

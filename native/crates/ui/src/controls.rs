@@ -10,7 +10,7 @@ use snowdrop_core::stores::spaces::Hue;
 use snowdrop_view::dialog::LONGEST_NAME;
 
 use crate::icon::{Icon, Shape};
-use crate::parts::{hue_class, icon_button, name};
+use crate::parts::{hue_class, icon_button, let_text_flow, name};
 use crate::style::Mark;
 use crate::wrap::wrapping;
 
@@ -413,9 +413,9 @@ impl Area {
     pub fn new(label: &str) -> Self {
         let text = gtk::TextView::builder()
             .css_classes(["area-text"])
-            .wrap_mode(gtk::WrapMode::WordChar)
             .accepts_tab(false)
             .build();
+        let_text_flow(&text);
         name(&text, label);
         let root = gtk::ScrolledWindow::builder()
             .css_classes(["area"])

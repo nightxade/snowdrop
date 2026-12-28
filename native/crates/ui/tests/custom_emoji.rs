@@ -225,3 +225,32 @@ fn ones_own_emoji_are_offered_with_their_pictures() {
     app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(FIELD, |field| texts(field) == [":wave:"]);
 }
+
+#[test]
+fn a_removed_emoji_stays_in_the_messages_it_was_sent_in() {
+    let display = Display::start(1024, 768).unwrap();
+    let mut app = demo_with(&display, &["emoji"]);
+    open(&mut app, "Lucía Fenwick");
+    let before = app.wait_until(EMOJI, |all| all.len() == 5).len();
+    app.click(FIELD).unwrap();
+    app.display.type_text(":wave: hello").unwrap();
+    app.display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(EMOJI, |all| all.len() == before + 1);
+    own_emoji(&mut app);
+    app.click(".sd-own-emoji-manage").unwrap();
+    let remove = ".own-emoji-remove";
+    let shown = app.wait_until(remove, |all| all.len() == 2 && all[1].width > 1.0);
+    for (left, one) in [(1, 0), (0, 0)] {
+        let all = app.find(remove).unwrap();
+        app.click_on(&all[one], Button::Left).unwrap();
+        let answers = app.wait_until(".own-emoji-question .button", |answers| {
+            answers.len() == 2 && answers[0].focused
+        });
+        app.click_on(&answers[1], Button::Left).unwrap();
+        app.wait_until(remove, |all| all.len() == left);
+    }
+    assert_eq!(shown.len(), 2);
+    app.display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(".emoji-picker", <[_]>::is_empty);
+    assert_eq!(app.find(EMOJI).unwrap().len(), before + 1);
+}

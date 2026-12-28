@@ -14,7 +14,7 @@ use crate::emoji;
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::parts::name;
-use crate::popover::At;
+use crate::popover::{self, At};
 use crate::style::Mark;
 use crate::wrap::wrapping;
 
@@ -135,7 +135,9 @@ impl Picker {
 
 impl Drop for Picker {
     fn drop(&mut self) {
-        self.close();
+        if let Some(open) = self.open.take() {
+            popover::close_soon(&open);
+        }
     }
 }
 

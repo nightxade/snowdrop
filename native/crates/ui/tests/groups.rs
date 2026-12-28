@@ -5,7 +5,8 @@
 
 mod common;
 
-use common::{demo, demo_with, first_space, nth, open, picture, tab_to, texts};
+use common::{demo, first_space, nth, open, picture, tab_to, texts};
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TITLE: &str = ".modal-header .title";
@@ -275,13 +276,19 @@ fn a_request_is_answered_and_the_keyboard_goes_to_the_next() {
 
 #[test]
 fn a_dialog_goes_when_its_user_is_no_longer_an_admin() {
-    let display = Display::start(1200, 800).unwrap();
-    let mut app = in_engineering(demo_with(&display, &["demoted"]));
-    about(&mut app, "Permissions");
-    titled(&mut app, "Permissions");
-    key(&app, Key::F7);
-    closed(&mut app);
-    app.wait_until(".toast .title", |said| {
-        texts(said) == ["You can no longer change this group."]
-    });
+    for dialog in ["Permissions", "Edit group"] {
+        let display = Display::start(1200, 800).unwrap();
+        let mut app = engineering(&display);
+        app.happens(&json!({"what": "admins_edit", "chat": "orchard-eng"}));
+        about(&mut app, dialog);
+        titled(&mut app, dialog);
+        let no_admin =
+            json!({"what": "admin", "chat": "orchard-eng", "who": "me", "is_admin": false});
+        app.happens(&no_admin);
+        closed(&mut app);
+        app.wait_until(".toast .title", |said| {
+            texts(said) == ["You can no longer change this group."]
+        });
+        common::focus_is_somewhere(&mut app);
+    }
 }

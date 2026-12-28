@@ -12,6 +12,7 @@ const COMPOSER: &str = ".sd-composer .composer-text";
 const RECORDER: &str = ".recorder";
 const TIMER: &str = ".recorder-timer";
 const SEND: &str = ".recorder .primary";
+const TROUBLE: &str = ".composer-error";
 const NOTES: &str = ".message-row .voice-player";
 
 fn begins(app: &mut App<'_>) {
@@ -104,4 +105,50 @@ fn whoever_goes_to_another_app_finds_the_recording_there() {
     app.click(SEND).unwrap();
     app.wait_until(NOTES, |notes| notes.len() == 1);
     app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+}
+
+#[test]
+fn an_unanswered_microphone_is_waited_for_and_given_up() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["silent-microphone"]);
+    open(&mut app, "Rafferty Obi");
+    begins(&mut app);
+    common::a_while();
+    let send = app.wait_for(SEND);
+    assert!(!send.enabled, "{send:?}");
+    picture(&mut app, "microphone-asked.png");
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(RECORDER, <[Node]>::is_empty);
+    assert!(app.find(TROUBLE).unwrap().is_empty());
+    // It can be tried again, and written instead.
+    begins(&mut app);
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+    display.type_text("hello").unwrap();
+    app.wait_until(COMPOSER, |field| texts(field) == ["hello"]);
+}
+
+#[test]
+fn a_refused_microphone_is_told_of() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["no-microphone"]);
+    open(&mut app, "Rafferty Obi");
+    let is_told = |app: &mut App<'_>| {
+        app.wait_until(TROUBLE, |all| {
+            texts(all)
+                .iter()
+                .any(|text| text.contains("use the microphone"))
+        });
+        app.wait_until(RECORDER, <[Node]>::is_empty);
+    };
+    display
+        .key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT)
+        .unwrap();
+    is_told(&mut app);
+    picture(&mut app, "microphone-refused.png");
+    app.click(".composer-more").unwrap();
+    let entry = item(&mut app, "Voice message");
+    app.click_on(&entry, Button::Left).unwrap();
+    is_told(&mut app);
+    assert!(app.find(NOTES).unwrap().is_empty());
 }

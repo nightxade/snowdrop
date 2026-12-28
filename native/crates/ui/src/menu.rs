@@ -169,11 +169,28 @@ fn open(context: &Context, from: &gtk::Widget, at: At, by_key: bool, menu: Menu)
     if !is_open {
         return;
     }
+    close_with(&level.popover, from);
     if by_key {
         level.step(Step::First);
     } else {
         level.list.grab_focus();
     }
+}
+
+/// What the menu is about may go while it is open.
+fn close_with(popover: &gtk::Popover, from: &gtk::Widget) {
+    let of = popover.downgrade();
+    let gone = from.connect_unmap(move |_| {
+        if let Some(popover) = of.upgrade() {
+            popover::close_soon(&popover);
+        }
+    });
+    let (from, gone) = (from.downgrade(), Cell::new(Some(gone)));
+    popover.connect_closed(move |_| {
+        if let Some((from, gone)) = from.upgrade().zip(gone.take()) {
+            from.disconnect(gone);
+        }
+    });
 }
 
 enum Step {
@@ -312,6 +329,15 @@ impl Level {
                 popover.unparent();
             }
         });
+    }
+
+    /// The entry that the pointer went to.
+    fn under_pointer(&self) -> Option<gtk::Button> {
+        let mut buttons = self.lines.iter().map(|line| &line.button);
+        let is_there = |button: &&gtk::Button| {
+            button.is_sensitive() && button.state_flags().contains(gtk::StateFlags::PRELIGHT)
+        };
+        buttons.find(is_there).cloned()
     }
 
     fn step(&self, step: Step) {
@@ -504,6 +530,20 @@ fn listen(list: &gtk::Box, level: &Weak<Level>) {
         taken.into()
     });
     list.add_controller(keys);
+
+    // A right button that was held down since the menu opened picks where it is let go.
+    let held = gtk::EventControllerLegacy::new();
+    let this = Weak::clone(level);
+    held.connect_event(move |_, event| {
+        let is_let_go = event.event_type() == gdk::EventType::ButtonRelease
+            && event
+                .downcast_ref::<gdk::ButtonEvent>()
+                .is_some_and(|event| event.button() == gdk::BUTTON_SECONDARY);
+        let picked = this.upgrade().filter(|_| is_let_go);
+        let picked = picked.and_then(|this| this.under_pointer());
+        picked.inspect(ButtonExt::emit_clicked).is_some().into()
+    });
+    list.add_controller(held);
 }
 
 fn text(label: &str) -> gtk::Label {

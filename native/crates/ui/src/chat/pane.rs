@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{ToastKind, Ui};
 use snowdrop_core::{Subscription, Timer};
 use snowdrop_domain::{ConversationId, MessageId};
@@ -149,6 +150,15 @@ impl Pane {
                 this.list.set_space_after(BELOW_LAST * scale);
             }
         });
+        let of = inner.list.downgrade();
+        let clock = app.stores.settings.watch(
+            |settings: &Settings| settings.appearance.clock24h,
+            move |is_24h| {
+                if let Some(list) = of.upgrade() {
+                    list.mark("clock12", !is_24h);
+                }
+            },
+        );
         let this = Rc::downgrade(&inner);
         let chat = id.clone();
         let written = move |ui: &Ui| {
@@ -171,7 +181,7 @@ impl Pane {
             inner,
             _announcer: announcer,
             _guard: EditGuard::new(app, id),
-            _watching: vec![changed, scaled, pills, writing],
+            _watching: vec![changed, scaled, clock, pills, writing],
         }
     }
 

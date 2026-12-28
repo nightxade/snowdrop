@@ -215,3 +215,34 @@ pub fn wide(app: &mut App<'_>) {
 pub fn focus_is_somewhere(app: &mut App<'_>) {
     app.wait_until(".", |all| all.iter().any(|node| node.focused));
 }
+
+pub fn focused(nodes: &[Node]) -> bool {
+    nodes.iter().any(|node| node.focused)
+}
+
+#[track_caller]
+pub fn has_focus(app: &mut App<'_>, selector: &str) {
+    app.wait_until(selector, focused);
+}
+
+/// It has the focus, and nothing takes it away again.
+#[track_caller]
+pub fn keeps_focus(app: &mut App<'_>, selector: &str) {
+    has_focus(app, selector);
+    a_while();
+    assert!(focused(&app.find(selector).unwrap()), "{selector} lost it");
+}
+
+/// For what must not happen.
+pub fn a_while() {
+    std::thread::sleep(std::time::Duration::from_millis(600));
+}
+
+/// Clicks what says `label` in one of these.
+#[track_caller]
+pub fn press(app: &mut App<'_>, selector: &str, label: &str) {
+    let says = |node: &Node| node.text.as_deref() == Some(label);
+    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(says));
+    let it = all.into_iter().find(says).unwrap();
+    app.click_on(&it, Button::Left).unwrap();
+}

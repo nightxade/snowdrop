@@ -190,6 +190,11 @@
   padding-right: var(--snowdrop-space-3);
 }
 
+/* "12:58 PM" takes more. */
+[data-clock12] .gutter {
+  min-width: calc(64px * max(1, var(--snowdrop-font-scale)) - var(--snowdrop-space-3));
+}
+
 .message-header {
   line-height: calc(var(--snowdrop-font-size-message) * var(--snowdrop-line-height-message));
 }
@@ -2585,4 +2590,8 @@ button.link-card:hover {
 [data-below-760] .gutter {
   min-width: calc(48px * max(1, var(--snowdrop-font-scale)) - var(--snowdrop-space-2));
   padding-right: var(--snowdrop-space-2);
+}
+
+[data-below-760] [data-clock12] .gutter {
+  min-width: calc(64px * max(1, var(--snowdrop-font-scale)) - var(--snowdrop-space-2));
 }

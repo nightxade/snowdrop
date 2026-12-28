@@ -17,6 +17,7 @@ use super::block::Block;
 use super::suggestions::{Suggestions, relate};
 use crate::context::Context;
 use crate::keys;
+use crate::parts::let_text_flow;
 use crate::picking::may_have_files;
 
 /// A key that is not about the text.
@@ -103,10 +104,10 @@ impl Field {
     ) -> Self {
         let view = gtk::TextView::builder()
             .css_classes(["composer-text"])
-            .wrap_mode(gtk::WrapMode::WordChar)
             .accepts_tab(false)
             .hexpand(true)
             .build();
+        let_text_flow(&view);
         let scroller = gtk::ScrolledWindow::builder()
             .css_classes(["composer-scroller"])
             .child(&view)

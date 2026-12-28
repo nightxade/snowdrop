@@ -5,6 +5,7 @@
 mod common;
 
 use common::{OPEN_ROW, demo_with, open, picture, row, texts};
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXT: &str = ".composer-text";
@@ -179,4 +180,324 @@ fn another_space_is_opened_on_its_messages() {
     display.type_text("gt").unwrap();
     is_open(&mut app, "Orchard · Release Train");
     on_messages(&mut app);
+}
+
+/// The keyboard is on the messages, and stays there.
+#[track_caller]
+fn stays_on_messages(app: &mut App<'_>) {
+    common::keeps_focus(app, CURRENT);
+}
+
+fn send(app: &mut App<'_>, text: &str) {
+    app.click(TEXT).unwrap();
+    writes(app);
+    app.display.type_text(text).unwrap();
+    press(app, Key::ENTER);
+    app.wait_until(WORDS, |all| texts(all).last() == Some(&text));
+    app.wait_until(".message-row.data-pending", <[Node]>::is_empty);
+}
+
+#[test]
+fn however_a_chat_is_opened_its_messages_have_the_keyboard() {
+    let display = Display::start(1200, 800).unwrap();
+    // Vim's keys come before the setting to write at once.
+    let mut app = demo_with(&display, &["vim", "writes-at-once"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    open(&mut app, "Rafferty Obi");
+    stays_on_messages(&mut app);
+    app.happens(&json!({"what": "message", "chat": "dm-lucia", "text": "are you there"}));
+    app.wait_until(".sd-conversation-row.data-unread .title", |all| {
+        texts(all).contains(&"Lucía Fenwick")
+    });
+    display.type_text("]u").unwrap();
+    app.wait_until(OPEN_ROW, |rows| {
+        rows.len() == 1 && texts(rows) != ["Rafferty Obi"]
+    });
+    stays_on_messages(&mut app);
+    display.key('k', Modifiers::CTRL).unwrap();
+    app.wait_until(".palette-input", |field| {
+        field.iter().any(|one| one.focused)
+    });
+    display.type_text("priy").unwrap();
+    app.wait_until(".palette-item.data-selected .title", |all| {
+        texts(all) == ["Priya Castellan"]
+    });
+    press(&app, Key::ENTER);
+    is_open(&mut app, "Priya Castellan");
+    stays_on_messages(&mut app);
+}
+
+#[test]
+fn escape_leads_back_to_the_messages() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    // With no chat open the keyboard is let go.
+    press(&app, Key::TAB);
+    app.wait_until(".", |all| all.iter().any(|node| node.focused));
+    press(&app, Key::ESCAPE);
+    app.wait_until(".", |all| !all.iter().any(|node| node.focused));
+
+    open(&mut app, "Priya Castellan");
+    stays_on_messages(&mut app);
+    for place in [
+        ".sd-sidebar .chat-row",
+        ".rail-item .tile",
+        ".sd-chat-header .icon-button",
+    ] {
+        common::tab_to(&mut app, place, |all| all.iter().any(|node| node.focused));
+        press(&app, Key::ESCAPE);
+        on_messages(&mut app);
+    }
+    for typed in ["abc", ""] {
+        display.type_text("/").unwrap();
+        app.wait_until(".chat-search .input", |field| {
+            field.iter().any(|one| one.focused)
+        });
+        display.type_text(typed).unwrap();
+        press(&app, Key::ESCAPE);
+        app.wait_until(".chat-search", <[Node]>::is_empty);
+        on_messages(&mut app);
+    }
+    // And with its own button.
+    display.type_text("/").unwrap();
+    app.wait_for(".chat-search .input");
+    let close = app.find(".chat-search-head .icon-button").unwrap().pop();
+    app.click_on(&close.unwrap(), Button::Left).unwrap();
+    app.wait_until(".chat-search", <[Node]>::is_empty);
+    stays_on_messages(&mut app);
+}
+
+#[test]
+fn the_block_is_hollow_while_the_keyboard_is_elsewhere() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    display.type_text("hello").unwrap();
+    press(&app, Key::ESCAPE);
+    is_in(&mut app, "NORMAL");
+    let is_solid = |node: &Node| node.classes.iter().any(|class| class == "data-focused");
+    app.wait_until(BLOCK, |blocks| blocks.iter().any(is_solid));
+    let words = app.find(WORDS).unwrap().pop().unwrap();
+    app.click_on(&words, Button::Left).unwrap();
+    on_messages(&mut app);
+    app.wait_until(BLOCK, |blocks| blocks.len() == 1 && !is_solid(&blocks[0]));
+    picture(&mut app, "vim-hollow.png");
+    // In another place than before, where it would be a double click for one who is this fast.
+    let field = app.wait_for(TEXT);
+    let end = Node {
+        x: field.x + field.width - 20.0,
+        width: 10.0,
+        ..field
+    };
+    app.click_on(&end, Button::Left).unwrap();
+    writes(&mut app);
+    app.wait_until(BLOCK, |blocks| blocks.iter().any(is_solid));
+    display.type_text("i").unwrap();
+    is_in(&mut app, "INSERT");
+    app.wait_until(BLOCK, <[Node]>::is_empty);
+}
+
+#[test]
+fn an_edit_ends_on_the_messages() {
+    const EDITOR: &str = ".message-editor .composer-text";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    let edits = |app: &mut App<'_>, says: &str| {
+        app.wait_until(EDITOR, |field| texts(field) == [says] && field[0].focused);
+    };
+    let ends = |app: &mut App<'_>| {
+        app.wait_until(EDITOR, <[Node]>::is_empty);
+        stays_on_messages(app);
+    };
+    open(&mut app, "Priya Castellan");
+    send(&mut app, "to be edited");
+    press(&app, Key::ESCAPE);
+    is_in(&mut app, "NORMAL");
+    // From Normal mode, which it stays in.
+    let both = Modifiers::CTRL | Modifiers::SHIFT;
+    display.key(Key::UP, both).unwrap();
+    edits(&mut app, "to be edited");
+    display.key(Key::DOWN, both).unwrap();
+    ends(&mut app);
+    is_in(&mut app, "NORMAL");
+    display.type_text("e").unwrap();
+    edits(&mut app, "to be edited");
+    display.type_text(" x").unwrap();
+    press(&app, Key::ENTER);
+    ends(&mut app);
+    app.wait_until(WORDS, |all| {
+        texts(all)
+            .last()
+            .is_some_and(|text| text.starts_with("to be edited x"))
+    });
+    display.type_text("e").unwrap();
+    edits(&mut app, "to be edited x");
+    press(&app, Key::ESCAPE);
+    ends(&mut app);
+    // Emptied, it is given up too.
+    display.type_text("e").unwrap();
+    edits(&mut app, "to be edited x");
+    display.key('a', Modifiers::CTRL).unwrap();
+    press(&app, Key::BACKSPACE);
+    edits(&mut app, "");
+    press(&app, Key::ESCAPE);
+    ends(&mut app);
+}
+
+#[test]
+fn dd_deletes_a_message_and_stays_among_them() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    on_messages(&mut app);
+    let before = app.find(WORDS).unwrap().pop().unwrap().text;
+    display.type_text("dd").unwrap();
+    app.wait_for(".modal-footer .button.danger");
+    press(&app, Key::ENTER);
+    app.wait_until(".modal", <[Node]>::is_empty);
+    app.wait_until(WORDS, |all| all.last().unwrap().text != before);
+    stays_on_messages(&mut app);
+}
+
+#[test]
+fn escape_throws_a_recording_away() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    display
+        .key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT)
+        .unwrap();
+    app.wait_until(".recorder", |bar| bar.len() == 1 && bar[0].focused);
+    press(&app, Key::ESCAPE);
+    app.wait_until(".recorder", <[Node]>::is_empty);
+    writes(&mut app);
+}
+
+#[test]
+fn without_its_keys_for_moving_a_letter_goes_on_with_the_draft() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim", "vim-text"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    display.type_text("abc").unwrap();
+    press(&app, Key::ESCAPE);
+    is_in(&mut app, "NORMAL");
+    let words = app.find(WORDS).unwrap().pop().unwrap();
+    app.click_on(&words, Button::Left).unwrap();
+    on_messages(&mut app);
+    display.type_text("z").unwrap();
+    says(&mut app, "abcz");
+    is_in(&mut app, "INSERT");
+}
+
+/// Whatever sends a message otherwise.
+#[test]
+fn enter_sends_from_normal_mode_and_with_shift_makes_a_line() {
+    for arguments in [&["vim"][..], &["vim", "shift-sends"]] {
+        let display = Display::start(1200, 800).unwrap();
+        let mut app = demo_with(&display, arguments);
+        open(&mut app, "Priya Castellan");
+        app.click(TEXT).unwrap();
+        writes(&mut app);
+        display.type_text("hello").unwrap();
+        press(&app, Key::ESCAPE);
+        is_in(&mut app, "NORMAL");
+        let count = app.find(WORDS).unwrap().len();
+        display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
+        says(&mut app, "hell\no");
+        is_in(&mut app, "NORMAL");
+        assert_eq!(app.find(WORDS).unwrap().len(), count);
+        press(&app, Key::ENTER);
+        says(&mut app, "");
+        app.wait_until(WORDS, |all| texts(all).last() == Some(&"hell\no"));
+    }
+}
+
+#[test]
+fn the_leader_key_can_be_another() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim", "vim-semicolon"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    display.type_text("hello world").unwrap();
+    press(&app, Key::ESCAPE);
+    is_in(&mut app, "NORMAL");
+    display.type_text(";s").unwrap();
+    app.wait_for(".settings");
+    press(&app, Key::ESCAPE);
+    app.wait_until(".settings", <[Node]>::is_empty);
+    says(&mut app, "hello world");
+}
+
+#[test]
+fn the_messages_are_scrolled_by_vims_keys() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    common::fill(&mut app, "dm-priya", 60);
+    let pane = app.wait_for(".sd-message-pane");
+    let middle = |node: &Node| node.y + node.height / 2.0;
+    display.type_text("G").unwrap();
+    let newest = on_messages(&mut app);
+    // Half a page takes the message with it, at the height it was at.
+    let half = |app: &mut App<'_>, key: char, was: &Node| {
+        let words = app.find(WORDS).unwrap();
+        display.key(key, Modifiers::CTRL).unwrap();
+        app.wait_until(WORDS, |now| texts(now) != texts(&words));
+        common::a_while();
+        let now = on_messages(app);
+        assert!((now.y - was.y).abs() < 40.0, "{was:?} {now:?}");
+        now
+    };
+    let up = half(&mut app, 'u', &newest);
+    let up = half(&mut app, 'u', &up);
+    let down = half(&mut app, 'd', &up);
+    // About a line, with the focus staying on its message.
+    let one = down;
+    display.key('y', Modifiers::CTRL).unwrap();
+    let step = |app: &mut App<'_>, is_there: &dyn Fn(f64) -> bool| {
+        app.wait_until(CURRENT, |rows| {
+            rows.iter()
+                .any(|row| row.focused && is_there(row.y - one.y))
+        });
+    };
+    step(&mut app, &|by| (20.0..60.0).contains(&by));
+    display.key('e', Modifiers::CTRL).unwrap();
+    step(&mut app, &|by| by.abs() < 3.0);
+    display.type_text("kkkzz").unwrap();
+    app.wait_until(CURRENT, |rows| {
+        let on = rows.iter().find(|row| row.focused);
+        on.is_some_and(|on| (middle(on) - middle(&pane)).abs() < 60.0)
+    });
+}
+
+#[test]
+fn started_safely_it_does_not_run_and_stays_switched_on() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim", "safe"]);
+    open(&mut app, "Priya Castellan");
+    app.click(TEXT).unwrap();
+    writes(&mut app);
+    press(&app, Key::ESCAPE);
+    common::a_while();
+    assert!(app.find(MODE).unwrap().is_empty());
+    display.key(',', Modifiers::CTRL).unwrap();
+    app.wait_for(".settings");
+    common::press(&mut app, ".settings-item", "Plugins");
+    app.wait_until(".settings .", |all| {
+        texts(all)
+            .iter()
+            .any(|text| text.contains("plugins don’t run"))
+    });
+    app.wait_until(".plugin-card.data-on", |cards| !cards.is_empty());
+    picture(&mut app, "vim-safe.png");
+    assert!(app.find(MODE).unwrap().is_empty());
 }

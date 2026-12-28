@@ -303,6 +303,12 @@ fn a_folder_keeps_the_focus_on_its_tiles() {
     key(&app, Key::ENTER);
     app.wait_until(".folder-open .rail-item.hue", |tiles| tiles.len() == 2);
     on_rail(&mut app, ".folder-head .tile");
+    // Its own menu closes it, and Enter opens it again.
+    choose(&mut app, &["Collapse folder"]);
+    app.wait_until(".folder-open", <[Node]>::is_empty);
+    app.wait_until(SPACES, |all| all[0].focused);
+    key(&app, Key::ENTER);
+    on_rail(&mut app, ".folder-head .tile");
     key(&app, Key::DOWN);
     on_rail(&mut app, ".folder-open .rail-item.hue .tile");
     choose(&mut app, &["Remove from folder"]);
@@ -356,4 +362,21 @@ fn the_row_with_the_focus_hands_it_to_the_composer_when_it_has_no_room() {
     narrow(&mut app);
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(app.find(DRAWER).unwrap().is_empty());
+}
+
+#[test]
+fn a_space_that_is_put_into_a_folder_keeps_the_focus() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    app.click(".rail-item.accent .tile").unwrap();
+    key(&app, Key::DOWN);
+    app.wait_until(SPACES, |all| all[0].focused);
+    choose(
+        &mut app,
+        &["Add to folder", "New folder with Climbing Club"],
+    );
+    // It is put after the one it joins.
+    app.wait_until(".folder-open .rail-item.hue .tile", |tiles| {
+        tiles.len() == 2 && tiles[1].focused
+    });
 }

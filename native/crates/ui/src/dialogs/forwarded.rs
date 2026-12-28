@@ -10,7 +10,7 @@ use snowdrop_view::forward::{Fetched, FileKey, FileKind, Forwarded, ForwardedFil
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{icon_button, line, name, set_label};
+use crate::parts::{flowing, icon_button, line, name, set_label};
 use crate::style::Mark;
 
 type OnFile = Rc<dyn Fn(&FileKey)>;
@@ -115,11 +115,9 @@ impl MessageView {
             Icon::new(Shape::Sticker, 16).upcast_ref(),
             sticker_says.upcast_ref(),
         ]);
-        let text = gtk::Label::builder()
+        let text = flowing()
             .css_classes(["forwarded-text"])
             .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .natural_wrap_mode(gtk::NaturalWrapMode::None)
             .max_width_chars(1)
             .hexpand(true)

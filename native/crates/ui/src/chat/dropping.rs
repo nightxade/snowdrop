@@ -6,6 +6,7 @@ use gtk::prelude::*;
 use super::{Composer, Handle};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
+use crate::parts::flowing;
 use crate::style::Mark;
 
 /// Lets files be dropped on `area` while something can be written in the chat, and says so over
@@ -16,10 +17,8 @@ pub fn take_files(area: &gtk::Overlay, context: &Context) {
         .label("Drop to add to your message")
         .wrap(true)
         .build();
-    let hint = gtk::Label::builder()
+    let hint = flowing()
         .css_classes(["drop-hint"])
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .justify(gtk::Justification::Center)
         .build();
     let icon = gtk::Box::builder()

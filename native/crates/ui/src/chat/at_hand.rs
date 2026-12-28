@@ -20,7 +20,7 @@ use super::files::Settled;
 use crate::emoji;
 use crate::keys::is_text_field;
 use crate::menu::{self, Menu};
-use crate::popover::At;
+use crate::popover::{self, At};
 use crate::style::Mark;
 
 /// How far the bar stands out above the message, and stays away from its end, in px at 100%.
@@ -51,7 +51,7 @@ struct Inner {
 impl Drop for Inner {
     fn drop(&mut self) {
         if let Some(picker) = self.picker.take() {
-            picker.popdown();
+            popover::close_soon(&picker);
         }
     }
 }

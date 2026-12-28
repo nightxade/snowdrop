@@ -14,7 +14,7 @@ use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::controls::Variant;
 use crate::icon::{Icon, Shape};
-use crate::parts::{line, name, row, set_expanded};
+use crate::parts::{let_flow, line, name, row, set_expanded};
 use crate::popover::{self, At};
 use crate::style::Mark;
 use crate::wrap::wrapping;
@@ -146,8 +146,7 @@ impl About {
 
         if let Some(about) = &now.about {
             let about = label(about, "about-text");
-            about.set_wrap(true);
-            about.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            let_flow(&about);
             about.set_max_width_chars(1);
             about.set_hexpand(true);
             self.root.append(&about);

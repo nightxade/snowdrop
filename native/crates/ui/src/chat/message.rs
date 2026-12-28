@@ -24,7 +24,7 @@ use super::sticker::StickerCard;
 use super::text::{After, Text, edited_tag, pending_mark};
 use crate::avatar::Avatar;
 use crate::icon::{Icon, Shape};
-use crate::parts::{color_class, name};
+use crate::parts::{color_class, flowing, name};
 use crate::popover::At;
 use crate::profile;
 use crate::style::Mark;
@@ -269,12 +269,10 @@ impl Message {
                 self.body.append(&self.text.root);
             }
             Said::Deleted(says) => {
-                let deleted = gtk::Label::builder()
+                let deleted = flowing()
                     .css_classes(["deleted"])
                     .label(says)
                     .xalign(0.0)
-                    .wrap(true)
-                    .wrap_mode(gtk::pango::WrapMode::WordChar)
                     .build();
                 self.body.append(&deleted);
             }

@@ -13,7 +13,7 @@ use crate::context::Context;
 use crate::controls::{Alert, Variant, button, set_busy};
 use crate::dialogs::people::Picker;
 use crate::modal::{Dialog, Frame, Size, dismiss};
-use crate::parts::key_caps;
+use crate::parts::{flowing, key_caps};
 
 pub struct Asking {
     context: Context,
@@ -44,11 +44,9 @@ impl Excerpt {
 
     fn new(body: &gtk::Box) -> Self {
         let author = crate::parts::line("excerpt-author");
-        let text = gtk::Label::builder()
+        let text = flowing()
             .css_classes(["excerpt-text"])
             .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .lines(Self::LINES)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();

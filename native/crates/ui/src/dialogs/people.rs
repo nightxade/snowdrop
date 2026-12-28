@@ -15,7 +15,7 @@ use crate::context::Context;
 use crate::controls::{Tick, heading, search_field, set_busy};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{line, name, row};
+use crate::parts::{holds_focus, line, name, row};
 use crate::wrap::wrapping;
 
 /// The most the list takes, in px and as a part of the window, and the most the picked ones do.
@@ -182,8 +182,13 @@ impl Picker {
             before.len() == all.len() && before.iter().zip(&*all).all(|(a, b)| a.who == b.who);
         if same {
             // Each keeps its row, and with it the focus.
+            let had_focus = holds_focus(&self.list);
             for (slot, person) in &*self.rows.borrow() {
                 self.draw_row(slot, person, &all);
+            }
+            // The row that had it can not be ticked any more.
+            if had_focus && !holds_focus(&self.list) {
+                self.text.grab_focus();
             }
         } else {
             let who = all.iter().map(|pick| pick.who.clone());

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, item, nth, open, picture, row, texts};
+use common::{demo, demo_with, item, nth, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXT: &str = ".composer-text";
@@ -240,4 +240,17 @@ fn a_request_is_blocked_unblocked_and_deleted() {
     });
     assert!(app.find(".request-bar").unwrap().is_empty());
     row(&mut app, "Priya Castellan");
+}
+
+#[test]
+fn what_follows_a_command_is_sent_as_it_was_typed() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["no-markdown"]);
+    open(&mut app, "Priya Castellan");
+    display.type_text("/shrug keep *these* literal").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(common::WORDS, |all| {
+        let last = texts(all).last().copied().unwrap_or_default();
+        last.starts_with("keep *these* literal") && last.contains('\u{30c4}')
+    });
 }

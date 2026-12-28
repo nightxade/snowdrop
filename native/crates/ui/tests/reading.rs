@@ -232,6 +232,36 @@ fn a_message_sent_from_far_back_is_seen() {
 }
 
 #[test]
+fn from_far_back_a_search_leads_to_another_message() {
+    const FOUND: &str = ".chat-search .found-body .words";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["long"]);
+    far_back(&mut app);
+    // The search is still beside the chat.
+    app.click(".chat-search .input").unwrap();
+    display.key('a', Modifiers::CTRL).unwrap();
+    display.type_text("the").unwrap();
+    app.wait_until(FOUND, |all| {
+        all.len() > 3
+            && texts(all)
+                .iter()
+                .all(|text| text.to_lowercase().contains("the"))
+    });
+    settle();
+    let one = app.find(FOUND).unwrap().swap_remove(2);
+    app.click_on(&one, Button::Left).unwrap();
+    app.wait_until(".message-row.data-current", nth(0, |row| row.focused));
+    settle();
+    let row = app.wait_until(".message-row.data-current", nth(0, |row| row.focused));
+    let words = app.find(WORDS).unwrap();
+    let there = words
+        .iter()
+        .find(|text| (row[0].y..row[0].y + row[0].height).contains(&text.y));
+    let says = there.unwrap().text.as_deref().unwrap();
+    assert!(says.to_lowercase().contains("the"), "{says}");
+}
+
+#[test]
 fn the_bar_is_on_the_message_that_comes_under_the_pointer() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = long_chat(&display);

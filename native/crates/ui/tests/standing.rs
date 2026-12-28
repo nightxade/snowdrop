@@ -241,6 +241,11 @@ fn a_search_ends_in_the_composer_however_it_is_closed() {
     is_on(&mut app, "needle in the haystack");
     key(&app, Key::ESCAPE);
     no_search(&mut app);
+    // With its own button.
+    search(&mut app, "needle", 1);
+    let close = app.find(".chat-search-head .icon-button").unwrap().pop();
+    app.click_on(&close.unwrap(), Button::Left).unwrap();
+    no_search(&mut app);
     // A long word without a space stays in the panel.
     let long = format!("https://example.test/{}", "a".repeat(130));
     display.key('f', Modifiers::CTRL).unwrap();
@@ -425,4 +430,102 @@ fn a_quick_reaction_leaves_the_focus_where_it_was() {
         app.hover(".sd-sidebar").unwrap();
         keeps_focus(&mut app, COMPOSER);
     }
+}
+
+#[test]
+fn the_menu_has_three_keys() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = chat_with(&display, &["about this"]);
+    stand_on(&mut app, "about this");
+    for (pressed, held) in [
+        (Key::F10, Modifiers::SHIFT),
+        (Key::MENU, Modifiers::NONE),
+        (Key::ENTER, Modifiers::CTRL),
+    ] {
+        display.key(pressed, held).unwrap();
+        has_focus(&mut app, ".menu-item");
+        key(&app, Key::ESCAPE);
+        app.wait_until(".menu-list", <[Node]>::is_empty);
+        is_on(&mut app, "about this");
+    }
+}
+
+#[test]
+fn a_message_is_found_by_who_it_names() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = chat_with(&display, &[]);
+    app.happens(&json!({
+        "what": "message", "chat": "dm-priya", "text": "hey \u{fffc} about lunchtime",
+        "mentions": "me",
+    }));
+    app.wait_until(WORDS, |all| {
+        texts(all)
+            .last()
+            .is_some_and(|text| text.contains("about lunchtime"))
+    });
+    search(&mut app, "lunchtime", 1);
+    display.key('a', Modifiers::CTRL).unwrap();
+    display.type_text("Juniper").unwrap();
+    app.wait_until(FIELD, |field| texts(field) == ["Juniper"]);
+    sleep(Duration::from_millis(500));
+    app.wait_until(FOUND_WORDS, |all| {
+        all.len() == 1 && texts(all)[0].contains("about lunchtime")
+    });
+}
+
+/// A toast goes once its action is used, as the one about a pinned chat that was archived.
+#[test]
+fn a_toast_that_goes_hands_the_focus_on() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = chat_with(&display, &[]);
+    let choose = |app: &mut App<'_>, chat: &str, entry: &str| {
+        let chat = row(app, chat);
+        app.click_on(&chat, Button::Right).unwrap();
+        let entry = item(app, entry);
+        app.click_on(&entry, Button::Left).unwrap();
+        app.wait_until(".menu-list", <[Node]>::is_empty);
+    };
+    let undo = |app: &mut App<'_>| {
+        app.wait_for(".toast .action");
+        app.click(COMPOSER).unwrap();
+        has_focus(app, COMPOSER);
+        display.key('t', Modifiers::ALT).unwrap();
+        has_focus(app, TOAST);
+        common::tab_to(app, ".toast .action", focused);
+        display.key(Key::ENTER, Modifiers::NONE).unwrap();
+        app.wait_until(".toast .action", <[Node]>::is_empty);
+    };
+    choose(&mut app, "Lucía Fenwick", "Archive");
+    undo(&mut app);
+    keeps_focus(&mut app, COMPOSER);
+    choose(&mut app, "Lucía Fenwick", "Archive");
+    choose(&mut app, "Oren Blackwood", "Mark as unread");
+    app.wait_until(TOAST, |all| all.len() == 2);
+    undo(&mut app);
+    keeps_focus(&mut app, TOAST);
+}
+
+#[test]
+fn the_next_space_takes_the_focus_of_a_row_along() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = common::demo_with(&display, &["keys"]);
+    open(&mut app, "Priya Castellan");
+    has_focus(&mut app, ".sd-sidebar .chat-row");
+    display.key('n', Modifiers::ALT).unwrap();
+    app.wait_for(".space-name");
+    keeps_focus(&mut app, ".");
+}
+
+#[test]
+fn the_toasts_are_left_for_somewhere_when_nothing_had_the_focus() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    app.happens(&json!({"notice": "something happened"}));
+    app.wait_for(TOAST);
+    assert!(!app.find(".").unwrap().iter().any(|node| node.focused));
+    display.key('t', Modifiers::ALT).unwrap();
+    has_focus(&mut app, TOAST);
+    key(&app, Key::ESCAPE);
+    app.wait_until(TOAST, |all| all.iter().all(|toast| !toast.focused));
+    keeps_focus(&mut app, ".");
 }

@@ -14,7 +14,7 @@ use snowdrop_view::Portraits;
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::modal::{Dialog, Frame, Size};
-use crate::parts::line;
+use crate::parts::{flowing, line};
 
 /// How often it looks again how long the message still has.
 const TICK: Duration = Duration::from_secs(60);
@@ -117,12 +117,10 @@ pub(super) fn column(class: &str) -> gtk::Box {
 }
 
 pub(super) fn says(class: &str, text: &str) -> gtk::Label {
-    gtk::Label::builder()
+    flowing()
         .css_classes([class])
         .label(text)
         .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .build()
 }
 

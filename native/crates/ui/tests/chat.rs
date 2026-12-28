@@ -4,7 +4,8 @@
 
 mod common;
 
-use common::{ROW, demo, demo_with, item, nth, open, picture, texts, without_members};
+use common::{COMPOSER, ROW, demo, demo_with, item, nth, open, picture, texts, without_members};
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MESSAGE: &str = ".message-row";
@@ -313,4 +314,62 @@ fn a_chat_marked_as_unread_stays_so_until_something_is_done_in_it() {
     mark(&mut app);
     app.click(".sd-message-pane").unwrap();
     app.wait_until(MARKED, <[Node]>::is_empty);
+}
+
+#[test]
+fn one_message_at_a_time_stands_out() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["keys"]);
+    open(&mut app, "Priya Castellan");
+    for text in ["alpha", "bravo"] {
+        app.happens(&json!({"what": "message", "chat": "dm-priya", "text": text}));
+    }
+    for text in ["alpha", "bravo"] {
+        let words = body(&mut app, text);
+        app.click_on(&words, Button::Left).unwrap();
+        app.wait_until(".message-row.data-current", |all| {
+            all.iter().any(|row| row.focused)
+        });
+        display.key('r', Modifiers::NONE).unwrap();
+        app.wait_until(COMPOSER, |field| field.len() == 1 && field[0].focused);
+        display.type_text(&format!("to {text}")).unwrap();
+        display.key(Key::ENTER, Modifiers::NONE).unwrap();
+        body(&mut app, &format!("to {text}"));
+    }
+    app.wait_until(".message-row.data-pending", <[Node]>::is_empty);
+    let quotes = app.find(".quote-button").unwrap();
+    let [first, second] = &quotes[quotes.len() - 2..] else {
+        panic!("two answers were sent");
+    };
+    let stands_out = |app: &mut App<'_>, words: &Node| {
+        app.wait_until(".data-flash", |rows| {
+            rows.len() == 1 && (rows[0].y..rows[0].y + rows[0].height).contains(&words.y)
+        });
+    };
+    let (alpha, bravo) = (body(&mut app, "alpha"), body(&mut app, "bravo"));
+    app.click_on(second, Button::Left).unwrap();
+    stands_out(&mut app, &bravo);
+    app.click_on(first, Button::Left).unwrap();
+    stands_out(&mut app, &alpha);
+}
+
+#[test]
+fn a_chat_marked_unread_is_read_when_it_is_opened_again() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    let is_marked = |app: &mut App<'_>, marked: bool| {
+        app.wait_until(".sd-conversation-row.data-unread .title", |all| {
+            texts(all).contains(&"Priya Castellan") == marked
+        });
+    };
+    let row = common::row(&mut app, "Priya Castellan");
+    app.click_on(&row, Button::Right).unwrap();
+    let entry = common::item(&mut app, "Mark as unread");
+    app.click_on(&entry, Button::Left).unwrap();
+    is_marked(&mut app, true);
+    open(&mut app, "Ines Okafor");
+    is_marked(&mut app, true);
+    open(&mut app, "Priya Castellan");
+    is_marked(&mut app, false);
 }

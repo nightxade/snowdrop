@@ -15,6 +15,8 @@ use snowdrop_view::{Levels, loudness};
 /// Samples in a level that is shown: there are about ten a second.
 const BLOCK: usize = 4096;
 
+/// The computer's own microphone, or a tone in its place.
+#[derive(Clone, Copy, Debug)]
 pub struct Recorder(pub Input);
 
 /// What was heard so far.

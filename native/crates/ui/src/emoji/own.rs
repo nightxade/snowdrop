@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gtk::accessible::State;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib, pango};
+use gtk::{gdk, gio, glib};
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::custom_emoji::{
     CUSTOM_EMOJI_NAME_MAX, CUSTOM_EMOJI_TEXT_MAX_LENGTH, CustomEmoji, EmojiBody, image_of,
@@ -17,7 +17,7 @@ use snowdrop_view::emoji::Collection;
 use crate::context::Context;
 use crate::controls::{Segments, Variant, button};
 use crate::icon::{Icon, Shape};
-use crate::parts::{icon_button, name};
+use crate::parts::{flowing, icon_button, name};
 use crate::picking::{Wanted, read_picture};
 use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
@@ -553,10 +553,8 @@ fn input(label: &str, example: &str) -> gtk::Text {
 }
 
 pub(super) fn note(class: &str, says: &str) -> gtk::Label {
-    let note = gtk::Label::builder()
+    let note = flowing()
         .label(says)
-        .wrap(true)
-        .wrap_mode(pango::WrapMode::WordChar)
         // It fills what there is, and asks for no more.
         .max_width_chars(1)
         .hexpand(true)

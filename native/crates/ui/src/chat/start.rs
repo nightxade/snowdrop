@@ -7,6 +7,7 @@ use snowdrop_view::{Intro, Portraits, Start};
 
 use crate::avatar::Avatar;
 use crate::icon::{Icon, Shape};
+use crate::parts::flowing;
 use crate::skeleton::{bar, face};
 use crate::style::Mark;
 
@@ -75,13 +76,11 @@ fn introduction(portraits: &Portraits, intro: &Intro) -> gtk::Box {
 }
 
 fn said(class: &str, text: &str) -> gtk::Label {
-    gtk::Label::builder()
+    flowing()
         .css_classes([class])
         .label(text)
         .xalign(0.0)
         .halign(gtk::Align::Start)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .build()
 }
 

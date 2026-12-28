@@ -9,11 +9,14 @@ use snowdrop_core::Subscription;
 use snowdrop_domain::{ContactId, ConversationId};
 use snowdrop_view::{Profile, ask_for_trust_in};
 
+use crate::arrange::{AtMost, arranged, px};
 use crate::avatar::Avatar;
 use crate::chat::verified_badge;
 use crate::context::Context;
 use crate::controls::Variant;
-use crate::parts::{color_class, holds_focus, line, name, row, set_expanded};
+use crate::parts::{
+    color_class, flowing, holds_focus, let_text_flow, line, name, row, set_expanded,
+};
 use crate::popover::{self, At};
 use crate::style::Mark;
 
@@ -43,15 +46,24 @@ pub fn open(
 ) -> Option<gtk::Popover> {
     ask_for_trust_in(&context.app, who);
     let root = column("profile");
-    #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
-    root.set_width_request((WIDTH * context.scale()).round() as i32);
+    root.set_width_request(px(WIDTH * context.scale()));
+    // A long name takes more lines, and not a wider card.
+    let scale = context.scale();
+    let sheet = arranged(
+        "profile-sheet",
+        AtMost {
+            width: WIDTH,
+            scale: Rc::new(move || scale),
+        },
+    );
+    sheet.append(&root);
     let called = Profile::of(&context.app, who, group).name;
     let spoken = snowdrop_domain::text::strip_bidi_controls(&called);
     let card = Rc::new(Card {
         context: context.clone(),
         who: who.clone(),
         group: group.cloned(),
-        popover: popover::sheet(&format!("{spoken}'s profile"), &root),
+        popover: popover::sheet(&format!("{spoken}'s profile"), &sheet),
         top: gtk::Box::new(gtk::Orientation::Vertical, 0),
         facts: column("profile-facts"),
         shown: RefCell::default(),
@@ -94,12 +106,10 @@ fn column(class: &str) -> gtk::Box {
 
 /// Text that goes over as many lines as it needs, however it is written.
 fn text(says: &str, class: &str) -> gtk::Label {
-    gtk::Label::builder()
+    flowing()
         .css_classes([class])
         .label(says)
         .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .build()
 }
@@ -216,9 +226,9 @@ fn note(context: &Context, who: &ContactId) -> gtk::Box {
         .build();
     let field = gtk::TextView::builder()
         .css_classes(["profile-note"])
-        .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .build();
+    let_text_flow(&field);
     name(&field, "Note, only on this device");
     let buffer = field.buffer();
     let local = &context.app.stores.local;

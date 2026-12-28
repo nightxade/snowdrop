@@ -19,7 +19,7 @@ use crate::context::Context;
 use crate::controls::search_field;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Keyed;
-use crate::parts::{holds_focus, icon_button, name};
+use crate::parts::{holds_focus, icon_button, let_flow, name};
 use crate::style::Mark;
 
 /// What has the place beside the messages. With nothing in it a group shows its members there.
@@ -245,7 +245,7 @@ impl Panel {
         nothing.append(&glass);
         let nothing_says = centred("", "chat-search-none");
         // A link is one long word.
-        nothing_says.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        let_flow(&nothing_says);
         nothing.append(&nothing_says);
         nothing.append(&centred(
             "Only history stored on this device is searched.",

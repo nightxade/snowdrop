@@ -43,6 +43,17 @@ pub fn first(root: &gtk::Widget) -> Option<gtk::Widget> {
     all.into_iter().next()
 }
 
+/// What is closest to `control`, which can not take the keyboard now, and comes first there.
+pub fn beside(control: &gtk::Widget) -> Option<gtk::Widget> {
+    let mut around = std::iter::successors(control.parent(), WidgetExt::parent);
+    around.find_map(|around| {
+        let mut all = Vec::new();
+        controls(&around, &mut all);
+        let anchored = all.iter().position(|one| one.has_css_class(ANCHOR));
+        (!all.is_empty()).then(|| all.swap_remove(anchored.unwrap_or(0)))
+    })
+}
+
 impl Before {
     fn new(page: &gtk::Widget, control: &gtk::Widget) -> Option<Self> {
         if !control.is_ancestor(page) {

@@ -124,7 +124,11 @@ pub enum By {
 
 /// How the rest of the window gets at the open chat.
 #[derive(Clone, Default)]
-pub struct Handle(Rc<RefCell<Option<Parts>>>);
+pub struct Handle {
+    open: Rc<RefCell<Option<Parts>>>,
+    /// All of it, with its header.
+    root: Rc<glib::WeakRef<gtk::Widget>>,
+}
 
 struct Parts {
     rows: Rc<dyn Rows>,
@@ -133,7 +137,7 @@ struct Parts {
 
 impl Handle {
     pub fn rows(&self) -> Option<Rc<dyn Rows>> {
-        let parts = self.0.borrow();
+        let parts = self.open.borrow();
         parts.as_ref().map(|parts| Rc::clone(&parts.rows))
     }
 
@@ -147,9 +151,15 @@ impl Handle {
         }
     }
 
+    /// Gives the focus to what Tab comes to first, which is in the header.
+    pub fn focus_first(&self) -> bool {
+        let root = self.root.upgrade();
+        root.is_some_and(|root| root.child_focus(gtk::DirectionType::TabForward))
+    }
+
     /// What is below the messages.
     pub fn below(&self) -> Option<Rc<dyn Below>> {
-        let parts = self.0.borrow();
+        let parts = self.open.borrow();
         parts.as_ref().map(|parts| Rc::clone(&parts.below))
     }
 }
@@ -188,6 +198,7 @@ impl Chat {
             .hexpand(true)
             .build();
         root.hook("chat");
+        context.chat.root.set(Some(root.upcast_ref()));
         let open: Rc<RefCell<Option<Open>>> = Rc::default();
         let header = Header::new(context);
         root.append(&header.root);
@@ -249,7 +260,7 @@ impl Chat {
                 inside.append(&now.foot.root);
             }
             nothing.set_visible(now.is_none());
-            with.chat.0.replace(now.as_ref().map(|now| Parts {
+            with.chat.open.replace(now.as_ref().map(|now| Parts {
                 rows: now.pane.rows(),
                 below: now.foot.below(),
             }));

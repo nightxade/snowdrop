@@ -1,6 +1,7 @@
 //! The small parts everything else is made of.
 
 use gtk::accessible::{Property, State};
+use gtk::pango;
 use gtk::prelude::*;
 
 use crate::boxed;
@@ -55,6 +56,42 @@ pub fn line(class: &str) -> gtk::Label {
         .max_width_chars(1)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build()
+}
+
+/// No hyphen where a word goes on in the next line: it would be taken for a part of a link or a name.
+pub fn unhyphenated() -> pango::AttrList {
+    let list = pango::AttrList::new();
+    list.insert(pango::AttrInt::new_insert_hyphens(false));
+    list
+}
+
+/// Text that goes over as many lines as it needs, also in the middle of a long word.
+pub fn flowing() -> gtk::builders::LabelBuilder {
+    gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(pango::WrapMode::WordChar)
+        .attributes(&unhyphenated())
+}
+
+/// Makes a label that is there already [`flowing`].
+pub fn let_flow(label: &gtk::Label) {
+    label.set_wrap(true);
+    label.set_wrap_mode(pango::WrapMode::WordChar);
+    label.set_attributes(Some(&unhyphenated()));
+}
+
+/// The same for text that is written.
+pub fn let_text_flow(view: &gtk::TextView) {
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    let buffer = view.buffer();
+    let tag = buffer.create_tag(None, &[("insert-hyphens", &false)]);
+    let keep = move |buffer: &gtk::TextBuffer| {
+        if let Some(tag) = &tag {
+            buffer.apply_tag(tag, &buffer.start_iter(), &buffer.end_iter());
+        }
+    };
+    keep(&buffer);
+    buffer.connect_changed(keep);
 }
 
 /// Things beside each other, with the gap `.line` has in the look around it.
@@ -236,12 +273,10 @@ pub fn bullets(lines: &[&str]) -> gtk::Box {
             .valign(gtk::Align::Start)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
-        let text = gtk::Label::builder()
+        let text = flowing()
             .label(*line)
             .use_markup(true)
             .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .natural_wrap_mode(gtk::NaturalWrapMode::None)
             .max_width_chars(64)
             .build();

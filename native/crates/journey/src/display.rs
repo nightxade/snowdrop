@@ -27,6 +27,7 @@ impl Key {
     const BACK_TAB: Self = Self(0xfe20);
     pub const ENTER: Self = Self(0xff0d);
     pub const ESCAPE: Self = Self(0xff1b);
+    pub const MENU: Self = Self(0xff67);
     pub const HOME: Self = Self(0xff50);
     pub const LEFT: Self = Self(0xff51);
     pub const UP: Self = Self(0xff52);

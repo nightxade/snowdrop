@@ -241,7 +241,7 @@ impl Inner {
     }
 
     fn move_side(&self, away: bool) {
-        let focus = focus_in(&self.window, &self.side);
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
         let ui = &self.context.app.stores.ui;
         if away {
             self.body.remove(&self.side);
@@ -259,6 +259,10 @@ impl Inner {
             }
         }
         if let Some(focus) = focus.filter(WidgetExt::is_mapped) {
+            if !focus.is_ancestor(&self.side) {
+                // The user goes on in the chat: the panel is over it, and not in the way.
+                self.over.behind.let_in();
+            }
             focus.grab_focus();
         }
     }

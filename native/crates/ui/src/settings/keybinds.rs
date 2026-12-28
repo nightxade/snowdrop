@@ -10,12 +10,12 @@ use snowdrop_core::commands::Keybind;
 use snowdrop_core::commands::record::{Recorded, record};
 use snowdrop_view::settings::keys::{self, Line, Taken};
 
-use super::keep_focus::ANCHOR;
 use super::rows::{Content, Row, Tone, Way};
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::dialogs::confirm::{Ask, Manner, ask};
 use crate::icon::{Icon, Shape};
+use crate::keep_focus::ANCHOR;
 use crate::keys::pressed;
 use crate::parts::{icon_button, key_caps, name};
 use crate::style::Mark;

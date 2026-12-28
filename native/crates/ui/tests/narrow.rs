@@ -132,3 +132,108 @@ fn a_click_beside_the_gallery_closes_it() {
     app.wait_until(".sheet-layer .gallery", <[Node]>::is_empty);
     waits_for_focus(&mut app, ".sd-gallery-toggle");
 }
+
+#[test]
+fn a_search_goes_on_in_any_width() {
+    const FOUND: &str = ".chat-search .input";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    app.happens(&serde_json::json!({
+        "what": "message", "chat": "dm-priya", "text": "needle in a haystack",
+    }));
+    press(&display, 'f', Modifiers::CTRL);
+    waits_for_focus(&mut app, FOUND);
+    display.type_text("needle").unwrap();
+    app.wait_until(".chat-search .found-message", |found| found.len() == 1);
+    // The user writes on while it is open, and is not taken away from that.
+    app.click(FIELD).unwrap();
+    waits_for_focus(&mut app, FIELD);
+    display.type_text("ab").unwrap();
+    display.resize(900, 800).unwrap();
+    app.wait_for(".sheet-layer .sd-search-panel");
+    common::keeps_focus(&mut app, FIELD);
+    display.type_text("cd").unwrap();
+    app.wait_until(FIELD, |field| texts(field) == ["abcd"]);
+    display.resize(600, 800).unwrap();
+    app.wait_for(NAVIGATION);
+    app.wait_until(FOUND, |field| texts(field) == ["needle"]);
+}
+
+#[test]
+fn the_archive_stays_open_in_the_drawer() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    app.click(".archive-entry").unwrap();
+    app.wait_for(".archive-header");
+    common::narrow(&mut app);
+    app.click(NAVIGATION).unwrap();
+    slid_in(&mut app);
+    app.wait_for(".sheet-layer .archive-header");
+    common::wide(&mut app);
+    app.wait_until(DRAWER, <[Node]>::is_empty);
+    app.wait_for(".archive-header");
+}
+
+#[test]
+fn the_rows_in_the_drawer_stay_in_place_when_another_goes_to_the_top() {
+    const TITLE: &str = ".sheet-layer .sd-conversation-row .title";
+    let display = Display::start(600, 460).unwrap();
+    let mut app = demo(&display);
+    slid_in(&mut app);
+    let rows = app.find(ROW).unwrap();
+    app.hover_on(&rows[2]).unwrap();
+    let first = rows[0].clone();
+    common::scroll_until(&mut app, 1, ROW, |all| all[0].y < first.y - first.height);
+    let before = app.find(TITLE).unwrap();
+    app.happens(&serde_json::json!({"what": "message", "chat": "dm-oren", "text": "hello"}));
+    let place = |all: &[Node], title: &str| {
+        let is_it = |one: &&Node| one.text.as_deref() == Some(title);
+        all.iter().find(is_it).map(|one| one.y)
+    };
+    app.wait_until(TITLE, |all| texts(all).get(1) == Some(&"Oren Blackwood"));
+    let now = app.find(TITLE).unwrap();
+    for title in ["Allotment Plot 14", "Book Nook", "Ines Okafor"] {
+        let moved = place(&now, title).unwrap() - place(&before, title).unwrap();
+        assert!(moved.abs() < 1.0, "{title} moved by {moved}");
+    }
+}
+
+#[test]
+fn a_chat_picked_in_the_drawer_is_written_in_at_once_when_that_is_set() {
+    let display = Display::start(560, 700).unwrap();
+    let mut app = demo_with(&display, &["writes-at-once"]);
+    slid_in(&mut app);
+    let row = row(&mut app, "Annika Moreau");
+    app.click_on(&row, Button::Left).unwrap();
+    app.wait_until(DRAWER, <[Node]>::is_empty);
+    common::keeps_focus(&mut app, FIELD);
+}
+
+#[test]
+fn what_is_found_in_a_narrow_window_is_gone_to() {
+    const PANEL: &str = ".sheet-layer .chat-search";
+    let display = Display::start(900, 700).unwrap();
+    let mut app = demo(&display);
+    open(&mut app, "Priya Castellan");
+    app.happens(&serde_json::json!({
+        "what": "message", "chat": "dm-priya", "text": "needle in a haystack",
+    }));
+    press(&display, 'f', Modifiers::CTRL);
+    waits_for_focus(&mut app, ".chat-search .input");
+    display.type_text("needle").unwrap();
+    app.wait_until(".chat-search .found-message", |found| found.len() == 1);
+    press(&display, Key::ENTER, Modifiers::NONE);
+    app.wait_until(PANEL, <[Node]>::is_empty);
+    let row = app.wait_until(".message-row.data-current", |rows| {
+        rows.len() == 1 && rows[0].focused
+    });
+    let words = app.find(common::WORDS).unwrap();
+    let there = words.iter().find(|one| one.y >= row[0].y).unwrap();
+    assert_eq!(there.text.as_deref(), Some("needle in a haystack"));
+    // What was looked for is still there.
+    press(&display, 'f', Modifiers::CTRL);
+    app.wait_until(".chat-search .input", |field| texts(field) == ["needle"]);
+    app.wait_until(".chat-search .found-message", |found| found.len() == 1);
+}

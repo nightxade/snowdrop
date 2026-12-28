@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::dialogs;
 use crate::front::Front;
 use crate::icon::Shape;
-use crate::parts::icon_button;
+use crate::parts::{flowing, icon_button};
 use crate::stage::Place;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,10 +99,8 @@ impl Frame {
         role: gtk::AccessibleRole,
     ) -> Self {
         let text = |class: &str| {
-            gtk::Label::builder()
+            flowing()
                 .css_classes([class])
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
                 .natural_wrap_mode(gtk::NaturalWrapMode::None)
                 .xalign(0.0)
                 .build()

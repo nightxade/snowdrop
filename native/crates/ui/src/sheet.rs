@@ -108,6 +108,10 @@ impl Sheet {
     pub fn open(&self) {
         if !self.is_open() {
             self.behind.note_opener();
+            // Over one that is open already.
+            if let Some(parent) = self.root.parent() {
+                self.root.insert_before(&parent, None::<&gtk::Widget>);
+            }
             self.slide.imp().scale.set(self.context.scale());
             self.root.set_visible(true);
             self.slide.imp().slide_in();

@@ -18,6 +18,7 @@ mod first;
 mod fonts;
 mod front;
 mod icon;
+mod keep_focus;
 mod keyed;
 mod keys;
 mod layout;
@@ -63,7 +64,8 @@ mod wrap;
 mod zoom;
 
 pub use first::{GateOptions, GateWindow};
+pub use microphone::Recorder;
 pub use picking::{Wanted, choose_files};
 pub use platform::runtime;
-pub use snowdrop_player::Output as Sound;
+pub use snowdrop_player::{Input as RecordsFrom, Output as Sound};
 pub use window::{Options, Window};

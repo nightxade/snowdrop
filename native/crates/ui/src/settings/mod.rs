@@ -12,7 +12,6 @@ mod custom_emoji;
 mod data;
 mod encryption;
 mod foot;
-mod keep_focus;
 mod keybinds;
 mod notifications;
 mod page;
@@ -429,7 +428,7 @@ impl Open {
         this.list_pages();
         this.draw();
         this.listen();
-        keep_focus::keep(this.main.pages.upcast_ref());
+        crate::keep_focus::keep(this.main.pages.upcast_ref());
         this
     }
 

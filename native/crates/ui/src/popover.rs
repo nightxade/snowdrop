@@ -6,6 +6,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_view::menu::Item;
 
+use crate::behind::Behind;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::Icon;
@@ -168,19 +169,15 @@ pub fn open(
         At::Point(..) | At::Below | At::Above(_) => popover.set_halign(gtk::Align::Start),
     }
 
-    let focused = gtk::prelude::GtkWindowExt::focus(&window);
-    let had_focus = focused.is_some();
-    let before = focused.unwrap_or_else(|| from.clone());
-    let (before, closed) = (before.downgrade(), Cell::new(Some(closed)));
+    let behind = Behind::new(&context.around(), &shell);
+    behind.note_opener();
+    if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
+        behind.set_opener(from);
+    }
+    let closed = Cell::new(Some(closed));
     popover.connect_closed(move |popover| {
         let Some(closed) = closed.take() else { return };
-        if let Some(before) = before.upgrade() {
-            // What is in a message takes no focus once it has left the message.
-            if had_focus {
-                before.set_focusable(true);
-            }
-            before.grab_focus();
-        }
+        behind.give_back();
         closed();
         let popover = popover.clone();
         // Not while it is still closing.
@@ -188,6 +185,17 @@ pub fn open(
     });
     popover.popup();
     true
+}
+
+/// Closes `popover` because what it is about goes. Not while that is on its way out: the focus goes
+/// to what is there then.
+pub fn close_soon(popover: &gtk::Popover) {
+    let of = popover.downgrade();
+    glib::idle_add_local_once(move || {
+        if let Some(popover) = of.upgrade() {
+            popover.popdown();
+        }
+    });
 }
 
 /// Whether something is open over `window`, also what leaves the keyboard where it was.

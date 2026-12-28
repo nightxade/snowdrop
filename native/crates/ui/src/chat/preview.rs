@@ -12,7 +12,7 @@ use super::files::Settled;
 use super::still::Still;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::name;
+use crate::parts::{flowing, name};
 use crate::picture::SPARE;
 use crate::plan::{Plan, Planned};
 use crate::style::Mark;
@@ -121,12 +121,10 @@ fn words(preview: &Preview) -> gtk::Box {
         words.append(&title);
     }
     if let Some(text) = &preview.description {
-        let description = gtk::Label::builder()
+        let description = flowing()
             .css_classes(["link-about"])
             .label(text)
             .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .lines(3)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
