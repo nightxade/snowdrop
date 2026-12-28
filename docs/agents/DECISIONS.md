@@ -1115,14 +1115,18 @@ edit, and a voice recording is cancelled wherever focus is.
 
 ### M13. Vim: composer
 
-Starts in Insert mode (setting); suggestions only in Insert; IME input in Normal switches to Insert as one
+Modal editing is an option of the plugin, off by default: then the composer is as without Vim mode (Esc leaves
+it for the list), only `I`, `A` and `gi` place the caret, and neither help nor intro toast speaks of its modes.
+With it on: starts in Insert mode (setting); suggestions only in Insert; IME input in Normal switches to Insert as one
 undo step; the Normal/Visual caret is an always-visible block (hollow when unfocused); a mode pill, accessible
 description and the TUI status line show the mode; the mode survives a voice recording. In Normal, Enter sends
 and Shift+Enter adds a line before the cursor character (one undo step, stays Normal), whatever the send-key
 setting (the swap is for Insert).
 
 - **Why**: user request.
-- **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: starts in Insert mode; turns IME input in Normal
+- **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: describe "Vim mode: the composer without modal
+  editing (the default)"; journeys/test_vim.py :: vim_leaves_the_composer_as_it_is_until_that_is_switched_on;
+  ui/plugins/vim/vim.integration.test.tsx :: starts in Insert mode; turns IME input in Normal
   mode into one Insert change; enters Insert mode on the IME keydown (keyCode 229) before compositionstart;
   shows a block in an empty composer; turns hollow while the composer is unfocused; shows its NORMAL/INSERT
   mode on the TUI shell status line; sends on Enter and makes a new line on Shift+Enter in Normal mode,

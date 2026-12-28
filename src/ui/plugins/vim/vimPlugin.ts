@@ -16,7 +16,7 @@ export const vimPlugin = defineExtension({
   id: 'vim-mode',
   name: 'Vim Mode',
   description:
-    'Modal keyboard control: j/k through messages, J/K through conversations, and Normal/Insert/Visual modes in the composer.',
+    'Vim’s keys: j/k through messages, J/K through conversations, and, as an option, Normal/Insert/Visual modes in the composer.',
   authors: ['snowdrop'],
   tags: ['keyboard', 'accessibility'],
   settings,

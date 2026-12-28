@@ -19,7 +19,7 @@ export const settings = defineSettings({
     type: 'boolean',
     label: 'Modal editing in the composer',
     description: 'Normal, Insert and Visual modes in the message box.',
-    default: true,
+    default: false,
   },
   startInInsert: {
     type: 'boolean',

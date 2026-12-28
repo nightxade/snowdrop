@@ -105,10 +105,16 @@ async function showRows(): Promise<void> {
   });
 }
 
-async function bootVim(enable = true) {
+/** With modal editing in the composer, which is off until the user switches it on. */
+async function bootVim(enable = true, composer = true) {
   const snowdrop = await boot();
   const id = await open(snowdrop, 'Orchard · Engineering');
   await showRows();
+  if (composer) {
+    act(() => {
+      snowdrop.stores.settings.getState().setPluginSetting('vim-mode', 'composer', true);
+    });
+  }
   if (enable) {
     await act(async () => {
       await snowdrop.plugins.setEnabled('vim-mode', true);
@@ -317,6 +323,57 @@ describe('Vim mode: navigation', () => {
     await settle();
     expect(screen.getByText('Delete (asks first)')).toBeTruthy();
     expect(screen.getByText('Pin / unpin (asks first)')).toBeTruthy();
+  });
+});
+
+describe('Vim mode: the composer without modal editing (the default)', () => {
+  it('writes as without Vim mode, and Esc goes back to the messages and their keys', async () => {
+    await bootVim(true, false);
+    blur();
+    press('i');
+    expect(focused()).toBe(composer());
+    expect(pill()).toBeNull();
+    expect(press('x')).toBe(false); // the field's own
+    typeIn('hello');
+    expect(press('Escape')).toBe(true);
+    await settle();
+    expect(onMessageList()).toBe(true);
+    expect(composer().value).toBe('hello');
+    expect(pill()).toBeNull();
+    expect(document.querySelector('[data-snowdrop="vim-caret"]')).toBeNull();
+    const before = focused();
+    press('k');
+    expect(onMessageList()).toBe(true);
+    expect(focused()).not.toBe(before);
+  });
+
+  it('puts the caret where I, A and gi say', async () => {
+    await bootVim(true, false);
+    const caretAfter = (sequence: string): number => {
+      composer().setSelectionRange(3, 3);
+      blur();
+      keys(sequence);
+      expect(focused()).toBe(composer());
+      return composer().selectionStart;
+    };
+    typeIn('draft so far');
+    expect(caretAfter('I')).toBe(0);
+    expect(caretAfter('A')).toBe(12);
+    expect(caretAfter('gi')).toBe(12);
+    expect(caretAfter('i')).toBe(3);
+  });
+
+  it('speaks only of keys that work', async () => {
+    const { snowdrop } = await bootVim(true, false);
+    const toasts = snowdrop.stores.ui.getState().toasts.map((t) => t.message);
+    expect(toasts).toContain('Vim mode on — ? for keys');
+    blur();
+    press('?');
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Vim · Navigation' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Normal mode/u })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Vim · Visual mode' })).toBeNull();
+    expect(screen.queryByText(/in Insert mode/u)).toBeNull();
   });
 });
 

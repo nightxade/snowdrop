@@ -10,16 +10,18 @@ import styles from './vim.module.css';
 export function makeVimKeysPanel(deps: {
   subscribe: (fn: () => void) => () => void;
   leader: () => string;
+  composer: () => boolean;
 }) {
   return function VimKeysPanel() {
     const leader = useSyncExternalStore(deps.subscribe, deps.leader);
+    const composer = useSyncExternalStore(deps.subscribe, deps.composer);
     return (
       <div className={styles.panel}>
         <p className={styles.intro}>
-          Vim keys work when you aren’t typing, and in the composer’s Normal mode. They can’t be
-          rebound one by one; the leader key is a plugin setting.
+          Vim keys work when you aren’t typing{composer && ', and in the composer’s Normal mode'}.
+          They can’t be rebound one by one; the leader key is a plugin setting.
         </p>
-        {vimHelp(leader).map((group) => (
+        {vimHelp(leader, composer).map((group) => (
           <section key={group.title} className={styles.group}>
             <h3>{group.title.replace(/^Vim · /u, '')}</h3>
             <dl>

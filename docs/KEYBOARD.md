@@ -110,8 +110,8 @@ deletes nothing.
 
 ## Vim mode
 
-Off by default: **Settings → Plugins → Vim Mode**. It has navigation keys (when you are not typing) and
-modal editing in the composer, each switchable. Counts work (`5j`, `d2w`). Opening a chat focuses the
+Off by default: **Settings → Plugins → Vim Mode**. It has navigation keys (when you are not typing). The
+composer stays as it is; its settings have **Modal editing in the composer** for that. Counts work (`5j`, `d2w`). Opening a chat focuses the
 message list; `i` `a` `I` `A` `gi` go to the composer. Keys marked ◆ also work from the composer's
 Normal mode.
 
@@ -161,10 +161,10 @@ The leader is Space; you can change it to Comma, Backslash or Semicolon.
 
 ### Composer
 
-The composer starts in Insert mode (a setting). **Esc** or **Ctrl+[** goes to Normal mode. In Normal
-mode **Enter sends** and Shift+Enter adds a line, whatever your send key is; Esc cancels a reply, then on
-an empty draft marks the chat read and returns to the list. Suggestions (`@` `:` `/`) appear in Insert
-mode only.
+With modal editing switched on, the composer starts in Insert mode (a setting). **Esc** or **Ctrl+[**
+goes to Normal mode. In Normal mode **Enter sends** and Shift+Enter adds a line, whatever your send key
+is; Esc cancels a reply, then on an empty draft marks the chat read and returns to the list. Suggestions
+(`@` `:` `/`) appear in Insert mode only.
 
 | Keys                            | Action                                                                                  |
 | ------------------------------- | --------------------------------------------------------------------------------------- |
