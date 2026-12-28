@@ -384,8 +384,9 @@ fn place(widget: &gtk::Widget) -> (f64, f64) {
     (x, y)
 }
 
-/// Draws the open popovers over the window, which has them in surfaces of their own.
-fn popovers(widget: &gtk::Widget, snapshot: &gtk::Snapshot) {
+/// Draws the open popovers over the window, which has them in surfaces of their own. `shadow` is
+/// around the window, and not in the picture.
+fn popovers(widget: &gtk::Widget, shadow: (f64, f64), snapshot: &gtk::Snapshot) {
     let mut child = widget.first_child();
     while let Some(widget) = child {
         child = widget.next_sibling();
@@ -395,14 +396,14 @@ fn popovers(widget: &gtk::Widget, snapshot: &gtk::Snapshot) {
         {
             let (x, y) = place(&widget);
             #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
-            let at = graphene::Point::new(x as f32, y as f32);
+            let at = graphene::Point::new((x - shadow.0) as f32, (y - shadow.1) as f32);
             snapshot.save();
             snapshot.translate(&at);
             let (width, height) = (popover.width().into(), popover.height().into());
             gtk::WidgetPaintable::new(Some(popover)).snapshot(snapshot, width, height);
             snapshot.restore();
         }
-        popovers(&widget, snapshot);
+        popovers(&widget, shadow, snapshot);
     }
 }
 
@@ -443,12 +444,10 @@ fn picture() -> Result<(gdk::Texture, (f64, f64)), String> {
     let (width, height) = (window.width(), window.height());
     let snapshot = gtk::Snapshot::new();
     gtk::WidgetPaintable::new(Some(&window)).snapshot(&snapshot, width.into(), height.into());
-    popovers(window.upcast_ref(), &snapshot);
-    let node = snapshot.to_node().ok_or("the window draws nothing")?;
     let native = window.native().ok_or("the window has no surface")?;
+    let shadow = native.surface_transform();
+    popovers(window.upcast_ref(), shadow, &snapshot);
+    let node = snapshot.to_node().ok_or("the window draws nothing")?;
     let renderer = native.renderer().ok_or("the window has no renderer")?;
-    Ok((
-        renderer.render_texture(node, None),
-        native.surface_transform(),
-    ))
+    Ok((renderer.render_texture(node, None), shadow))
 }

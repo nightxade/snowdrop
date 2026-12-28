@@ -355,10 +355,11 @@ const PAGE: &str = ".sd-app";
 const BESIDE_THE_PAGE: [&str; 3] = ["headerbar", "tooltip", "window"];
 
 /// GTK's own node names and that of our icons, for CSS written for this app.
-const GTK_NODES: [&str; 23] = [
+const GTK_NODES: [&str; 24] = [
     "box",
     "button",
     "check",
+    "contents",
     "dropdown",
     "entry",
     "headerbar",

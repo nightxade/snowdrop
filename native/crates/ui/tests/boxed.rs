@@ -4,10 +4,11 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 
-use common::{ROW, demo, demo_with, first_space, open, picture, texts};
-use snowdrop_journey::{App, Display, Key, Modifiers, Node};
+use common::{COMPOSER, ROW, demo, demo_with, first_space, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const STATUS: &str = ".sd-status-line .status-item";
 const TITLE: &str = ".pane-title";
@@ -207,4 +208,73 @@ fn a_chat_that_is_opened_is_read() {
     is_unread(&mut app, true);
     open(&mut app, "Priya Castellan");
     is_unread(&mut app, false);
+}
+
+/// What just opened, once it is where it stays: it can be there before it has its place.
+#[track_caller]
+fn opened(app: &mut App<'_>, selector: &str) -> Node {
+    let before = Cell::new(None);
+    app.wait_until(selector, |all| {
+        let now = all.first().map(|node| (node.x, node.y));
+        now.is_some_and(|(x, y)| x > 0.0 && y > 0.0) && before.replace(now) == now
+    })
+    .remove(0)
+}
+
+/// There is a line not far above `node`, whose own place is inside of what is free around it.
+#[track_caller]
+fn has_border(app: &mut App<'_>, node: &Node) {
+    let middle = node.x + node.width / 2.0;
+    let above = (0..10).map(|by| app.colour((middle, node.y - f64::from(by))).unwrap());
+    let above: Vec<_> = above.collect();
+    // It can be between two pixels. The rest of it is dark.
+    let lines = above.iter().filter(|colour| colour.0 > 100).count();
+    assert!((1..=2).contains(&lines), "{above:?}");
+}
+
+/// Menus and what opens from the composer have a thin border instead of a shadow.
+#[test]
+fn what_opens_has_a_border_and_low_rows() {
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui"]);
+    open(&mut app, "Priya Castellan");
+    let row = app.wait_for(".sd-conversation-row.data-selected .title");
+    app.click_on(&row, Button::Right).unwrap();
+    let list = opened(&mut app, ".menu-list");
+    picture(&mut app, "tui-menu.png");
+    has_border(&mut app, &list);
+    let items = app.find(".menu-item").unwrap();
+    assert!(items[2].y - items[1].y < 26.0, "{:?}", &items[1..3]);
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(".menu-list", <[Node]>::is_empty);
+    for (button, panel, shot) in [
+        (".composer-emoji", ".emoji-picker", "tui-emoji.png"),
+        (".composer-stickers", ".sticker-panel", "tui-stickers.png"),
+    ] {
+        app.click(button).unwrap();
+        let shown = opened(&mut app, panel);
+        picture(&mut app, shot);
+        has_border(&mut app, &shown);
+        display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+        app.wait_until(panel, <[Node]>::is_empty);
+    }
+    app.click(COMPOSER).unwrap();
+    display.type_text(":smi").unwrap();
+    let all = app.wait_until(".suggestion", |all| all.len() > 2);
+    picture(&mut app, "tui-suggestions.png");
+    assert!(all[1].y - all[0].y < 24.0, "{:?}", &all[..2]);
+    display.key('a', Modifiers::CTRL).unwrap();
+    display.key(Key::BACKSPACE, Modifiers::NONE).unwrap();
+    display.key(',', Modifiers::CTRL).unwrap();
+    let preview = app.wait_for(".look-preview");
+    app.wait_until(TITLE, |all| {
+        let title = all.iter().find(|t| t.text.as_deref() == Some("preview"));
+        title.is_some_and(|title| title.y < preview.y && bottom(title) < preview.y)
+    });
+    picture(&mut app, "tui-settings.png");
+    display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
+    app.wait_until(".settings", <[Node]>::is_empty);
+    display.key('k', Modifiers::CTRL).unwrap();
+    app.wait_for(".palette-list");
+    picture(&mut app, "tui-switcher.png");
 }

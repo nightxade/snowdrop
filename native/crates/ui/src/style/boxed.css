@@ -512,6 +512,20 @@
   transform: translate(var(--snowdrop-tui-pad-x), 0.65em);
 }
 
+:root[data-shell='tui'] .look-preview {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+  background: var(--snowdrop-bg-chat);
+  box-shadow: none;
+}
+
+.look-preview > * > .pane-title {
+  transform: translate(
+    calc(var(--snowdrop-tui-pad-x) - var(--snowdrop-space-5)),
+    calc(0.65em - var(--snowdrop-space-4))
+  );
+}
+
 /* A panel over the chat is a pane like the rest, with room for its title. */
 :root[data-shell='tui'] .sheet-layer .sd-members,
 :root[data-shell='tui'] .sheet-layer .sd-search-panel,
@@ -545,6 +559,72 @@
 
 :root[data-shell='tui'] .avatar {
   border-radius: var(--snowdrop-pane-radius);
+}
+
+/* Menus and popovers. */
+:root[data-shell='tui'] popover.menu > contents,
+:root[data-shell='tui'] popover.picker > contents,
+:root[data-shell='tui'] popover.suggestions > contents {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: var(--snowdrop-pane-radius);
+}
+
+/* A row is as high as its line of text and what is free around that. */
+:root[data-shell='tui'] .menu-item,
+:root[data-shell='tui'] .suggestion {
+  min-height: 0;
+  border-radius: 0;
+}
+
+:root[data-shell='tui'] .palette-item,
+:root[data-shell='tui'] .check-row {
+  border-radius: 0;
+}
+
+/* The stickers: a line around the one that is meant, instead of a fill. */
+:root[data-shell='tui'] .sticker-title {
+  color: var(--snowdrop-accent-text);
+  font-size: var(--snowdrop-font-size-xs);
+  font-weight: var(--snowdrop-font-weight-regular);
+}
+
+:root[data-shell='tui'] .sticker-strip {
+  border-top-color: var(--snowdrop-pane-border);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-shell='tui'] .sticker-cell,
+:root[data-shell='tui'] .sticker-tab {
+  border-radius: 0;
+}
+
+:root[data-shell='tui'] .sticker-tab[data-selected] {
+  border-bottom-color: transparent;
+  background: none;
+}
+
+:root[data-shell='tui'] .sticker-tab[data-selected],
+:root[data-shell='tui'] .sticker-cell:hover,
+:root[data-shell='tui'] .sticker-cell:focus-visible {
+  outline: 1px solid var(--snowdrop-accent-text);
+  outline-offset: -1px;
+}
+
+:root[data-shell='tui'] .sticker-cell:hover,
+:root[data-shell='tui'] .sticker-cell:focus-visible {
+  background: none;
+}
+
+:root[data-shell='tui'] .pack-cell,
+:root[data-shell='tui'] .emoji-card-preview {
+  border: 1px solid var(--snowdrop-pane-border);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-shell='tui'] .emoji-card {
+  border-radius: 0;
 }
 
 /* A ring would be a square of its own beside a small button. */

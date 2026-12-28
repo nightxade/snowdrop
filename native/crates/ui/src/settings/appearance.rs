@@ -13,6 +13,7 @@ use snowdrop_view::settings::look::{SAMPLES, Sample, accent_warning};
 use super::colour::ColourField;
 use super::rows::{Content, Row, Tone, Way};
 use super::themes::{Picker, current};
+use crate::boxed;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
@@ -112,6 +113,7 @@ fn messages(context: &Context, page: &mut Content) {
         while let Some(child) = place.first_child() {
             place.remove(&child);
         }
+        place.append(&boxed::title("preview"));
         let clock = if is_24h { Clock::H24 } else { Clock::H12 };
         for sample in &SAMPLES {
             let at = with.app.app().runtime.now() - sample.ago;

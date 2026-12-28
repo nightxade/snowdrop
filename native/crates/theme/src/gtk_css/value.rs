@@ -194,6 +194,21 @@ pub(super) fn rewrite_shadows(nodes: &[Node], context: Context) -> Result<String
     Ok(written?.join(", "))
 }
 
+/// The size of a corner. One that comes out below nothing is nothing on the web, while GTK draws it
+/// inside out.
+pub(super) fn rewrite_corners(nodes: &[Node], context: Context) -> Result<String, Why> {
+    let sizes = nodes.iter().filter(|node| !node.is_blank()).map(|node| {
+        let size = rewrite(std::slice::from_ref(node), context)?;
+        Ok(match &node.kind {
+            NodeKind::Function { name, .. } if name.eq_ignore_ascii_case("calc") => {
+                format!("max(0px, {size})")
+            }
+            _ => size,
+        })
+    });
+    Ok(sizes.collect::<Result<Vec<_>, Why>>()?.join(" "))
+}
+
 /// `math`: inside `calc()` and its like, where brackets group.
 fn join(nodes: &[Node], context: Context, math: bool) -> Result<String, Why> {
     let mut out = String::new();

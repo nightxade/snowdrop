@@ -243,6 +243,9 @@ impl Walker<'_> {
         match rewrite {
             Rewrite::Same => add(name, whole()?),
             Rewrite::Shadows => add(name, value::rewrite_shadows(value, context)?),
+            Rewrite::Corners(property) => {
+                add(property, value::rewrite_corners(value, context)?);
+            }
             Rewrite::Named(property) => add(property, whole()?),
             Rewrite::Both(first, second) => {
                 let value = whole()?;

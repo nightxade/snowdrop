@@ -8,12 +8,12 @@ const SUPPORTED: &str = "animation animation-delay animation-direction animation
     animation-fill-mode animation-iteration-count animation-name animation-play-state \
     animation-timing-function background background-blend-mode background-clip background-color \
     background-image background-origin background-position background-repeat background-size \
-    border border-bottom border-bottom-color border-bottom-left-radius border-bottom-right-radius \
+    border border-bottom border-bottom-color \
     border-bottom-style border-bottom-width border-color border-image border-image-repeat \
     border-image-slice border-image-source border-image-width border-left border-left-color \
-    border-left-style border-left-width border-radius border-right border-right-color \
+    border-left-style border-left-width border-right border-right-color \
     border-right-style border-right-width border-spacing border-style border-top border-top-color \
-    border-top-left-radius border-top-right-radius border-top-style border-top-width border-width \
+    border-top-style border-top-width border-width \
     caret-color color filter font font-family font-feature-settings font-kerning \
     font-size font-stretch font-style font-variant font-variant-alternates font-variant-caps \
     font-variant-east-asian font-variant-ligatures font-variant-numeric font-variant-position \
@@ -34,6 +34,8 @@ pub(super) enum Rewrite {
     Named(String),
     /// The list the other way round.
     Shadows,
+    /// Sizes of corners, of a property of this name.
+    Corners(String),
     /// The whole value to both.
     Both(String, String),
     /// The first word to the first, the second (or the first again) to the second.
@@ -140,9 +142,28 @@ fn why_not(name: &str) -> Why {
 }
 
 /// How `name` (lower-case) is written for GTK, or why it is not.
+/// What GTK calls a property that rounds corners.
+fn corner(name: &str) -> Option<&str> {
+    match name {
+        "border-start-start-radius" => Some("border-top-left-radius"),
+        "border-start-end-radius" => Some("border-top-right-radius"),
+        "border-end-start-radius" => Some("border-bottom-left-radius"),
+        "border-end-end-radius" => Some("border-bottom-right-radius"),
+        "border-radius"
+        | "border-top-left-radius"
+        | "border-top-right-radius"
+        | "border-bottom-left-radius"
+        | "border-bottom-right-radius" => Some(name),
+        _ => None,
+    }
+}
+
 pub(super) fn rewrite(name: &str) -> Result<Rewrite, Why> {
     if matches!(name, "box-shadow" | "text-shadow") {
         return Ok(Rewrite::Shadows);
+    }
+    if let Some(corner) = corner(name) {
+        return Ok(Rewrite::Corners(corner.to_owned()));
     }
     if SUPPORTED.split_ascii_whitespace().any(|p| p == name) {
         return Ok(Rewrite::Same);
@@ -154,10 +175,6 @@ pub(super) fn rewrite(name: &str) -> Result<Rewrite, Why> {
         "column-gap" => Rewrite::Spacing { row: false },
         "min-inline-size" => Rewrite::Named("min-width".to_owned()),
         "min-block-size" => Rewrite::Named("min-height".to_owned()),
-        "border-start-start-radius" => Rewrite::Named("border-top-left-radius".to_owned()),
-        "border-start-end-radius" => Rewrite::Named("border-top-right-radius".to_owned()),
-        "border-end-start-radius" => Rewrite::Named("border-bottom-left-radius".to_owned()),
-        "border-end-end-radius" => Rewrite::Named("border-bottom-right-radius".to_owned()),
         _ => logical(name).ok_or_else(|| why_not(name))?,
     })
 }

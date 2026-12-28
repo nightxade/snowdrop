@@ -54,6 +54,23 @@ fn shadows_lie_on_each_other_as_on_the_web() {
     );
 }
 
+/// The web takes them for none; GTK draws the corners inside out.
+#[test]
+fn corners_are_never_less_than_none() {
+    assert_eq!(
+        clean(".a { border-radius: calc(var(--snowdrop-radius-sm) - 3px) 2px }"),
+        ".a { border-radius: max(0px, calc(var(--snowdrop-radius-sm) - 3px)) 2px; }"
+    );
+    assert_eq!(
+        clean(".a { border-start-start-radius: calc(1px - 2px) }"),
+        ".a { border-top-left-radius: max(0px, calc(1px - 2px)); }"
+    );
+    assert_eq!(
+        clean(".a { border-radius: 4px 50% }"),
+        ".a { border-radius: 4px 50%; }"
+    );
+}
+
 #[test]
 fn rules_for_elements_stay_off_the_title_bar() {
     let out = translate("* { opacity: 0 } button, .a button, headerbar { color: red }");
