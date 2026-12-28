@@ -15,7 +15,7 @@ use crate::controls::{Area, Variant, button, heading};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::palette::{About, Item, Line, Nothing, Palette, Picture};
-use crate::parts::{flowing, key_caps, limit_height, name, part_of_window};
+use crate::parts::{flowing, key_caps, limit_height, name, part_of_window, scrolling};
 use crate::style::Mark;
 
 /// How high the text to change can get, as a part of the window.
@@ -257,7 +257,7 @@ impl Forward {
         palette.notices.append(&failures[0]);
         let pick = column(&[]);
         pick.set_vexpand(true);
-        let above_scroller = gtk::ScrolledWindow::builder()
+        let above_scroller = scrolling()
             .css_classes(["forwarded-above"])
             .child(&above.root)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -274,7 +274,7 @@ impl Forward {
         form.append(&field);
         form.append(&below.root);
         form.append(&failures[1]);
-        let edit = gtk::ScrolledWindow::builder()
+        let edit = scrolling()
             .child(&form)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

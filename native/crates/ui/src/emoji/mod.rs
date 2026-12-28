@@ -12,7 +12,7 @@ use snowdrop_list::{Align, List, RowKey};
 use snowdrop_view::emoji::{Cell as Place, EmojiPicker, Way};
 
 use crate::context::Context;
-use crate::parts::{let_flow, name};
+use crate::parts::{let_flow, name, scrolling};
 use crate::popover::{self, At};
 use crate::style::Mark;
 
@@ -200,7 +200,7 @@ impl Panel {
             list.set_short_on_top(true);
             list.set_focusable(true);
             name(&list, "Emoji");
-            let scroller = gtk::ScrolledWindow::builder()
+            let scroller = scrolling()
                 .child(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .vexpand(true)

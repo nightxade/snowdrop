@@ -20,6 +20,7 @@ use crate::layout::Navigation;
 use crate::parts::{icon_button, line, name, set_expanded, set_label};
 use crate::sidebar::with_keys;
 use crate::style::Mark;
+use crate::tab_stop::tab_stop;
 
 pub struct Header {
     pub root: gtk::Box,
@@ -58,15 +59,20 @@ struct Inner {
     due: Cell<bool>,
 }
 
+fn sign(class: &str) -> gtk::Box {
+    let sign = tab_stop(
+        class,
+        gtk::Orientation::Horizontal,
+        gtk::AccessibleRole::Img,
+    );
+    sign.set_valign(gtk::Align::Center);
+    sign
+}
+
 /// The sign beside the name of someone whose safety number the user compared.
 pub fn verified_badge() -> gtk::Box {
-    let badge = gtk::Box::builder()
-        .css_classes(["verified"])
-        .accessible_role(gtk::AccessibleRole::Img)
-        .tooltip_text("Verified")
-        .focusable(true)
-        .valign(gtk::Align::Center)
-        .build();
+    let badge = sign("verified");
+    badge.set_tooltip_text(Some("Verified"));
     name(&badge, "Verified");
     badge.append(&Icon::new(Shape::BadgeCheck, 16));
     badge
@@ -75,12 +81,7 @@ pub fn verified_badge() -> gtk::Box {
 /// How long messages stay.
 fn timer_chip() -> (gtk::Box, gtk::Label) {
     let text = gtk::Label::new(None);
-    let chip = gtk::Box::builder()
-        .css_classes(["timer-chip"])
-        .accessible_role(gtk::AccessibleRole::Img)
-        .focusable(true)
-        .valign(gtk::Align::Center)
-        .build();
+    let chip = sign("timer-chip");
     chip.append(&Icon::new(Shape::Timer, 16));
     chip.append(&text);
     (chip, text)

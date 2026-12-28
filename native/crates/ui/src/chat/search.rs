@@ -19,7 +19,7 @@ use crate::context::Context;
 use crate::controls::search_field;
 use crate::icon::{Icon, Shape};
 use crate::keyed::Keyed;
-use crate::parts::{holds_focus, icon_button, let_flow, name};
+use crate::parts::{holds_focus, icon_button, let_flow, name, scrolling};
 use crate::style::Mark;
 
 /// What has the place beside the messages. With nothing in it a group shows its members there.
@@ -260,7 +260,7 @@ impl Panel {
         let inside = column("chat-search-found");
         inside.append(&count);
         inside.append(&list);
-        let here = gtk::ScrolledWindow::builder()
+        let here = scrolling()
             .child(&inside)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .build();

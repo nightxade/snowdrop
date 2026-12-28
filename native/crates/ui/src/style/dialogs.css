@@ -638,6 +638,10 @@
   font-weight: var(--snowdrop-font-weight-semibold);
 }
 
+.palette-heading[data-later] {
+  margin-top: var(--snowdrop-space-3);
+}
+
 .palette-item {
   min-height: 40px;
   padding: 0 var(--snowdrop-space-3);
@@ -1001,6 +1005,10 @@
 /* The sheet of shortcuts. */
 .shortcut-groups {
   gap: var(--snowdrop-space-6);
+}
+
+.shortcut-groups.unvisited:focus-visible {
+  outline: none;
 }
 
 .shortcut-heading {

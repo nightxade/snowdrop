@@ -15,7 +15,7 @@ use snowdrop_view::compose::{StagedFile, StagedId, Staging};
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{icon_button, line, name};
+use crate::parts::{icon_button, line, name, scrolling};
 use crate::picture::{Picture, SPARE};
 use crate::plan::{Plan, Planned};
 use crate::style::Mark;
@@ -61,7 +61,7 @@ impl Tray {
             .accessible_role(gtk::AccessibleRole::List)
             .build();
         name(&list, "Attachments to send");
-        let root = gtk::ScrolledWindow::builder()
+        let root = scrolling()
             .child(&list)
             .css_classes(["tray-scroller"])
             .vscrollbar_policy(gtk::PolicyType::Never)

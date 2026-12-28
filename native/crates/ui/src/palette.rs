@@ -15,11 +15,10 @@ use snowdrop_view::{Face, Marks, Portraits};
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{Badge, flowing, hue_class, key_caps, line, name};
+use crate::parts::{Badge, flowing, hue_class, key_caps, limit_height, line, name, scrolling};
 use crate::style::Mark;
 
-/// The most the list takes, in px and as a part of the window.
-const TALLEST: f64 = 380.0;
+/// The most the list takes, as a part of the window.
 const PART: f64 = 0.52;
 
 #[derive(Clone, PartialEq)]
@@ -177,7 +176,6 @@ pub struct Palette {
 }
 
 struct Inner {
-    context: Context,
     text: gtk::Text,
     model: gio::ListStore,
     selection: gtk::SingleSelection,
@@ -373,11 +371,10 @@ impl Inner {
             // The keyboard stays in the field.
             .focusable(false)
             .build();
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&view)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .focusable(false)
             .build();
         let color = |class: &str| {
             gtk::Label::builder()
@@ -386,7 +383,6 @@ impl Inner {
                 .build()
         };
         Self {
-            context: context.clone(),
             text: text.clone(),
             model,
             selection,
@@ -437,11 +433,11 @@ impl Inner {
     }
 
     fn fit(&self) {
-        let window = self.view.root().map(|window| window.height());
-        let part = window.map_or(f64::INFINITY, |height| f64::from(height) * PART);
-        let tallest = (TALLEST * self.context.scale()).min(part);
-        #[allow(clippy::cast_possible_truncation, reason = "a height on a screen")]
-        self.scroller.set_max_content_height(tallest.round() as i32);
+        let window = self.view.root().and_downcast::<gtk::Window>();
+        // Without the title bar.
+        if let Some(shown) = window.and_then(|window| window.child()) {
+            limit_height(&self.scroller, f64::from(shown.height()) * PART);
+        }
     }
 
     fn place(&self) -> Option<usize> {
@@ -786,6 +782,7 @@ impl Drawn {
             Line::Heading(text) => {
                 self.ticked.set(None);
                 self.heading.set_text(text);
+                self.heading.mark("later", slot.position() > 0);
                 self.root.set_visible_child(&self.heading);
                 slot.set_accessible_label(text);
             }

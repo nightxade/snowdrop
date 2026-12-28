@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, focused, key, open, picture, texts, titled};
+use common::{demo, focused, key, open, picture, tab_to, texts, titled};
 use snowdrop_journey::{App, Button, Display, Key, Node};
 
 const STATE: &str = ".safety-card .hint";
@@ -43,6 +43,8 @@ fn a_number_is_compared_and_marked() {
     picture(&mut app, "safety-verified.png");
     key(&app, Key::ESCAPE);
     app.wait_until(".modal", <[Node]>::is_empty);
+    // The sign beside the name says what it means to who comes there with Tab.
+    tab_to(&mut app, ".sd-chat-header .verified", focused);
 }
 
 #[test]

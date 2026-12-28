@@ -17,7 +17,7 @@ use crate::context::Context;
 use crate::controls::{Tick, heading, search_field};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{limit_height, line, name, part_of_window, row};
+use crate::parts::{limit_height, line, name, part_of_window, row, scrolling};
 use crate::wrap::wrapping;
 
 /// The pointer lies still when it has not moved for this long.
@@ -68,7 +68,7 @@ fn column(class: &str) -> gtk::Box {
 }
 
 fn scroller(child: &gtk::Box) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
+    scrolling()
         .child(child)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)

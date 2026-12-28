@@ -130,6 +130,8 @@ fn a_link_is_followed_by_a_click() {
     app.wait_until(".toast .title", |toasts| {
         texts(toasts) == ["Opened https://example.com/route"]
     });
+    // It stays for as long as the keyboard is on it.
+    common::tab_to(&mut app, ".toast", common::focused);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::modal::{Dialog, Frame, Size, dismiss};
 use crate::parts::{key_caps, line, name};
+use crate::tab_stop::tab_stop;
 
 pub struct Shortcuts {
     frame: Frame,
@@ -25,9 +26,21 @@ impl Shortcuts {
             "Keyboard shortcuts",
             Some("Includes your own changes. Rebind any of these in Settings → Keybinds."),
         );
-        let groups = column("shortcut-groups");
-        groups.set_focusable(true);
+        let groups = tab_stop(
+            "shortcut-groups",
+            gtk::Orientation::Vertical,
+            gtk::AccessibleRole::Region,
+        );
         name(&groups, "Shortcuts");
+        // It shows that it has the keyboard only to those who came back to it.
+        groups.add_css_class("unvisited");
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(|focus| {
+            if let Some(groups) = focus.widget() {
+                groups.remove_css_class("unvisited");
+            }
+        });
+        groups.add_controller(focus);
         frame.body.append(&groups);
 
         let close = button("Close", Variant::Ghost);

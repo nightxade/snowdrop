@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::dialogs;
 use crate::front::Front;
 use crate::icon::Shape;
-use crate::parts::{flowing, icon_button};
+use crate::parts::{flowing, icon_button, scrolling};
 use crate::stage::Place;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +72,7 @@ impl Frame {
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["modal-body"])
             .build();
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&body)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

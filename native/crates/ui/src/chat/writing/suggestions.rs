@@ -16,7 +16,7 @@ use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::layout::hide;
-use crate::parts::line;
+use crate::parts::{line, scrolling};
 use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
 
@@ -65,7 +65,7 @@ impl Suggestions {
             .css_classes(["suggestions-list"])
             .accessible_role(gtk::AccessibleRole::ListBox)
             .build();
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

@@ -35,6 +35,11 @@ fn a_chat_in_a_space_is_found_and_opened_on_its_messages() {
     switcher(&mut app);
     app.wait_until(HEADING, |all| texts(all).contains(&"Unread"));
     picture(&mut app, "switcher.png");
+    // With its padding it is a little over half of what is below the title bar.
+    let room = app.wait_for(".modal-layer").height;
+    let list = app.wait_for(".palette-list");
+    let height = list.height + 2.0 * 8.0 * 0.9;
+    assert!((height - room * 0.52).abs() < 2.0, "{list:?} in {room}");
     display.type_text("orchard").unwrap();
     chosen(&mut app, "Orchard · Release Train");
     app.wait_until(HEADING, |all| texts(all) == ["Best matches"]);

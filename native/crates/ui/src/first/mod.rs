@@ -20,6 +20,7 @@ use gtk::prelude::*;
 use crate::arrange::{Place, Plan, Scale, arranged, px};
 use crate::controls::Alert;
 use crate::icon::{self, Icon, Shape};
+use crate::parts::scrolling;
 use crate::style::Mark;
 
 /// One child in the middle, as wide as there is room for up to a limit.
@@ -88,7 +89,7 @@ impl Ground {
         let screen = gtk::Box::builder().css_classes(["first-screen"]).build();
         middle.set_hexpand(true);
         screen.append(&middle);
-        let root = gtk::ScrolledWindow::builder()
+        let root = scrolling()
             .child(&screen)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .css_classes(["first"])

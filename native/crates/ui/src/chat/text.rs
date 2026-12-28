@@ -16,7 +16,7 @@ use super::Here;
 use super::files::Settled;
 use crate::emoji::open_card;
 use crate::icon::{Icon, Shape};
-use crate::parts::name;
+use crate::parts::{name, scrolling};
 use crate::picture::{Picture, SPARE};
 use crate::popover::{At, GAP};
 use crate::prose::{Pressed, Prose, emoji_place};
@@ -197,7 +197,7 @@ impl Inner {
                 prose.underline(word);
             }
             if is_block {
-                let block = gtk::ScrolledWindow::builder()
+                let block = scrolling()
                     .child(&prose)
                     .css_classes(["code-block"])
                     .vscrollbar_policy(gtk::PolicyType::Never)

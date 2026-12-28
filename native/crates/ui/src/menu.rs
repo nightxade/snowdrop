@@ -11,7 +11,7 @@ use snowdrop_view::menu::{Choice, Entry, Glyph, Item};
 
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
-use crate::parts::{name, row, set_checked};
+use crate::parts::{name, row, scrolling, set_checked};
 use crate::popover::{self, At, GAP};
 use crate::style::Mark;
 
@@ -236,7 +236,7 @@ impl Level {
             .css_classes(["menu-list"])
             .focusable(true)
             .build();
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

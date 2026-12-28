@@ -46,7 +46,7 @@ use crate::context::Context;
 use crate::controls::search_field;
 use crate::icon::{Icon, Shape};
 use crate::modal::dismiss;
-use crate::parts::{icon_button, name};
+use crate::parts::{icon_button, name, scrolling};
 use crate::roving::{Roving, make_item};
 use crate::style::Mark;
 
@@ -249,7 +249,7 @@ impl Main {
         within.append(&nothing);
         within.append(&pages);
         inner.append(&within);
-        let sheet = gtk::ScrolledWindow::builder()
+        let sheet = scrolling()
             .child(&inner)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
@@ -374,7 +374,7 @@ impl Open {
         let (field, text) = search_field("Search settings", "Search settings");
         let groups = upright("settings-groups");
         let items = Roving::new(&groups);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&items)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

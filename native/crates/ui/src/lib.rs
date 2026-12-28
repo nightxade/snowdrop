@@ -56,6 +56,7 @@ mod stage;
 mod steering;
 mod stickers;
 mod style;
+mod tab_stop;
 mod theatre;
 mod thumbs;
 mod toasts;

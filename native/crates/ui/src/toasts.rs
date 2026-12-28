@@ -13,6 +13,7 @@ use snowdrop_domain::ids::Millis;
 use crate::behind::Behind;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
+use crate::tab_stop::tab_stop;
 
 /// How many show at once.
 const SHOWN: usize = 4;
@@ -139,11 +140,11 @@ impl List {
     }
 
     fn draw(self: &Rc<Self>, toast: &Toast) -> gtk::Box {
-        let root = gtk::Box::builder()
-            .css_classes(["toast"])
-            .accessible_role(gtk::AccessibleRole::Status)
-            .focusable(true)
-            .build();
+        let root = tab_stop(
+            "toast",
+            gtk::Orientation::Horizontal,
+            gtk::AccessibleRole::Status,
+        );
         let (kind, icon) = match toast.kind {
             ToastKind::Info => ("info", None),
             ToastKind::Success => ("success", Some(Shape::CircleCheck)),

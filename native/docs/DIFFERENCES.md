@@ -68,6 +68,10 @@ These are in both. Changing one is a decision of its own.
 - When a request can't be deleted, its dialog says so and stays open; on the web the dialog closes and the bar says it.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
 - The title bar and the tooltips are GTK's.
+- The list of the quick switcher takes up to 52% of the window however long it is; on the web a very long one stops at
+  380 px.
+- "Block" on a person's card is red, as the web's own rule for it says; there another rule wins.
+- The sheet of shortcuts scrolls with the arrow keys from the start; on the web only after Tab.
 - In the list of chats a space can have, the headings scroll along with the rows.
 - A name can have 40 characters; on the web an emoji counts as two or more of them.
 - Text can be selected within one message, not across several: each message is a widget of its own. Copying leaves out

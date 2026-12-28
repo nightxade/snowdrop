@@ -25,6 +25,7 @@ use super::pills::{Floating, Presses};
 use super::start::Top;
 use super::{Here, Rows};
 use crate::context::{Context, scale};
+use crate::parts::scrolling;
 use crate::style::Mark;
 
 /// How far below the top the new messages begin in a chat that opens there, in px at any
@@ -114,7 +115,7 @@ impl Pane {
         });
         let label = format!("Messages in {}", context.title(id));
         crate::parts::name(&inner.list, &label);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&inner.list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

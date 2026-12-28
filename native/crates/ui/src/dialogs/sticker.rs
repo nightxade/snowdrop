@@ -17,7 +17,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::modal::{Dialog, Frame, Size};
-use crate::parts::{empty_state, name};
+use crate::parts::{empty_state, name, scrolling};
 use crate::style::Mark;
 use crate::thumbs::{Thumb, wake_near};
 
@@ -213,7 +213,7 @@ impl Grid {
             name(cell, &sticker_label(&sticker.emoji));
             grid.attach(cell, at % COLUMNS, at / COLUMNS, 1, 1);
         }
-        let place = gtk::ScrolledWindow::builder()
+        let place = scrolling()
             .child(&grid)
             .css_classes(["pack-view"])
             .hscrollbar_policy(gtk::PolicyType::Never)

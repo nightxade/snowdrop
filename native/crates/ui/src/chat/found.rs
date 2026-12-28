@@ -16,7 +16,7 @@ use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::navigation::go_to_message;
-use crate::parts::{color_class, line, name, row, set_expanded};
+use crate::parts::{color_class, line, name, row, scrolling, set_expanded};
 use crate::popover::{self, At};
 use crate::prose::Prose;
 use crate::style::Mark;
@@ -200,7 +200,7 @@ impl List {
         let rows = column("found-list");
         rows.set_accessible_role(gtk::AccessibleRole::List);
         name(&rows, words.title);
-        let list = gtk::ScrolledWindow::builder()
+        let list = scrolling()
             .child(&rows)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

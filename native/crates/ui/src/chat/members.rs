@@ -18,7 +18,7 @@ use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu, shape_of};
-use crate::parts::{color_class, holds_focus, icon_button, line, name, row};
+use crate::parts::{color_class, holds_focus, icon_button, line, name, row, scrolling};
 use crate::popover::At;
 use crate::profile;
 use crate::roving::{Roving, make_item};
@@ -169,7 +169,7 @@ impl Inner {
         label.set_halign(gtk::Align::Center);
         add.set_child(Some(&label));
         name(&add, "Add members");
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&inside)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

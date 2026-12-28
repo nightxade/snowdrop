@@ -152,7 +152,7 @@
 }
 
 .key {
-  min-width: 2em;
+  min-width: calc(2em - 12px);
   min-height: 2em;
   padding: 0 6px;
   border-radius: var(--snowdrop-radius-xs);

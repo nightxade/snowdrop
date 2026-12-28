@@ -20,7 +20,7 @@ use crate::drag::{Carried, in_window, on_drag};
 use crate::icon::{self, Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu};
-use crate::parts::{Badge, hue_class, line, name, set_expanded, set_label};
+use crate::parts::{Badge, hue_class, line, name, scrolling, set_expanded, set_label};
 use crate::roving::{Roving, make_item};
 use crate::sidebar::space_options;
 use crate::style::Mark;
@@ -106,7 +106,7 @@ impl Rail {
         list.append(&tiles);
         list.append(&add.root);
         let roving = Roving::new(&list);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&roving)
             .hscrollbar_policy(gtk::PolicyType::Never)
             // It scrolls, and shows no bar.

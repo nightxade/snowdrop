@@ -17,7 +17,7 @@ use super::block::Block;
 use super::suggestions::{Suggestions, relate};
 use crate::context::Context;
 use crate::keys;
-use crate::parts::let_text_flow;
+use crate::parts::{let_text_flow, scrolling};
 use crate::picking::may_have_files;
 
 /// A key that is not about the text.
@@ -108,7 +108,7 @@ impl Field {
             .hexpand(true)
             .build();
         let_text_flow(&view);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .css_classes(["composer-scroller"])
             .child(&view)
             .hscrollbar_policy(gtk::PolicyType::Never)

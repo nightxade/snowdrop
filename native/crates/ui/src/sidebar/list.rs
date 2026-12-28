@@ -21,7 +21,7 @@ use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
 use crate::menu::{self, Menu, Side};
 use crate::parts::{
-    empty_state, hover_button, icon_button, line, name, row, set_expanded, set_label,
+    empty_state, hover_button, icon_button, line, name, row, scrolling, set_expanded, set_label,
 };
 use crate::roving::{Roving, make_item};
 use crate::skeleton::{bar, face};
@@ -194,7 +194,7 @@ impl Parts {
         let either = vertical();
         either.append(&coming);
         either.append(&roving);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&either)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

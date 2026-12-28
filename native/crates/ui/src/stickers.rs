@@ -14,7 +14,7 @@ use snowdrop_view::sticker_label;
 use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::{Icon, Shape};
-use crate::parts::{empty_state, line, name};
+use crate::parts::{empty_state, line, name, scrolling};
 use crate::popover::{self, At};
 use crate::style::Mark;
 use crate::thumbs::{Thumb, wake_near};
@@ -191,12 +191,11 @@ impl Panel {
         for part in [&title, &author, &preview] {
             header.append(part);
         }
-        let place = gtk::ScrolledWindow::builder()
+        let place = scrolling()
             .css_classes(["sticker-view"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .accessible_role(gtk::AccessibleRole::TabPanel)
             .vexpand(true)
-            .focusable(false)
             .build();
         let row = gtk::Box::builder()
             .css_classes(["sticker-tabs"])
@@ -236,7 +235,7 @@ impl Panel {
             (tab, button)
         });
         let tabs = tabs.collect();
-        let strip = gtk::ScrolledWindow::builder()
+        let strip = scrolling()
             .child(&row)
             .css_classes(["sticker-strip"])
             .vscrollbar_policy(gtk::PolicyType::Never)

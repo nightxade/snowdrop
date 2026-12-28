@@ -15,7 +15,7 @@ use crate::context::Context;
 use crate::controls::{Tick, heading, search_field, set_busy};
 use crate::icon::{Icon, Shape};
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{holds_focus, limit_height, line, name, part_of_window, row};
+use crate::parts::{holds_focus, limit_height, line, name, part_of_window, row, scrolling};
 use crate::wrap::wrapping;
 
 /// The most the list takes, in px and as a part of the window, and the most the picked ones do.
@@ -52,7 +52,7 @@ fn column(class: &str) -> gtk::Box {
 }
 
 fn scroller(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
+    scrolling()
         .child(child)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)

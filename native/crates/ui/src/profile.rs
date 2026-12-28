@@ -15,7 +15,7 @@ use crate::chat::verified_badge;
 use crate::context::Context;
 use crate::controls::Variant;
 use crate::parts::{
-    color_class, flowing, holds_focus, let_text_flow, line, name, row, set_expanded,
+    color_class, flowing, holds_focus, let_text_flow, line, name, row, scrolling, set_expanded,
 };
 use crate::popover::{self, At};
 use crate::style::Mark;
@@ -259,7 +259,7 @@ fn note(context: &Context, who: &ContactId) -> gtk::Box {
         empty.set_visible(text.is_empty());
         stores.local.update(|local| local.set_note(&who, &text));
     });
-    let scroller = gtk::ScrolledWindow::builder()
+    let scroller = scrolling()
         .css_classes(["profile-note-field"])
         .child(&field)
         .hscrollbar_policy(gtk::PolicyType::Never)

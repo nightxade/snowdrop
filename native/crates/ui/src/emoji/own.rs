@@ -17,7 +17,7 @@ use snowdrop_view::emoji::Collection;
 use crate::context::Context;
 use crate::controls::{Segments, Variant, button};
 use crate::icon::{Icon, Shape};
-use crate::parts::{flowing, icon_button, name};
+use crate::parts::{flowing, icon_button, name, scrolling};
 use crate::picking::{Wanted, read_picture};
 use crate::picture::{Picture, SPARE};
 use crate::style::Mark;
@@ -129,7 +129,7 @@ impl Inner {
         let inside = vertical("own-emoji-inside");
         inside.append(&self.nothing);
         inside.append(&self.list);
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&inside)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

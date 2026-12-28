@@ -11,7 +11,7 @@ use snowdrop_view::dialog::LONGEST_NAME;
 
 use crate::choices;
 use crate::icon::{Icon, Shape};
-use crate::parts::{hue_class, icon_button, let_text_flow, name};
+use crate::parts::{hue_class, icon_button, let_text_flow, name, scrolling};
 use crate::style::Mark;
 use crate::wrap::wrapping;
 
@@ -418,7 +418,7 @@ impl Area {
             .build();
         let_text_flow(&text);
         name(&text, label);
-        let root = gtk::ScrolledWindow::builder()
+        let root = scrolling()
             .css_classes(["area"])
             .child(&text)
             .hscrollbar_policy(gtk::PolicyType::Never)

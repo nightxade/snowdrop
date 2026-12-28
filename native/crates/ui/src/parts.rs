@@ -255,6 +255,11 @@ fn keys_of(label: &str) -> Vec<String> {
     keys.chain(plus).map(str::to_owned).collect()
 }
 
+/// What scrolls, without being a place of its own to go to with Tab.
+pub fn scrolling() -> gtk::builders::ScrolledWindowBuilder {
+    gtk::ScrolledWindow::builder().focusable(false)
+}
+
 /// Lines of markup, each with a dot before it.
 pub fn bullets(lines: &[&str]) -> gtk::Box {
     let all = gtk::Box::builder()

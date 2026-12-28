@@ -24,7 +24,7 @@ use crate::context::Context;
 use crate::controls::{Variant, button};
 use crate::icon::Shape;
 use crate::keyed::{Drawn, Keyed};
-use crate::parts::{empty_state, holds_focus, icon_button, line, name};
+use crate::parts::{empty_state, holds_focus, icon_button, line, name, scrolling};
 use crate::plan::{Plan, Planned};
 use crate::roving::Roving;
 use crate::style::Mark;
@@ -199,7 +199,7 @@ impl Panel {
         for page in all {
             pages.add_child(page);
         }
-        let scroller = gtk::ScrolledWindow::builder()
+        let scroller = scrolling()
             .child(&pages)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)

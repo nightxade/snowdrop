@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::parts::name;
+use crate::parts::{name, scrolling};
 
 const INDENT: &str = "  ";
 
@@ -45,11 +45,7 @@ impl CodeEditor {
             .input_hints(gtk::InputHints::NO_SPELLCHECK | gtk::InputHints::NO_EMOJI)
             .build();
         name(&view, label);
-        let scroller = gtk::ScrolledWindow::builder()
-            .child(&view)
-            .hexpand(true)
-            .vexpand(true)
-            .build();
+        let scroller = scrolling().child(&view).hexpand(true).vexpand(true).build();
         let shown = gtk::Label::builder()
             .css_classes(["code-example"])
             .label(example)

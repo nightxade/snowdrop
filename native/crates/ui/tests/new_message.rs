@@ -32,6 +32,11 @@ fn a_contact_is_found_and_written_to() {
         texts(all).starts_with(&["Group", "Contacts"])
     });
     picture(&mut app, "new-message.png");
+    // The second heading keeps away from what is above it.
+    let row = app.wait_for(".palette-item.data-selected");
+    let headings = app.find(HEADING).unwrap();
+    let above = |heading: &Node| heading.y - (row.y + row.height);
+    assert!(above(&headings[1]) > 11.0, "{headings:?} below {row:?}");
     display.type_text("annika").unwrap();
     app.wait_until(TITLE, |all| texts(all) == ["Annika Moreau"]);
     key(&app, Key::ENTER);
