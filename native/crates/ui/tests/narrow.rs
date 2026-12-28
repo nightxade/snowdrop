@@ -26,7 +26,7 @@ fn slid_in(app: &mut App<'_>) {
     app.wait_until(DRAWER, |rail| rail.iter().any(|rail| rail.x >= 0.0));
 }
 
-/// It wants 1280 × 800, of which a part is the title bar.
+/// It wants 1280 × 800.
 #[test]
 fn the_window_is_as_large_as_there_is_room_for() {
     let size = |width, height| {

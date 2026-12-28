@@ -434,7 +434,7 @@ impl Inner {
 
     fn fit(&self) {
         let window = self.view.root().and_downcast::<gtk::Window>();
-        // Without the title bar.
+        // What GTK draws around it is not a part of that.
         if let Some(shown) = window.and_then(|window| window.child()) {
             limit_height(&self.scroller, f64::from(shown.height()) * PART);
         }

@@ -67,7 +67,7 @@ These are in both. Changing one is a decision of its own.
 - "@Sam" picked from the list stays a mention when more is typed after it, even where that spells another name.
 - When a request can't be deleted, its dialog says so and stays open; on the web the dialog closes and the bar says it.
 - Toasts stand in a plain column, not in a pile that opens under the pointer.
-- The title bar and the tooltips are GTK's.
+- There is no title bar. The tooltips are GTK's.
 - The list of the quick switcher takes up to 52% of the window however long it is; on the web a very long one stops at
   380 px.
 - "Block" on a person's card is red, as the web's own rule for it says; there another rule wins.

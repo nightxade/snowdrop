@@ -150,6 +150,12 @@ impl<'a> App<'a> {
             .and_then(|answer| serde_json::from_value(answer).map_err(io::Error::other))
     }
 
+    /// Closes the window, as the desktop does when the user asks it to.
+    pub fn close(&mut self) {
+        // The program can be gone before it has answered.
+        let _ = self.ask(&json!({ "close": true }));
+    }
+
     /// Has something happen away from the computer, or whatever else the program does on request.
     ///
     /// # Panics

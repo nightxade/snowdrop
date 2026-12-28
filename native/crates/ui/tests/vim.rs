@@ -434,11 +434,11 @@ fn enter_sends_from_normal_mode_and_with_shift_makes_a_line() {
         display.type_text("hello").unwrap();
         key(&app, Key::ESCAPE);
         is_in(&mut app, "NORMAL");
-        let count = app.find(WORDS).unwrap().len();
         display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
         says(&mut app, "hell\no");
         is_in(&mut app, "NORMAL");
-        assert_eq!(app.find(WORDS).unwrap().len(), count);
+        // How many are drawn can change, as the field takes a line more of the room.
+        assert_ne!(texts(&app.find(WORDS).unwrap()).last(), Some(&"hell\no"));
         key(&app, Key::ENTER);
         says(&mut app, "");
         app.wait_until(WORDS, |all| texts(all).last() == Some(&"hell\no"));

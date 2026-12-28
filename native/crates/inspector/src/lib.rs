@@ -232,6 +232,12 @@ async fn answer(question: &Value) -> Value {
             .find_map(|window| gtk::prelude::GtkWindowExt::focus(&window));
         return json!({ "ok": focus.map(|widget| describe(&widget)) });
     }
+    if question["close"] == true {
+        let open = roots().into_iter().filter(WidgetExt::is_mapped);
+        let window = open.filter_map(|root| root.downcast::<gtk::Window>().ok());
+        window.for_each(|window| window.close());
+        return json!({ "ok": null });
+    }
     if let Some(file) = question["screenshot"].as_str() {
         return match screenshot(file) {
             Ok(value) => json!({ "ok": value }),

@@ -1,4 +1,4 @@
-/* Not on the window: the title bar is the desktop's. */
+/* Not on the window: what GTK draws around it is not ours. */
 [data-snowdrop='app'] {
   background: var(--snowdrop-bg-chat);
   color: var(--snowdrop-text);

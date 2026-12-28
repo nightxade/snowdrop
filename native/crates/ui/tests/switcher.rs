@@ -35,7 +35,7 @@ fn a_chat_in_a_space_is_found_and_opened_on_its_messages() {
     switcher(&mut app);
     app.wait_until(HEADING, |all| texts(all).contains(&"Unread"));
     picture(&mut app, "switcher.png");
-    // With its padding it is a little over half of what is below the title bar.
+    // With its padding it is a little over half of what the window has.
     let room = app.wait_for(".modal-layer").height;
     let list = app.wait_for(".palette-list");
     let height = list.height + 2.0 * 8.0 * 0.9;

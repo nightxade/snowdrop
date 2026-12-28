@@ -25,7 +25,7 @@ pub const LOOK: &str = concat!(
     include_str!("boxed.css"),
 );
 
-/// Takes the desktop's own theme off everything but the title bar.
+/// Takes the desktop's own theme off everything in the window.
 const RESET: &str = ".sd-app, .sd-app * { all: unset; }";
 
 /// GTK's own widgets, which no theme names.

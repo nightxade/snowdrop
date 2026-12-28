@@ -96,7 +96,8 @@ fn a_chat_stays_at_its_first_new_message() {
 
 #[test]
 fn the_bar_counts_only_what_came_after_it_was_put_away() {
-    let display = Display::start(1200, 800).unwrap();
+    // Low enough for all that is new not to be in view.
+    let display = Display::start(1200, 760).unwrap();
     let mut app = opened_at_the_new_ones(&display, 80);
     // Not so near the end that what arrives is shown at once.
     wheel(&mut app, 1);

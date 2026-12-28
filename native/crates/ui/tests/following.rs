@@ -101,6 +101,15 @@ fn a_theme_that_another_program_writes_is_followed() {
 }
 
 #[test]
+fn the_app_has_all_of_the_window() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    let whole = app.wait_for(".sd-app");
+    assert!((whole.width, whole.height) == (1200.0, 800.0), "{whole:?}");
+    picture(&mut app, "no-title-bar.png");
+}
+
+#[test]
 fn what_is_picked_stands_out() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);

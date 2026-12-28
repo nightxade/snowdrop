@@ -28,6 +28,7 @@ use crate::front::{self, Front};
 use crate::layout::Shell;
 use crate::modal::Modals;
 use crate::navigation::Follower;
+use crate::parts::no_title_bar;
 use crate::picking::Wanted;
 use crate::rail::Rail;
 use crate::room::Room;
@@ -119,6 +120,7 @@ impl Window {
             .default_height(800)
             .width_request(360)
             .height_request(560)
+            .titlebar(&no_title_bar())
             .build();
         let window: &gtk::Window = root.upcast_ref();
         fonts::load(window);

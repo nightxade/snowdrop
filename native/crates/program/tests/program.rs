@@ -75,7 +75,7 @@ fn closing_the_window_leaves_the_program_in_the_tray() {
     is_away(&mut app);
     computer.desktop().click_icon();
     app.wait_until(ROW, |rows| rows.len() == 1);
-    app.click(".close").unwrap();
+    app.close();
     is_away(&mut app);
     // So does starting it once more.
     assert!(computer.start_again(&[]).success());
@@ -126,7 +126,7 @@ fn without_a_tray_the_window_is_all_there_is() {
     let mut app = computer.start(&["--start-in-tray"]);
     titled(&mut app, "Protect your data");
     protect(&mut app);
-    app.click(".close").unwrap();
+    app.close();
     assert!(app.ended().success());
 }
 
@@ -135,7 +135,7 @@ fn closing_a_window_that_waits_for_the_passphrase_ends_the_program() {
     let computer = Computer::new();
     let mut app = computer.start(&[]);
     titled(&mut app, "Protect your data");
-    app.click(".close").unwrap();
+    app.close();
     assert!(app.ended().success());
 }
 

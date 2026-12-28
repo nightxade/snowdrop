@@ -17,6 +17,7 @@ use super::{Ground, Shown};
 use crate::behind::Around;
 use crate::front::Front;
 use crate::icon::{Icon, Shape};
+use crate::parts::no_title_bar;
 use crate::style::{Mark, Style};
 use crate::{context, fonts};
 
@@ -114,6 +115,7 @@ impl GateWindow {
             .default_height(800)
             .width_request(360)
             .height_request(560)
+            .titlebar(&no_title_bar())
             .build();
         let window: &gtk::Window = root.upcast_ref();
         fonts::load(window);

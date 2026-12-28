@@ -255,6 +255,12 @@ fn keys_of(label: &str) -> Vec<String> {
     keys.chain(plus).map(str::to_owned).collect()
 }
 
+/// In place of a title bar: with none given, GTK or the desktop adds one. The window keeps its edges
+/// to be resized by.
+pub fn no_title_bar() -> gtk::Box {
+    gtk::Box::builder().visible(false).build()
+}
+
 /// What scrolls, without being a place of its own to go to with Tab.
 pub fn scrolling() -> gtk::builders::ScrolledWindowBuilder {
     gtk::ScrolledWindow::builder().focusable(false)

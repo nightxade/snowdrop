@@ -224,7 +224,7 @@ fn the_first_and_the_latest_are_a_key_away() {
 
 #[test]
 fn half_a_page_takes_the_focus_along_and_a_line_leaves_it() {
-    let display = Display::start(1200, 800).unwrap();
+    let display = Display::start(1200, 760).unwrap();
     let mut app = demo_with(&display, &["keys"]);
     three(&mut app);
     let pane = app.wait_for(PANE);
