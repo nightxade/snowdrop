@@ -23,6 +23,7 @@ unicode-properties = "0.1.5"
 url = "2"
 
 [dev-dependencies]
+rustix = { version = "1", features = ["time"] }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [lints]

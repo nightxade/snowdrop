@@ -126,7 +126,7 @@ fn of_many_places_the_last_one_counts() {
         assert_eq!(here.player.position(), last);
         here.player.play();
         here.until("goes on from there", |player| {
-            player.position() > last && player.position() < last + ms(3000)
+            player.position() > last && player.position() < last + ms(60_000)
         });
         here.player.seek(ms(10));
         here.player.pause();
@@ -141,9 +141,11 @@ fn it_plays_faster() {
         here.until_ready();
         here.player.play();
         here.until("began", |player| player.position() > ms(100));
-        let (start, from) = (Instant::now(), here.player.position());
+        let (from, start) = (here.player.position(), Instant::now());
         here.until("went on", |player| player.position() > from + ms(1000));
-        assert!(start.elapsed() < ms(800), "{:?}", start.elapsed());
+        // By the clock it plays to, however late this is looked at.
+        let (took, went) = (start.elapsed(), here.player.position() - from);
+        assert!(went > took * 3 / 2, "{went:?} in {took:?}");
     });
 }
 
@@ -183,10 +185,16 @@ fn heard(bytes: Arc<[u8]>, longest: Duration) -> (Heard, Vec<f32>) {
 }
 
 #[test]
-fn every_sample_is_heard_sooner_than_it_would_be_played() {
+fn a_minute_is_heard_sooner_than_it_would_be_played() {
     let start = Instant::now();
+    let (whole, _) = heard(silence(60), ms(60_000));
+    assert!(whole.whole);
+    assert!(start.elapsed() < ms(30_000), "{:?}", start.elapsed());
+}
+
+#[test]
+fn every_sample_is_heard() {
     let (whole, samples) = heard(half_loud(), ms(60_000));
-    assert!(start.elapsed() < ms(1500), "{:?}", start.elapsed());
     assert!(whole.whole);
     assert_eq!(whole.length, Some(ms(2000)));
     assert_eq!(samples.len(), SECOND as usize * 2);

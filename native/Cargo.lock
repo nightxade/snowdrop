@@ -3343,6 +3343,7 @@ dependencies = [
  "icu_properties",
  "icu_segmenter",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "unicode-properties",
