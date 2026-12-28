@@ -24,6 +24,7 @@ mod keep_focus;
 mod keyed;
 mod keys;
 mod layout;
+mod line_length;
 mod menu;
 mod meter;
 mod microphone;

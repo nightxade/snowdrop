@@ -51,6 +51,10 @@ fn a_page_is_chosen_searched_for_and_left() {
     settings(&mut app);
     titled(&mut app, &["Appearance"]);
     app.wait_until(".settings-list .field .", is_focused);
+    // As wide as 62 zeros, which leaves its last word for a second line.
+    let about = app.wait_for(".settings-page-about");
+    let name = app.find(LABEL).unwrap().swap_remove(0);
+    assert!(about.height > 1.5 * name.height, "{about:?} {name:?}");
     picture(&mut app, "settings-appearance.png");
 
     go(&mut app, "Behaviour");

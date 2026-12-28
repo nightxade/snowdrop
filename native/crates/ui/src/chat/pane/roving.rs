@@ -316,7 +316,7 @@ impl Rows for Weak<Inner> {
     fn center(&self) {
         let Some(this) = self.upgrade() else { return };
         if let Some(key) = this.take_in_hand() {
-            this.list.go_to(&key, Align::Center);
+            this.list.glide_to(&key, Align::Center);
         }
     }
 

@@ -1,5 +1,6 @@
 //! A chat-like list to try the widget on. Keys: `a` a row arrives, `p` 50 older ones, `g` a row
 //! above the view grows, `s` it shrinks, `m` go to row 200, `e` go to the end, `f` focus row 200,
+//! `l` glide to row 200, `c` the same but the reader moves at once, `r` nothing glides any more,
 //! `d` what arrives is not to be followed any more.
 
 use std::cell::{Cell, RefCell};
@@ -24,6 +25,41 @@ fn row(text: &str) -> gtk::Widget {
         .css_classes(["row"])
         .build()
         .upcast()
+}
+
+/// Writes where row 200 is drawn into `first`, the first time after what is given is set.
+fn tell_where_first_drawn(list: &List, first: &gtk::Label) -> Rc<Cell<bool>> {
+    let is_first = Rc::new(Cell::new(false));
+    list.connect_moved(glib::clone!(
+        #[strong]
+        is_first,
+        #[weak]
+        first,
+        move |list| {
+            if !is_first.replace(false) {
+                return;
+            }
+            let place = list.row(&key(200)).and_then(|row| row.compute_bounds(list));
+            let place = place.map(|place| place.y().to_string());
+            // Not while things are laid out.
+            glib::idle_add_local_once(move || first.set_text(&place.unwrap_or_default()));
+        }
+    ));
+    is_first
+}
+
+fn below_each_other(list: &List, labels: &[&gtk::Label]) -> gtk::Box {
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(list)
+        .vexpand(true)
+        .css_classes(["scroller"])
+        .build();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&scrolled);
+    for label in labels {
+        content.append(*label);
+    }
+    content
 }
 
 fn main() -> glib::ExitCode {
@@ -57,6 +93,8 @@ fn main() -> glib::ExitCode {
         show();
 
         let info = gtk::Label::builder().css_classes(["info"]).build();
+        let first = gtk::Label::builder().css_classes(["first"]).build();
+        let is_first = tell_where_first_drawn(&list, &first);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let presses = Cell::new(0);
@@ -68,6 +106,7 @@ fn main() -> glib::ExitCode {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, pressed, _, _| {
+                is_first.set(true);
                 match pressed {
                     gdk::Key::a => rows.borrow_mut().push(1000 + presses.get()),
                     gdk::Key::b => {
@@ -90,6 +129,12 @@ fn main() -> glib::ExitCode {
                         list.go_to(&key(200), Align::Center);
                         list.scroll_by(-40.0);
                     }
+                    gdk::Key::l => list.glide_to(&key(200), Align::Center),
+                    gdk::Key::c => {
+                        list.glide_to(&key(200), Align::Center);
+                        list.scroll_by(-40.0);
+                    }
+                    gdk::Key::r => list.settings().set_gtk_enable_animations(false),
                     gdk::Key::e => list.go_to_end(),
                     gdk::Key::d => list.set_follows(false),
                     gdk::Key::f => {
@@ -110,14 +155,7 @@ fn main() -> glib::ExitCode {
             }
         ));
 
-        let scrolled = gtk::ScrolledWindow::builder()
-            .child(&list)
-            .vexpand(true)
-            .css_classes(["scroller"])
-            .build();
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.append(&scrolled);
-        content.append(&info);
+        let content = below_each_other(&list, &[&info, &first]);
         let window = gtk::ApplicationWindow::builder()
             .application(app)
             .child(&content)

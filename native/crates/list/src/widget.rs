@@ -31,6 +31,9 @@ const FOLLOW_AT_LEAST: f64 = 120.0;
 /// So much of the last row may be out of sight, in px, and it still counts as seen.
 const ALL_BUT: f64 = 4.0;
 
+/// How long the list glides to a row, in µs: as long as GTK takes for a page.
+const GLIDE: i64 = 200_000;
+
 /// Further than this many views in one go, and the rows in between are not even made.
 const FAR_VIEWS: f64 = 3.0;
 
@@ -71,6 +74,7 @@ impl List {
         self.stop_fling();
         let imp = self.imp();
         imp.held.set(false);
+        imp.glide.take();
         imp.places.borrow_mut().set_anchor(Anchor::End);
         self.queue_allocate();
     }
@@ -82,10 +86,39 @@ impl List {
             return;
         }
         self.stop_fling();
+        imp.glide.take();
         imp.held.set(align != Align::Nearest);
         imp.sent_to.replace(Some((key.clone(), align)));
         imp.moved_since.set(0.0);
         self.queue_allocate();
+    }
+
+    /// The same, but the rows are seen to move there, from no further than a few views away. With
+    /// animations off the row is there at once.
+    pub fn glide_to(&self, key: &RowKey, align: Align) {
+        let moves = align != Align::Nearest && self.is_mapped();
+        if !moves || !self.settings().is_gtk_enable_animations() {
+            self.go_to(key, align);
+            return;
+        }
+        let imp = self.imp();
+        if imp.places.borrow().index_of(key).is_none() {
+            return;
+        }
+        self.stop_fling();
+        imp.sent_to.take();
+        imp.held.set(true);
+        let is_moving = imp.glide.replace(Some(Glide::new(key.clone(), align)));
+        self.queue_allocate();
+        if is_moving.is_none() {
+            self.add_tick_callback(|list, _| {
+                if list.imp().glide.borrow().is_none() {
+                    return glib::ControlFlow::Break;
+                }
+                list.queue_allocate();
+                glib::ControlFlow::Continue
+            });
+        }
     }
 
     /// What is left of the reader's last push would carry the list away from where it is sent.
@@ -172,14 +205,36 @@ impl List {
     }
 }
 
+/// On the way to a row.
+struct Glide {
+    key: RowKey,
+    align: Align,
+    /// When it began, and where the row was then, once that is known.
+    began: Option<(i64, f64)>,
+}
+
+impl Glide {
+    fn new(key: RowKey, align: Align) -> Self {
+        let began = None;
+        Self { key, align, began }
+    }
+}
+
+/// How much of the way is done, slow at both ends, from 0 to 1.
+fn part_of_the_way(time: i64) -> f64 {
+    #[allow(clippy::cast_precision_loss, reason = "a moment")]
+    let part = (time as f64 / GLIDE as f64).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
 type MakeRow = Box<dyn Fn(&RowKey) -> gtk::Widget>;
 type Moved = Rc<dyn Fn(&List)>;
 
 #[allow(missing_debug_implementations, reason = "the wrapper type has one")]
 mod imp {
     use super::{
-        Align, Anchor, Cell, FAR_VIEWS, FOLLOW_AT_LEAST, FOLLOW_VIEWS, HashMap, MakeRow, Moved,
-        Places, RefCell, RowKey, View, glib,
+        Align, Anchor, Cell, FAR_VIEWS, FOLLOW_AT_LEAST, FOLLOW_VIEWS, Glide, HashMap, MakeRow,
+        Moved, Places, RefCell, RowKey, View, glib, part_of_the_way,
     };
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
@@ -195,6 +250,7 @@ mod imp {
         pub(super) held: Cell<bool>,
         /// Where to go, once the height of the row is known.
         pub(super) sent_to: RefCell<Option<(RowKey, Align)>>,
+        pub(super) glide: RefCell<Option<Glide>>,
         /// How far the reader moved since it was sent there.
         pub(super) moved_since: Cell<f64>,
         width: Cell<i32>,
@@ -239,6 +295,7 @@ mod imp {
                 moved: RefCell::default(),
                 held: Cell::default(),
                 sent_to: RefCell::default(),
+                glide: RefCell::default(),
                 moved_since: Cell::default(),
                 width: Cell::default(),
                 value: Cell::default(),
@@ -300,6 +357,7 @@ mod imp {
                 self.places.borrow_mut().forget_heights();
             }
             let view = self.view(height);
+            self.glide_on(width, view);
             let sent_to = self.sent_to.take();
             if let Some((key, align)) = &sent_to {
                 self.go_where_sent(key, *align, width, view);
@@ -354,18 +412,52 @@ mod imp {
                 .place(view, |key| height_of(&self.row(key), width));
         }
 
+        /// One step further on the way to a row.
+        fn glide_on(&self, width: i32, view: View) {
+            let Some(mut glide) = self.glide.take() else {
+                return;
+            };
+            let Some(index) = self.places.borrow().index_of(&glide.key) else {
+                return;
+            };
+            let Some(now) = self.obj().frame_clock().map(|clock| clock.frame_time()) else {
+                return self.go_where_sent(&glide.key, glide.align, width, view);
+            };
+            let (began, from) = glide.began.unwrap_or_else(|| {
+                self.place(width, view);
+                let far = view.height * FAR_VIEWS;
+                (now, self.places.borrow().top_of(index).clamp(-far, far))
+            });
+            let part = part_of_the_way(now - began);
+            // Worked out each time: what is loaded meanwhile can change it.
+            let Some(to) = self.goal(&glide.key, glide.align, width, view) else {
+                return;
+            };
+            self.anchor_at(&glide.key, from + (to - from) * part);
+            if part < 1.0 {
+                glide.began = Some((began, from));
+                self.glide.replace(Some(glide));
+            }
+        }
+
         fn go_where_sent(&self, key: &RowKey, align: Align, width: i32, view: View) {
-            let top = match align {
-                Align::Start(top) => top,
+            if let Some(top) = self.goal(key, align, width, view) {
+                self.anchor_at(key, top);
+            }
+        }
+
+        /// Where the top of a row is to be.
+        fn goal(&self, key: &RowKey, align: Align, width: i32, view: View) -> Option<f64> {
+            match align {
+                Align::Start(top) => Some(top),
                 Align::Center => {
                     let row = height_of(&self.row(key), width);
                     // A row taller than the view shows its beginning.
-                    ((view.height - row) / 2.0).max(0.0)
+                    Some(((view.height - row) / 2.0).max(0.0))
                 }
                 // It takes to know where the row is now.
-                Align::Nearest => return,
-            };
-            self.anchor_at(key, top);
+                Align::Nearest => None,
+            }
         }
 
         fn anchor_at(&self, key: &RowKey, top: f64) {
@@ -507,6 +599,7 @@ mod imp {
                 return;
             }
             self.held.set(false);
+            self.glide.take();
             self.moved_since.set(self.moved_since.get() + distance);
             let view = self.view(self.obj().height());
             let mut places = self.places.borrow_mut();

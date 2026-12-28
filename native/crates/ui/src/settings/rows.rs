@@ -14,11 +14,12 @@ use crate::arrange::{Beside, CONTROL, arranged};
 use crate::context::Context;
 use crate::controls::{Segments, Switch};
 use crate::icon::{Icon, Shape};
+use crate::line_length::in_lines_of;
 use crate::select::Select;
 use crate::style::Mark;
 
-/// How many letters a line of a description has at most.
-const LINE: i32 = 62;
+/// How long a line of a description is at most, in zeros.
+pub const LINE: i32 = 62;
 
 /// One setting. Cheap to clone.
 #[derive(Clone)]
@@ -61,7 +62,6 @@ fn words(class: &str) -> gtk::Label {
         .xalign(0.0)
         .wrap(true)
         .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .max_width_chars(LINE)
         .halign(gtk::Align::Start)
         .build()
 }
@@ -104,7 +104,7 @@ impl Row {
         let about = words("setting-about");
         about.set_visible(false);
         text.append(&label);
-        text.append(&about);
+        text.append(&in_lines_of(LINE, &about));
         root.append(&text);
         let note = gtk::Box::builder()
             .css_classes(["setting-note"])
@@ -251,6 +251,8 @@ impl Row {
 pub struct Section {
     root: gtk::Box,
     about: gtk::Label,
+    /// What the text about it is in.
+    lead: gtk::Box,
     lines: gtk::Box,
     rows: RefCell<Vec<Row>>,
 }
@@ -271,7 +273,8 @@ impl Section {
         }
         let about = words("setting-about");
         about.set_visible(false);
-        root.append(&about);
+        let lead = in_lines_of(LINE, &about);
+        root.append(&lead);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
@@ -279,6 +282,7 @@ impl Section {
         Self {
             root,
             about,
+            lead,
             lines,
             rows: RefCell::default(),
         }
@@ -286,7 +290,7 @@ impl Section {
 
     /// Something before its rows.
     pub fn lead(&self, widget: &impl IsA<gtk::Widget>) {
-        self.root.insert_child_after(widget, Some(&self.about));
+        self.root.insert_child_after(widget, Some(&self.lead));
     }
 
     /// Something after its rows.

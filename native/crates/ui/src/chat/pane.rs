@@ -30,7 +30,7 @@ use crate::style::Mark;
 
 /// How far below the top the new messages begin in a chat that opens there, in px at any
 /// zoom.
-const ABOVE_NEW: f64 = 48.0;
+const ABOVE_NEW: Align = Align::Start(48.0);
 /// How long the message that was gone to stands out.
 const FLASH: Duration = Duration::from_millis(1600);
 /// Free below the newest message, in px at 100%.
@@ -260,9 +260,7 @@ impl Inner {
         if !lines.is_empty() && !self.opened.replace(true) {
             match Opening::of(&lines) {
                 Opening::End => self.list.go_to_end(),
-                Opening::New(key) => {
-                    self.go_to_line(&key);
-                }
+                Opening::New(key) => self.list.go_to(&key.into(), ABOVE_NEW),
             }
         }
         self.go_to_target(&lines);
@@ -387,11 +385,6 @@ impl Inner {
 
     // Going to a message
 
-    /// To just above a line that something begins with.
-    fn go_to_line(&self, key: &str) {
-        self.list.go_to(&key.into(), Align::Start(ABOVE_NEW));
-    }
-
     /// `focuses` gives the newest message the focus.
     fn go_to_latest(self: &Rc<Self>, focuses: bool) {
         if self.window().at_present {
@@ -427,7 +420,7 @@ impl Inner {
                 let lines = self.chat.lines.get();
                 let new = lines.iter().find(|line| line.shows == Shows::New);
                 if let Some(new) = new {
-                    self.go_to_line(&new.key);
+                    self.list.glide_to(&new.key.as_str().into(), ABOVE_NEW);
                 }
             }
             Goal::FirstUnread => self.go_to_first_unread(),
@@ -489,7 +482,13 @@ impl Inner {
             (RowKey::from(line.key.as_str()), *stands_out)
         };
         self.target.take();
-        self.list.go_to(&key, Align::Center);
+        // Not in a chat that opens, or among messages that were loaded for this.
+        let was_there = self.drawn.borrow().iter().any(|line| line.key == *key);
+        if was_there {
+            self.list.glide_to(&key, Align::Center);
+        } else {
+            self.list.go_to(&key, Align::Center);
+        }
         if stands_out {
             self.set_current(Some(key.clone()));
             self.wanted.replace(Some(key.clone()));

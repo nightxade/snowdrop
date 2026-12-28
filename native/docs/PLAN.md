@@ -81,7 +81,6 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
-      Missing: gliding to where a jump goes.
 - [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
       Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`.
       The boxed (TUI) layout with its status line is there too. Left of it: menus, popovers and polls still have the

@@ -9,6 +9,7 @@ use super::rows::{Content, Row, Way};
 use crate::arrange::{Shares, arranged};
 use crate::context::Context;
 use crate::icon::{Icon, Mark, Shape};
+use crate::line_length::in_lines_of;
 use crate::parts::{flowing, let_flow, line, name};
 
 pub fn page(context: &Context) -> Content {
@@ -78,7 +79,7 @@ fn brand() -> gtk::Box {
     let title = line("made-name");
     title.set_text(&format!("Snowdrop {VERSION}"));
     words.append(&title);
-    words.append(&paragraph(
+    words.append(&in_paragraph(
         "A community-style client for Signal, through signal-cli. MIT licence.",
     ));
     root.append(&mark);
@@ -97,10 +98,16 @@ fn cell(text: &str) -> gtk::Label {
         .build()
 }
 
+/// How long a line is at most, in zeros.
+const LINE: i32 = 64;
+
+fn in_paragraph(text: &str) -> gtk::Box {
+    in_lines_of(LINE, &paragraph(text))
+}
+
 fn paragraph(text: &str) -> gtk::Label {
     let paragraph = cell(text);
     paragraph.add_css_class("made-text");
-    paragraph.set_max_width_chars(64);
     paragraph.set_halign(gtk::Align::Start);
     paragraph
 }
@@ -198,7 +205,7 @@ fn column() -> gtk::Box {
 fn told(context: &Context, found: &SignalCli) -> gtk::Box {
     let root = column();
     if let Some(release) = &found.release {
-        root.append(&paragraph("Its release page:"));
+        root.append(&in_paragraph("Its release page:"));
         root.append(&link(context, release, release));
     }
     let path = |path: &str| format!("<tt>{}</tt>", glib::markup_escape_text(path));
@@ -211,7 +218,7 @@ fn told(context: &Context, found: &SignalCli) -> gtk::Box {
         log.unwrap_or_default()
     ));
     let_flow(&kept);
-    root.append(&kept);
+    root.append(&in_lines_of(LINE, &kept));
     root
 }
 
@@ -225,12 +232,12 @@ fn credits(legal: &str) -> String {
 /// The second part changes with the signal-cli that runs.
 fn fine_print() -> (gtk::Box, gtk::Label) {
     let root = column();
-    root.append(&paragraph(
+    root.append(&in_paragraph(
         "Snowdrop is an independent project. It is not made by, affiliated with or endorsed by \
          Signal Messenger LLC or the Signal Technology Foundation. “Signal” is their trademark, \
          used here only to describe compatibility.",
     ));
     let made_of = paragraph(&credits(LEGAL));
-    root.append(&made_of);
+    root.append(&in_lines_of(LINE, &made_of));
     (root, made_of)
 }

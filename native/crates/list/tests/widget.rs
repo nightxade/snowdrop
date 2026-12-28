@@ -172,6 +172,68 @@ fn a_row_gone_to_stays_put_whatever_happens_above() {
     }
 }
 
+/// Row 200 comes to stand with its top there.
+fn comes_to(reader: &mut Reader<'_>, wanted: f64) {
+    reader.app.wait_until(".scroller .row", |rows| {
+        rows.iter()
+            .any(|row| number(row) == 200 && (row.y - wanted).abs() <= 1.0)
+    });
+}
+
+/// Where row 200 was first drawn after the last key, once that is `wanted`.
+fn begins_at(reader: &mut Reader<'_>, wanted: f64) {
+    let top = reader.view().0;
+    reader.app.wait_until(".first", |first| {
+        let at = first[0].text.as_deref().and_then(|at| at.parse().ok());
+        at.is_some_and(|at: f64| (at + top - wanted).abs() <= 1.0)
+    });
+}
+
+#[test]
+fn a_list_glides_from_where_it_is() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    let middle = reader.row(200).y;
+    reader.press('u');
+    comes_to(&mut reader, middle + 200.0);
+    reader.press('l');
+    begins_at(&mut reader, middle + 200.0);
+    comes_to(&mut reader, middle);
+    // From far away, too, past rows that were never measured.
+    reader.press('e');
+    reader.press('l');
+    comes_to(&mut reader, middle);
+}
+
+#[test]
+fn the_reader_ends_a_glide() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    let middle = reader.row(200).y;
+    reader.press('u');
+    comes_to(&mut reader, middle + 200.0);
+    reader.press('c');
+    comes_to(&mut reader, middle + 240.0);
+    // Nor does it go on later, when the list is laid out again.
+    reader.press('a');
+    assert_eq!(reader.row(200).y, middle + 240.0);
+}
+
+#[test]
+fn without_animations_a_row_is_there_at_once() {
+    let display = Display::start(900, 700).unwrap();
+    let mut reader = Reader::start(&display);
+    reader.press('m');
+    let middle = reader.row(200).y;
+    reader.press('u');
+    comes_to(&mut reader, middle + 200.0);
+    reader.press('r');
+    reader.press('l');
+    begins_at(&mut reader, middle);
+}
+
 #[test]
 fn a_move_before_the_row_gone_to_is_drawn_still_counts() {
     let display = Display::start(900, 700).unwrap();

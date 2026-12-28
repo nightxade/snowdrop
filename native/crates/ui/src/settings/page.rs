@@ -7,13 +7,14 @@ use gtk::accessible::Property;
 use gtk::prelude::*;
 use snowdrop_view::settings::pages::Page;
 
-use super::rows::Content;
+use super::rows::{Content, LINE};
 use super::{
     about, accessibility, appearance, behaviour, connection, custom_css, custom_emoji, data,
     keybinds, notifications, plugins, privacy, profile, theme_page, vim_keys,
 };
 use crate::context::Context;
 use crate::icon::Shape;
+use crate::line_length::in_lines_of;
 use crate::parts::name;
 
 /// Goes to another page.
@@ -69,7 +70,6 @@ impl PageView {
             .halign(gtk::Align::Start)
             .wrap(true)
             .natural_wrap_mode(gtk::NaturalWrapMode::None)
-            .max_width_chars(62)
             .build();
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -77,7 +77,7 @@ impl PageView {
             .build();
         root.update_property(&[Property::Label(info.title)]);
         root.append(&heading);
-        root.append(&about);
+        root.append(&in_lines_of(LINE, &about));
         let made = match page {
             Page::Profile => profile::page(context),
             Page::Privacy => privacy::page(context),
