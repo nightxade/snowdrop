@@ -6,11 +6,10 @@ mod common;
 
 use std::cell::Cell;
 
-use common::{demo_with, nth, picture, texts};
+use common::{TITLE, demo_with, nth, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const TITLE: &str = ".modal-header .title";
 const LABELS: &str = ".setting-section .";
 
 /// Presses the button that says so, once it stands still.

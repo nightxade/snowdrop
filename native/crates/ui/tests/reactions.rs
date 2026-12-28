@@ -7,10 +7,8 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{demo, open, picture, tab_to, texts, without_members};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
-
-const ROW: &str = ".message-row.data-current";
+use common::{CURRENT, demo, key, open, picture, tab_to, texts, without_members};
+use snowdrop_journey::{App, Button, Display, Key, Node};
 
 fn is_in(row: &Node, part: &Node) -> bool {
     row.y <= part.y && part.y < row.y + row.height
@@ -18,7 +16,9 @@ fn is_in(row: &Node, part: &Node) -> bool {
 
 /// The reactions under the message that has the focus: what they are, whose, and their buttons.
 fn reactions(app: &mut App<'_>) -> Vec<(String, bool, Node)> {
-    let row = app.wait_until(ROW, |rows| rows.len() == 1).swap_remove(0);
+    let row = app
+        .wait_until(CURRENT, |rows| rows.len() == 1)
+        .swap_remove(0);
     let emoji = app.find(".reaction-emoji").unwrap();
     let pills = app.find(".reaction").unwrap();
     let own = pills.into_iter().zip(emoji);
@@ -54,11 +54,7 @@ fn at_message(app: &mut App<'_>, chat: &str, part: &str) {
     let words = app.wait_until(".sd-message-body .words", |all| all.iter().any(has));
     app.click_on(words.iter().rfind(|node| has(node)).unwrap(), Button::Left)
         .unwrap();
-    app.wait_until(ROW, |rows| rows.iter().any(|row| row.focused));
-}
-
-fn press(app: &mut App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
 }
 
 /// Reacts with one of those a click away: the thumb is the first, the heart the second.
@@ -95,7 +91,7 @@ fn another_is_picked_beside_it_and_takes_its_place() {
     display.type_text("orange h").unwrap();
     let is_found = |shown: &[Node]| texts(shown) == ["Orange heart"];
     app.wait_until(".emoji-preview-label", is_found);
-    press(&mut app, Key::ENTER);
+    key(&app, Key::ENTER);
     are(&mut app, &["🧡*"]);
 }
 
@@ -121,13 +117,13 @@ fn a_reaction_that_goes_hands_the_focus_on() {
     });
     at_message(&mut app, "Orchard · Engineering", "Quick summary");
     are(&mut app, &["👍*", "💯"]);
-    let row = app.wait_until(ROW, |rows| rows.len() == 1);
+    let row = app.wait_until(CURRENT, |rows| rows.len() == 1);
     app.hover_on(&row[0]).unwrap();
     react(&mut app, 1);
     are(&mut app, &["👍", "💯", "❤️*"]);
     picture(&mut app, "reactions.png");
     // Its own again, with the keyboard: into the message, and on past the bar and the text.
-    press(&mut app, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_until(".quick-reaction", |quick| {
         quick.first().is_some_and(|quick| quick.focused)
     });
@@ -135,10 +131,10 @@ fn a_reaction_that_goes_hands_the_focus_on() {
         own.iter().any(|pill| pill.focused)
     });
     picture(&mut app, "reaction-focus.png");
-    press(&mut app, Key::ENTER);
+    key(&app, Key::ENTER);
     let pills = are(&mut app, &["👍", "💯"]);
     assert!(pills[1].focused, "{pills:?}");
     // It is still the message's: Escape goes back to it.
-    press(&mut app, Key::ESCAPE);
-    app.wait_until(ROW, |rows| rows.iter().any(|row| row.focused));
+    key(&app, Key::ESCAPE);
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
 }

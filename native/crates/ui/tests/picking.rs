@@ -4,10 +4,9 @@
 
 mod common;
 
-use common::{demo, item, nth, open, picture, texts};
+use common::{COMPOSER, demo, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
 const CELLS: &str = ".sticker-cell";
 const TITLE: &str = ".sticker-title";
 const PICKER: &str = ".sd-sticker-picker";

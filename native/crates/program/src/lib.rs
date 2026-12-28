@@ -2,6 +2,7 @@
 
 mod arguments;
 mod basis;
+mod freezes;
 mod previews;
 mod program;
 mod region;

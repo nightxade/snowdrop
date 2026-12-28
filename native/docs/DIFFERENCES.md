@@ -120,3 +120,8 @@ These are in both. Changing one is a decision of its own.
   start, the reason is told by its kind and not guessed from its text.
 - The boxed layout: an answer shows what it answers ("└ Name: text"); in the web app that text is hidden there. The
   chat's name is in the border only, so it cannot be reached with Tab.
+- No sheet of actions for a long press with a finger: a message has its bar and its menu.
+- A menu that is open keeps the entries it opened with. On the web those of a message change with the chat.
+- The log says when the window froze, and on which kind of screen. The TypeScript also logs the id of the chat.
+- A fault in the program ends it, and the log says where it was. On the web a part of the window can fail and be tried
+  again, and there is a page to copy the details from.

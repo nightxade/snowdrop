@@ -8,11 +8,10 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{ROW, demo, demo_with, item, nth, picture, row, texts};
+use common::{ROW, TITLE, closed, demo, demo_with, focused, item, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MODAL: &str = ".modal";
-const TITLE: &str = ".modal-header .title";
 const FIELD: &str = ".space-top .input";
 const TILE: &str = ".rail-item.hue .tile";
 /// A little longer than a click beside a dialog is taken for the end of a double-click.
@@ -24,10 +23,6 @@ fn click(app: &mut App<'_>, node: &Node) {
 
 fn opened(app: &mut App<'_>, title: &str) {
     app.wait_until(TITLE, |titles| texts(titles) == [title]);
-}
-
-fn closed(app: &mut App<'_>) {
-    app.wait_until(MODAL, <[Node]>::is_empty);
 }
 
 /// Opens the menu of the first space's tile and chooses from it.
@@ -43,10 +38,6 @@ fn go_to_space(app: &mut App<'_>) {
     let tile = app.find(TILE).unwrap().swap_remove(0);
     click(app, &tile);
     app.wait_for(".space-button");
-}
-
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
 }
 
 #[test]

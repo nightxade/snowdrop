@@ -8,31 +8,18 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{COMPOSER, WORDS, demo, ends_with, fill, item, nth, open, row, texts};
+use common::{
+    COMPOSER, CURRENT, EDITOR, PENDING, WORDS, demo, ends_with, fill, focused, has_focus, item,
+    key, nth, open, row, texts,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const CURRENT: &str = ".message-row.data-current";
-const PENDING: &str = ".message-row.data-pending";
-const EDITOR: &str = ".message-editor .composer-text";
 const FIELD: &str = ".chat-search .input";
 const FOUND: &str = ".chat-search .found-message";
 const FOUND_WORDS: &str = ".chat-search .found-body .words";
 const MEMBER: &str = ".members .member";
 const TOAST: &str = ".toast";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
-
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
-}
-
-#[track_caller]
-fn has_focus(app: &mut App<'_>, selector: &str) {
-    app.wait_until(selector, focused);
-}
 
 /// It has the focus, and nothing takes it away again.
 #[track_caller]

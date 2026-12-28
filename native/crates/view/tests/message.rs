@@ -7,6 +7,7 @@ mod common;
 
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use common::app::app_of;
 use serde::Deserialize;
@@ -26,7 +27,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 use snowdrop_view::dialog::{Details, PollVotes, Question, answer};
 use snowdrop_view::menu::{Choice, Entry, Glyph, Item, message_menu};
-use snowdrop_view::{Answers, HoverBar, OpenChat, Poll, Stroke, quick_delete};
+use snowdrop_view::{Answers, HoverBar, OpenChat, Poll, Stroke, ages_in, quick_delete};
 
 /// 30 September 2026, 12:20 UTC.
 const NOW: Millis = 1_790_770_800_000;
@@ -536,8 +537,7 @@ fn an_edit_that_came_too_late_says_why() {
     let id = chat.show(chat.message("me"));
     // The menu stays open past the time in which it may be edited.
     let edit = chat.item(&id, &["Edit message"]);
-    chat.time
-        .advance(std::time::Duration::from_secs(24 * 60 * 60));
+    chat.time.advance(Duration::from_secs(24 * 60 * 60));
     let Choice::Act(action) = edit.choice else {
         panic!("it does something");
     };
@@ -591,4 +591,25 @@ fn a_message_being_edited_has_no_bar() {
     assert!(HoverBar::of(&chat.app, &chat.id, &id).is_some());
     chat.choose(&id, &["Edit message"]);
     assert!(HoverBar::of(&chat.app, &chat.id, &id).is_none());
+}
+
+#[test]
+fn what_can_be_done_with_ones_own_message_shrinks_once_it_is_a_day_old() {
+    let mut chat = Chat::new();
+    let id = chat.show(chat.message("me"));
+    let left = ages_in(&chat.app, &chat.id, &id).unwrap();
+    // At a day exactly, a delete still counts and an edit no longer does.
+    chat.time.advance(left - Duration::from_millis(2));
+    let before = HoverBar::of(&chat.app, &chat.id, &id).unwrap();
+    assert_eq!(
+        (before.edit, before.delete),
+        (true, Some(DeleteFor::Everyone))
+    );
+    chat.time.advance(Duration::from_millis(2));
+    let after = HoverBar::of(&chat.app, &chat.id, &id).unwrap();
+    assert_eq!((after.edit, after.delete), (false, Some(DeleteFor::Me)));
+    assert_eq!(ages_in(&chat.app, &chat.id, &id), None);
+
+    let theirs = chat.show(chat.message("bo"));
+    assert_eq!(ages_in(&chat.app, &chat.id, &theirs), None);
 }

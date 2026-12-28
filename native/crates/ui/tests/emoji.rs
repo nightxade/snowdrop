@@ -4,10 +4,9 @@
 
 mod common;
 
-use common::{demo, item, open, picture, texts};
+use common::{CURRENT, demo, item, key, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const ROW: &str = ".message-row.data-current";
 const QUICK: &str = ".quick-reaction";
 const ACTIVE: &str = ".emoji-choice.data-active";
 const LABEL: &str = ".emoji-preview-label";
@@ -18,11 +17,7 @@ fn at_newest(app: &mut App<'_>) {
     open(app, "Lucía Fenwick");
     let words = app.wait_until(".sd-message-body .words", |all| all.len() > 5);
     app.click_on(words.last().unwrap(), Button::Left).unwrap();
-    app.wait_until(ROW, |rows| rows.iter().any(|row| row.focused));
-}
-
-fn press(app: &mut App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
 }
 
 /// Opens the picker with the button of the bar.
@@ -51,7 +46,7 @@ fn closed(app: &mut App<'_>) {
 
 /// The row of the message has the focus again.
 fn back_on_message(app: &mut App<'_>) {
-    app.wait_until(ROW, |rows| rows.iter().any(|row| row.focused));
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
 }
 
 /// Opens the menu of the newest message at its reactions, which begin with those that were used.
@@ -73,7 +68,7 @@ fn an_emoji_is_found_and_picked_with_the_keyboard() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     at_newest(&mut app);
-    press(&mut app, Key::from('+'));
+    key(&app, Key::from('+'));
     app.wait_until(SEARCH, |search| search.iter().any(|s| s.focused));
     app.wait_for(".emoji-preview-hint");
     // At 100% everything is drawn at nine tenths.
@@ -84,7 +79,7 @@ fn an_emoji_is_found_and_picked_with_the_keyboard() {
     display.type_text("orange h").unwrap();
     is_in_hand(&mut app, "Orange heart");
     picture(&mut app, "emoji-search.png");
-    press(&mut app, Key::ENTER);
+    key(&app, Key::ENTER);
     closed(&mut app);
     back_on_message(&mut app);
     assert_eq!(reactions(&mut app)[0], "🧡");
@@ -110,7 +105,7 @@ fn the_picker_opens_from_the_bar_and_from_the_menu() {
     // Its bar is there for as long as it is.
     display.move_pointer(5, 5).unwrap();
     app.wait_for(".sd-hover-bar");
-    press(&mut app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     closed(&mut app);
     back_on_message(&mut app);
     app.wait_until(".sd-hover-bar", <[Node]>::is_empty);
@@ -121,12 +116,12 @@ fn the_arrows_go_through_the_emoji() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     at_newest(&mut app);
-    press(&mut app, Key::from('+'));
+    key(&app, Key::from('+'));
     app.wait_until(SEARCH, |search| search.iter().any(|s| s.focused));
     display.move_pointer(5, 5).unwrap();
-    press(&mut app, Key::DOWN);
+    key(&app, Key::DOWN);
     is_in_hand(&mut app, "Grinning face");
-    press(&mut app, Key::RIGHT);
+    key(&app, Key::RIGHT);
     is_in_hand(&mut app, "Grinning face with big eyes");
     // Down past what is in view, and up again: never outside it, nor under the heading.
     let preview = app.wait_for(".emoji-preview");
@@ -142,12 +137,12 @@ fn the_arrows_go_through_the_emoji() {
         assert_eq!(active.len(), 1, "{when}");
     };
     for _ in 0..30 {
-        press(&mut app, Key::DOWN);
+        key(&app, Key::DOWN);
     }
     inside(&mut app, "30 rows down");
     picture(&mut app, "emoji-down.png");
     for _ in 0..12 {
-        press(&mut app, Key::UP);
+        key(&app, Key::UP);
     }
     inside(&mut app, "12 rows up");
     // Nothing is found, and then something is.
@@ -162,7 +157,7 @@ fn a_hand_takes_the_tone_that_is_chosen() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo(&display);
     at_newest(&mut app);
-    press(&mut app, Key::from('+'));
+    key(&app, Key::from('+'));
     app.wait_until(SEARCH, |search| search.iter().any(|s| s.focused));
     display.type_text("waving hand").unwrap();
     is_in_hand(&mut app, "Waving hand");
@@ -171,9 +166,9 @@ fn a_hand_takes_the_tone_that_is_chosen() {
     }
     picture(&mut app, "emoji-tone.png");
     app.click(SEARCH).unwrap();
-    press(&mut app, Key::DOWN);
+    key(&app, Key::DOWN);
     is_in_hand(&mut app, "Waving hand");
-    press(&mut app, Key::ENTER);
+    key(&app, Key::ENTER);
     closed(&mut app);
     back_on_message(&mut app);
     assert_eq!(reactions(&mut app)[0], "👋🏿");

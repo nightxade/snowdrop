@@ -4,15 +4,10 @@
 
 mod common;
 
-use common::{demo, demo_with, open, picture, texts};
+use common::{COMPOSER, CURRENT, EDITOR, PANE, WORDS, demo, demo_with, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
-const EDITOR: &str = ".message-editor .composer-text";
-const WORDS: &str = ".sd-message-body .words";
 const REPLY: &str = ".sd-reply-bar";
-const CURRENT: &str = ".message-row.data-current";
-const PANE: &str = ".sd-message-pane";
 
 fn older(app: &App<'_>, held: Modifiers) {
     app.display.key(Key::UP, Modifiers::CTRL | held).unwrap();

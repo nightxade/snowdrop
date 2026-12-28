@@ -1,0 +1,510 @@
+# Which native tests show what each file of unit tests of the web app shows. One line for each file:
+#   path = crate/file …       tests of the native app, in `tests/` or beside the code (`crate/src/…`)
+#   path = web only: why      it is about something the native app does not have
+# `ported/check.py` checks that no file is missing and that every file named here has tests.
+
+src/app/AppErrorBoundary.test.tsx = web only: a failure in Rust code ends the program, there is no page to reload
+src/app/App.test.tsx = app/app ui/standing ui/chat_keys ui/encryption
+src/app/backendContract.test.ts = app/app demo/backend signal-cli/calls
+src/app/backends.test.ts = app/app
+src/app/bootAppearance.test.ts = program/program ui/gate
+
+src/app/configTier/configFile.test.ts = core/config_file
+src/app/configTier/ConfigSync.test.ts = core/config_sync
+src/app/configTier/hydeTemplate.test.ts = theme/templates
+src/app/configTier/migrate.test.ts = web only: the native app never kept these settings anywhere but in the files
+src/app/configTier/pywalTemplate.test.ts = theme/templates
+
+src/app/createSnowdrop.configTier.test.ts = app/app core/config_sync
+src/app/createSnowdrop.faulty.test.ts = app/app core/sync
+src/app/createSnowdrop.relink.test.ts = app/app ui/setup
+src/app/createSnowdrop.removedDevice.test.ts = app/app core/sync
+src/app/createSnowdrop.signalCli.test.ts = app/app
+src/app/createSnowdrop.test.ts = app/app app/actions
+src/app/createSnowdrop.unreadMarker.test.ts = app/app
+src/app/dataScope.test.ts = app/scope
+src/app/deferredBackend.test.ts = web only: adapters are part of the program and are not loaded later
+src/app/deferredRepository.test.ts = web only: adapters are part of the program and are not loaded later
+src/app/DesktopBootedApp.dispose.test.tsx = app/app
+src/app/DesktopBootedApp.quit.test.tsx = app/app
+src/app/DesktopBootedApp.test.tsx = app/app
+src/app/desktopNotifications.test.ts = desktop/notifications
+src/app/errors.test.ts = app/failures core/src/error
+src/app/indexHtml.test.ts = web only: about the page's own HTML
+src/app/installBootHelpers.test.ts = app/app ui/plugins
+src/app/journeyDriver.test.ts = web only: about how the web journeys reach the app
+src/app/journeyLinkPreview.test.ts = web only: about how the web journeys reach the app
+src/app/markAllRead.test.ts = app/app
+src/app/markUnread.test.tsx = app/app ui/standing
+src/app/openChatFollowsSpace.test.ts = app/app
+src/app/perf.test.ts = program/src/freezes
+src/app/persistedDataTiers.test.ts = core/settings history/disk
+src/app/persistence.test.ts = desktop/app history/disk
+src/app/platform.test.ts = desktop/app desktop/transport
+src/app/routing.test.ts = view/setup ui/setup
+src/app/StorageGate.test.tsx = view/gate ui/gate
+src/app/strayDrops.test.ts = web only: a window does nothing with files dropped where nothing takes them
+src/app/unreadSync.test.ts = app/unread
+src/app/userInput.test.ts = app/app
+src/app/zoomCommands.test.ts = app/app
+
+src/core/backend/desktopErrorKinds.test.ts = web only: there is one kind of error, in Rust
+src/core/backend/features.test.ts = core/src/backend/feature
+
+src/core/backend/mock/MockBackend.test.ts = demo/world demo/backend demo/events
+
+src/core/backend/signal-cli/avatars.test.ts = signal-cli/media signal-cli/calls
+src/core/backend/signal-cli/capabilities.test.ts = signal-cli/misc signal-cli/connection
+src/core/backend/signal-cli/directory.test.ts = signal-cli/directory signal-cli/behaviour
+src/core/backend/signal-cli/groups.test.ts = signal-cli/calls signal-cli/directory signal-cli/events
+
+src/core/backend/signal-cli/history/archive.test.ts = signal-cli/history signal-cli/behaviour signal-cli/media
+src/core/backend/signal-cli/history/content.test.ts = signal-cli/history
+src/core/backend/signal-cli/history/directory.test.ts = signal-cli/history signal-cli/behaviour signal-cli/media
+src/core/backend/signal-cli/history/messages.test.ts = signal-cli/history signal-cli/behaviour signal-cli/media
+
+src/core/backend/signal-cli/launchFlags.test.ts = shell/src/process
+src/core/backend/signal-cli/moderation.test.ts = signal-cli/events
+
+src/core/backend/signal-cli/normalise/normalise.test.ts = signal-cli/envelopes signal-cli/misc
+src/core/backend/signal-cli/normalise/received.test.ts = signal-cli/envelopes signal-cli/misc
+
+src/core/backend/signal-cli/params.test.ts = signal-cli/params
+src/core/backend/signal-cli/peers.test.ts = signal-cli/misc signal-cli/behaviour
+src/core/backend/signal-cli/rpc.test.ts = signal-cli/connection desktop/transport shell/src/jsonrpc
+src/core/backend/signal-cli/SignalCliBackend.avatars.test.ts = signal-cli/media signal-cli/calls
+src/core/backend/signal-cli/SignalCliBackend.test.ts = signal-cli/connection signal-cli/calls signal-cli/events signal-cli/media signal-cli/behaviour
+src/core/backend/signal-cli/sse.test.ts = shell/src/events shell/src/external
+src/core/backend/signal-cli/thumbnail.test.ts = pictures/src/tests signal-cli/calls
+src/core/backend/signal-cli/transport.test.ts = signal-cli/connection desktop/transport shell/src/jsonrpc
+src/core/backend/signal-cli/wire.test.ts = signal-cli/envelopes signal-cli/src/lenient
+
+src/core/commands/commands.test.ts = core/commands
+src/core/commands/keyLayer.test.ts = core/commands
+
+src/core/domain/attachmentIds.test.ts = domain/ops core/attachment_cleanup
+src/core/domain/bodyLimit.test.ts = domain/strings
+src/core/domain/editing.test.ts = domain/actions
+src/core/domain/forward.test.ts = domain/actions view/forward
+src/core/domain/gallery.test.ts = domain/time view/gallery
+src/core/domain/groupMessages.test.ts = domain/time
+src/core/domain/groups.test.ts = domain/actions
+src/core/domain/limits.test.ts = domain/strings
+src/core/domain/markdown.test.ts = domain/text
+src/core/domain/mergeHistory.test.ts = domain/ops
+src/core/domain/messageActions.test.ts = domain/actions
+src/core/domain/messageRequests.test.ts = domain/actions core/conversations
+src/core/domain/misc.test.ts = domain/strings domain/text domain/time domain/ops
+src/core/domain/poll.test.ts = domain/src/poll domain/ops
+src/core/domain/recipient.test.ts = domain/people
+src/core/domain/searchText.test.ts = domain/strings
+src/core/domain/segments.test.ts = domain/text
+src/core/domain/voiceNote.test.ts = domain/ops
+
+src/core/lib/abort.test.ts = core/src/closing core/runtime
+src/core/lib/clock.test.ts = core/runtime ui/src/platform
+src/core/lib/lib.test.ts = core/src/store domain/strings
+src/core/lib/log.test.ts = shell/src/applog
+src/core/lib/mapLimit.test.ts = core/src/turns
+src/core/lib/poll.test.ts = domain/src/poll
+src/core/lib/startup.test.ts = shell/src/startup
+
+src/core/persistence/crypto/RecordCipher.test.ts = crypto/src/lib
+
+src/core/persistence/emojiImages.test.ts = history/repository history/disk
+src/core/persistence/hydratedKeyValue.test.ts = history/disk core/records
+src/core/persistence/IdbMessageRepository.crypto.test.ts = history/disk
+src/core/persistence/IdbMessageRepository.integrity.test.ts = history/disk
+src/core/persistence/IdbMessageRepository.open.test.ts = history/disk
+src/core/persistence/IdbMessageRepository.search.test.ts = history/search
+src/core/persistence/IdbMessageRepository.sideIndex.test.ts = history/oracle history/disk history/repository
+src/core/persistence/IdbMessageRepository.voice.test.ts = core/src/services/send/outbox
+src/core/persistence/keyValue.test.ts = core/records core/kept_records
+src/core/persistence/MessageRepository.attachmentsInUse.test.ts = history/repository
+src/core/persistence/MessageRepository.localUrls.test.ts = history/repository
+src/core/persistence/MessageRepository.media.test.ts = history/repository
+src/core/persistence/MessageRepository.placing.test.ts = history/repository
+src/core/persistence/MessageRepository.test.ts = history/repository history/search history/oracle
+src/core/persistence/sentMedia.test.ts = history/originals
+src/core/persistence/sentOriginalsFree.test.ts = history/originals
+
+src/core/plugins/api.p6.test.ts = plugins/plugins view/plugins ui/plugins
+src/core/plugins/plugins.test.ts = plugins/plugins plugins/golden core/send/sending
+src/core/plugins/runtime.lifecycle.test.ts = web only: plugins are part of the program, and none starts or stops by waiting
+src/core/plugins/runtime.p4.test.ts = plugins/plugins
+
+src/core/services/accountSnapshot.test.ts = core/account_snapshot
+src/core/services/activity.test.ts = core/inbox core/read_state core/notifications core/expiry
+src/core/services/attachmentCleanup.test.ts = core/attachment_cleanup
+src/core/services/catchUp.test.ts = core/sync core/src/services/catch_up
+src/core/services/CatchUpTracker.test.ts = core/sync core/src/services/catch_up
+src/core/services/checkpoint.test.ts = core/sync
+src/core/services/ConversationDirectory.test.ts = core/directory
+src/core/services/deletedMessages.test.ts = core/deleted_messages core/history core/history_import
+src/core/services/deleteSync.test.ts = core/delete_sync
+src/core/services/eventPipeline.test.ts = core/sync core/read_state core/conversations
+src/core/services/ExpiryService.test.ts = core/expiry
+src/core/services/featureGating.test.ts = core/send/changes core/identities
+src/core/services/groupService.test.ts = core/groups
+src/core/services/historyExport.test.ts = core/history_export
+src/core/services/historyImport.test.ts = core/history_import
+src/core/services/localAttachments.test.ts = core/send/sending
+src/core/services/messageRequests.test.ts = core/message_requests core/directory
+src/core/services/NotificationService.test.ts = core/notifications
+src/core/services/PendingOpsBuffer.test.ts = core/src/services/held_ops
+src/core/services/phonePrivacy.test.ts = core/phone_privacy
+src/core/services/polls.test.ts = core/send/polls core/inbox
+src/core/services/PostConnect.test.ts = core/post_connect
+src/core/services/profile.test.ts = core/profile core/sync
+src/core/services/races.test.ts = core/history core/send/races core/sync
+src/core/services/ReadStateService.placed.test.ts = core/read_state
+src/core/services/ReadStateService.test.ts = core/read_state
+src/core/services/readSync.test.ts = core/read_state
+src/core/services/ReceiptBuffer.test.ts = core/src/services/held_receipts
+src/core/services/reconnect.test.ts = core/sync
+src/core/services/redelivery.test.ts = core/sync
+src/core/services/sendLocalMedia.test.ts = core/send/sending
+src/core/services/sendRaces.test.ts = core/send/races core/send/recording core/send/changes
+src/core/services/sendRefusal.test.ts = core/send/refusal core/send/sending
+src/core/services/sentMarkers.test.ts = core/sent_markers
+src/core/services/services.test.ts = core/sync core/inbox core/history core/send/sending core/send/changes core/send/recording core/send/typing
+src/core/services/sidebarPreviewOrder.test.ts = core/send/sending core/send/changes
+src/core/services/sidebarPreviewOwnOps.test.ts = core/send/sending core/send/changes
+src/core/services/syncedAnswers.test.ts = core/message_requests core/identities
+src/core/services/syncReplay.test.ts = core/sync core/deleted_messages core/identities
+src/core/services/timelineLines.test.ts = core/system_line core/contact_lines core/message_requests core/inbox
+
+src/core/stores/conversations.test.ts = core/conversations
+src/core/stores/customEmoji.test.ts = core/local core/src/stores/custom_emoji
+src/core/stores/local.test.ts = core/local
+src/core/stores/messages.test.ts = core/message_windows
+src/core/stores/privacy.test.ts = core/settings
+src/core/stores/session.test.ts = core/src/stores/session
+src/core/stores/settings.p4.test.ts = core/settings
+src/core/stores/settings.test.ts = core/settings
+src/core/stores/settingsTiers.test.ts = core/settings
+src/core/stores/spaces.p4.test.ts = core/spaces
+src/core/stores/spaces.test.ts = core/spaces
+src/core/stores/typing.test.ts = core/src/stores/typing
+src/core/stores/ui.test.ts = core/ui
+src/core/stores/views.test.ts = core/conversations
+
+src/core/themes/credits.test.ts = theme/builtins theme/engine
+src/core/themes/custom.test.ts = theme/custom
+src/core/themes/palettes.test.ts = theme/builtins theme/engine
+src/core/themes/sanitize.test.ts = theme/sanitize
+src/core/themes/themes.test.ts = theme/builtins theme/engine
+src/core/themes/zoom.test.ts = theme/color
+
+src/platform/tauri/attachmentScratch.test.ts = desktop/transport shell/src/attachment_scratch
+src/platform/tauri/clipboard.test.ts = ui/attaching
+src/platform/tauri/closeHandshake.test.ts = program/program app/app
+src/platform/tauri/configTier.test.ts = desktop/config shell/src/configdir
+src/platform/tauri/desktop.test.ts = desktop/storage desktop/signal_cli
+src/platform/tauri/ipc.test.ts = web only: nothing is asked through a bridge
+src/platform/tauri/notifications.test.ts = desktop/notifications shell/src/notifications
+src/platform/tauri/TauriTransport.test.ts = desktop/transport
+src/platform/tauri/tray.test.ts = tray/src/linux program/program
+src/platform/tauri/windowState.test.ts = web only: about a plugin the web app must stay without
+
+src/test/contrast.test.ts = theme/builtins theme/color
+src/test/conversationSettings.test.ts = signal-cli/calls core/send/refusal
+src/test/FaultyBackend.test.ts = web only: about a helper of the web tests
+src/test/groupService.test.ts = core/groups
+src/test/shell.test.tsx = ui/standing ui/layout
+src/test/styleHooks.test.ts = ui/src/style/mod
+src/test/themeExport.test.ts = theme/custom
+src/test/tokens-sync.test.ts = theme/builtins
+src/test/zoomKeys.test.tsx = ui/zooming app/app
+
+src/ui/features/chat/ChatColumn.areas.test.tsx = web only: about parts loaded later and what React shows when one fails
+src/ui/features/chat/ChatColumn.loading.test.tsx = ui/setup ui/standing
+src/ui/features/chat/ChatController.test.ts = view/around view/reading ui/reading
+
+src/ui/features/chat/composer/AttachmentTray.test.tsx = ui/attaching view/composer
+src/ui/features/chat/composer/chatSmallFixes.test.tsx = ui/composer ui/drafting
+src/ui/features/chat/composer/ComposerLinkPreview.test.tsx = view/composer ui/drafting
+src/ui/features/chat/composer/Composer.test.tsx = view/composer view/compose ui/composer ui/drafting
+src/ui/features/chat/composer/Composer.voice.test.tsx = ui/recording ui/drafting
+src/ui/features/chat/composer/CustomEmojiPanel.test.tsx = ui/emoji view/emoji
+src/ui/features/chat/composer/emojiIndex.load.test.ts = web only: about loading the list of emoji later
+src/ui/features/chat/composer/PollCreateDialog.test.tsx = view/polls ui/polls
+src/ui/features/chat/composer/pollDraft.test.ts = view/polls ui/polls
+src/ui/features/chat/composer/StickerPicker.test.tsx = ui/picking view/stickers
+src/ui/features/chat/composer/useAttachments.test.ts = ui/attaching view/composer
+src/ui/features/chat/composer/useComposerSurface.test.ts = ui/recording ui/drafting
+src/ui/features/chat/composer/useEditHint.test.tsx = ui/editor
+
+src/ui/features/chat/ConnectionBanner.test.tsx = view/banner ui/connection
+src/ui/features/chat/ConversationArea.blocked.test.tsx = ui/asking view/voice ui/voice
+src/ui/features/chat/ConversationArea.test.tsx = ui/asking view/voice ui/voice
+src/ui/features/chat/DropOverlay.test.tsx = ui/attaching view/src/dropped
+
+src/ui/features/chat/gallery/galleryLive.test.ts = view/gallery ui/gallery
+src/ui/features/chat/gallery/GalleryPanel.test.tsx = view/gallery ui/gallery
+
+src/ui/features/chat/header/MessageResult.test.tsx = ui/search view/src/snippet
+src/ui/features/chat/header/PinnedPopover.test.tsx = ui/header view/header
+src/ui/features/chat/header/SearchPanel.test.tsx = ui/search view/src/snippet
+
+src/ui/features/chat/lib/lib.test.ts = domain/time domain/text view/body
+src/ui/features/chat/lib/links.test.ts = domain/text
+src/ui/features/chat/lib/mentionEdits.test.ts = view/compose
+src/ui/features/chat/lib/toMarkdown.roundtrip.test.ts = domain/text
+
+src/ui/features/chat/list/bottomPin.test.ts = list/place list/widget
+src/ui/features/chat/list/ConversationIntro.test.tsx = view/timeline ui/messages
+src/ui/features/chat/list/HistorySkeleton.test.tsx = web only: about when the shimmer runs
+src/ui/features/chat/list/JumpToPresent.test.tsx = view/around ui/reading
+src/ui/features/chat/list/LiveAnnouncer.test.tsx = view/around
+src/ui/features/chat/list/MessageListHooks.test.tsx = ui/reading ui/chat ui/focus list/widget
+src/ui/features/chat/list/MessageList.remountFocus.test.tsx = ui/focus ui/sending ui/steady
+src/ui/features/chat/list/MessageList.rowGone.test.tsx = ui/focus ui/sending ui/steady
+src/ui/features/chat/list/MessageList.sendSwap.test.tsx = ui/focus ui/sending ui/steady
+src/ui/features/chat/list/MessageList.test.tsx = ui/reading ui/chat ui/focus list/widget
+src/ui/features/chat/list/MessageListWiring.test.tsx = ui/reading ui/chat ui/focus list/widget
+src/ui/features/chat/list/NewMessagesBar.test.tsx = view/around ui/reading
+src/ui/features/chat/list/prefetch.test.ts = view/reading
+src/ui/features/chat/list/readingAnchor.test.ts = list/place list/widget
+src/ui/features/chat/list/rowState.test.tsx = view/timeline ui/messages
+src/ui/features/chat/list/SystemRow.test.tsx = view/timeline ui/messages
+src/ui/features/chat/list/useArrivalsBelow.test.tsx = view/around ui/arriving
+src/ui/features/chat/list/useFollowOwnSend.test.tsx = ui/sending
+src/ui/features/chat/list/useReadTracking.test.tsx = view/reading ui/arriving
+
+src/ui/features/chat/message/actions.test.tsx = view/message view/menus
+src/ui/features/chat/message/Attachments.test.tsx = ui/files view/files
+src/ui/features/chat/message/backfillGate.test.ts = view/files ui/files
+src/ui/features/chat/message/backfillTiming.test.ts = view/files ui/files
+src/ui/features/chat/message/ChatAvatar.test.tsx = view/portraits ui/faces
+src/ui/features/chat/message/CustomEmojiCard.test.tsx = ui/custom_emoji
+src/ui/features/chat/message/emojiImage.test.ts = view/emoji_text ui/custom_emoji
+src/ui/features/chat/message/LinkPreviewCard.test.tsx = ui/cards
+src/ui/features/chat/message/MessageActionSheet.test.tsx = web only: the sheet is for touch, which the native window does not know yet
+src/ui/features/chat/message/MessageBody.test.tsx = view/body ui/messages ui/src/prose/shown
+src/ui/features/chat/message/MessageDetails.test.tsx = view/message ui/dialogs
+src/ui/features/chat/message/MessageEditor.test.tsx = view/editor ui/editor
+src/ui/features/chat/message/MessageItem.blocked.test.tsx = view/message ui/asking
+src/ui/features/chat/message/MessageItem.focusLoss.test.tsx = ui/focus ui/taking_back
+src/ui/features/chat/message/MessageItem.forward.test.tsx = ui/forwarding view/message
+src/ui/features/chat/message/MessageItem.installs.test.tsx = web only: about how often React draws a row
+src/ui/features/chat/message/MessageItem.layout.test.tsx = ui/messages ui/menus
+src/ui/features/chat/message/MessageItem.pending.test.tsx = ui/sending ui/taking_back
+src/ui/features/chat/message/MessageItem.poll.test.tsx = view/polls ui/polls
+src/ui/features/chat/message/MessageItem.refusals.test.tsx = view/message ui/asking
+src/ui/features/chat/message/MessageItem.rerender.test.tsx = web only: about how often React draws a row
+src/ui/features/chat/message/MessageItem.rules.test.tsx = view/message ui/asking
+src/ui/features/chat/message/MessageItem.swap.test.tsx = ui/focus ui/taking_back
+src/ui/features/chat/message/MessageItem.test.tsx = ui/messages ui/menus
+src/ui/features/chat/message/MessageMeta.test.tsx = view/message view/timeline ui/messages
+src/ui/features/chat/message/MessageNotes.safety.test.tsx = ui/safety view/safety
+src/ui/features/chat/message/MessageNotes.test.tsx = view/message view/timeline ui/messages
+src/ui/features/chat/message/messageRequestActions.test.ts = view/message view/files ui/asking
+src/ui/features/chat/message/messageRequestMedia.test.tsx = view/message view/files ui/asking
+src/ui/features/chat/message/messageWording.test.tsx = view/message view/menus
+src/ui/features/chat/message/PollCard.test.tsx = view/polls ui/polls
+src/ui/features/chat/message/QuoteHeader.test.tsx = view/timeline ui/messages
+src/ui/features/chat/message/Reactions.test.tsx = ui/reactions view/message
+src/ui/features/chat/message/StickerBubble.test.tsx = view/stickers ui/picking
+src/ui/features/chat/message/StickerPackDialog.test.tsx = view/stickers ui/picking
+src/ui/features/chat/message/useAttachmentUrl.local.test.tsx = view/files ui/files
+src/ui/features/chat/message/useAttachmentUrl.test.tsx = view/files ui/files
+src/ui/features/chat/message/useCustomEmojiResolver.received.test.tsx = view/emoji_text ui/custom_emoji
+src/ui/features/chat/message/useCustomEmojiResolver.test.tsx = view/emoji_text ui/custom_emoji
+src/ui/features/chat/message/useHistoryRead.test.tsx = ui/gallery view/gallery
+src/ui/features/chat/message/useQuickDeleteHeld.test.tsx = ui/taking_back
+src/ui/features/chat/message/useViewerAttachment.test.tsx = ui/viewer
+
+src/ui/features/chat/quickKeys.test.tsx = view/quick ui/chat_keys
+
+src/ui/features/chat/request/MessageRequestBar.test.tsx = ui/asking view/banner
+
+src/ui/features/chat/SearchSlot.preload.test.tsx = web only: about parts loaded later and what React shows when one fails
+src/ui/features/chat/SearchSlot.test.tsx = ui/search ui/narrow
+src/ui/features/chat/useReleaseMarkedUnread.test.tsx = view/reading ui/standing
+
+src/ui/features/chat/voice/MiniPlayer.test.tsx = ui/voice view/src/playing
+src/ui/features/chat/voice/mp3Encoder.test.ts = player/record
+src/ui/features/chat/voice/nextVoice.test.ts = view/voice
+src/ui/features/chat/voice/playbackGuard.test.tsx = view/voice
+src/ui/features/chat/voice/recorder.test.ts = ui/recording player/record
+src/ui/features/chat/voice/useVoiceRecorder.test.tsx = ui/recording player/record
+src/ui/features/chat/voice/voicePlayback.test.ts = view/voice
+src/ui/features/chat/voice/VoicePlayer.test.tsx = ui/voice view/src/playing
+src/ui/features/chat/voice/voiceTrack.test.ts = view/voice
+src/ui/features/chat/voice/waveformCache.test.ts = view/voice
+src/ui/features/chat/voice/waveform.test.ts = view/voice player/sound
+
+src/ui/features/conversation/blocking.test.tsx = ui/asking view/dialogs
+src/ui/features/conversation/PersonAvatar.test.tsx = view/portraits ui/faces
+src/ui/features/conversation/preview.test.ts = view/sidebar domain/strings
+src/ui/features/conversation/timerRefusal.test.tsx = view/menus app/actions
+
+src/ui/features/forward/ForwardDialog.test.tsx = ui/forwarding view/forward
+src/ui/features/forward/media.test.ts = view/forward
+src/ui/features/forward/model.test.ts = view/forward
+src/ui/features/forward/send.test.ts = view/forward
+
+src/ui/features/groups/ContactChecklist.test.tsx = view/group_dialogs ui/groups
+src/ui/features/groups/GroupPhotoField.test.tsx = ui/groups pictures/src/portrait
+src/ui/features/groups/groups.test.tsx = view/group_dialogs ui/groups
+
+src/ui/features/members/MemberList.rows.test.tsx = view/members ui/members
+src/ui/features/members/MemberList.test.tsx = view/members ui/members
+src/ui/features/members/MenuEntryButtons.test.tsx = ui/members view/about
+src/ui/features/members/ProfileTrigger.test.tsx = ui/members view/about
+
+src/ui/features/newChat/longLists.test.tsx = view/new_message ui/new_message
+src/ui/features/newChat/model.test.ts = view/new_message ui/new_message
+src/ui/features/newChat/NewMessageDialog.test.tsx = view/new_message ui/new_message
+
+src/ui/features/onboarding/ConnectForm.test.tsx = view/setup ui/setup
+src/ui/features/onboarding/ConnectionSetup.test.tsx = view/setup ui/setup
+src/ui/features/onboarding/DownloadSignalCli.test.tsx = view/setup ui/setup
+src/ui/features/onboarding/LinkDevice.test.tsx = view/linking ui/setup
+src/ui/features/onboarding/linkFlow.test.ts = view/linking ui/setup
+src/ui/features/onboarding/RecoveryKeyReveal.test.tsx = view/gate ui/gate
+src/ui/features/onboarding/RestartRequiredScreen.test.tsx = view/gate ui/gate
+src/ui/features/onboarding/storageCopy.test.ts = view/gate ui/gate
+src/ui/features/onboarding/StorageSetup.test.tsx = view/gate ui/gate
+src/ui/features/onboarding/StorageUnavailable.test.tsx = view/gate ui/gate
+src/ui/features/onboarding/UnlockScreen.test.tsx = view/gate ui/gate
+src/ui/features/onboarding/Welcome.test.tsx = view/setup ui/setup
+
+src/ui/features/rail/railDrop.test.ts = view/dropped ui/dragging
+src/ui/features/rail/Rail.drop.test.tsx = view/dropped ui/dragging
+src/ui/features/rail/useUnread.catchUp.test.tsx = view/sidebar view/overview
+src/ui/features/rail/useUnread.test.tsx = view/sidebar view/overview
+
+src/ui/features/safety/safety.test.tsx = view/safety ui/safety
+
+src/ui/features/search/GlobalSearch.test.tsx = view/search_all ui/search_all
+src/ui/features/search/model.test.ts = view/search_all ui/search_all
+
+src/ui/features/settings/about/AboutPage.test.tsx = view/about ui/about
+src/ui/features/settings/about/licences.test.ts = view/about ui/about
+
+src/ui/features/settings/drafts.test.tsx = view/settings ui/settings
+src/ui/features/settings/keepFocusOnPage.test.tsx = ui/settings
+
+src/ui/features/settings/keybinds/KeybindRecorder.test.tsx = view/shortcuts ui/shortcuts
+src/ui/features/settings/keybinds/KeybindsPage.test.tsx = view/shortcuts ui/shortcuts
+src/ui/features/settings/keybinds/record.test.ts = core/commands
+
+src/ui/features/settings/lib/profileFields.test.ts = view/settings domain/strings
+
+src/ui/features/settings/pages/AppearancePage.test.tsx = ui/adjusting ui/settings ui/following
+src/ui/features/settings/pages/BehaviourPage.test.tsx = ui/adjusting view/settings
+src/ui/features/settings/pages/BlockedList.test.tsx = view/settings ui/settings
+src/ui/features/settings/pages/ConnectionPage.test.tsx = view/connection ui/connection
+src/ui/features/settings/pages/CustomEmojiPage.test.tsx = view/collection ui/custom_emoji
+src/ui/features/settings/pages/DataPage.test.tsx = view/data ui/data
+src/ui/features/settings/pages/DesktopConnectionRows.test.tsx = view/connection ui/connection
+src/ui/features/settings/pages/EncryptionSection.test.tsx = view/encryption ui/encryption
+
+src/ui/features/settings/pagesIndex.test.ts = view/settings ui/settings
+
+src/ui/features/settings/pages/NotificationsPage.test.tsx = ui/adjusting view/settings
+src/ui/features/settings/pages/PrivacyPage.test.tsx = view/settings ui/settings
+src/ui/features/settings/pages/ProfilePage.test.tsx = view/settings ui/settings pictures/src/portrait
+src/ui/features/settings/pages/SentPhotosRows.test.tsx = view/data ui/data
+src/ui/features/settings/pages/SignOutDialog.test.tsx = view/connection ui/connection app/app desktop/storage
+src/ui/features/settings/pages/signOutFlow.test.ts = view/connection ui/connection app/app desktop/storage
+
+src/ui/features/settings/plugins/plugins.test.tsx = ui/plugins view/settings
+src/ui/features/settings/plugins/runtimeError.test.tsx = ui/plugins view/settings
+
+src/ui/features/settings/rows/SafeModeHint.test.tsx = ui/plugins
+src/ui/features/settings/rows/SettingRow.test.tsx = ui/adjusting
+
+src/ui/features/settings/search.test.ts = view/settings ui/settings
+src/ui/features/settings/SettingsOverlay.areas.test.tsx = web only: about what React shows when a page fails
+src/ui/features/settings/SettingsOverlay.search.test.tsx = view/settings ui/settings
+
+src/ui/features/settings/themes/CustomCssPage.test.tsx = ui/following ui/adjusting
+src/ui/features/settings/themes/probation.test.tsx = ui/following ui/adjusting
+src/ui/features/settings/themes/ThemeCards.test.tsx = ui/following view/settings
+src/ui/features/settings/themes/ThemesPage.test.tsx = ui/following ui/adjusting
+
+src/ui/features/shell/AppShell.areas.test.tsx = web only: about what React shows while a part loads or when it fails
+src/ui/features/shell/DemoBanner.test.tsx = ui/connection view/banner
+src/ui/features/shell/ModalHost.areas.test.tsx = web only: about what React shows while a part loads or when it fails
+src/ui/features/shell/ModalHost.focus.test.tsx = ui/dialogs ui/focus
+src/ui/features/shell/ModalHost.forward.test.tsx = ui/forwarding
+src/ui/features/shell/ModalHost.suspense.test.tsx = web only: about what React shows while a part loads or when it fails
+src/ui/features/shell/ShortcutsDialog.test.tsx = ui/shortcuts view/shortcuts
+src/ui/features/shell/StatusLine.test.tsx = view/status_line ui/boxed
+src/ui/features/shell/ToastFocus.test.tsx = ui/focus
+
+src/ui/features/sidebar/CategoryHeaderMenu.test.tsx = view/menus ui/filing
+src/ui/features/sidebar/ConversationList.archive.test.tsx = ui/filing view/sidebar app/actions
+src/ui/features/sidebar/ConversationList.catchUp.test.tsx = view/sidebar ui/catching_up
+src/ui/features/sidebar/ConversationList.collapsed.test.tsx = view/sidebar view/overview
+src/ui/features/sidebar/ConversationRow.focus.test.tsx = ui/sidebar
+src/ui/features/sidebar/ConversationRow.mutedSpace.test.tsx = view/sidebar ui/sidebar
+src/ui/features/sidebar/ConversationRow.pinned.test.tsx = view/sidebar ui/sidebar
+src/ui/features/sidebar/ConversationRow.request.test.tsx = view/sidebar ui/sidebar
+src/ui/features/sidebar/dropIndex.test.ts = view/dropped
+src/ui/features/sidebar/ListSkeleton.test.tsx = web only: about when the shimmer runs
+src/ui/features/sidebar/model.test.ts = view/sidebar view/overview
+src/ui/features/sidebar/UserPanel.test.tsx = view/sidebar ui/sidebar
+src/ui/features/sidebar/useScrollAnchor.test.tsx = ui/src/sidebar/anchor
+src/ui/features/sidebar/useSidebarModel.drafts.test.tsx = web only: about how often React draws the sidebar
+
+src/ui/features/spaces/EditSpaceDialog.test.tsx = view/menus view/dialogs ui/filing
+src/ui/features/spaces/markSpaceRead.test.tsx = view/menus app/app
+src/ui/features/spaces/suggest.test.ts = view/dialogs
+src/ui/features/spaces/useSpaceMenu.test.tsx = view/menus view/dialogs ui/filing
+
+src/ui/features/switcher/model.test.ts = view/switcher
+
+src/ui/hooks/focusTargets.test.ts = ui/focus ui/standing ui/vim
+src/ui/hooks/keyboardFocus.test.ts = web only: GTK itself tells when the focus came by a key
+src/ui/hooks/textSurfaces.test.ts = plugins/vim_mode ui/vim
+src/ui/hooks/useAvatarSrc.test.tsx = view/portraits ui/faces
+src/ui/hooks/useBackendFeature.test.tsx = web only: about a hook of React or the engine
+src/ui/hooks/useCaretOnClick.test.tsx = web only: about a fault of WebKitGTK
+src/ui/hooks/useContainedWheel.test.tsx = ui/picking
+src/ui/hooks/useHandOffWhenGone.test.tsx = ui/focus
+src/ui/hooks/useInView.test.tsx = web only: about a hook of React or the engine
+src/ui/hooks/useMediaQuery.test.tsx = web only: about a hook of React or the engine
+src/ui/hooks/useNow.test.tsx = view/timeline
+src/ui/hooks/usePluginState.test.tsx = web only: about a hook of React or the engine
+src/ui/hooks/viewportUnits.test.ts = web only: about a hook of React or the engine
+
+src/ui/lib/AreaErrorBoundary.test.tsx = web only: about what React shows when a part fails
+src/ui/lib/avatarImage.test.ts = pictures/src/portrait
+src/ui/lib/connectionErrors.test.ts = app/failures
+src/ui/lib/graphemes.test.ts = domain/strings
+
+src/ui/plugins/badges.test.tsx = ui/plugins view/plugins plugins/plugins
+src/ui/plugins/plugins.test.ts = ui/plugins view/plugins plugins/plugins
+
+src/ui/plugins/vim/caret/caretCell.test.ts = ui/vim ui/src/chat/writing/field
+
+src/ui/plugins/vim/engine/engine.test.ts = vim/keys vim/src/text
+
+src/ui/plugins/vim/VimController.test.ts = plugins/vim_mode
+src/ui/plugins/vim/vim.integration.test.tsx = ui/vim plugins/vim_mode
+
+src/ui/primitives/Avatar.test.tsx = ui/faces view/portraits
+src/ui/primitives/Button.test.tsx = ui/gate ui/settings
+src/ui/primitives/CodeEditor.test.tsx = ui/src/settings/code_editor
+src/ui/primitives/CommandPalette.test.tsx = ui/switcher
+src/ui/primitives/ConfirmDialog.test.tsx = ui/dialogs
+src/ui/primitives/EmojiPicker.test.tsx = ui/emoji
+src/ui/primitives/IconButton.test.tsx = ui/gate ui/settings
+src/ui/primitives/Lightbox.cover.test.tsx = ui/viewer
+src/ui/primitives/Lightbox.test.tsx = ui/viewer
+src/ui/primitives/menuClose.test.tsx = ui/menus
+src/ui/primitives/menuKeys.test.tsx = ui/menus
+src/ui/primitives/menuReturn.test.tsx = ui/menus
+src/ui/primitives/Modal.test.tsx = ui/dialogs ui/focus
+src/ui/primitives/primitives.test.tsx = ui/src/keys ui/menus ui/src/palette
+src/ui/primitives/QrCode.frozen.test.ts = ui/src/qr
+src/ui/primitives/SearchInput.dialog.test.tsx = ui/search_all ui/settings
+src/ui/primitives/Slot.p4.test.tsx = web only: a plugin is part of the program, and its failure ends it
+src/ui/primitives/SteadyVideo.test.tsx = ui/video
+src/ui/primitives/strayClick.test.tsx = ui/dialogs ui/viewer
+
+src/ui/styles/reducedMotion.test.ts = ui/following ui/narrow

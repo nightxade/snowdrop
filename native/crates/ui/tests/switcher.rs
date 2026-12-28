@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo, demo_with, nth, open, picture, row, texts};
+use common::{CURRENT, OPEN_ROW, closed, demo, demo_with, key, nth, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELD: &str = ".palette-input";
@@ -13,19 +13,10 @@ const CHOSEN: &str = ".palette-item.data-selected .title";
 const HEADING: &str = ".palette-heading";
 const SCOPE: &str = ".switcher-scope";
 const NOTHING: &str = ".palette-nothing";
-const MESSAGE: &str = ".message-row.data-current";
-
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn switcher(app: &mut App<'_>) {
     app.display.key('k', Modifiers::CTRL).unwrap();
     app.wait_until(FIELD, |fields| fields.iter().any(|field| field.focused));
-}
-
-fn gone(app: &mut App<'_>) {
-    app.wait_until(".modal", <[Node]>::is_empty);
 }
 
 fn chosen(app: &mut App<'_>, title: &str) {
@@ -48,13 +39,13 @@ fn a_chat_in_a_space_is_found_and_opened_on_its_messages() {
     chosen(&mut app, "Orchard · Release Train");
     app.wait_until(HEADING, |all| texts(all) == ["Best matches"]);
     picture(&mut app, "switcher-found.png");
-    press(&app, Key::ENTER);
-    gone(&mut app);
+    key(&app, Key::ENTER);
+    closed(&mut app);
     app.wait_until(OPEN_ROW, |rows| texts(rows) == ["Orchard · Release Train"]);
-    let newest = app.wait_until(MESSAGE, |rows| rows.iter().any(|row| row.focused));
+    let newest = app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
     // It stays there.
-    press(&app, Key::UP);
-    app.wait_until(MESSAGE, |rows| {
+    key(&app, Key::UP);
+    app.wait_until(CURRENT, |rows| {
         rows.iter().any(|row| row.focused && row.y < newest[0].y)
     });
 }
@@ -69,8 +60,8 @@ fn escape_goes_back_to_where_the_keyboard_was() {
     switcher(&mut app);
     display.type_text("qqqzzzxx").unwrap();
     app.wait_until(NOTHING, |all| texts(all) == ["Nothing matches “qqqzzzxx”."]);
-    press(&app, Key::ESCAPE);
-    gone(&mut app);
+    key(&app, Key::ESCAPE);
+    closed(&mut app);
     app.wait_until(".chat-row", |rows| {
         let focused = rows.iter().find(|row| row.focused);
         focused.is_some_and(|row| (row.y - chat.y).abs() < row.height)
@@ -95,10 +86,10 @@ fn the_first_character_narrows_it() {
     says(&mut app, "climbing c");
     app.wait_until(FOUND, |found| texts(found) == ["Climbing Club"]);
     for _ in 0.."climbing c".len() {
-        press(&app, Key::BACKSPACE);
+        key(&app, Key::BACKSPACE);
     }
     says(&mut app, "");
-    press(&app, Key::BACKSPACE);
+    key(&app, Key::BACKSPACE);
     app.wait_until(SCOPE, <[Node]>::is_empty);
     // What is typed is kept by the buttons below.
     display.type_text("r").unwrap();
@@ -112,11 +103,11 @@ fn the_first_character_narrows_it() {
     app.wait_until(FOUND, |found| texts(found).first() == Some(&"Rafferty Obi"));
     let first = "Rafferty Obi";
     chosen(&mut app, first);
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     app.wait_until(CHOSEN, |now| {
         now.len() == 1 && texts(now) == ["Rosalind Hale"]
     });
-    press(&app, Key::DOWN);
+    key(&app, Key::DOWN);
     chosen(&mut app, first);
 }
 
@@ -128,7 +119,7 @@ fn a_space_is_opened_on_its_tile() {
     display.type_text("*").unwrap();
     let found = app.wait_until(FOUND, |found| found.len() == 3);
     app.click_on(&found[1], Button::Left).unwrap();
-    gone(&mut app);
+    closed(&mut app);
     app.wait_until(".rail-item.data-selected .tile", |tiles| {
         tiles.iter().any(|tile| tile.focused)
     });
@@ -151,11 +142,11 @@ fn a_command_is_run() {
     picture(&mut app, "switcher-commands.png");
     display.type_text("create a space").unwrap();
     chosen(&mut app, "Create a space");
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_until(".modal-header .title", |titles| {
         texts(titles) == ["Create a space"]
     });
-    press(&app, Key::ESCAPE);
-    gone(&mut app);
+    key(&app, Key::ESCAPE);
+    closed(&mut app);
     app.wait_until(".chat-row", |rows| rows.iter().any(|row| row.focused));
 }

@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, open, picture, tab_to, texts};
+use common::{demo_with, key, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TILE: &str = ".media-tile.data-state-ready";
@@ -34,10 +34,6 @@ fn says(app: &mut App<'_>, caption: &str) {
     app.wait_until(CAPTION, |captions| texts(captions) == [caption]);
 }
 
-fn key(display: &Display, key: Key) {
-    display.key(key, Modifiers::NONE).unwrap();
-}
-
 /// Width by height, in whole px.
 #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
 fn size(node: &Node) -> (i32, i32) {
@@ -55,9 +51,9 @@ fn a_picture_opens_and_the_arrows_go_round() {
     assert_eq!(size(&shown), (270, 360));
     std::thread::sleep(std::time::Duration::from_millis(400));
     picture(&mut app, "viewer.png");
-    key(&display, Key::LEFT);
+    key(&app, Key::LEFT);
     says(&mut app, "Lucía Fenwick · 5 of 5");
-    key(&display, Key::RIGHT);
+    key(&app, Key::RIGHT);
     says(&mut app, "Lucía Fenwick · 1 of 5");
     let next = app.find(".viewer-nav").unwrap();
     app.click_on(&next[1], Button::Left).unwrap();
@@ -73,12 +69,12 @@ fn escape_gives_the_focus_back_to_the_message() {
     says(&mut app, "Lucía Fenwick · 4 of 5");
     // The keyboard does not get behind it.
     for _ in 0..6 {
-        key(&display, Key::TAB);
+        key(&app, Key::TAB);
     }
     // Nor do shortcuts.
     display.key(Key::DOWN, Modifiers::ALT).unwrap();
     says(&mut app, "Lucía Fenwick · 4 of 5");
-    key(&display, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(VIEWER, <[Node]>::is_empty);
     app.wait_until(".message-row.data-current", |rows| {
         rows.iter().any(|row| row.focused)
@@ -92,15 +88,15 @@ fn from_the_keyboard_it_opens_and_closes_onto_the_same_picture() {
     let tiles = app.find(TILE).unwrap();
     app.click_on(&tiles[4], Button::Left).unwrap();
     app.wait_for(PICTURE);
-    key(&display, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(VIEWER, <[Node]>::is_empty);
     display.move_pointer(5, 5).unwrap();
-    key(&display, Key::ENTER);
+    key(&app, Key::ENTER);
     let on_it = |all: &[Node]| all.iter().any(|open| open.focused);
     tab_to(&mut app, ".media-open", on_it);
-    key(&display, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_for(PICTURE);
-    key(&display, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(VIEWER, <[Node]>::is_empty);
     app.wait_until(".media-open", on_it);
 }
@@ -158,7 +154,7 @@ fn a_strangers_other_pictures_still_wait() {
     app.click_on(&offers[1], Button::Left).unwrap();
     app.wait_until(TILE, |tiles| tiles.len() == 1);
     click_tile(&mut app, 0);
-    key(&display, Key::RIGHT);
+    key(&app, Key::RIGHT);
     app.wait_until(".viewer-status", |all| !all.is_empty());
     std::thread::sleep(std::time::Duration::from_millis(400));
     picture(&mut app, "viewer-held.png");

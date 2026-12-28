@@ -4,10 +4,9 @@
 
 mod common;
 
-use common::{demo, demo_with, item, open, picture, texts};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use common::{WORDS, closed, demo, demo_with, focused, item, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers};
 
-const WORDS: &str = ".sd-message-body .words";
 const SEARCH: &str = ".palette-input";
 const ITEM: &str = ".palette-item";
 const PICKED: &str = ".palette-item.data-checked .title";
@@ -31,16 +30,8 @@ fn forward_newest(app: &mut App<'_>) -> String {
     last.text.unwrap()
 }
 
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
-}
-
 fn says(app: &mut App<'_>, selector: &str, what: &[&str]) {
     app.wait_until(selector, |nodes| texts(nodes) == what);
-}
-
-fn closed(app: &mut App<'_>) {
-    app.wait_until(".modal", <[Node]>::is_empty);
 }
 
 #[test]

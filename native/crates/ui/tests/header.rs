@@ -4,14 +4,12 @@
 
 mod common;
 
-use common::{demo, first_space, item, nth, open, picture, texts};
+use common::{CHAT, WORDS, demo, first_space, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const TITLE: &str = ".chat-title-text";
 const PINS: &str = ".sd-pins";
 const FOUND: &str = ".found-message";
 const ABOUT: &str = ".about-chat";
-const WORDS: &str = ".sd-message-body .words";
 
 fn says(app: &mut App<'_>, selector: &str, what: &[&str]) {
     app.wait_until(selector, |nodes| texts(nodes) == what);
@@ -27,10 +25,10 @@ fn it_says_which_chat_is_open() {
     let mut app = demo(&display);
     assert!(app.find(".chat-header").unwrap().is_empty());
     open(&mut app, "Lucía Fenwick");
-    says(&mut app, TITLE, &["Lucía Fenwick"]);
+    says(&mut app, CHAT, &["Lucía Fenwick"]);
     picture(&mut app, "header.png");
     open(&mut app, "Annika Moreau");
-    says(&mut app, TITLE, &["Annika Moreau"]);
+    says(&mut app, CHAT, &["Annika Moreau"]);
 }
 
 #[test]
@@ -100,7 +98,7 @@ fn a_mention_opens_its_chat_where_that_lives() {
     let found = app.find(FOUND).unwrap();
     app.click_on(&found[0], Button::Left).unwrap();
     gone(&mut app, ".found");
-    says(&mut app, TITLE, &[context.trim_start_matches('#')]);
+    says(&mut app, CHAT, &[context.trim_start_matches('#')]);
     app.wait_until(WORDS, |all| !all.is_empty());
     picture(&mut app, "mention-opened.png");
 }

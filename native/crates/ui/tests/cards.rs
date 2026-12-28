@@ -4,11 +4,10 @@
 
 mod common;
 
-use common::{demo_with, open, picture, texts};
+use common::{TITLE, demo_with, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TOAST: &str = ".toast .title";
-const TITLE: &str = ".modal-header .title";
 
 fn started<'a>(display: &'a Display, chat: &str) -> App<'a> {
     let mut app = demo_with(display, &["cards"]);

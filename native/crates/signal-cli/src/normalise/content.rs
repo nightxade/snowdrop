@@ -271,11 +271,11 @@ pub(crate) fn build_message(
 
     // View-once media must be neither kept nor shown.
     let view_once = data.view_once == Some(true);
-    let kept = |all: bool| if view_once || !all { 0 } else { usize::MAX };
+    let kept = if view_once { 0 } else { usize::MAX };
     let attachments: Vec<Attachment> = data
         .attachments
         .iter()
-        .take(kept(true).min(MAX_ATTACHMENTS))
+        .take(kept.min(MAX_ATTACHMENTS))
         .enumerate()
         .map(|(at, a)| to_attachment(a, || format!("{author}:{sent_at}:{at}")))
         .collect();
@@ -283,7 +283,7 @@ pub(crate) fn build_message(
     let custom_emoji: Vec<CustomEmojiDelivery> = data
         .custom_emoji
         .iter()
-        .take(kept(true))
+        .take(kept)
         .enumerate()
         .filter(|(_, e)| !e.name.is_empty())
         .map(|(at, e)| CustomEmojiDelivery {

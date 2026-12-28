@@ -1,7 +1,8 @@
 //! What the user does to a message: edit, react, delete, pin.
 
 use snowdrop_domain::editing::{is_editable_content, is_within_delete_window};
-use snowdrop_domain::message::{MessageKind, Reaction, SystemAction};
+use snowdrop_domain::markdown::ParsedMarkdown;
+use snowdrop_domain::message::{MessageKind, Reaction, SentCustomEmoji, SystemAction};
 use snowdrop_domain::text::trim;
 use snowdrop_domain::timeline_lines::pinned_text;
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId};
@@ -12,7 +13,7 @@ use super::super::system_line::{SystemLine, add_local_system_line};
 use super::change::{Back, Change, Edited, Meanwhile, Ongoing};
 use super::delivery::rewrite_input;
 use super::draft::{preview_id, require_sendable_length, shown_preview};
-use super::{OutgoingDraft, SendService, is_real};
+use super::{Outgoing, OutgoingDraft, SendService, is_real};
 use crate::backend::{
     Feature, FileData, MessageRef, OutgoingContent, OutgoingFile, OutgoingPreview,
 };
@@ -82,23 +83,7 @@ impl SendService {
 
         let kept = original.sent_emoji.as_deref().unwrap_or_default();
         if let Some(out) = self.outgoing_of(&original).filter(|o| !o.in_flight.get()) {
-            // Not sent yet: this changes what the next try sends.
-            rewrite_input(&out, &text.body, &text.ranges);
-            let used = self.used_emoji(&text.body, kept).await?;
-            if let OutgoingContent::Text(content) = &mut out.input.borrow_mut().content
-                && self.0.app.can(Feature::CustomEmojiDelivery)
-            {
-                content.custom_emoji = used.images;
-            }
-            let rewrite = move |m: &mut Message| {
-                m.body.clone_from(&text.body);
-                m.ranges.clone_from(&text.ranges);
-                m.sent_emoji = Some(used.refs.clone());
-            };
-            let messages = &self.0.app.stores.messages;
-            messages.update(|m| m.update(chat, id, &rewrite));
-            self.change_stored(id, rewrite).await?;
-            self.store_input(&out).await?;
+            self.rewrite_unsent(chat, id, &out, text, kept).await?;
             return Ok(true);
         }
 
@@ -139,6 +124,33 @@ impl SendService {
             self.0.files.remove(&preview_id(&name));
         }
         Ok(done)
+    }
+
+    /// Changes what the next try sends.
+    async fn rewrite_unsent(
+        &self,
+        chat: &ConversationId,
+        id: &MessageId,
+        out: &Outgoing,
+        text: ParsedMarkdown,
+        kept: &[SentCustomEmoji],
+    ) -> Result<()> {
+        rewrite_input(out, &text.body, &text.ranges);
+        let used = self.used_emoji(&text.body, kept).await?;
+        if let OutgoingContent::Text(content) = &mut out.input.borrow_mut().content
+            && self.0.app.can(Feature::CustomEmojiDelivery)
+        {
+            content.custom_emoji = used.images;
+        }
+        let rewrite = move |m: &mut Message| {
+            m.body.clone_from(&text.body);
+            m.ranges.clone_from(&text.ranges);
+            m.sent_emoji = Some(used.refs.clone());
+        };
+        let messages = &self.0.app.stores.messages;
+        messages.update(|m| m.update(chat, id, &rewrite));
+        self.change_stored(id, rewrite).await?;
+        self.store_input(out).await
     }
 
     /// The preview an edit sends. A message with files has none.

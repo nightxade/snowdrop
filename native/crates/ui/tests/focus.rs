@@ -4,11 +4,9 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo_with, first_space, open, picture, row, texts};
+use common::{COMPOSER, CURRENT, OPEN_ROW, demo_with, first_space, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
-const MESSAGE: &str = ".message-row.data-current";
 const ROW: &str = ".chat-row";
 const TILE: &str = ".sd-rail .";
 
@@ -72,19 +70,19 @@ fn from_a_chat_it_goes_to_the_messages_of_the_next() {
     has_focus(&mut app, COMPOSER);
     alt(&app, Key::DOWN);
     is_open(&mut app, "Rafferty Obi");
-    let newest = has_focus(&mut app, MESSAGE);
+    let newest = has_focus(&mut app, CURRENT);
     let rows = app.find(".message-row").unwrap();
     assert!((rows.last().unwrap().y - newest.y).abs() < 1.0);
     // From there the arrows go on.
     display.key(Key::UP, Modifiers::NONE).unwrap();
-    app.wait_until(MESSAGE, |rows| {
+    app.wait_until(CURRENT, |rows| {
         rows.iter().any(|row| row.focused && row.y < newest.y)
     });
     display
         .key(Key::DOWN, Modifiers::ALT | Modifiers::SHIFT)
         .unwrap();
     is_open(&mut app, "Marlowe Quist");
-    has_focus(&mut app, MESSAGE);
+    has_focus(&mut app, CURRENT);
 }
 
 /// Its messages are there before the first of them is drawn.
@@ -97,10 +95,10 @@ fn back_in_a_chat_it_is_on_the_messages_too() {
     has_focus(&mut app, COMPOSER);
     alt(&app, Key::DOWN);
     is_open(&mut app, "Rafferty Obi");
-    has_focus(&mut app, MESSAGE);
+    has_focus(&mut app, CURRENT);
     alt(&app, Key::UP);
     is_open(&mut app, "Annika Moreau");
-    has_focus(&mut app, MESSAGE);
+    has_focus(&mut app, CURRENT);
 }
 
 #[test]
@@ -145,7 +143,7 @@ fn what_went_with_the_chat_leaves_it_to_the_list() {
     open(&mut app, "Annika Moreau");
     let newest = app.wait_until(".message-row", |rows| rows.len() > 3).pop();
     app.click_on(&newest.unwrap(), Button::Left).unwrap();
-    has_focus(&mut app, MESSAGE);
+    has_focus(&mut app, CURRENT);
     alt(&app, 'n');
     has_focus(&mut app, ROW);
 }
@@ -170,9 +168,9 @@ fn it_goes_to_the_messages_of_a_chat_in_another_space() {
         steps += 1;
         assert!(steps < 20, "it stays in Home");
     }
-    let newest = has_focus(&mut app, MESSAGE);
+    let newest = has_focus(&mut app, CURRENT);
     display.key(Key::UP, Modifiers::NONE).unwrap();
-    app.wait_until(MESSAGE, |rows| {
+    app.wait_until(CURRENT, |rows| {
         rows.iter().any(|row| row.focused && row.y < newest.y)
     });
 }

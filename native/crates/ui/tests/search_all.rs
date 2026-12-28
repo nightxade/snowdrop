@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo, nth, open, picture, texts};
+use common::{OPEN_ROW, closed, demo, key, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELD: &str = ".palette-input";
@@ -13,18 +13,10 @@ const MESSAGE: &str = ".palette-message";
 const EXCERPT: &str = ".palette-excerpt";
 const NOTHING: &str = ".palette-nothing";
 
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
-
 fn search(app: &mut App<'_>) {
     let keys = Modifiers::CTRL | Modifiers::SHIFT;
     app.display.key('F', keys).unwrap();
     app.wait_until(FIELD, |fields| fields.iter().any(|field| field.focused));
-}
-
-fn gone(app: &mut App<'_>) {
-    app.wait_until(".modal", <[Node]>::is_empty);
 }
 
 fn is_chosen(node: &Node) -> bool {
@@ -49,8 +41,8 @@ fn a_message_is_found_and_gone_to() {
     app.wait_until(MESSAGE, |all| all.first().is_some_and(is_chosen));
     picture(&mut app, "search-all-found.png");
     let wanted = found[0].text.clone().unwrap();
-    press(&app, Key::ENTER);
-    gone(&mut app);
+    key(&app, Key::ENTER);
+    closed(&mut app);
     // The message has the keyboard, wherever it is.
     app.wait_until(".message-row.data-current", |rows| {
         rows.iter().any(|row| row.focused)
@@ -70,7 +62,7 @@ fn a_chat_is_found_by_name_before_messages() {
     app.wait_until(HEADING, |all| texts(all).first() == Some(&"Groups"));
     let names = app.wait_until(".palette-item .title", |all| all.len() == 4);
     app.click_on(&names[1], Button::Left).unwrap();
-    gone(&mut app);
+    closed(&mut app);
     let title = names[1].text.clone().unwrap();
     app.wait_until(OPEN_ROW, |rows| texts(rows) == [title.as_str()]);
     app.wait_until(".message-row.data-current", |rows| {
@@ -88,6 +80,6 @@ fn nothing_found_is_said() {
     display.type_text("qqqzzzxx").unwrap();
     app.wait_until(NOTHING, |all| texts(all) == ["No results for “qqqzzzxx”."]);
     picture(&mut app, "search-all-nothing.png");
-    press(&app, Key::ESCAPE);
-    gone(&mut app);
+    key(&app, Key::ESCAPE);
+    closed(&mut app);
 }

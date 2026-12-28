@@ -4,27 +4,14 @@
 
 mod common;
 
-use common::{demo, open, picture, texts};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use common::{demo, focused, key, open, picture, texts, titled};
+use snowdrop_journey::{App, Button, Display, Key, Node};
 
-const TITLE: &str = ".modal-header .title";
 const STATE: &str = ".safety-card .hint";
 const CHANGE: &str = ".safety-card .button";
 
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
-}
-
-fn titled(app: &mut App<'_>, title: &str) {
-    app.wait_until(TITLE, |titles| texts(titles) == [title]);
-}
-
 fn says(app: &mut App<'_>, selector: &str, what: &str) {
     app.wait_until(selector, |nodes| texts(nodes) == [what]);
-}
-
-fn key(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
 }
 
 #[test]

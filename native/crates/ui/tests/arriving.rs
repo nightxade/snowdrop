@@ -8,13 +8,13 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, open, texts,
+    COMPOSER, PANE, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, open,
+    texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const PILL: &str = ".sd-jump-to-present";
-const PANE: &str = ".sd-message-pane";
 const UNREAD: &str = ".sd-conversation-row.data-selected.data-unread";
 const ACTIVE: &str = ".demo-active";
 

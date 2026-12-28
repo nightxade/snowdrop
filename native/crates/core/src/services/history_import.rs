@@ -92,6 +92,41 @@ const DONE: Walk = Walk {
     place: false,
 };
 
+impl Walk {
+    /// Where the walk is after a page whose oldest message is at `oldest`.
+    fn on_from(
+        &self,
+        oldest: Option<String>,
+        has_more_before: bool,
+        place: bool,
+    ) -> Result<Self, Failure> {
+        let cursor = oldest.filter(|c| !c.is_empty());
+        if has_more_before && cursor.is_none() {
+            let error = "History import got an archive page with no cursor to resume from";
+            return Err(Error::new(ErrorKind::InvalidResponse, error).into());
+        }
+        if has_more_before && cursor == self.cursor {
+            return Err(Failure::Stuck);
+        }
+        Ok(Self {
+            cursor,
+            done: !has_more_before,
+            place: place && has_more_before,
+        })
+    }
+}
+
+/// Which of these the phone has not read. They no longer say so themselves.
+fn take_unread(messages: &mut [Message]) -> HashSet<MessageId> {
+    let unread = messages.iter_mut().filter(|m| m.phone_unread);
+    unread
+        .map(|message| {
+            message.phone_unread = false;
+            message.id.clone()
+        })
+        .collect()
+}
+
 #[derive(Clone)]
 struct State {
     archive: String,
@@ -564,14 +599,7 @@ impl Core {
         let oldest = page.messages.first().map(|m| m.history_cursor.clone());
         // The cursor follows the whole page; only what is written leaves the deleted out.
         let mut archived = self.deleted.keep(page.messages);
-        let unread: HashSet<MessageId> = archived
-            .iter_mut()
-            .filter(|m| m.phone_unread)
-            .map(|m| {
-                m.phone_unread = false;
-                m.id.clone()
-            })
-            .collect();
+        let unread = take_unread(&mut archived);
         let now = self.app.runtime.now();
         let held = self.early.ops.borrow_mut().apply(&mut archived, now);
         let batch = if place { Batch::Placed } else { Batch::Older };
@@ -589,26 +617,7 @@ impl Core {
         };
         state.imported += stored.messages.len() as u64;
         let walked = match oldest {
-            Some(oldest) => {
-                let cursor = oldest.filter(|c| !c.is_empty());
-                if page.has_more_before {
-                    let Some(cursor) = &cursor else {
-                        return Err(Error::new(
-                            ErrorKind::InvalidResponse,
-                            "History import got an archive page with no cursor to resume from",
-                        )
-                        .into());
-                    };
-                    if walk.cursor.as_ref() == Some(cursor) {
-                        return Err(Failure::Stuck);
-                    }
-                }
-                Walk {
-                    cursor,
-                    done: !page.has_more_before,
-                    place: place && page.has_more_before,
-                }
-            }
+            Some(oldest) => walk.on_from(oldest, page.has_more_before, place)?,
             None => DONE,
         };
         let done = walked.done;

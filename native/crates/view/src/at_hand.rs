@@ -1,9 +1,12 @@
 //! What can be done with a message without its menu: from the bar over it, and by one key.
 
+use std::time::Duration;
+
 use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
 use snowdrop_core::stores::ui::{DeleteFor, MessageDialog, Modal};
+use snowdrop_domain::editing::windows_close_at;
 use snowdrop_domain::message::MessageKind;
 use snowdrop_domain::message_actions::{MessagePermissions, retry_copy};
 use snowdrop_domain::{ConversationId, MessageId};
@@ -131,4 +134,12 @@ impl Stroke {
 pub fn quick_delete(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<DeleteFor> {
     let message = app.message(chat, id)?;
     delete_for(&app.permissions(&message))
+}
+
+/// How long until less can be done with the message, only because it is a day old then.
+pub fn ages_in(app: &Snowdrop, chat: &ConversationId, id: &MessageId) -> Option<Duration> {
+    let message = app.message(chat, id)?;
+    let at = windows_close_at(&message, app.stores.session.get().self_id())?;
+    let left = u64::try_from(at - app.app().runtime.now()).ok()?;
+    (left > 0).then(|| Duration::from_millis(left))
 }

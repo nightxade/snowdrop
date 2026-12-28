@@ -5,17 +5,13 @@
 
 mod common;
 
-use common::{COMPOSER, WORDS, demo, demo_with, ends_with, fill, item, nth, open, texts};
+use common::{COMPOSER, WORDS, demo, demo_with, ends_with, fill, item, key, nth, open, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const OFFERED: &str = ".suggestion";
 const NAMES: &str = ".tray-name";
 const REPLY: &str = ".sd-reply-bar";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 #[track_caller]
 fn says(app: &mut App<'_>, wanted: &str) {

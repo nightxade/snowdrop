@@ -127,6 +127,7 @@ impl Basis {
         let dirs = AppDirs::resolve(&app, &Env::current(&app))
             .ok_or_else(|| io("there is no home folder"))?;
         applog::install(dirs.log_file.clone());
+        applog::log_panics();
         std::fs::create_dir_all(&dirs.data_dir).map_err(io)?;
         // Nobody else on this computer has a use for what is in it.
         config::secure_dir(&dirs.data_dir).map_err(|error| to_core(&error))?;

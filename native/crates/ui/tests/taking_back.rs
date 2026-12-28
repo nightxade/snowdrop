@@ -8,19 +8,15 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{COMPOSER, WORDS, demo, ends_with, open, texts};
+use common::{
+    COMPOSER, CURRENT, EDITOR, PENDING, WORDS, demo, demo_with, ends_with, focused, key, open,
+    texts,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const EDITOR: &str = ".message-editor .composer-text";
 const DELETED: &str = ".message-row .deleted";
-const CURRENT: &str = ".message-row.data-current";
-const PENDING: &str = ".message-row.data-pending";
 const QUESTION: &str = ".modal";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn send(app: &mut App<'_>, text: &str) {
     app.click(COMPOSER).unwrap();
@@ -28,10 +24,6 @@ fn send(app: &mut App<'_>, text: &str) {
     key(app, Key::ENTER);
     app.wait_until(WORDS, ends_with(text));
     app.wait_until(PENDING, <[Node]>::is_empty);
-}
-
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
 }
 
 /// Long enough for what must not happen.
@@ -194,4 +186,18 @@ fn an_edit_is_sent_though_another_device_was_faster() {
     app.wait_until(WORDS, |all| {
         texts(all).last().unwrap().starts_with("the first words")
     });
+}
+
+#[test]
+fn a_message_a_day_old_can_no_longer_be_edited_though_it_was_on_screen_all_the_time() {
+    const BUTTONS: &str = ".sd-hover-bar .icon-button";
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["aging"]);
+    open(&mut app, "Lucía Fenwick");
+    let words = app.wait_until(WORDS, ends_with("nearly a day ago"));
+    app.hover_on(words.last().unwrap()).unwrap();
+    // React, reply, edit, and the menu.
+    app.wait_until(BUTTONS, |all| all.len() == 4);
+    key(&app, Key::F7);
+    app.wait_until(BUTTONS, |all| all.len() == 3);
 }

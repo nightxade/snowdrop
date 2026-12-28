@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, texts};
+use common::{demo, demo_with, has_focus, item, key, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const PANEL: &str = ".gallery";
@@ -14,14 +14,6 @@ const SQUARE: &str = ".gallery-open";
 const READY: &str = ".gallery-square.data-state-ready";
 const NAME: &str = ".gallery-name";
 const CAPTION: &str = ".viewer-caption";
-
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
-
-fn has_focus(app: &mut App<'_>, selector: &str) {
-    app.wait_until(selector, |all| all.iter().any(|node| node.focused));
-}
 
 fn focus_on(app: &mut App<'_>, selector: &str, at: usize) {
     app.wait_until(selector, |all| all.get(at).is_some_and(|node| node.focused));
@@ -58,34 +50,34 @@ fn pictures_are_gone_through_with_the_keys() {
     let tabs = app.find(TAB).unwrap();
     app.click_on(&tabs[0], Button::Left).unwrap();
     focus_on(&mut app, TAB, 0);
-    press(&app, Key::TAB);
+    key(&app, Key::TAB);
     focus_on(&mut app, SQUARE, 0);
-    press(&app, Key::RIGHT);
+    key(&app, Key::RIGHT);
     focus_on(&mut app, SQUARE, 1);
-    press(&app, Key::DOWN);
+    key(&app, Key::DOWN);
     focus_on(&mut app, SQUARE, 4);
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     focus_on(&mut app, SQUARE, 1);
-    press(&app, Key::HOME);
+    key(&app, Key::HOME);
     focus_on(&mut app, SQUARE, 0);
 
     // The newest is the video, then what is nowhere to be had, then the wide one.
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     let first = app.wait_until(".viewer-title", |all| texts(all) == ["portrait.mp4"]);
     assert_eq!(first.len(), 1);
     let caption = app.wait_until(CAPTION, |all| !texts(all).is_empty());
     let caption = texts(&caption)[0].to_owned();
     assert!(caption.starts_with("Lucía Fenwick · "), "{caption}");
     for _ in 0..3 {
-        press(&app, Key::RIGHT);
+        key(&app, Key::RIGHT);
     }
     app.wait_until(".viewer-title", |all| texts(all) == ["wide.bmp"]);
     // Past the last of its message to the one before.
-    press(&app, Key::RIGHT);
+    key(&app, Key::RIGHT);
     app.wait_until(".viewer-title", |all| texts(all) == ["p0.bmp"]);
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     focus_on(&mut app, SQUARE, 0);
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(PANEL, <[Node]>::is_empty);
     has_focus(&mut app, TOGGLE);
 }
@@ -117,15 +109,15 @@ fn a_file_is_kept_and_its_message_gone_to() {
     app.click_on(&tabs[0], Button::Left).unwrap();
     focus_on(&mut app, TAB, 0);
     // Round to the last tab.
-    press(&app, Key::LEFT);
+    key(&app, Key::LEFT);
     focus_on(&mut app, TAB, 3);
     // Tab goes by where things are, which is known once they were laid out.
     app.wait_until(NAME, |all| {
         texts(all)[..] == ["plan.pdf", "Untitled file"] && all[0].y < all[1].y
     });
-    press(&app, Key::TAB);
+    key(&app, Key::TAB);
     focus_on(&mut app, ".gallery-row .icon-button", 0);
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     let file = display.folder().join("downloads/plan.pdf");
     app.wait_until(PANEL, |_| file.exists());
     picture(&mut app, "gallery-files.png");

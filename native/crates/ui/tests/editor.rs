@@ -4,19 +4,12 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, texts};
+use common::{COMPOSER, EDITOR, WORDS, demo, demo_with, item, key, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
-const EDITOR: &str = ".message-editor .composer-text";
-const WORDS: &str = ".sd-message-body .words";
 const LINK: &str = ".link-bar-title";
 /// How the text of an edited message ends: with the place of the tag that says so.
 const EDITED: char = '\u{fffc}';
-
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 /// Waits until this is in the field, and the field has the focus.
 #[track_caller]
@@ -31,7 +24,7 @@ fn says(app: &mut App<'_>, field: &str, wanted: &str) {
 fn send(app: &mut App<'_>, text: &str) {
     app.display.type_text(text).unwrap();
     says(app, COMPOSER, text);
-    press(app, Key::ENTER);
+    key(app, Key::ENTER);
     app.wait_until(WORDS, |all| texts(all).last() == Some(&text));
     says(app, COMPOSER, "");
     is_sent(app);
@@ -62,10 +55,10 @@ fn up_edits_the_last_message_and_enter_saves_it() {
     let mut app = demo(&display);
     open(&mut app, "Priya Castellan");
     send(&mut app, "see you at eigt");
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "see you at eigt");
     picture(&mut app, "editor.png");
-    press(&app, Key::BACKSPACE);
+    key(&app, Key::BACKSPACE);
     display.type_text("ht").unwrap();
     says(&mut app, EDITOR, "see you at eight");
     // Another line makes room for itself.
@@ -73,17 +66,17 @@ fn up_edits_the_last_message_and_enter_saves_it() {
     display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
     app.wait_until(EDITOR, nth(0, |one| one.height > 1.5 * low));
     display.type_text("or nine").unwrap();
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     is_closed(&mut app);
     message(&mut app, "see you at eight\nor nine");
     app.wait_until(".edited", |tags| !tags.is_empty());
     says(&mut app, COMPOSER, "");
 
     // Escape leaves it as it was.
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "see you at eight\nor nine");
     display.type_text(" no").unwrap();
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_closed(&mut app);
     message(&mut app, "see you at eight\nor nine");
     says(&mut app, COMPOSER, "");
@@ -97,8 +90,8 @@ fn keys_that_come_at_once_leave_the_focus_where_the_last_one_put_it() {
     send(&mut app, "one");
     // The first has the message come into view, which takes a moment.
     for _ in 0..5 {
-        press(&app, Key::UP);
-        press(&app, Key::ESCAPE);
+        key(&app, Key::UP);
+        key(&app, Key::ESCAPE);
     }
     display.type_text("two").unwrap();
     says(&mut app, COMPOSER, "two");
@@ -137,7 +130,7 @@ fn what_is_typed_stays_when_the_message_is_scrolled_away() {
     let mut app = demo(&display);
     open(&mut app, "Lucía Fenwick");
     send(&mut app, "wait for me");
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "wait for me");
     display.type_text(" please").unwrap();
     says(&mut app, EDITOR, "wait for me please");
@@ -163,13 +156,13 @@ fn a_link_gets_a_preview_that_can_be_taken_off() {
     let host = app.wait_for(".link-bar-host");
     assert_eq!(host.text.as_deref(), Some("example.com"));
     picture(&mut app, "link-bar.png");
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_until(LINK, <[Node]>::is_empty);
     app.wait_until(".link-title", |cards| cards.len() == 1);
     is_sent(&mut app);
 
     // It is the message's own from now on, until the user takes it off.
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "https://example.com/route");
     app.wait_until(LINK, |titles| titles.len() == 1);
     picture(&mut app, "editor-link.png");
@@ -177,7 +170,7 @@ fn a_link_gets_a_preview_that_can_be_taken_off() {
     app.wait_until(LINK, <[Node]>::is_empty);
     says(&mut app, EDITOR, "https://example.com/route");
     display.type_text(" now").unwrap();
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     is_closed(&mut app);
     app.wait_until(".link-title", <[Node]>::is_empty);
 }
@@ -189,7 +182,7 @@ fn what_is_typed_stays_when_another_message_is_edited() {
     open(&mut app, "Priya Castellan");
     send(&mut app, "one");
     send(&mut app, "two");
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "two");
     display.type_text(" plus").unwrap();
     says(&mut app, EDITOR, "two plus");
@@ -209,12 +202,12 @@ fn a_link_added_later_loses_what_it_is_tracked_with_too() {
     let mut app = demo(&display);
     open(&mut app, "Priya Castellan");
     send(&mut app, "a link");
-    press(&app, Key::UP);
+    key(&app, Key::UP);
     says(&mut app, EDITOR, "a link");
     display
         .type_text(" https://example.org/b?fbclid=zzz&r=2")
         .unwrap();
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     is_closed(&mut app);
     message(&mut app, "a link https://example.org/b?r=2");
 }

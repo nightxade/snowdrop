@@ -8,21 +8,16 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use common::{
-    COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, nth, open,
-    texts,
+    COMPOSER, PANE, WORDS, demo, demo_with, ends_with, fill, first_space, key, newest_is_seen, nth,
+    open, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const PANE: &str = ".sd-message-pane";
 const DIVIDER: &str = ".sd-new-divider";
 const UNREAD: &str = ".sd-conversation-row.data-selected.data-unread";
 const BAR: &str = ".sd-new-messages-bar";
 const HOVER_BAR: &str = ".quick-reaction";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn settle() {
     sleep(Duration::from_millis(600));

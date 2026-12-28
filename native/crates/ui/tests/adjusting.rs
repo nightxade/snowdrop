@@ -5,31 +5,14 @@
 
 mod common;
 
-use common::{a_while, demo, focused, has_focus, keeps_focus, nth, press, texts};
+use common::{
+    a_while, closed, demo, focused, has_focus, keeps_focus, key, nth, press, texts, titled,
+    with_ctrl,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const DIALOG: &str = ".modal";
-const TITLE: &str = ".modal-header .title";
 const RESET: &str = ".recorder-reset .icon-button";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
-
-fn with_ctrl(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::CTRL).unwrap();
-}
-
-#[track_caller]
-fn titled(app: &mut App<'_>, title: &str) {
-    app.wait_until(TITLE, |titles| texts(titles) == [title]);
-}
-
-#[track_caller]
-fn closed(app: &mut App<'_>) {
-    app.wait_until(DIALOG, <[Node]>::is_empty);
-}
 
 /// Opens a page of the settings.
 fn settings(app: &mut App<'_>, page: &str) {

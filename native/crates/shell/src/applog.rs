@@ -65,6 +65,19 @@ pub fn install(log_path: PathBuf) {
     let _ = log::set_logger(logger);
 }
 
+/// Logs where the program panics, besides what is printed then. Not with what message: that can
+/// quote a text it failed on.
+pub fn log_panics() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        match panic.location() {
+            Some(at) => log::error!("a panic at {}:{}", at.file(), at.line()),
+            None => log::error!("a panic at an unknown place"),
+        }
+        before(panic);
+    }));
+}
+
 /// Stops writing to `snowdrop.log` for the rest of the process (stderr
 /// logging goes on). Erase calls this before it deletes the log files:
 /// `LogFile` opens its file with `create`, so any later line would bring the

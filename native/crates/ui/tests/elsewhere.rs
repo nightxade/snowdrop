@@ -5,20 +5,15 @@
 
 mod common;
 
-use common::{COMPOSER, WORDS, demo, focus_is_somewhere, item, open, texts};
+use common::{
+    COMPOSER, CURRENT, EDITOR, TITLE, WORDS, demo, focus_is_somewhere, item, key, open, texts,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const EDITOR: &str = ".message-editor .composer-text";
-const CURRENT: &str = ".message-row.data-current";
-const TITLE: &str = ".modal-header .title";
 const BAR: &str = ".request-bar";
 const NOTICE: &str = ".group-notice";
 const BUTTONS: &str = ".request-actions .button";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn labelled(app: &mut App<'_>, selector: &str, label: &str) -> Node {
     let says = |node: &Node| node.text.as_deref() == Some(label);

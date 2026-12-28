@@ -6,15 +6,10 @@ mod common;
 
 use std::cell::Cell;
 
-use common::{demo_with, nth, picture, texts};
+use common::{TITLE, closed, demo_with, key, nth, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const TITLE: &str = ".modal-header .title";
 const FIELDS: &str = ".modal .field .";
-
-fn key(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 /// Presses the button that says so, once it stands still.
 fn press(app: &mut App<'_>, within: &str, label: &str) {
@@ -31,10 +26,6 @@ fn press(app: &mut App<'_>, within: &str, label: &str) {
 
 fn asked(app: &mut App<'_>, title: &str) {
     app.wait_until(TITLE, |all| texts(all) == [title]);
-}
-
-fn closed(app: &mut App<'_>) {
-    app.wait_until(".modal", <[Node]>::is_empty);
 }
 
 fn says(app: &mut App<'_>, selector: &str, what: &str) {

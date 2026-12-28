@@ -5,35 +5,19 @@
 
 mod common;
 
-use common::{demo, first_space, nth, open, picture, tab_to, texts};
+use common::{
+    CHAT, closed, demo, first_space, focused, key, nth, open, picture, tab_to, texts, titled,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const TITLE: &str = ".modal-header .title";
 const FIELD: &str = ".modal .input";
 const PERSON: &str = ".modal .people-row";
 const CHIP: &str = ".modal .chip";
 const MAIN: &str = ".modal-footer .button.primary";
-const CHAT: &str = ".chat-title-text";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn press(app: &mut App<'_>, node: &Node) {
     app.click_on(node, Button::Left).unwrap();
-}
-
-fn titled(app: &mut App<'_>, title: &str) {
-    app.wait_until(TITLE, |titles| texts(titles) == [title]);
-}
-
-fn closed(app: &mut App<'_>) {
-    app.wait_until(".modal", <[Node]>::is_empty);
-}
-
-fn focused(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| node.focused)
 }
 
 fn checked(node: &Node) -> bool {

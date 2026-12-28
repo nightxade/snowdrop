@@ -6,36 +6,16 @@
 mod common;
 
 use common::{
-    COMPOSER, WORDS, a_while, demo, ends_with, fill, first_space, focus_is_somewhere, focused,
-    has_focus, item, keeps_focus, open, press, row, texts,
+    CHAT, COMPOSER, CURRENT, WORDS, a_while, closed, demo, ends_with, fill, first_space,
+    focus_is_somewhere, focused, has_focus, item, keeps_focus, key, open, press, row, texts,
+    titled, with_ctrl,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const DIALOG: &str = ".modal";
-const TITLE: &str = ".modal-header .title";
 const PALETTE: &str = ".palette-input";
-const CURRENT: &str = ".message-row.data-current";
 const ACTIONS: &str = ".note-action";
-const CHAT: &str = ".chat-title-text";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
-
-fn with_ctrl(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::CTRL).unwrap();
-}
-
-#[track_caller]
-fn titled(app: &mut App<'_>, title: &str) {
-    app.wait_until(TITLE, |titles| texts(titles) == [title]);
-}
-
-#[track_caller]
-fn closed(app: &mut App<'_>) {
-    app.wait_until(DIALOG, <[Node]>::is_empty);
-}
 
 /// Runs a command by its name.
 fn command(app: &mut App<'_>, name: &str) {

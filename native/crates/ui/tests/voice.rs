@@ -4,8 +4,8 @@
 
 mod common;
 
-use common::{demo_with, nth, open, picture, texts};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use common::{demo_with, key, nth, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Node};
 
 const TOGGLE: &str = ".voice-toggle";
 const TIME: &str = ".voice-time";
@@ -29,10 +29,6 @@ fn received(display: &Display) -> App<'_> {
 fn press(app: &mut App<'_>, selector: &str, which: usize) {
     let all = app.find(selector).unwrap();
     app.click_on(&all[which], Button::Left).unwrap();
-}
-
-fn key(display: &Display, key: Key) {
-    display.key(key, Modifiers::NONE).unwrap();
 }
 
 #[test]
@@ -76,13 +72,13 @@ fn a_place_is_gone_to_by_pointer_and_by_key() {
     press(&mut app, TOGGLE, FIRST);
     app.wait_until(".voice-rate", |rates| rates.len() == 1);
     // The bars have the focus still.
-    key(&display, Key::HOME);
+    key(&app, Key::HOME);
     app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:03")));
-    key(&display, Key::RIGHT);
+    key(&app, Key::RIGHT);
     app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:02")));
-    key(&display, Key::UP);
+    key(&app, Key::UP);
     app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:01")));
-    key(&display, Key::LEFT);
+    key(&app, Key::LEFT);
     app.wait_until(TIME, nth(FIRST, |one| one.text.as_deref() == Some("0:02")));
     picture(&mut app, "voice-paused.png");
 }

@@ -35,6 +35,7 @@ use snowdrop_view::setup::is_chosen;
 use crate::Outside;
 use crate::arguments::Arguments;
 use crate::basis::Basis;
+use crate::freezes::Freezes;
 use crate::region::Region;
 
 /// How long the storage may take to open before there is a window that says so.
@@ -49,6 +50,7 @@ struct Open {
     app: Rc<Snowdrop>,
     window: Window,
     _unread: UnreadTotal,
+    _freezes: Freezes,
 }
 
 enum Shown {
@@ -230,11 +232,13 @@ impl Program {
         let window = Window::new(&self.application, &app, self.options())
             .expect("each command is there once");
         let unread = self.shows_unread(&app, &window.root);
+        let freezes = Freezes::watch(&app, &window.root);
         let runs = Rc::clone(&app);
         let open = Open {
             app,
             window,
             _unread: unread,
+            _freezes: freezes,
         };
         self.show(Shown::App(Box::new(open)), is_hidden);
         take_down(before);

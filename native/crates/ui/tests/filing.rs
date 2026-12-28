@@ -6,8 +6,8 @@
 mod common;
 
 use common::{
-    ITEM, OPEN_ROW, ROW, demo, demo_with, first_space, focus_is_somewhere, item, narrow, open, row,
-    texts, wide,
+    ITEM, OPEN_ROW, ROW, demo, demo_with, first_space, focus_is_somewhere, item, key, narrow, open,
+    row, texts, wide,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -16,10 +16,6 @@ const TITLES: &str = ".sd-conversation-row .title";
 const BUTTONS: &str = ".chat-row";
 const SPACES: &str = ".rail-item.hue .tile";
 const DRAWER: &str = ".sheet-layer .sd-rail";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 /// Opens the menu of what has the focus and takes one of its entries, all with the keys.
 fn choose(app: &mut App<'_>, entries: &[&str]) {

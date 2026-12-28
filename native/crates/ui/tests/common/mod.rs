@@ -15,6 +15,18 @@ use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 pub const ROW: &str = ".sd-conversation-row";
 pub const ITEM: &str = ".menu-item";
+/// Where messages are written, and where one is edited.
+pub const COMPOSER: &str = ".sd-composer .composer-text";
+pub const EDITOR: &str = ".message-editor .composer-text";
+/// What the messages say, and the one the keyboard is at.
+pub const WORDS: &str = ".sd-message-body .words";
+pub const CURRENT: &str = ".message-row.data-current";
+pub const PENDING: &str = ".message-row.data-pending";
+pub const PANE: &str = ".sd-message-pane";
+/// The name of the open chat.
+pub const CHAT: &str = ".chat-title-text";
+/// The title of the open dialog.
+pub const TITLE: &str = ".modal-header .title";
 pub const OPEN_ROW: &str = ".sd-conversation-row.data-selected .title";
 
 pub fn demo(display: &Display) -> App<'_> {
@@ -125,9 +137,6 @@ pub fn tab_to(app: &mut App<'_>, selector: &str, there: impl Fn(&[Node]) -> bool
     panic!("Tab does not come to {selector}");
 }
 
-pub const COMPOSER: &str = ".sd-composer .composer-text";
-pub const WORDS: &str = ".sd-message-body .words";
-
 /// Has so many messages arrive in a chat of a direct contact: "filler 1" and so on.
 pub fn fill(app: &mut App<'_>, chat: &str, count: u32) {
     app.happens(&json!({"what": "message", "chat": chat, "text": "filler", "count": count}));
@@ -227,4 +236,24 @@ pub fn press(app: &mut App<'_>, selector: &str, label: &str) {
     let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(says));
     let it = all.into_iter().find(says).unwrap();
     app.click_on(&it, Button::Left).unwrap();
+}
+
+pub fn key(app: &App<'_>, key: impl Into<Key>) {
+    app.display.key(key, Modifiers::NONE).unwrap();
+}
+
+pub fn with_ctrl(app: &App<'_>, key: impl Into<Key>) {
+    app.display.key(key, Modifiers::CTRL).unwrap();
+}
+
+/// The open dialog is this one.
+#[track_caller]
+pub fn titled(app: &mut App<'_>, title: &str) {
+    app.wait_until(TITLE, |titles| texts(titles) == [title]);
+}
+
+/// No dialog is open.
+#[track_caller]
+pub fn closed(app: &mut App<'_>) {
+    app.wait_until(".modal", <[Node]>::is_empty);
 }

@@ -4,13 +4,11 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, row, texts};
+use common::{CURRENT, WORDS, demo, demo_with, item, key, nth, open, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXT: &str = ".composer-text";
-const WORDS: &str = ".sd-message-body .words";
 const OFFERED: &str = ".suggestion";
-const MESSAGE: &str = ".message-row.data-current";
 
 fn text(app: &mut App<'_>) -> String {
     app.wait_for(TEXT).text.unwrap()
@@ -21,10 +19,6 @@ fn says(app: &mut App<'_>, wanted: &str) {
     app.wait_until(TEXT, |fields| {
         fields.len() == 1 && fields[0].focused && fields[0].text.as_deref() == Some(wanted)
     });
-}
-
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
 }
 
 /// Waits until the last message in the chat is this.
@@ -74,10 +68,25 @@ fn a_letter_goes_to_the_composer_and_enter_sends_what_is_there() {
     let field = app.wait_for(TEXT);
     assert!(field.y >= room.y - 0.5, "{field:?} in {room:?}");
     picture(&mut app, "composer.png");
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     last_is(&mut app, "two\nlines");
     says(&mut app, "");
     app.wait_until(TEXT, nth(0, |one| (one.height - low).abs() < 1.0));
+}
+
+#[test]
+fn where_shift_enter_sends_enter_begins_a_line() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["shift-sends"]);
+    open(&mut app, "Priya Castellan");
+    display.type_text("two").unwrap();
+    says(&mut app, "two");
+    key(&app, Key::ENTER);
+    display.type_text("lines").unwrap();
+    says(&mut app, "two\nlines");
+    display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
+    last_is(&mut app, "two\nlines");
+    says(&mut app, "");
 }
 
 #[test]
@@ -106,25 +115,25 @@ fn someone_is_mentioned_with_the_arrows_and_with_the_mouse() {
     let names: Vec<String> = names.into_iter().filter_map(|n| n.text).collect();
     assert!(rows[0].classes.iter().any(|class| class == "data-selected"));
     picture(&mut app, "suggestions.png");
-    press(&app, Key::DOWN);
+    key(&app, Key::DOWN);
     app.wait_until(
         OFFERED,
         nth(1, |one| {
             one.classes.iter().any(|class| class == "data-selected")
         }),
     );
-    press(&app, Key::TAB);
+    key(&app, Key::TAB);
     says(&mut app, &format!("@{} ", names[1]));
     app.wait_until(OFFERED, <[Node]>::is_empty);
 
     // Escape is for the list first, and it does not come back for the same word.
     display.type_text("and @").unwrap();
     app.wait_until(OFFERED, |rows| !rows.is_empty());
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(OFFERED, <[Node]>::is_empty);
     let text = format!("@{} and @", names[1]);
     says(&mut app, &text);
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     // As a mention is drawn, and not as the text would be.
     last_is(&mut app, &format!("\u{a0}@{}\u{a0} and @", names[1]));
 
@@ -142,7 +151,7 @@ fn an_emoji_is_typed_by_name_and_picked_from_the_button() {
     open(&mut app, "Priya Castellan");
     display.type_text(":tada").unwrap();
     app.wait_until(OFFERED, |rows| !rows.is_empty());
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     says(&mut app, "🎉");
     app.click(".composer-emoji").unwrap();
     app.wait_until(".emoji-picker", |open| open.len() == 1);
@@ -151,7 +160,7 @@ fn an_emoji_is_typed_by_name_and_picked_from_the_button() {
     app.wait_until(".emoji-choice", |cells| {
         cells.len() < 10 && texts(cells).contains(&"🦔")
     });
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     says(&mut app, "🎉🦔");
 }
 
@@ -187,18 +196,18 @@ fn a_message_is_answered_and_escape_takes_one_thing_back_at_a_time() {
     reply(&mut app);
     says(&mut app, "");
     picture(&mut app, "reply.png");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".sd-reply-bar", <[Node]>::is_empty);
     says(&mut app, "");
     reply(&mut app);
     display.type_text("yes").unwrap();
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     last_is(&mut app, "yes");
     app.wait_until(".sd-reply-bar", <[Node]>::is_empty);
     // With nothing left to take back it goes to the messages, and a letter comes back.
     display.type_text("a").unwrap();
-    press(&app, Key::ESCAPE);
-    app.wait_until(MESSAGE, |rows| rows.iter().any(|row| row.focused));
+    key(&app, Key::ESCAPE);
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
     display.type_text("b").unwrap();
     says(&mut app, "ab");
 }

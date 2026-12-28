@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, demo_with, open, picture, row, texts};
+use common::{CURRENT, OPEN_ROW, WORDS, demo_with, key, open, picture, row, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -12,12 +12,6 @@ const TEXT: &str = ".composer-text";
 const MODE: &str = ".vim-label";
 const KEYS: &str = ".vim-keys";
 const BLOCK: &str = ".vim-block";
-const CURRENT: &str = ".message-row.data-current";
-const WORDS: &str = ".sd-message-body .words";
-
-fn press(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn is_in(app: &mut App<'_>, mode: &str) {
     app.wait_until(MODE, |modes| texts(modes) == [mode]);
@@ -67,7 +61,7 @@ fn a_chat_is_read_and_answered_by_vims_keys() {
     assert!(app.find(BLOCK).unwrap().is_empty());
     display.type_text("see you there").unwrap();
     says(&mut app, "see you there");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     app.wait_until(BLOCK, |blocks| texts(blocks) == ["e"]);
     picture(&mut app, "vim-normal.png");
@@ -81,15 +75,15 @@ fn a_chat_is_read_and_answered_by_vims_keys() {
     is_in(&mut app, "VISUAL");
     app.wait_until(BLOCK, |blocks| texts(blocks) == ["s"]);
     picture(&mut app, "vim-visual.png");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_until(WORDS, |all| texts(all).last() == Some(&"see you there"));
     // Empty, it still shows where one is.
     says(&mut app, "");
     app.wait_until(BLOCK, |blocks| blocks.len() == 1 && blocks[0].width > 3.0);
     picture(&mut app, "vim-empty.png");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     on_messages(&mut app);
     picture(&mut app, "vim-messages.png");
 }
@@ -111,12 +105,12 @@ fn vims_keys_go_from_chat_to_chat() {
     writes(&mut app);
     display.type_text("hm").unwrap();
     says(&mut app, "hm");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     display.type_text("/").unwrap();
     app.wait_until(".chat-search", |panels| panels.len() == 1);
     says(&mut app, "hm");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".chat-search", <[Node]>::is_empty);
     on_messages(&mut app);
     // The mode of a chat is kept for it.
@@ -139,7 +133,7 @@ fn a_click_puts_the_block_where_it_was() {
     on_messages(&mut app);
     display.type_text("iabcdef").unwrap();
     says(&mut app, "abcdef");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(BLOCK, |blocks| texts(blocks) == ["f"]);
     let block = app.wait_for(BLOCK);
     let field = app.wait_for(TEXT);
@@ -154,10 +148,10 @@ fn a_click_puts_the_block_where_it_was() {
     // Suggestions are for what is typed.
     display.type_text("A @").unwrap();
     app.wait_until(".suggestion", |all| !all.is_empty());
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".suggestion", <[Node]>::is_empty);
     is_in(&mut app, "INSERT");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
 }
 
@@ -192,7 +186,7 @@ fn send(app: &mut App<'_>, text: &str) {
     app.click(TEXT).unwrap();
     writes(app);
     app.display.type_text(text).unwrap();
-    press(app, Key::ENTER);
+    key(app, Key::ENTER);
     app.wait_until(WORDS, |all| texts(all).last() == Some(&text));
     app.wait_until(".message-row.data-pending", <[Node]>::is_empty);
 }
@@ -224,7 +218,7 @@ fn however_a_chat_is_opened_its_messages_have_the_keyboard() {
     app.wait_until(".palette-item.data-selected .title", |all| {
         texts(all) == ["Priya Castellan"]
     });
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     is_open(&mut app, "Priya Castellan");
     stays_on_messages(&mut app);
 }
@@ -234,9 +228,9 @@ fn escape_leads_back_to_the_messages() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo_with(&display, &["vim"]);
     // With no chat open the keyboard is let go.
-    press(&app, Key::TAB);
+    key(&app, Key::TAB);
     app.wait_until(".", |all| all.iter().any(|node| node.focused));
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".", |all| !all.iter().any(|node| node.focused));
 
     open(&mut app, "Priya Castellan");
@@ -247,7 +241,7 @@ fn escape_leads_back_to_the_messages() {
         ".sd-chat-header .icon-button",
     ] {
         common::tab_to(&mut app, place, |all| all.iter().any(|node| node.focused));
-        press(&app, Key::ESCAPE);
+        key(&app, Key::ESCAPE);
         on_messages(&mut app);
     }
     for typed in ["abc", ""] {
@@ -256,7 +250,7 @@ fn escape_leads_back_to_the_messages() {
             field.iter().any(|one| one.focused)
         });
         display.type_text(typed).unwrap();
-        press(&app, Key::ESCAPE);
+        key(&app, Key::ESCAPE);
         app.wait_until(".chat-search", <[Node]>::is_empty);
         on_messages(&mut app);
     }
@@ -277,7 +271,7 @@ fn the_block_is_hollow_while_the_keyboard_is_elsewhere() {
     app.click(TEXT).unwrap();
     writes(&mut app);
     display.type_text("hello").unwrap();
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     let is_solid = |node: &Node| node.classes.iter().any(|class| class == "data-focused");
     app.wait_until(BLOCK, |blocks| blocks.iter().any(is_solid));
@@ -315,7 +309,7 @@ fn an_edit_ends_on_the_messages() {
     };
     open(&mut app, "Priya Castellan");
     send(&mut app, "to be edited");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     // From Normal mode, which it stays in.
     let both = Modifiers::CTRL | Modifiers::SHIFT;
@@ -327,7 +321,7 @@ fn an_edit_ends_on_the_messages() {
     display.type_text("e").unwrap();
     edits(&mut app, "to be edited");
     display.type_text(" x").unwrap();
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     ends(&mut app);
     app.wait_until(WORDS, |all| {
         texts(all)
@@ -336,15 +330,15 @@ fn an_edit_ends_on_the_messages() {
     });
     display.type_text("e").unwrap();
     edits(&mut app, "to be edited x");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     ends(&mut app);
     // Emptied, it is given up too.
     display.type_text("e").unwrap();
     edits(&mut app, "to be edited x");
     display.key('a', Modifiers::CTRL).unwrap();
-    press(&app, Key::BACKSPACE);
+    key(&app, Key::BACKSPACE);
     edits(&mut app, "");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     ends(&mut app);
 }
 
@@ -357,7 +351,7 @@ fn dd_deletes_a_message_and_stays_among_them() {
     let before = app.find(WORDS).unwrap().pop().unwrap().text;
     display.type_text("dd").unwrap();
     app.wait_for(".modal-footer .button.danger");
-    press(&app, Key::ENTER);
+    key(&app, Key::ENTER);
     app.wait_until(".modal", <[Node]>::is_empty);
     app.wait_until(WORDS, |all| all.last().unwrap().text != before);
     stays_on_messages(&mut app);
@@ -374,7 +368,7 @@ fn escape_throws_a_recording_away() {
         .key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT)
         .unwrap();
     app.wait_until(".recorder", |bar| bar.len() == 1 && bar[0].focused);
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".recorder", <[Node]>::is_empty);
     writes(&mut app);
 }
@@ -387,7 +381,7 @@ fn without_its_keys_for_moving_a_letter_goes_on_with_the_draft() {
     app.click(TEXT).unwrap();
     writes(&mut app);
     display.type_text("abc").unwrap();
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     let words = app.find(WORDS).unwrap().pop().unwrap();
     app.click_on(&words, Button::Left).unwrap();
@@ -407,14 +401,14 @@ fn enter_sends_from_normal_mode_and_with_shift_makes_a_line() {
         app.click(TEXT).unwrap();
         writes(&mut app);
         display.type_text("hello").unwrap();
-        press(&app, Key::ESCAPE);
+        key(&app, Key::ESCAPE);
         is_in(&mut app, "NORMAL");
         let count = app.find(WORDS).unwrap().len();
         display.key(Key::ENTER, Modifiers::SHIFT).unwrap();
         says(&mut app, "hell\no");
         is_in(&mut app, "NORMAL");
         assert_eq!(app.find(WORDS).unwrap().len(), count);
-        press(&app, Key::ENTER);
+        key(&app, Key::ENTER);
         says(&mut app, "");
         app.wait_until(WORDS, |all| texts(all).last() == Some(&"hell\no"));
     }
@@ -428,11 +422,11 @@ fn the_leader_key_can_be_another() {
     app.click(TEXT).unwrap();
     writes(&mut app);
     display.type_text("hello world").unwrap();
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     is_in(&mut app, "NORMAL");
     display.type_text(";s").unwrap();
     app.wait_for(".settings");
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     app.wait_until(".settings", <[Node]>::is_empty);
     says(&mut app, "hello world");
 }
@@ -486,7 +480,7 @@ fn started_safely_it_does_not_run_and_stays_switched_on() {
     open(&mut app, "Priya Castellan");
     app.click(TEXT).unwrap();
     writes(&mut app);
-    press(&app, Key::ESCAPE);
+    key(&app, Key::ESCAPE);
     common::a_while();
     assert!(app.find(MODE).unwrap().is_empty());
     display.key(',', Modifiers::CTRL).unwrap();

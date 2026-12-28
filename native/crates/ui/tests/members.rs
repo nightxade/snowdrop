@@ -4,14 +4,13 @@
 
 mod common;
 
-use common::{demo, enter_message, first_space, item, nth, open, picture, tab_to, texts};
+use common::{CHAT, demo, enter_message, first_space, item, nth, open, picture, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MEMBER: &str = ".members .member";
 const NAMES: &str = ".members .member-name";
 const CARD: &str = ".profile";
 const NAME: &str = ".profile-name";
-const TITLE: &str = ".chat-title-text";
 
 fn gone(app: &mut App<'_>, selector: &str) {
     app.wait_until(selector, <[Node]>::is_empty);
@@ -97,7 +96,7 @@ fn a_message_goes_to_the_chat_with_them() {
     app.wait_until(".profile .button", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     gone(&mut app, CARD);
-    app.wait_until(TITLE, |title| texts(title) == [name.as_str()]);
+    app.wait_until(CHAT, |title| texts(title) == [name.as_str()]);
     app.wait_until(".message-row", |rows| rows.iter().any(|row| row.focused));
     gone(&mut app, ".members");
 }

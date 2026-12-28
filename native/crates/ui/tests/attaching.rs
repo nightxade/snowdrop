@@ -4,10 +4,9 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, texts};
+use common::{COMPOSER, demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
 const NAMES: &str = ".tray-name";
 
 /// What the demo finds when the user chooses or pastes files.

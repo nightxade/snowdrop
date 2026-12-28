@@ -20,6 +20,7 @@
 //! With `keys` the commands without keys have letters.
 //! With `copied-files` or `copied-picture` there is something to paste.
 //! With `other-window` F7 opens one that takes the focus, and closes it again.
+//! With `aging` the user wrote to Lucía nearly a day ago, and F7 leaves a moment of that day.
 //! With `encrypted` there is storage to look after, as on a desktop, and with `stubborn` some of it
 //! can't be deleted.
 //! With `new`, `new-no-keyring`, `locked`, `lost` or `second` the storage has to be opened first: it is
@@ -68,6 +69,7 @@ use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryCon
 use snowdrop_core::{Runtime, Store, data_url};
 use snowdrop_demo::Phone;
 use snowdrop_desktop::{ConfigFolder, Worker};
+use snowdrop_domain::editing::EDIT_WINDOW_MS;
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
 use snowdrop_domain::numbers::Numbers;
@@ -753,6 +755,13 @@ async fn prepare(app: &Snowdrop) {
         let draft = OutgoingDraft::text(chat_with_lucia(app), text);
         app.send.send(draft).await.expect("it goes out");
     }
+    if is_asked_for("aging") {
+        let me = app.stores.session.get().self_id().cloned();
+        let sent_at = START - EDIT_WINDOW_MS + 60_000;
+        let mut message = Message::new(chat_with_lucia(app), me.expect("connected"), sent_at);
+        "nearly a day ago".clone_into(&mut message.body);
+        keep(app, message).await;
+    }
     if is_asked_for("refused") {
         refuse_annika(app).await;
     }
@@ -809,6 +818,29 @@ fn care(phone: &Phone) -> FakeSignalCli {
         care.once_there.replace(Some(Rc::new(there)));
     }
     care
+}
+
+/// Leaves a moment of the day of the message to Lucía. Nothing else tells the window that it is over.
+fn age(window: &gtk::Widget, app: &Rc<Snowdrop>) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let app = Rc::downgrade(app);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let Some(app) = app.upgrade().filter(|_| key == gdk::Key::F7) else {
+            return glib::Propagation::Proceed;
+        };
+        let chat = chat_with_lucia(&app);
+        let sent_at = app.app().runtime.now() - EDIT_WINDOW_MS + 1500;
+        app.stores.messages.update(|messages| {
+            let newest = messages
+                .window(&chat)
+                .and_then(|w| w.newest_where(|_| true));
+            let id = newest.expect("it is open").id.clone();
+            messages.update(&chat, &id, |message| message.sent_at = sent_at);
+        });
+        glib::Propagation::Stop
+    });
+    window.add_controller(keys);
 }
 
 fn hold_phone(window: &gtk::Widget, phone: &Phone) {
@@ -1060,6 +1092,9 @@ impl Shown {
         }
         if is_asked_for("dragged-files") {
             drag(opened.root.upcast_ref());
+        }
+        if is_asked_for("aging") {
+            age(opened.root.upcast_ref(), &app);
         }
         hold_phone(opened.root.upcast_ref(), &self.phone);
         let root = opened.root.downgrade();

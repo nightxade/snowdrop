@@ -5,10 +5,9 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, texts};
+use common::{COMPOSER, demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
-const COMPOSER: &str = ".sd-composer .composer-text";
 const RECORDER: &str = ".recorder";
 const TIMER: &str = ".recorder-timer";
 const SEND: &str = ".recorder .primary";

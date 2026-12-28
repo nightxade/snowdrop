@@ -93,6 +93,15 @@ pub fn edit_refusal(
     Some(EditRefusal::NotEditable)
 }
 
+/// When a message is too old for both: from then on less can be done with it. `None` for one that no
+/// time changes.
+pub fn windows_close_at(message: &Message, self_id: Option<&ContactId>) -> Option<Millis> {
+    let ages = is_ours(message, self_id) && !is_note_to_self(&message.conversation_id, self_id);
+    // The window of a delete has its last moment in it.
+    let last = EDIT_WINDOW_MS.max(DELETE_WINDOW_MS);
+    ages.then(|| message.sent_at.saturating_add(last + 1))
+}
+
 /// Whether "delete for everyone" can still reach the others: recipients drop a later one, and
 /// note-to-self only deletes here.
 pub fn is_within_delete_window(

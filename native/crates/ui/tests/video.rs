@@ -7,8 +7,8 @@ mod common;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{demo_with, nth, open, picture, texts};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use common::{demo_with, key, nth, open, picture, texts};
+use snowdrop_journey::{App, Button, Display, Key, Node};
 
 const PLAYER: &str = ".theatre";
 const TIME: &str = ".play-time";
@@ -26,10 +26,6 @@ fn watch(app: &mut App<'_>) -> Node {
     let tiles = app.wait_until(".media-tile.data-state-ready", |all| !all.is_empty());
     app.click_on(tiles.last().unwrap(), Button::Left).unwrap();
     app.wait_for(PLAYER)
-}
-
-fn key(display: &Display, key: Key) {
-    display.key(key, Modifiers::NONE).unwrap();
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
@@ -61,7 +57,7 @@ fn a_video_plays_each_time_it_is_opened() {
         let times = app.find(TIME).unwrap();
         assert_eq!(texts(&times)[1], "0:04");
         picture(&mut app, "video.png");
-        key(&display, Key::ESCAPE);
+        key(&app, Key::ESCAPE);
         app.wait_until(".viewer", <[Node]>::is_empty);
     }
 }
@@ -74,9 +70,9 @@ fn it_is_paused_sought_and_played_again() {
     // The arrows are the viewer's until the video has the focus.
     app.click_on(&shown, Button::Left).unwrap();
     app.wait_for(".theatre.data-paused");
-    key(&display, Key::RIGHT);
+    key(&app, Key::RIGHT);
     time_is(&mut app, |time| time == "0:04");
-    key(&display, Key::LEFT);
+    key(&app, Key::LEFT);
     time_is(&mut app, |time| time == "0:00");
     // By the slider, to about the middle.
     let place = app.wait_for(".play-place");

@@ -6,16 +6,11 @@
 mod common;
 
 use common::{
-    COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, open, texts,
+    COMPOSER, PENDING, WORDS, demo, demo_with, ends_with, fill, first_space, key, newest_is_seen,
+    open, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
-
-const PENDING: &str = ".message-row.data-pending";
-
-fn key(app: &App<'_>, key: impl Into<Key>) {
-    app.display.key(key, Modifiers::NONE).unwrap();
-}
 
 fn slow(app: &mut App<'_>, ms: u32) {
     app.happens(&json!({"what": "slow", "call": "send", "ms": ms}));

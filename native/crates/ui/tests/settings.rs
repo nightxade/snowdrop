@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, nth, picture, texts};
+use common::{demo, demo_with, key, nth, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -14,10 +14,6 @@ const LABEL: &str = ".setting-label";
 
 fn is_focused(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| node.focused)
-}
-
-fn key(app: &App<'_>, key: Key) {
-    app.display.key(key, Modifiers::NONE).unwrap();
 }
 
 fn settings(app: &mut App<'_>) {

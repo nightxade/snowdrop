@@ -56,7 +56,7 @@ mod walk;
 
 pub use account::Account;
 pub use announcer::Announcer;
-pub use at_hand::{HoverBar, Stroke, quick_delete};
+pub use at_hand::{HoverBar, Stroke, ages_in, quick_delete};
 pub use elsewhere::waits_elsewhere;
 pub use face::{Face, Portrait, Shape};
 pub use files::{

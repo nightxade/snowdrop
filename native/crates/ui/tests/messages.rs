@@ -4,11 +4,10 @@
 
 mod common;
 
-use common::{demo, enter_message, item, nth, open, picture, tab_to, texts};
+use common::{
+    COMPOSER, CURRENT, WORDS, demo, enter_message, item, nth, open, picture, tab_to, texts,
+};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
-
-const COMPOSER: &str = ".sd-composer .composer-text";
-const WORDS: &str = ".sd-message-body .words";
 
 /// The words of a message that has `part` in them.
 fn message(app: &mut App<'_>, part: &str) -> Node {
@@ -106,7 +105,6 @@ fn a_pin_is_confirmed_and_seen_on_the_message() {
 
 // The keyboard
 
-const CURRENT: &str = ".message-row.data-current";
 const BAR: &str = ".sd-hover-bar";
 
 /// The words of the message that has the focus.
