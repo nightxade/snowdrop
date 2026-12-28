@@ -25,6 +25,9 @@ pub struct Computer {
     pub display: Display,
     /// What the shell looks through for signal-cli.
     programs: PathBuf,
+    /// What the user chooses when they are asked for files.
+    files: PathBuf,
+    environment: Vec<(&'static str, PathBuf)>,
 }
 
 /// Cargo builds the examples beside the tests.
@@ -47,14 +50,39 @@ impl Computer {
         let display = Display::start(1200, 900).unwrap().with_bus().unwrap();
         let programs = display.folder().join("programs");
         fs::create_dir(&programs).unwrap();
-        let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../scripts/fake-signal-cli/signal-cli");
-        symlink(fake.canonicalize().unwrap(), programs.join("signal-cli")).unwrap();
-        Self {
+        let files = display.folder().join("files");
+        fs::create_dir(&files).unwrap();
+        let mut computer = Self {
             desktop: None,
             display,
             programs,
-        }
+            files,
+            environment: Vec::new(),
+        };
+        let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../scripts/fake-signal-cli/signal-cli");
+        computer.use_signal_cli(&fake.canonicalize().unwrap());
+        computer
+    }
+
+    /// Has the program find this one.
+    pub fn use_signal_cli(&mut self, program: &Path) {
+        let place = self.programs.join("signal-cli");
+        let _ = fs::remove_file(&place);
+        symlink(program, place).unwrap();
+    }
+
+    pub fn set(&mut self, variable: &'static str, path: &Path) {
+        self.environment.push((variable, path.to_owned()));
+    }
+
+    /// Puts a file where the user looks for one.
+    pub fn has_file(&self, name: &str, bytes: &[u8]) {
+        fs::write(self.files.join(name), bytes).unwrap();
+    }
+
+    pub fn has_picture(&self, name: &str) {
+        self.has_file(name, &plain_picture());
     }
 
     fn command(&self, arguments: &[&str]) -> Command {
@@ -63,6 +91,8 @@ impl Computer {
         command
             .args(arguments)
             .env("PATH", format!("{}:{path}", self.programs.display()))
+            .env("SNOWDROP_CHOOSES", &self.files)
+            .envs(self.environment.iter().cloned())
             .env("LANG", "C.UTF-8");
         command
     }
@@ -142,9 +172,27 @@ pub fn unlock(app: &mut App<'_>) {
 
 /// Connects to the account of the stand-in, where two messages wait.
 pub fn use_account(app: &mut App<'_>) {
+    connect(app);
+    app.wait_until(ROW, |rows| rows.len() == 1);
+}
+
+/// Takes the first choice of what to connect to: signal-cli on this computer.
+pub fn connect(app: &mut App<'_>) {
     app.wait_until(".welcome-choice", |all| {
         all.first().is_some_and(|one| one.focused)
     });
     key(app, Key::ENTER);
-    app.wait_until(ROW, |rows| rows.len() == 1);
+}
+
+/// A picture of one colour, as PNG.
+pub fn plain_picture() -> Vec<u8> {
+    const SIDE: u32 = 96;
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, SIDE, SIDE);
+    encoder.set_color(png::ColorType::Rgb);
+    let mut writer = encoder.write_header().unwrap();
+    let pixels = [40, 140, 90].repeat((SIDE * SIDE) as usize);
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    bytes
 }

@@ -185,7 +185,7 @@ fn the_rows_in_the_drawer_stay_in_place_when_another_goes_to_the_top() {
     let rows = app.find(ROW).unwrap();
     app.hover_on(&rows[2]).unwrap();
     let first = rows[0].clone();
-    common::scroll_until(&mut app, 1, ROW, |all| all[0].y < first.y - first.height);
+    app.scroll_until(1, ROW, |all| all[0].y < first.y - first.height);
     let before = app.find(TITLE).unwrap();
     app.happens(&serde_json::json!({"what": "message", "chat": "dm-oren", "text": "hello"}));
     let place = |all: &[Node], title: &str| {

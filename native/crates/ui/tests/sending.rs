@@ -6,8 +6,7 @@
 mod common;
 
 use common::{
-    COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, open,
-    scroll_until, texts,
+    COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, open, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
@@ -215,7 +214,7 @@ fn a_message_among_long_ones_and_pictures_is_seen() {
     app.wait_until(WORDS, |all| {
         !ends_with("into all that")(all) || all.last().unwrap().y > 700.0
     });
-    scroll_until(&mut app, 3, WORDS, |all| {
+    app.scroll_until(3, WORDS, |all| {
         all.last().is_some_and(|last| last.y < 700.0) && ends_with("into all that")(all)
     });
     newest_is_seen(&mut app, "into all that");

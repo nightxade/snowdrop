@@ -160,6 +160,24 @@ fn someone_without_a_picture_keeps_the_initials() {
 }
 
 #[test]
+fn whoever_gets_into_the_users_contacts_is_looked_at_again() {
+    // The phone may have a picture of them where there was none before.
+    let known = Contact {
+        profile_sharing: true,
+        ..contact("ana")
+    };
+    let here = Here::with([known.clone()]);
+    let before = here.portrait("ana", None);
+    here.change(Contact {
+        in_contacts: true,
+        ..known
+    });
+    let after = here.portrait("ana", None);
+    assert!(before != after);
+    assert!(before.is_of_same(&after));
+}
+
+#[test]
 fn a_failure_leaves_the_initials() {
     let mut here = Here::with([friend("ana")]);
     let failure = Error::new(ErrorKind::Io, "gone");

@@ -439,7 +439,11 @@ fn a_timer_is_set_and_said() {
     let mut kit = ready();
     kit.run(|b| async move { b.set_expire_timer(&alice(), 60).await })
         .expect("sets");
-    assert_eq!(kit.fake.last("updateContact")["expiration"], 60);
+    // It takes one recipient, and not a list like most.
+    assert_eq!(
+        kit.fake.last("updateContact"),
+        json!({ "account": ME, "recipient": ALICE, "expiration": 60 })
+    );
     let told = names(&kit.take_events());
     assert!(
         told.iter()

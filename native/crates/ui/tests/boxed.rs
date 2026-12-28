@@ -6,7 +6,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use common::{ROW, demo, demo_with, first_space, open, picture, scroll_until, texts};
+use common::{ROW, demo, demo_with, first_space, open, picture, texts};
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 const STATUS: &str = ".sd-status-line .status-item";
@@ -109,7 +109,7 @@ fn the_ways_through_the_messages_are_chips_in_the_corners() {
     app.wait_until(TITLE, |all| texts(all).contains(&"members"));
     picture(&mut app, "tui-group.png");
     app.hover(".chat-box").unwrap();
-    scroll_until(&mut app, -8, ".sd-jump-to-present", |all| !all.is_empty());
+    app.scroll_until(-8, ".sd-jump-to-present", |all| !all.is_empty());
     let chip = one(&mut app, ".sd-jump-to-present");
     let pane = one(&mut app, ".chat-box");
     picture(&mut app, "tui-chips.png");

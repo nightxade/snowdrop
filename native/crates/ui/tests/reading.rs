@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{
     COMPOSER, WORDS, demo, demo_with, ends_with, fill, first_space, newest_is_seen, nth, open,
-    scroll_until, texts,
+    texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -217,7 +217,7 @@ fn from_far_back_the_way_down_leads_to_the_newest() {
     far_back(&mut app);
     assert!(!ends_with(&newest)(&app.find(WORDS).unwrap()));
     app.hover(PANE).unwrap();
-    scroll_until(&mut app, 60, WORDS, ends_with(&newest));
+    app.scroll_until(60, WORDS, ends_with(&newest));
 }
 
 #[test]

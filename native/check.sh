@@ -8,8 +8,9 @@ python3 ported/check.py
 # It says what the TypeScript does, and writes only what is no longer so.
 (cd .. && npx vitest run --config native/oracle/vitest.config.ts) &
 oracle=$!
-cargo clippy --all-targets --quiet -- -D warnings
-cargo test --no-run --quiet
+# The compiler takes every core it gets: the other goes first, or its tests run out of time.
+nice cargo clippy --all-targets --quiet -- -D warnings
+nice cargo test --no-run --quiet
 wait "$oracle"
 git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json \
   crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv \
@@ -17,11 +18,12 @@ git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.j
 
 # The journeys wait more than they work, so the other tests run beside them. A name that both have
 # runs with the journeys. Each part is started for the whole workspace: another choice of crates
-# would build them again with other features.
+# would build them again with other features. Tests that need a feature have a script of their own.
 tests=$(cargo metadata --no-deps --format-version 1 | node -e '
   const { packages } = JSON.parse(require("fs").readFileSync(0, "utf8"));
   for (const { name, targets } of packages)
-    for (const target of targets) if (target.kind.includes("test")) console.log(name, target.name);
+    for (const target of targets)
+      if (target.kind.includes("test") && !target["required-features"]) console.log(name, target.name);
 ')
 journeys=$(awk '$1 ~ /-(ui|list|program)$/ { print $2 }' <<<"$tests" | sort -u)
 others=$(comm -13 <(echo "$journeys") <(awk '{ print $2 }' <<<"$tests" | sort -u))
@@ -36,4 +38,6 @@ parts+=($!)
 failed=0
 for part in "${parts[@]}"; do wait "$part" || failed=1; done
 cat "$out"/*
+# These start whole programs by the dozen: with the others they would wait for each other.
+./daemon.sh --if-built || failed=1
 exit "$failed"

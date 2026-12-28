@@ -14,7 +14,7 @@ use snowdrop_domain::ids::Millis;
 
 use crate::errors::failure;
 use crate::messaging::millis;
-use crate::params::{Params, data_uri, group_change_params, new_group_params};
+use crate::params::{Params, data_uri, group_change_params, new_group_params, reassigned};
 use crate::rpc::{Call, invalid_response};
 use crate::session::Session;
 use crate::wire;
@@ -47,12 +47,10 @@ impl Session {
             return Err(failure(ErrorKind::User, "Not a conversation id"));
         };
         if kind == ConversationKind::Direct {
-            let mut extra = self.target(chat)?;
-            // `updateContact` names one recipient.
-            if extra.remove("noteToSelf").is_some() {
-                extra.insert("recipient".to_owned(), self.self_id().into());
-            }
-            extra.insert("expiration".to_owned(), seconds.into());
+            // It takes one recipient, and not a list like most.
+            let recipient = self.peers.borrow().address_for(target).map(str::to_owned);
+            let recipient = recipient.ok_or_else(reassigned)?;
+            let extra = params(json!({ "recipient": recipient, "expiration": seconds }));
             let reply = self.call(Call::new("updateContact", extra)).await?;
             let at = self.told_at(&reply);
             self.apply_timer(chat, seconds);

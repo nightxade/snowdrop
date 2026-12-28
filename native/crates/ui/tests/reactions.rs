@@ -7,7 +7,7 @@ mod common;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{demo, open, picture, scroll_until, tab_to, texts, without_members};
+use common::{demo, open, picture, tab_to, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ROW: &str = ".message-row.data-current";
@@ -116,7 +116,7 @@ fn a_reaction_that_goes_hands_the_focus_on() {
         text.is_some_and(|text| text.contains("Quick summary"))
     };
     display.move_pointer(700, 300).unwrap();
-    scroll_until(&mut app, -1, ".sd-message-body .words", |all| {
+    app.scroll_until(-1, ".sd-message-body .words", |all| {
         all.iter().any(|node| has(node) && node.y > 140.0)
     });
     at_message(&mut app, "Orchard · Engineering", "Quick summary");

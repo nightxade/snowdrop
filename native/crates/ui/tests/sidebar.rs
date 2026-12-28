@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{OPEN_ROW, ROW, demo, demo_with, nth, open, picture, scroll_until, start, texts};
+use common::{OPEN_ROW, ROW, demo, demo_with, nth, open, picture, start, texts};
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 #[test]
@@ -205,12 +205,7 @@ fn a_scrolled_list_stays_where_it_is_when_a_chat_goes_to_the_top() {
     let first = rows[0].clone();
     app.hover_on(&rows[3]).unwrap();
     // A row is above what is shown, and there is more below.
-    scroll_until(
-        &mut app,
-        1,
-        ROW,
-        nth(0, |one| one.y < first.y - first.height),
-    );
+    app.scroll_until(1, ROW, nth(0, |one| one.y < first.y - first.height));
     open(&mut app, "Ines Okafor");
     app.click(".composer-text").unwrap();
     app.wait_until(".composer-text", nth(0, |one| one.focused));

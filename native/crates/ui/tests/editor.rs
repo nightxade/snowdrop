@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, item, nth, open, picture, scroll_until, texts};
+use common::{demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const COMPOSER: &str = ".sd-composer .composer-text";
@@ -145,8 +145,8 @@ fn what_is_typed_stays_when_the_message_is_scrolled_away() {
     app.click(COMPOSER).unwrap();
     says(&mut app, COMPOSER, "");
     display.move_pointer(700, 300).unwrap();
-    scroll_until(&mut app, -10, EDITOR, <[Node]>::is_empty);
-    scroll_until(&mut app, 10, EDITOR, |field| !field.is_empty());
+    app.scroll_until(-10, EDITOR, <[Node]>::is_empty);
+    app.scroll_until(10, EDITOR, |field| !field.is_empty());
     app.wait_until(EDITOR, |field| texts(field) == ["wait for me please"]);
     says(&mut app, COMPOSER, "");
 }

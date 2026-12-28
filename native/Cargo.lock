@@ -3435,11 +3435,14 @@ dependencies = [
 name = "snowdrop-program"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures-channel",
  "futures-util",
  "gtk4",
  "jiff",
  "log",
+ "png",
+ "serde_json",
  "snowdrop-app",
  "snowdrop-core",
  "snowdrop-crypto",

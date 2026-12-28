@@ -47,6 +47,11 @@ fn refused(message: &str) -> snowdrop_core::error::Error {
     failure(ErrorKind::User, message)
 }
 
+/// There is no address for a direct chat any more.
+pub fn reassigned() -> snowdrop_core::error::Error {
+    refused("This number now belongs to someone else, so you can't message it from this chat.")
+}
+
 /// Where a chat's messages go. `address_for` says where a direct chat keyed by an id is really
 /// addressed (see [`crate::peers::DirectPeers::address_for`]).
 pub fn target_params(
@@ -64,13 +69,11 @@ pub fn target_params(
             [("noteToSelf".to_owned(), json!(true))]
         }
         ConversationKind::Direct => {
-            let address = address_for(target).filter(|a| !a.is_empty()).ok_or_else(|| {
-                refused(
-                    "This number now belongs to someone else, so you can't message it from this \
-                     chat.",
-                )
-            })?;
-            [("recipient".to_owned(), json!([address]))]
+            let address = address_for(target).filter(|a| !a.is_empty());
+            [(
+                "recipient".to_owned(),
+                json!([address.ok_or_else(reassigned)?]),
+            )]
         }
     };
     Ok(params.into_iter().collect())

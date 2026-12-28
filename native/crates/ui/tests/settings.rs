@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo, demo_with, nth, picture, scroll_until, texts};
+use common::{demo, demo_with, nth, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -298,9 +298,7 @@ fn labelled(app: &mut App<'_>, text: &str) -> Node {
     let is_it = |node: &&Node| {
         node.text.as_deref() == Some(text) && node.y > 60.0 && node.y + node.height < 740.0
     };
-    scroll_until(app, 5, ".button .", |all| {
-        all.iter().any(|node| is_it(&node))
-    });
+    app.scroll_until(5, ".button .", |all| all.iter().any(|node| is_it(&node)));
     // Until the page stands still, a click would go past it.
     let before = std::cell::Cell::new(None);
     let all = app.wait_until(".button .", |all| {

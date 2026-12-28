@@ -32,7 +32,18 @@ snowdrop-ui = { path = "../ui" }
 snowdrop-view = { path = "../view" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 
+[features]
+# The journeys with the real daemon, which is in a repository of its own: `native/daemon.sh`.
+daemon = []
+
+[[test]]
+name = "daemon"
+required-features = ["daemon"]
+
 [dev-dependencies]
+base64 = "0.22"
+png = "0.18"
+serde_json.workspace = true
 snowdrop-inspector = { path = "../inspector" }
 snowdrop-journey = { path = "../journey" }
 

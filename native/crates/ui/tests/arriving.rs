@@ -104,7 +104,7 @@ fn what_is_still_below_the_view_is_not_read() {
     arrives(&mut app, "dm-priya", "the last of them");
     app.wait_for(UNREAD);
     // Nearly there, but not quite.
-    common::scroll_until(&mut app, 1, WORDS, |all| texts(all).contains(&"filler 38"));
+    app.scroll_until(1, WORDS, |all| texts(all).contains(&"filler 38"));
     a_while();
     app.wait_for(UNREAD);
     wheel(&mut app, 30);

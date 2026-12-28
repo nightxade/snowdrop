@@ -174,6 +174,20 @@ impl<'a> App<'a> {
         );
     }
 
+    /// Turns the wheel where the pointer is, by `lines` a time, until `is_there` takes the widgets
+    /// that match.
+    #[track_caller]
+    pub fn scroll_until(&mut self, lines: i32, selector: &str, is_there: impl Fn(&[Node]) -> bool) {
+        for _ in 0..60 {
+            if is_there(&self.find(selector).expect("the app answers")) {
+                return;
+            }
+            self.display.scroll(lines).expect("the display takes it");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        panic!("scrolling does not come to {selector}");
+    }
+
     /// Waits until `accept` takes the widgets that match `selector`.
     ///
     /// # Panics

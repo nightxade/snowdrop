@@ -69,4 +69,4 @@ pub use microphone::Recorder;
 pub use picking::{Wanted, choose_files};
 pub use platform::runtime;
 pub use snowdrop_player::{Input as RecordsFrom, Output as Sound};
-pub use window::{Options, Window};
+pub use window::{ChooseFiles, Options, Window};

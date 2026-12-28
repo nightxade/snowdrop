@@ -108,24 +108,6 @@ pub fn enter_message(app: &mut App<'_>) {
     app.wait_until(".message-row .", |all| all.iter().any(|part| part.focused));
 }
 
-/// Turns the wheel, by `lines` a time, until `there` takes the widgets that match.
-#[track_caller]
-pub fn scroll_until(
-    app: &mut App<'_>,
-    lines: i32,
-    selector: &str,
-    there: impl Fn(&[Node]) -> bool,
-) {
-    for _ in 0..60 {
-        if there(&app.find(selector).unwrap()) {
-            return;
-        }
-        app.display.scroll(lines).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(30));
-    }
-    panic!("scrolling does not come to {selector}");
-}
-
 /// Presses Tab until `there` takes the widgets that match. The focus is to be at rest
 /// before, and each press waits for the last one to arrive: under load it would go past what it
 /// looks for.

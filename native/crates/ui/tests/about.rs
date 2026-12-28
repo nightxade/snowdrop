@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{demo_with, picture, scroll_until, texts};
+use common::{demo_with, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TEXTS: &str = ".setting-section .";
@@ -15,7 +15,7 @@ fn open_page(app: &mut App<'_>, page: &str) {
     let first = app.find(".settings-item").unwrap().remove(0);
     app.hover_on(&first).unwrap();
     let is_it = |node: &Node| node.text.as_deref() == Some(page) && node.y < 740.0;
-    scroll_until(app, 2, ".settings-item .", |all| all.iter().any(is_it));
+    app.scroll_until(2, ".settings-item .", |all| all.iter().any(is_it));
     // It stands still once it is where it was a moment ago.
     let before = std::cell::Cell::new(None);
     let items = app.wait_until(".settings-item .", |all| {
@@ -56,13 +56,13 @@ fn the_app_names_what_it_is_made_of() {
         all.iter()
             .any(|node| node.y < 300.0 && node.text.as_deref() == Some("Palettes"))
     };
-    scroll_until(&mut app, 5, TEXTS, palettes);
+    app.scroll_until(5, TEXTS, palettes);
     picture(&mut app, "about-palettes.png");
     let lowest = |all: &[Node]| {
         all.iter()
             .any(|node| node.y < 700.0 && node.text.as_deref() == Some("The fine print"))
     };
-    scroll_until(&mut app, 20, TEXTS, lowest);
+    app.scroll_until(20, TEXTS, lowest);
     picture(&mut app, "about-end.png");
 }
 

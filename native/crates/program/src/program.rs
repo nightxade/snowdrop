@@ -27,11 +27,12 @@ use snowdrop_shell::open_link::open_in_system_browser;
 use snowdrop_shell::startup;
 use snowdrop_tray::{Tray, Wish};
 use snowdrop_ui::{
-    GateOptions, GateWindow, Options, Recorder, RecordsFrom, Sound, Window, choose_files, runtime,
+    ChooseFiles, GateOptions, GateWindow, Options, Recorder, RecordsFrom, Sound, Window, runtime,
 };
 use snowdrop_view::gate::Gate;
 use snowdrop_view::setup::is_chosen;
 
+use crate::Outside;
 use crate::arguments::Arguments;
 use crate::basis::Basis;
 use crate::region::Region;
@@ -72,6 +73,7 @@ pub struct Program {
     application: gtk::Application,
     runtime: Runtime,
     basis: Basis,
+    outside: Rc<Outside>,
     desktop: Rc<SystemNotifications>,
     tray: Tray,
     /// Kept while the app starts over: a change may still be on its way to the disk.
@@ -90,7 +92,11 @@ impl std::fmt::Debug for Program {
 }
 
 impl Program {
-    pub fn start(application: &gtk::Application, arguments: Arguments) -> Result<Rc<Self>> {
+    pub fn start(
+        application: &gtk::Application,
+        outside: &Rc<Outside>,
+        arguments: Arguments,
+    ) -> Result<Rc<Self>> {
         let runtime = runtime();
         let basis = Basis::new(&runtime, arguments.switch)?;
         startup::mark("setup complete");
@@ -116,6 +122,7 @@ impl Program {
             application: application.clone(),
             runtime,
             basis,
+            outside: Rc::clone(outside),
             desktop,
             tray,
             records: RefCell::default(),
@@ -263,12 +270,14 @@ impl Program {
             logs.to_owned(),
             Rc::new(show_folder),
         );
+        let link_previews = self.outside.link_previews.clone();
+        let link_previews = link_previews.unwrap_or_else(|| Rc::new(FromTheWeb(worker.clone())));
         let config = basis
             .config
             .clone()
             .map(|folder| folder as Rc<dyn ConfigFiles>);
         Parts {
-            link_previews: Some(Rc::new(FromTheWeb(worker.clone()))),
+            link_previews: Some(link_previews),
             storage: Some(self.storage()),
             computer: Some(Rc::new(computer)),
             signal_cli: Some(basis.signal_cli()),
@@ -290,7 +299,7 @@ impl Program {
             dates: region.dates,
             numbers: region.numbers,
             open_link: Box::new(self.opens_links()),
-            choose_files: Box::new(choose_files),
+            choose_files: self.chooses_files(),
             downloads: downloads(),
             start_over: Box::new(self.with(Self::start_over)),
             sound: Sound::Speakers,
@@ -462,6 +471,11 @@ impl Program {
     }
 
     // What the user's desktop does
+
+    fn chooses_files(&self) -> Box<ChooseFiles> {
+        let outside = Rc::clone(&self.outside);
+        Box::new(move |window, wanted, then| (outside.choose_files)(window, wanted, then))
+    }
 
     fn opens_links(&self) -> impl Fn(&str) + 'static {
         let this = self.this.clone();

@@ -143,11 +143,15 @@ impl Desktop {
         menu.call::<_, _, ()>("Event", &event).unwrap();
     }
 
+    /// Waits until a notification says this.
     #[track_caller]
-    pub fn notified(&self, title: &str, body: &str) {
-        self.told(&format!("a notification of {title}"), |told| {
-            let mut all = told.notified.iter();
-            all.any(|(t, b)| t == title && b == body).then_some(())
-        });
+    pub fn notified(&self, text: &str) {
+        let what = format!("a notification of {text}");
+        eventually(&what, || self.has_notified(text).then_some(()));
+    }
+
+    pub fn has_notified(&self, text: &str) -> bool {
+        let told = self.told.lock().unwrap();
+        told.notified.iter().any(|(_, body)| body.contains(text))
     }
 }

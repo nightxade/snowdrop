@@ -6,7 +6,7 @@ mod common;
 
 use std::cell::Cell;
 
-use common::{demo_with, nth, picture, scroll_until, texts};
+use common::{demo_with, nth, picture, texts};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -41,7 +41,7 @@ fn open_page(app: &mut App<'_>) {
     let first = app.find(".settings-item").unwrap().remove(0);
     app.hover_on(&first).unwrap();
     let is_it = |node: &Node| node.text.as_deref() == Some("Connection") && node.y < 740.0;
-    scroll_until(app, 1, ".settings-item .", |all| all.iter().any(is_it));
+    app.scroll_until(1, ".settings-item .", |all| all.iter().any(is_it));
     press(app, ".settings-item .", "Connection");
     app.wait_until(".settings-page-title", |all| texts(all) == ["Connection"]);
 }
@@ -145,7 +145,7 @@ fn a_real_account_is_signed_out_and_what_stays_is_named() {
     says(&mut app, LABELS, "Signed in as Juniper Hale.");
     let title = app.find(".settings-page-title").unwrap().remove(0);
     app.hover_on(&title).unwrap();
-    scroll_until(&mut app, 3, ".setting-section .button .", |all| {
+    app.scroll_until(3, ".setting-section .button .", |all| {
         let is_it = |node: &Node| node.text.as_deref() == Some("Sign out…") && node.y < 740.0;
         all.iter().any(is_it)
     });

@@ -23,7 +23,7 @@ def journeys():
 
 
 def is_there(test):
-    found = re.fullmatch(r'(\w[\w-]*)/(\w+)::(\w+)', test)
+    found = re.fullmatch(r'(\w[\w-]*)/(\w+(?:/\w+)?)::(\w+)', test)
     if not found:
         return False
     crate, file, name = found.groups()

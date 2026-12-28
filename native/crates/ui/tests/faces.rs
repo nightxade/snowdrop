@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{ROW, demo_with, item, open, picture, row, scroll_until, tab_to, texts};
+use common::{ROW, demo_with, item, open, picture, row, tab_to, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const SHOWN: &str = ".avatar .image.data-shown";
@@ -97,7 +97,7 @@ fn a_picture_far_down_a_list_waits_until_it_is_scrolled_to() {
     assert!(app.find(&shown).unwrap().len() < all - 3);
     app.hover_on(&first).unwrap();
     // The requests and the one without never have one.
-    scroll_until(&mut app, 3, &shown, |shown| shown.len() >= all - 3);
+    app.scroll_until(3, &shown, |shown| shown.len() >= all - 3);
 }
 
 #[test]

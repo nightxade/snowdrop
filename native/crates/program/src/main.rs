@@ -3,6 +3,8 @@
 
 use std::process::ExitCode;
 
+use snowdrop_program::Outside;
+
 fn main() -> ExitCode {
-    snowdrop_program::run(|| {})
+    snowdrop_program::run(Outside::default())
 }

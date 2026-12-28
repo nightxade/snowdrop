@@ -58,7 +58,8 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       (`oracle/scenarios.golden.ts`) go the same in both, step by step.
 - [x] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications. The program
       itself is `crates/program`; its journeys run it whole, on a session bus of their own, with a stand-in for
-      signal-cli. Not tried yet: a real desktop's tray and notifications, a real keyring, a release build.
+      signal-cli, and against the real snowdrop-daemon with a pretend Signal (`native/daemon.sh`).
+      Every journey of the web app has its counterpart (`ported/journeys.txt`). Not tried yet: a real desktop's tray and notifications, a real keyring, a release build.
 - [x] **N4 signal-cli adapter**, checked against the same fake daemon conversations. `crates/desktop` joins it to the
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
 - [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
@@ -112,4 +113,5 @@ they stand away from it by that much).
 - States that cannot happen should not be expressible: enums over flags, newtypes for ids.
 - Tests first, made-up data only, as in [CLAUDE.md](../../CLAUDE.md).
 
-Run `native/check.sh` before every commit.
+Run `native/check.sh` before every commit. It runs the journeys with the daemon where the daemon's repository is beside
+this one and built, and says so where they were not run.

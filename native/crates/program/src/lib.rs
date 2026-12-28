@@ -7,12 +7,15 @@ mod program;
 mod region;
 
 use std::cell::OnceCell;
+use std::fmt;
 use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
+use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_shell::{core_dumps, startup};
+use snowdrop_ui::{ChooseFiles, choose_files};
 
 use arguments::Arguments;
 use program::Program;
@@ -20,9 +23,34 @@ use program::Program;
 /// Not that of the app this one is to take over from: both can run.
 const APPLICATION: &str = "local.snowdrop.native";
 
-/// Runs it to its end. `started` is called once the program is the only one of its kind that runs,
-/// before anything is shown.
-pub fn run(started: impl Fn() + 'static) -> ExitCode {
+/// What the program asks of the world, which a journey answers itself.
+pub struct Outside {
+    /// Told once the program is the only one of its kind that runs, before anything is shown.
+    pub started: Box<dyn Fn()>,
+    /// Has the user choose files.
+    pub choose_files: Box<ChooseFiles>,
+    /// Looks at the links the user writes. Without one they are looked up on the web.
+    pub link_previews: Option<Rc<dyn LinkPreviews>>,
+}
+
+impl fmt::Debug for Outside {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Outside").finish_non_exhaustive()
+    }
+}
+
+impl Default for Outside {
+    fn default() -> Self {
+        Self {
+            started: Box::new(|| ()),
+            choose_files: Box::new(choose_files),
+            link_previews: None,
+        }
+    }
+}
+
+/// Runs the program to its end.
+pub fn run(outside: Outside) -> ExitCode {
     // First of all: what is in memory is not to be written to the disk.
     core_dumps::disable();
     startup::begin();
@@ -31,6 +59,7 @@ pub fn run(started: impl Fn() + 'static) -> ExitCode {
         gio::ApplicationFlags::HANDLES_COMMAND_LINE,
     );
     let program = Rc::new(OnceCell::<Rc<Program>>::new());
+    let outside = Rc::new(outside);
     let runs = Rc::clone(&program);
     // A second start only hands over its arguments, and ends.
     application.connect_command_line(move |application, line| {
@@ -44,8 +73,8 @@ pub fn run(started: impl Fn() + 'static) -> ExitCode {
             program.started_again(arguments);
             return glib::ExitCode::SUCCESS;
         }
-        started();
-        match Program::start(application, arguments) {
+        (outside.started)();
+        match Program::start(application, &outside, arguments) {
             Ok(program) => {
                 let _ = runs.set(program);
                 glib::ExitCode::SUCCESS

@@ -38,6 +38,8 @@ pub struct Portrait {
     pub(crate) who: AvatarRef,
     /// Another one when the picture may have changed.
     version: Option<i64>,
+    /// They are among the user's contacts, whose pictures the phone may have.
+    is_contact: bool,
     /// As a `data:` URL: one that was just set, say.
     pub(crate) known: Option<Arc<str>>,
     /// It is a stranger's. It is neither fetched nor shown before the user accepts the chat or
@@ -136,6 +138,7 @@ impl Face {
                 Box::new(Portrait {
                     who: AvatarRef::Group(chat.id.clone()),
                     version: chat.avatar_version,
+                    is_contact: false,
                     known: chat.avatar_url.clone(),
                     held: look.request_state(&chat.id) != MessageRequestState::Accepted,
                     exists: false,
@@ -163,6 +166,7 @@ impl Portrait {
         Self {
             who: AvatarRef::Contact(who.clone()),
             version: contact.and_then(|contact| contact.avatar_version),
+            is_contact: contact.is_some_and(|contact| contact.in_contacts),
             known: contact.and_then(|contact| contact.avatar_url.clone()),
             held,
             exists: contact.is_some_and(|contact| contact.has_avatar),
