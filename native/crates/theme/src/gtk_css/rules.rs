@@ -12,9 +12,15 @@ const MAX_NESTING: usize = 8;
 const MAX_NESTED_SELECTORS: usize = 256;
 
 struct Declaration {
-    line: usize,
     property: String,
     value: String,
+}
+
+/// The selectors of a rule, by the sheet it goes to (see [`Translation::elements`]).
+#[derive(Default)]
+struct Written {
+    inside: Vec<String>,
+    anywhere: Vec<String>,
 }
 
 /// What a `{ }` block holds.
@@ -136,16 +142,19 @@ impl Walker<'_> {
         if selectors.is_empty() {
             return;
         }
-        let written: Vec<String> = selectors.iter().map(Selector::written).collect();
-        let written = written.join(", ");
-        let line = prelude.first().map_or(0, |n| n.line);
+        let (inside, anywhere): (Vec<_>, Vec<_>) =
+            selectors.iter().partition(|s| s.names_only_elements());
+        let written = Written {
+            inside: inside.into_iter().map(Selector::written_inside).collect(),
+            anywhere: anywhere.into_iter().map(Selector::written).collect(),
+        };
         // A nested rule splits its parent's declarations; keep them in the order written.
         let mut declarations = Vec::new();
         for item in items(body) {
             match item {
                 Item::Declaration(head) => self.declaration(head, &mut declarations),
                 Item::Rule(prelude, body) => {
-                    self.emit(&written, line, &mut declarations);
+                    self.emit(&written, &mut declarations);
                     self.style_rule(prelude, body, Some(&selectors), depth + 1);
                 }
                 Item::At(name, line, ..) => {
@@ -154,19 +163,23 @@ impl Walker<'_> {
                 }
             }
         }
-        self.emit(&written, line, &mut declarations);
+        self.emit(&written, &mut declarations);
     }
 
-    fn emit(&mut self, selector: &str, line: usize, declarations: &mut Vec<Declaration>) {
+    fn emit(&mut self, selectors: &Written, declarations: &mut Vec<Declaration>) {
+        let declarations = std::mem::take(declarations);
         if declarations.is_empty() {
             return;
         }
-        self.out.line(self.origin, line, &format!("{selector} {{"));
-        for d in declarations.drain(..) {
-            let text = format!("  {}: {};", d.property, d.value);
-            self.out.line(self.origin, d.line, &text);
+        for (selectors, inside) in [(&selectors.inside, true), (&selectors.anywhere, false)] {
+            if !selectors.is_empty() {
+                let of_rule = declarations
+                    .iter()
+                    .map(|d| (d.property.as_str(), d.value.as_str()));
+                let selector = selectors.join(", ");
+                self.out.rule(&selector, inside, of_rule);
+            }
         }
-        self.out.line(self.origin, line, "}");
     }
 
     fn declaration(&mut self, head: &[Node], out: &mut Vec<Declaration>) {
@@ -205,7 +218,6 @@ impl Walker<'_> {
         if let Some(custom) = name.strip_prefix("--") {
             let written = value::rewrite(value, self.context)?;
             out.push(Declaration {
-                line,
                 property: format!("--{}", syntax::ident(custom)),
                 value: written,
             });
@@ -219,11 +231,7 @@ impl Walker<'_> {
         let context = self.context;
         let whole = || value::rewrite(value, context);
         let mut add = |property: String, value: String| {
-            out.push(Declaration {
-                line,
-                property,
-                value,
-            });
+            out.push(Declaration { property, value });
         };
         match rewrite {
             Rewrite::Same => add(name, whole()?),
@@ -311,14 +319,18 @@ impl Walker<'_> {
                     self.declaration(head, &mut declarations);
                 }
             }
-            frames.push((line, at, declarations));
+            frames.push((at, declarations));
         }
         let open = format!("@keyframes {} {{", syntax::ident(name));
-        self.out.line(self.origin, line, &open);
-        for (line, at, mut declarations) in frames {
-            self.emit(&at, line, &mut declarations);
+        self.out.line(&open);
+        for (at, mut declarations) in frames {
+            let at = Written {
+                anywhere: vec![at],
+                ..Written::default()
+            };
+            self.emit(&at, &mut declarations);
         }
-        self.out.line(self.origin, line, "}");
+        self.out.line("}");
     }
 }
 

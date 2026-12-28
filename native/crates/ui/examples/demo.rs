@@ -8,6 +8,8 @@
 //! another one of the same name, too.
 //! With `no-microphone` the microphone is refused, and with `silent-microphone` it never answers.
 //! With `no-markdown` what is typed is sent as it is.
+//! With `unsized` the video does not say how big it is.
+//! With `config-folder` the settings are in files in the folder of the journey.
 //! With `shift-sends` Shift+Enter sends, and with `safe` the app starts in safe mode.
 //! With `vim-text` Vim is for the composer alone, and with `vim-semicolon` its leader is another key.
 //! With `writes-at-once` a chat that is opened has the keyboard in its composer.
@@ -38,6 +40,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
@@ -48,8 +51,9 @@ use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::backend::{FileData, Media, OutgoingFile, OutgoingPoll, OutgoingPreview};
 use snowdrop_core::commands::{message_ids, navigation_ids};
 use snowdrop_core::computer::DiskUse;
+use snowdrop_core::config::ConfigFiles;
 use snowdrop_core::error::{Error, ErrorKind};
-use snowdrop_core::records::{Json, MemoryRecords};
+use snowdrop_core::records::{Json, MemoryRecords, Records};
 use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
@@ -63,12 +67,14 @@ use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
 use snowdrop_core::{Runtime, Store, data_url};
 use snowdrop_demo::Phone;
+use snowdrop_desktop::{ConfigFolder, Worker};
 use snowdrop_domain::ids::Millis;
 use snowdrop_domain::message::{Attachment, LinkPreview, PollVote, RangeKind, StickerContent};
 use snowdrop_domain::numbers::Numbers;
 use snowdrop_domain::poll::apply_poll_vote;
 use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
+use snowdrop_shell::configdir::DEBOUNCE;
 use snowdrop_theme::engine::Shell;
 use snowdrop_ui::{
     GateOptions, GateWindow, Options, Recorder, RecordsFrom, Sound, Wanted, Window, runtime,
@@ -358,6 +364,7 @@ fn picture(id: &str, (width, height): (u32, u32), blue: u8) -> Attachment {
 
 /// Four seconds without a sound.
 fn video() -> Attachment {
+    let is_sized = !is_asked_for("unsized");
     let media = Media {
         content_type: "video/mp4".to_owned(),
         bytes: include_bytes!("../../../../journeys/fixtures/portrait.mp4")[..].into(),
@@ -365,8 +372,8 @@ fn video() -> Attachment {
     Attachment {
         id: "portrait".to_owned(),
         file_name: Some("portrait.mp4".to_owned()),
-        width: Some(360),
-        height: Some(640),
+        width: is_sized.then_some(360),
+        height: is_sized.then_some(640),
         url: Some(data_url::encode(&media)),
         content_type: media.content_type,
         ..Attachment::default()
@@ -902,10 +909,38 @@ async fn run(app: Rc<Snowdrop>, root: glib::WeakRef<gtk::ApplicationWindow>) {
     }
 }
 
+/// Storage that is full once a journey says so.
+#[derive(Debug, Default)]
+struct Disk {
+    records: MemoryRecords,
+    is_full: Cell<bool>,
+}
+
+impl Records for Disk {
+    fn get(&self, key: &str) -> Option<String> {
+        self.records.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), Error> {
+        if self.is_full.get() {
+            return Err(Error::new(ErrorKind::Io, "no space left on device"));
+        }
+        self.records.set(key, value)
+    }
+
+    fn remove(&self, key: &str) -> Result<(), Error> {
+        self.records.remove(key)
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.records.keys()
+    }
+}
+
 /// What is there of the app at a time, and what stays when it starts over.
 #[derive(Default)]
 struct Shown {
-    records: Rc<MemoryRecords>,
+    records: Rc<Disk>,
     config: Rc<MemoryConfig>,
     /// What has to be opened first, and the window for it.
     gate: RefCell<Option<GateWindow>>,
@@ -918,12 +953,24 @@ struct Shown {
 }
 
 impl Shown {
+    /// The settings that other programs may change.
+    fn config(&self, runtime: &Runtime) -> Rc<dyn ConfigFiles> {
+        static THREADS: LazyLock<tokio::runtime::Runtime> =
+            LazyLock::new(|| tokio::runtime::Runtime::new().expect("threads"));
+        if !is_asked_for("config-folder") {
+            return Rc::clone(&self.config) as _;
+        }
+        let worker = Worker::new(THREADS.handle().clone());
+        let folder = glib::user_runtime_dir().join("config");
+        ConfigFolder::open(runtime, worker, folder, DEBOUNCE).expect("a folder of the journey")
+    }
+
     fn open(self: &Rc<Self>, application: &gtk::Application) {
         let runtime = Runtime::new(Afternoon::new());
         let parts = Parts::new(
             runtime.clone(),
             Rc::clone(&self.records) as _,
-            Rc::clone(&self.config) as _,
+            self.config(&runtime),
             connections(&self.phone),
             Rc::new(self.desktop.clone()),
         );
@@ -1163,15 +1210,20 @@ fn main() -> glib::ExitCode {
     });
     application.connect_activate(move |application| {
         let (phone, desktop) = (shown.phone.clone(), shown.desktop.clone());
+        let disk = Rc::clone(&shown.records);
         let on_screen = Rc::downgrade(&shown);
         snowdrop_inspector::on_request(move |what| {
-            let (demo, desktop) = (phone.demo(), desktop.clone());
+            let (demo, desktop, disk) = (phone.demo(), desktop.clone(), Rc::clone(&disk));
             let app = on_screen
                 .upgrade()
                 .and_then(|shown| Some(Rc::clone(&shown.now.borrow().as_ref()?.0)));
             Box::pin(async move {
                 if what["what"] == "notified" {
                     return Ok(desktop.0.borrow().clone().into());
+                }
+                if what["what"] == "disk_full" {
+                    disk.is_full.set(true);
+                    return Ok(serde_json::Value::Null);
                 }
                 if let Some(says) = what["notice"].as_str() {
                     app.ok_or("there is no app yet")?

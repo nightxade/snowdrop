@@ -14,6 +14,7 @@ use snowdrop_view::settings::themes::delete;
 
 use crate::arrange::{Tiles, arranged};
 use crate::canvas::{Canvas, Pen, colour};
+use crate::choices;
 use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::parts::{icon_button, name, set_expanded};
@@ -177,6 +178,7 @@ impl Cards {
             .css_classes(["theme-groups"])
             .accessible_role(gtk::AccessibleRole::RadioGroup)
             .build();
+        choices::steer(&root);
         name(&root, label);
         let shown = Shown {
             root: root.clone(),

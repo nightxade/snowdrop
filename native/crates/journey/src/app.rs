@@ -14,7 +14,9 @@ use crate::display::{Button, Display, wait_for};
 
 const START_LIMIT: Duration = Duration::from_secs(15);
 /// How long something may take to appear before a journey fails.
-const WAIT_LIMIT: Duration = Duration::from_secs(5);
+pub const WAIT_LIMIT: Duration = Duration::from_secs(5);
+/// A colour may be this far off for each of its parts, by rounding.
+const NEARLY: u8 = 2;
 
 /// About as long as a frame is on screen, and one more.
 const FRAME: Duration = Duration::from_millis(20);
@@ -38,6 +40,17 @@ pub struct Node {
     pub height: f64,
     pub focused: bool,
     pub enabled: bool,
+}
+
+/// Red, green and blue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct Colour(pub u8, pub u8, pub u8);
+
+impl Colour {
+    fn is_nearly(self, other: Self) -> bool {
+        let near = |one: u8, other: u8| one.abs_diff(other) <= NEARLY;
+        near(self.0, other.0) && near(self.1, other.1) && near(self.2, other.2)
+    }
 }
 
 /// A running app. Dropping it ends it.
@@ -82,6 +95,12 @@ impl<'a> App<'a> {
             .and_then(|answer| serde_json::from_value(answer).map_err(io::Error::other))
     }
 
+    /// What has the keyboard.
+    pub fn focus(&mut self) -> io::Result<Option<Node>> {
+        self.ask(&json!({ "focus": true }))
+            .and_then(|answer| serde_json::from_value(answer).map_err(io::Error::other))
+    }
+
     /// Has something happen away from the computer, or whatever else the program does on request.
     ///
     /// # Panics
@@ -97,6 +116,30 @@ impl<'a> App<'a> {
     /// Saves what the window shows as a PNG.
     pub fn screenshot(&mut self, file: &Path) -> io::Result<()> {
         self.ask(&json!({ "screenshot": file })).map(drop)
+    }
+
+    /// What is drawn at a place in the window, with places as [`Node`] has them.
+    pub fn colour(&mut self, (x, y): (f64, f64)) -> io::Result<Colour> {
+        let answer = self.ask(&json!({ "colour": [x, y] }))?;
+        serde_json::from_value(answer).map_err(io::Error::other)
+    }
+
+    /// Waits until `place` is of that colour.
+    ///
+    /// # Panics
+    /// When it never is, with the one it has instead.
+    #[track_caller]
+    pub fn wait_for_colour(&mut self, place: (f64, f64), wanted: Colour) {
+        let mut last = None;
+        let is_there = wait_for(WAIT_LIMIT, || {
+            let now = self.colour(place).ok();
+            last = now;
+            now.filter(|now| now.is_nearly(wanted))
+        });
+        assert!(
+            is_there.is_some(),
+            "waited for {wanted:?}, but it is {last:?}"
+        );
     }
 
     /// Waits until `accept` takes the widgets that match `selector`.

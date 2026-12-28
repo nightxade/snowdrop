@@ -417,6 +417,33 @@ fn messages_that_arrive_are_told_together() {
 }
 
 #[test]
+fn the_same_words_are_told_each_time() {
+    let mut chat = chat();
+    let told = listen(&chat);
+    for number in 1..3 {
+        let ok = Message {
+            body: "ok".to_owned(),
+            ..chat.message("bo", number)
+        };
+        arrives(&chat, ok);
+        chat.wait(2200);
+    }
+    assert_eq!(*told.texts.borrow(), ["Someone: ok", "Someone: ok"]);
+}
+
+#[test]
+fn a_burst_is_told_once_or_twice() {
+    let mut chat = chat();
+    let told = listen(&chat);
+    for number in 1..11 {
+        arrives(&chat, chat.message("bo", number));
+        chat.wait(150);
+    }
+    chat.wait(2500);
+    assert!((1..3).contains(&told.texts.borrow().len()));
+}
+
+#[test]
 fn many_messages_are_only_counted() {
     let mut chat = chat();
     let names = [("bo", "Bo"), ("cy", "Cy"), ("di", "Di"), ("ed", "Ed")];

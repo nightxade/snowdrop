@@ -5,6 +5,15 @@
   all: initial;
 }
 
+.data-on-trial {
+  margin: 0;
+  padding: 0;
+  border-width: 0;
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
 .trial {
   margin: 20px;
   padding: 8px 8px 8px 16px;

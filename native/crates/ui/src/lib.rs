@@ -8,6 +8,7 @@ mod behind;
 mod boxed;
 mod canvas;
 mod chat;
+mod choices;
 mod context;
 mod controls;
 mod dialogs;

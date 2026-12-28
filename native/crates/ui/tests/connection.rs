@@ -7,6 +7,7 @@ mod common;
 use std::cell::Cell;
 
 use common::{demo_with, nth, picture, scroll_until, texts};
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const TITLE: &str = ".modal-header .title";
@@ -162,4 +163,46 @@ fn a_real_account_is_signed_out_and_what_stays_is_named() {
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(".modal .data-busy", |all| !all.is_empty());
     says(&mut app, TITLE, "Restart Snowdrop to finish");
+}
+
+#[test]
+fn the_demo_forgets_its_drafts_and_keeps_the_settings() {
+    let display = Display::start(1200, 1100).unwrap();
+    let mut app = common::demo(&display);
+    display.key('-', Modifiers::CTRL).unwrap();
+    let zoom = app.wait_for(".zoom-level").text;
+    common::open(&mut app, "Priya Castellan");
+    app.click(common::COMPOSER).unwrap();
+    display.type_text("an unsent thought").unwrap();
+    app.wait_until(common::COMPOSER, |field| {
+        texts(field) == ["an unsent thought"]
+    });
+    press(
+        &mut app,
+        ".sd-demo-banner .button .",
+        "Use your Signal account",
+    );
+    app.wait_for(".demo-tidy");
+    press(
+        &mut app,
+        ".welcome-demo .",
+        "Not ready to link? Try the demo first",
+    );
+    app.wait_for(".demo-ready");
+    common::open(&mut app, "Priya Castellan");
+    app.wait_until(common::COMPOSER, |field| texts(field) == [""]);
+    display.key('-', Modifiers::CTRL).unwrap();
+    assert_ne!(app.wait_for(".zoom-level").text, zoom);
+}
+
+#[test]
+fn a_full_disk_keeps_the_user_in_the_demo_and_says_so() {
+    let display = Display::start(1200, 1100).unwrap();
+    let mut app = connection(&display, &[]);
+    app.happens(&json!({"what": "disk_full"}));
+    press(&mut app, ".setting-section .button .", "Leave demo…");
+    press(&mut app, ".modal .button .", "Leave demo");
+    app.wait_until(".modal .error", |all| !all.is_empty());
+    picture(&mut app, "sign-out-full.png");
+    assert!(app.find(".welcome-choice").unwrap().is_empty());
 }

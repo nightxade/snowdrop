@@ -28,7 +28,7 @@ def is_there(test):
         return False
     crate, file, name = found.groups()
     path = NATIVE / 'crates' / crate / 'tests' / f'{file}.rs'
-    return path.is_file() and re.search(rf'#\[test\]\n(?:#\[.*\n)*fn {name}\(', path.read_text())
+    return path.is_file() and re.search(rf'#\[test\]\n(?:\s*#\[.*\n)*\s*fn {name}\(', path.read_text())
 
 
 def main():

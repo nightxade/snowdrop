@@ -162,6 +162,9 @@ fn an_account_is_named_or_another_way_is_taken() {
 fn a_computer_that_was_removed_is_linked_again() {
     let display = Display::start(1100, 800).unwrap();
     let mut app = start(&display, &["removed"]);
+    app.wait_until(ROW, |rows| !rows.is_empty());
+    common::open(&mut app, "Priya Castellan");
+    let before = app.wait_until(common::WORDS, |all| all.len() > 3);
     app.wait_until(".sd-connection-banner .", |all| {
         texts(all).contains(
             &"Signal no longer accepts this computer. Your messages stay on this computer.",
@@ -197,7 +200,8 @@ fn a_computer_that_was_removed_is_linked_again() {
     display.key(Key::F7, Modifiers::NONE).unwrap();
     app.wait_until(".first-title", <[Node]>::is_empty);
     app.wait_until(".sd-connection-banner", <[Node]>::is_empty);
-    app.wait_until(ROW, |rows| !rows.is_empty());
+    // With the messages that were there.
+    app.wait_until(common::WORDS, |all| texts(all) == texts(&before));
 }
 
 #[test]

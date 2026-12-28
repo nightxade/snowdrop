@@ -73,24 +73,37 @@ pub struct Problem {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Translation {
     pub css: String,
+    /// The rules that name only elements (`*`, `button`), kept to what is in the window: its title
+    /// bar belongs to the desktop, as around a page. That takes a class more than they were written
+    /// with, so this sheet goes below [`Translation::css`], where every rule outranks them.
+    pub elements: String,
     pub problems: Vec<Problem>,
-    sources: Vec<(Origin, usize)>,
 }
 
 impl Translation {
-    /// Where a line of [`Translation::css`] (from 1) was written, so that what GTK still refuses
-    /// can be shown against the person's own CSS.
-    pub fn source_of(&self, output_line: usize) -> Option<(Origin, usize)> {
-        output_line
-            .checked_sub(1)
-            .and_then(|at| self.sources.get(at))
-            .copied()
+    /// A rule for [`Translation::css`], or for [`Translation::elements`] if `inside`.
+    fn rule<'a>(
+        &mut self,
+        selector: &str,
+        inside: bool,
+        declarations: impl Iterator<Item = (&'a str, &'a str)>,
+    ) {
+        let sheet = if inside {
+            &mut self.elements
+        } else {
+            &mut self.css
+        };
+        sheet.push_str(selector);
+        sheet.push_str(" {\n");
+        for (property, value) in declarations {
+            sheet.extend(["  ", property, ": ", value, ";\n"]);
+        }
+        sheet.push_str("}\n");
     }
 
-    fn line(&mut self, origin: Origin, line: usize, text: &str) {
+    fn line(&mut self, text: &str) {
         self.css.push_str(text);
         self.css.push('\n');
-        self.sources.push((origin, line));
     }
 
     fn report(&mut self, origin: Origin, line: usize, what: String, why: String) {
@@ -125,12 +138,12 @@ impl Translation {
         tokens: impl Iterator<Item = (Token, &'a str)>,
     ) {
         let context = Context { zoom, author };
-        self.line(origin, 0, &format!("{selector} {{"));
+        self.line(&format!("{selector} {{"));
         for (token, value) in tokens {
             match token_value(token, value, context) {
                 Ok(value) => {
                     let line = format!("  {}: {value};", token.css_var());
-                    self.line(origin, 0, &line);
+                    self.line(&line);
                 }
                 Err(why) => {
                     let what = format!("{}: {value}", token.css_var());
@@ -138,7 +151,7 @@ impl Translation {
                 }
             }
         }
-        self.line(origin, 0, "}");
+        self.line("}");
     }
 }
 
@@ -200,7 +213,7 @@ pub fn stylesheet(appearance: &Appearance, look: &str, os_reduced_motion: bool) 
         stopped.iter(),
     );
     for line in LINE_HEIGHTS {
-        out.line(base, 0, line);
+        out.line(line);
     }
     out.append(look, base, ours);
     out.append(APPEARANCE_RULES, base, ours);

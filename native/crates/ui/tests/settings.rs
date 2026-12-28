@@ -5,6 +5,7 @@
 mod common;
 
 use common::{demo, demo_with, nth, picture, scroll_until, texts};
+use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const ITEM: &str = ".settings-item .";
@@ -94,6 +95,11 @@ fn the_look_follows_what_is_chosen() {
     picture(&mut app, "settings-themes.png");
     let beside = cards.iter().filter(|c| (c.y - cards[0].y).abs() < 1.0);
     assert!(beside.count() > 1);
+    assert_eq!(cards.len(), 23);
+    let families = app.find(".theme-family").unwrap();
+    let wanted = "Snowdrop, Rosé Pine, Catppuccin, Gruvbox, Nord, Everforest, Tokyo Night, Dracula, \
+                  Kanagawa";
+    assert_eq!(texts(&families).join(", "), wanted);
     let is_on = |node: &Node| node.classes.contains(&"data-checked".to_owned());
     assert!(is_on(&cards[0]));
     app.click_on(&cards[1], Button::Left).unwrap();
@@ -470,4 +476,81 @@ fn someone_is_unblocked_and_the_focus_goes_to_the_next() {
         names(all, &["Rafferty Obi", "Book Nook"])
     });
     app.wait_until(".blocked-line .button", nth(0, |button| button.focused));
+}
+
+#[test]
+fn a_choice_that_can_not_be_saved_is_told_once() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo(&display);
+    app.happens(&json!({"what": "disk_full"}));
+    settings(&mut app);
+    go(&mut app, "Notifications");
+    for _ in 0..2 {
+        let switch = app
+            .wait_until(".switch-row", |all| !all.is_empty())
+            .remove(0);
+        app.click_on(&switch, Button::Left).unwrap();
+        common::a_while();
+    }
+    app.wait_until(".toast .title", |all| {
+        texts(all) == ["Couldn’t save your changes: storage is full or blocked."]
+    });
+}
+
+#[test]
+fn css_on_trial_can_not_touch_what_asks_about_it() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Custom CSS");
+    app.click(".code-text").unwrap();
+    app.wait_until(".code-text", is_focused);
+    // First something harmless, to see how it is to look.
+    display.type_text(".a { opacity: 1; } ").unwrap();
+    let before = app.wait_for(".trial");
+    let inside = |keep: &Node| (keep.x + 5.0, keep.y + 5.0);
+    let place = inside(&app.wait_for(".trial-keep"));
+    let colour = app.colour(place).unwrap();
+    let hides = "opacity: 0; font-size: 0; color: red; background: red; margin: 400px; ";
+    for part in [".trial", ".trial *", ".trial-keep", "*"] {
+        display.type_text(&format!("{part} {{ {hides}")).unwrap();
+        display.type_text("} ").unwrap();
+    }
+    app.wait_until(".trial-says", |says| {
+        texts(says)
+            .iter()
+            .any(|says| says.contains("Reverting in 9s"))
+    });
+    let after = app.wait_for(".trial");
+    assert_eq!((after.y, after.height), (before.y, before.height));
+    // In the middle, with a number that is less wide by now.
+    assert!((after.x - before.x).abs() < 6.0);
+    let place = inside(&app.wait_for(".trial-keep"));
+    app.wait_for_colour(place, colour);
+    picture(&mut app, "settings-css-hides.png");
+    trial(&mut app, "revert");
+}
+
+#[test]
+fn the_arrows_go_round_a_choice() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo(&display);
+    settings(&mut app);
+    go(&mut app, "Appearance");
+    let is_on = |node: &Node| node.classes.contains(&"data-checked".to_owned()) && node.focused;
+    // The accents, of which the last leads to the first.
+    let dots = app.wait_until(".hue-choice", |dots| dots.len() > 3);
+    app.click_on(&dots[0], Button::Left).unwrap();
+    app.wait_until(".hue-choice", nth(0, is_on));
+    let last = dots.len() - 1;
+    for (press, at) in [
+        (Key::LEFT, last),
+        (Key::RIGHT, 0),
+        (Key::DOWN, 1),
+        (Key::UP, 0),
+        (Key::UP, last),
+    ] {
+        key(&app, press);
+        app.wait_until(".hue-choice", nth(at, is_on));
+    }
 }

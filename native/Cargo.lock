@@ -3515,6 +3515,7 @@ dependencies = [
  "snowdrop-app",
  "snowdrop-core",
  "snowdrop-demo",
+ "snowdrop-desktop",
  "snowdrop-domain",
  "snowdrop-inspector",
  "snowdrop-journey",
@@ -3522,10 +3523,12 @@ dependencies = [
  "snowdrop-pictures",
  "snowdrop-player",
  "snowdrop-plugins",
+ "snowdrop-shell",
  "snowdrop-theme",
  "snowdrop-view",
  "snowdrop-vim",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

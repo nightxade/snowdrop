@@ -34,8 +34,11 @@ serde.workspace = true
 serde_json.workspace = true
 snowdrop-core = { path = "../core", features = ["testing"] }
 snowdrop-demo = { path = "../demo" }
+snowdrop-desktop = { path = "../desktop" }
 snowdrop-inspector = { path = "../inspector" }
 snowdrop-journey = { path = "../journey" }
+snowdrop-shell = { path = "../shell" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

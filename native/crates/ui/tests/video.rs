@@ -41,6 +41,11 @@ fn time_is(app: &mut App<'_>, what: impl Fn(&str) -> bool) {
     app.wait_until(TIME, nth(0, |one| one.text.as_deref().is_some_and(&what)));
 }
 
+/// The time does not stay at `start`. A certain second may pass while the computer is busy.
+fn it_moves_on_from(app: &mut App<'_>, start: &str) {
+    time_is(app, |time| time != start);
+}
+
 #[test]
 fn a_video_plays_each_time_it_is_opened() {
     let display = Display::start(1200, 900).unwrap();
@@ -52,7 +57,7 @@ fn a_video_plays_each_time_it_is_opened() {
     for _ in 0..2 {
         let shown = watch(&mut app);
         assert_eq!(size(&shown), (324, 576));
-        time_is(&mut app, |time| time == "0:01");
+        it_moves_on_from(&mut app, "0:00");
         let times = app.find(TIME).unwrap();
         assert_eq!(texts(&times)[1], "0:04");
         picture(&mut app, "video.png");
@@ -87,5 +92,33 @@ fn it_is_paused_sought_and_played_again() {
     app.wait_for(".theatre.data-paused");
     time_is(&mut app, |time| time == "0:04");
     app.click_on(&buttons[0], Button::Left).unwrap();
-    time_is(&mut app, |time| time == "0:01");
+    it_moves_on_from(&mut app, "0:04");
+}
+
+#[test]
+fn a_video_of_unknown_size_is_shown_once_its_size_is_known() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = demo_with(&display, &["files", "unsized"]);
+    open(&mut app, "Lucía Fenwick");
+    // It is only on screen once it has a size, and that is its own.
+    let shown = watch(&mut app);
+    assert_eq!(size(&shown), (324, 576));
+    it_moves_on_from(&mut app, "0:00");
+    assert_eq!(size(&app.wait_for(PLAYER)), (324, 576));
+}
+
+#[test]
+fn a_video_follows_the_window() {
+    let display = Display::start(1200, 900).unwrap();
+    let mut app = received(&display);
+    watch(&mut app);
+    display.resize(700, 560).unwrap();
+    app.wait_until(PLAYER, |all| all[0].height < 500.0);
+    let shown = app.wait_for(PLAYER);
+    let window = app.wait_for(".sd-app");
+    assert!(shown.y >= window.y && shown.y + shown.height <= window.y + window.height);
+    assert!(shown.height > window.height / 2.0);
+    let shape = shown.width / shown.height;
+    assert!((shape - 360.0 / 640.0).abs() < 0.01, "{shape}");
+    picture(&mut app, "video-small-window.png");
 }

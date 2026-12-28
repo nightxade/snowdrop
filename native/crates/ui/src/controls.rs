@@ -9,6 +9,7 @@ use gtk::{gdk, glib};
 use snowdrop_core::stores::spaces::Hue;
 use snowdrop_view::dialog::LONGEST_NAME;
 
+use crate::choices;
 use crate::icon::{Icon, Shape};
 use crate::parts::{hue_class, icon_button, let_text_flow, name};
 use crate::style::Mark;
@@ -569,6 +570,7 @@ pub fn hue_picker(
 ) -> gtk::Box {
     let line = wrapping("hues");
     line.set_accessible_role(gtk::AccessibleRole::RadioGroup);
+    choices::steer(&line);
     name(&line, "Colour");
     let picked = Rc::new(picked);
     let hues = (1..=12u8).map(|slot| Some(Hue::new(slot.into())));
@@ -625,6 +627,7 @@ impl<T: Copy + PartialEq + 'static> Segments<T> {
             .css_classes(["segmented"])
             .accessible_role(gtk::AccessibleRole::RadioGroup)
             .build();
+        choices::steer(&root);
         name(&root, label);
         let mut first: Option<gtk::CheckButton> = None;
         let choices = choices.iter().map(|&(value, label)| {

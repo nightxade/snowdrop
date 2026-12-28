@@ -9,6 +9,7 @@ use gtk::{gdk, gio, glib};
 use snowdrop_view::settings::look::typed_colour;
 
 use crate::canvas::{Canvas, colour};
+use crate::choices;
 use crate::parts::name;
 use crate::style::Mark;
 use crate::wrap::wrapping;
@@ -46,6 +47,7 @@ impl ColourField {
         let root = wrapping("colour-field");
         let line = wrapping("colour-presets");
         line.set_accessible_role(gtk::AccessibleRole::RadioGroup);
+        choices::steer(&line);
         name(&line, label);
         let none = gtk::CheckButton::new();
         let presets: Vec<_> = presets

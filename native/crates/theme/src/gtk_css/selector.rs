@@ -94,6 +94,23 @@ impl Selector {
         out
     }
 
+    /// Whether it has no class, id or state, and is not about the window or what is beside its
+    /// content: the title bar and tooltips.
+    pub(super) fn names_only_elements(&self) -> bool {
+        let is_of_page = |compound: &Compound| {
+            let element = compound.element.as_deref();
+            !compound.root
+                && compound.parts.is_empty()
+                && !element.is_some_and(|name| BESIDE_THE_PAGE.contains(&name))
+        };
+        self.steps.iter().all(|(_, compound)| is_of_page(compound))
+    }
+
+    /// The same for what is in the window's content only.
+    pub(super) fn written_inside(&self) -> String {
+        format!("{PAGE} {}", self.written())
+    }
+
     /// The window is `html` and `body` at once: `html body .x` is `.x` inside one node.
     fn merge_roots(&mut self) {
         let mut at = 1;
@@ -332,6 +349,10 @@ fn add(alternatives: &mut [Compound], part: &str) {
         compound.parts.push(part.to_owned());
     }
 }
+
+/// All of the app but the title bar.
+const PAGE: &str = ".sd-app";
+const BESIDE_THE_PAGE: [&str; 3] = ["headerbar", "tooltip", "window"];
 
 /// GTK's own node names, for CSS written for this app.
 const GTK_NODES: [&str; 22] = [

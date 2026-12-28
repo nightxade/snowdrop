@@ -11,11 +11,18 @@ fn translate(css: &str) -> Translation {
     gtk_css::translate(css, Origin::Custom, 1.0)
 }
 
+fn everything(out: &Translation) -> String {
+    format!("{}{}", out.elements, out.css)
+}
+
 /// The output on one line, when nothing was left out.
 fn clean(css: &str) -> String {
     let out = translate(css);
     assert_eq!(out.problems, [], "{css}");
-    out.css.split_whitespace().collect::<Vec<_>>().join(" ")
+    everything(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn selector(web: &str) -> String {
@@ -23,6 +30,16 @@ fn selector(web: &str) -> String {
     out.strip_suffix(" { color: red; }")
         .unwrap_or_else(|| panic!("{out}"))
         .to_owned()
+}
+
+#[test]
+fn rules_for_elements_stay_off_the_title_bar() {
+    let out = translate("* { opacity: 0 } button, .a button, headerbar { color: red }");
+    assert_eq!(
+        out.elements,
+        ".sd-app * {\n  opacity: 0;\n}\n.sd-app button {\n  color: red;\n}\n"
+    );
+    assert_eq!(out.css, ".a button, headerbar {\n  color: red;\n}\n");
 }
 
 #[test]
@@ -109,7 +126,7 @@ fn lists_combinators_and_states_are_kept() {
         "button:hover, textview:focus"
     );
     assert_eq!(selector("input:enabled"), "entry:not(:disabled)");
-    assert_eq!(selector("entry::selection"), "entry selection");
+    assert_eq!(selector("entry::selection"), ".sd-app entry selection");
 }
 
 #[test]
@@ -135,20 +152,20 @@ fn nested_rules_are_written_out() {
 #[test]
 fn logical_properties_and_gaps_are_renamed() {
     assert_eq!(
-        clean("box { padding-block: 4px; margin-inline: 1px 2px; gap: 3px 5px }"),
-        "box { padding-top: 4px; padding-bottom: 4px; margin-left: 1px; margin-right: 2px; \
+        clean(".x { padding-block: 4px; margin-inline: 1px 2px; gap: 3px 5px }"),
+        ".x { padding-top: 4px; padding-bottom: 4px; margin-left: 1px; margin-right: 2px; \
          border-spacing: 5px 3px; }"
     );
     assert_eq!(
-        clean("box { border-inline-start: 2px solid red; min-block-size: 1em }"),
-        "box { border-left: 2px solid red; min-height: 1em; }"
+        clean(".x { border-inline-start: 2px solid red; min-block-size: 1em }"),
+        ".x { border-left: 2px solid red; min-height: 1em; }"
     );
 }
 
 #[test]
 fn lengths_follow_the_zoom_and_rem_is_sixteen_pixels() {
     let out = gtk_css::translate(
-        "box { margin: 1rem 10px 2em 0; font-size: calc(13px * var(--x)) }",
+        ".x { margin: 1rem 10px 2em 0; font-size: calc(13px * var(--x)) }",
         Origin::Custom,
         0.9,
     );
@@ -217,11 +234,9 @@ fn everything_left_out_is_reported_with_its_line_and_a_reason() {
 #[test]
 fn what_can_be_kept_of_a_rule_is() {
     let out = translate("a,\ndiv {\n  color: red !important;\n  display: none;\n}\n");
-    assert_eq!(out.css, "link {\n  color: red;\n}\n");
+    assert_eq!(out.elements, ".sd-app link {\n  color: red;\n}\n");
     let lines: Vec<usize> = out.problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, [2, 3, 4]);
-    assert_eq!(out.source_of(2), Some((Origin::Custom, 3)));
-    assert_eq!(out.source_of(9), None);
 }
 
 /// Every `url(` in the output is `data:`, and nothing else can read a file.
@@ -307,7 +322,7 @@ const FILES: &[&str] = &[
 fn nothing_in_the_output_reads_a_file_or_the_network() {
     for css in FILES {
         let out = translate(css);
-        assert_fetches_nothing(&out.css, css);
+        assert_fetches_nothing(&everything(&out), css);
         // Only an address inside a string is let through without a word.
         let in_a_string = css.starts_with("a{font-family") || css.starts_with("a[data-x=");
         assert!(in_a_string || !out.problems.is_empty(), "{css}: {out:?}");
@@ -315,7 +330,7 @@ fn nothing_in_the_output_reads_a_file_or_the_network() {
     let hostile = cases::<String, serde_json::Value>("sanitize");
     for case in &hostile {
         let out = translate(&case.input);
-        assert_fetches_nothing(&out.css, &case.input);
+        assert_fetches_nothing(&everything(&out), &case.input);
     }
     // An inline image is not a fetch.
     let inline = "box { background-image: url(data:image/png;base64,AAAA) }";
@@ -342,7 +357,7 @@ fn a_token_value_cannot_leave_its_declaration() {
         ..Appearance::default()
     };
     let out = gtk_css::stylesheet(&appearance, "", false);
-    assert!(!out.css.contains("opacity: 0"), "{}", out.css);
+    assert!(!everything(&out).contains("opacity: 0"), "{}", out.css);
     assert!(out.problems.iter().any(|p| p.origin == Origin::Theme));
 }
 

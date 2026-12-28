@@ -163,7 +163,6 @@ impl Window {
         let status = boxed::Status::new(&context);
         below.append(&status.root);
         let above = gtk::Overlay::builder().child(&below).build();
-        context.top.set(Some(&above));
         above.add_overlay(&context.drag.layer());
         let settings = settings::Layer::new(&context, &below);
         above.add_overlay(&settings.root);
@@ -183,7 +182,10 @@ impl Window {
         whole.append(&setup.root);
         let holder = Room::around(&whole);
         layout.follow(&holder);
-        shell.append(&holder);
+        // Above the room, whose size nothing in it can change.
+        let top = gtk::Overlay::builder().child(&holder).build();
+        context.top.set(Some(&top));
+        shell.append(&top);
         root.set_child(Some(&shell));
         Ok(Self {
             root,

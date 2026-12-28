@@ -11,5 +11,5 @@ mod app;
 mod display;
 mod wire;
 
-pub use app::{App, Node};
+pub use app::{App, Colour, Node, WAIT_LIMIT};
 pub use display::{Button, Display, Key, Modifiers};

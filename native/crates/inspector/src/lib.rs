@@ -111,8 +111,22 @@ async fn answer(question: &Value) -> Value {
         }
         return json!({ "ok": found });
     }
+    if question["focus"] == true {
+        let focus = roots()
+            .into_iter()
+            .filter_map(|root| root.downcast::<gtk::Window>().ok())
+            .find_map(|window| gtk::prelude::GtkWindowExt::focus(&window));
+        return json!({ "ok": focus.map(|widget| describe(&widget)) });
+    }
     if let Some(file) = question["screenshot"].as_str() {
         return match screenshot(file) {
+            Ok(value) => json!({ "ok": value }),
+            Err(error) => json!({ "error": error }),
+        };
+    }
+    if let Some([x, y]) = question["colour"].as_array().map(Vec::as_slice) {
+        let place = (x.as_f64().unwrap_or(-1.0), y.as_f64().unwrap_or(-1.0));
+        return match colour(place) {
             Ok(value) => json!({ "ok": value }),
             Err(error) => json!({ "error": error }),
         };
@@ -239,6 +253,35 @@ fn popovers(widget: &gtk::Widget, snapshot: &gtk::Snapshot) {
 }
 
 fn screenshot(file: &str) -> Result<(), String> {
+    let (texture, _) = picture()?;
+    texture.save_to_png(file).map_err(|error| error.to_string())
+}
+
+/// Red, green and blue of what is drawn at `place`, which is as [`place`] has it.
+fn colour(place: (f64, f64)) -> Result<[u8; 3], String> {
+    let (texture, shadow) = picture()?;
+    let (x, y) = (place.0 - shadow.0, place.1 - shadow.1);
+    let (width, height) = (f64::from(texture.width()), f64::from(texture.height()));
+    if !(0.0..width).contains(&x) || !(0.0..height).contains(&y) {
+        return Err("that is outside of the window".to_owned());
+    }
+    let mut pixels = gdk::TextureDownloader::new(&texture);
+    pixels.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, row) = pixels.download_bytes();
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "it is inside of the picture"
+    )]
+    let at = y as usize * row + x as usize * 4;
+    match bytes.get(at..at + 3) {
+        Some(&[red, green, blue]) => Ok([red, green, blue]),
+        _ => Err("the picture ends before that".to_owned()),
+    }
+}
+
+/// What the window shows, and how far its corner is from that of its surface.
+fn picture() -> Result<(gdk::Texture, (f64, f64)), String> {
     let window = roots()
         .into_iter()
         .find(WidgetExt::is_mapped)
@@ -248,12 +291,10 @@ fn screenshot(file: &str) -> Result<(), String> {
     gtk::WidgetPaintable::new(Some(&window)).snapshot(&snapshot, width.into(), height.into());
     popovers(window.upcast_ref(), &snapshot);
     let node = snapshot.to_node().ok_or("the window draws nothing")?;
-    let renderer = window
-        .native()
-        .and_then(|n| n.renderer())
-        .ok_or("the window has no renderer")?;
-    renderer
-        .render_texture(node, None)
-        .save_to_png(file)
-        .map_err(|error| error.to_string())
+    let native = window.native().ok_or("the window has no surface")?;
+    let renderer = native.renderer().ok_or("the window has no renderer")?;
+    Ok((
+        renderer.render_texture(node, None),
+        native.surface_transform(),
+    ))
 }

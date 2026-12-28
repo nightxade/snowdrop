@@ -62,7 +62,7 @@ fn every_built_in_theme_loads_in_every_shape() {
             };
             let out = gtk_css::stylesheet(&appearance, "", true);
             assert_eq!(out.problems, [], "{}", theme.id);
-            sheets.push((format!("{}-{zoom}.css", theme.id), out.css));
+            sheets.push((format!("{}-{zoom}.css", theme.id), out.elements + &out.css));
         }
     }
     loads(&sheets);
@@ -95,8 +95,7 @@ fn the_examples_of_the_theming_guide_load() {
         .map(|(at, css)| {
             let out = gtk_css::translate(css, Origin::Custom, 0.9);
             assert_eq!(out.problems, [], "{css}");
-            assert!(out.css.contains('{'));
-            (format!("guide-{at}.css"), out.css)
+            (format!("guide-{at}.css"), out.elements + &out.css)
         })
         .collect();
     loads(&sheets);
@@ -111,7 +110,7 @@ fn everything_the_translator_lets_through_loads() {
     for (name, zoom) in [("everything.css", 1.0), ("zoomed.css", 1.8)] {
         let out = gtk_css::translate(EVERYTHING, Origin::Custom, zoom);
         assert_eq!(out.problems, []);
-        sheets.push((name.to_owned(), out.css));
+        sheets.push((name.to_owned(), out.elements + &out.css));
     }
     loads(&sheets);
 }

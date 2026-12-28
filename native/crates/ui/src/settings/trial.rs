@@ -5,9 +5,10 @@ use snowdrop_view::settings::trial::Trial;
 
 use crate::context::Context;
 use crate::parts::{holds_focus, name};
+use crate::style::Mark;
 
 /// A bar over the whole window. It is dressed in a style sheet above that of the user, so theirs
-/// can't hide, move or recolour it.
+/// can't hide, move or recolour it. What the bar is in gives up their style while the bar shows.
 pub struct TrialBar {
     root: gtk::Box,
     over: Option<gtk::Overlay>,
@@ -67,14 +68,21 @@ impl TrialBar {
                 back.grab_focus();
             }
             bar.set_visible(left.is_some());
+            around(&bar).for_each(|widget| widget.mark("on-trial", left.is_some()));
         });
         Self { root, over }
     }
 }
 
+/// All that the bar is in, up to the window.
+fn around(bar: &gtk::Box) -> impl Iterator<Item = gtk::Widget> + use<> {
+    std::iter::successors(bar.parent(), WidgetExt::parent)
+}
+
 impl Drop for TrialBar {
     fn drop(&mut self) {
         if let Some(over) = &self.over {
+            around(&self.root).for_each(|widget| widget.mark("on-trial", false));
             over.remove_overlay(&self.root);
         }
     }

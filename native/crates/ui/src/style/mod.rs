@@ -41,7 +41,7 @@ const PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 1;
 pub struct Style {
     _watching: Subscription,
     display: gdk::Display,
-    providers: [gtk::CssProvider; 4],
+    providers: [gtk::CssProvider; 5],
     desktop: gtk::Settings,
     os_reduced_motion: bool,
 }
@@ -112,21 +112,27 @@ impl Style {
     /// user wrote.
     pub fn follow(window: &gtk::Window, settings: &Store<Settings>, safe_mode: bool) -> Self {
         let display = gtk::prelude::WidgetExt::display(window);
-        let [reset, own, provider] = std::array::from_fn(|_| gtk::CssProvider::new());
+        let [reset, elements, own, provider, trial] =
+            std::array::from_fn(|_| gtk::CssProvider::new());
         reset.load_from_string(RESET);
         own.load_from_string(OF_GTK);
+        trial.load_from_string(OF_TRIAL);
         // The reset gives way to everything of ours, however little that names.
-        for (provider, above) in [(&reset, 0), (&own, 1), (&provider, 1)] {
+        let layers = [
+            (&reset, 0),
+            (&elements, 1),
+            (&own, 2),
+            (&provider, 2),
+            (&trial, 3),
+        ];
+        for (provider, above) in layers {
             gtk::style_context_add_provider_for_display(&display, provider, PRIORITY + above);
         }
-        let trial = gtk::CssProvider::new();
-        trial.load_from_string(OF_TRIAL);
-        gtk::style_context_add_provider_for_display(&display, &trial, PRIORITY + 2);
         let desktop = window.settings();
         // As the desktop has it; from here on the window's own answer is in its place.
         let os_reduced_motion = !desktop.is_gtk_enable_animations();
 
-        let providers = [&reset, &own, &provider, &trial].map(Clone::clone);
+        let providers = [&reset, &elements, &own, &provider, &trial].map(Clone::clone);
         let (changes, window) = (desktop.clone(), window.downgrade());
         let given: Rc<RefCell<Vec<String>>> = Rc::default();
         let watching = settings.watch(
@@ -137,6 +143,7 @@ impl Style {
                 };
                 let sheet = gtk_css::stylesheet(appearance, LOOK, os_reduced_motion);
                 provider.load_from_string(&sheet.css);
+                elements.load_from_string(&sheet.elements);
                 let classes = gtk_css::window_classes(appearance);
                 for class in given.replace(classes.clone()) {
                     window.remove_css_class(&class);
