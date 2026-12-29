@@ -7,7 +7,7 @@ mod common;
 
 use common::{
     COMPOSER, PENDING, WORDS, demo, demo_with, ends_with, fill, first_space, key, newest_is_seen,
-    open, open_unread, texts,
+    open, open_unread, zoom,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Display, Key, Modifiers, Node};
@@ -245,19 +245,14 @@ fn a_message_is_seen_at_every_zoom_with_the_same_room_below() {
             "{percent}%: {now} for {expected}"
         );
     };
-    let zoom = |app: &mut App<'_>, key: char, percent: &str| {
-        display.key(key, Modifiers::CTRL).unwrap();
-        app.wait_until(".zoom-level", |level| texts(level) == [percent]);
-    };
     test(&mut app, 100);
     for percent in [110, 125, 150, 175, 200] {
-        zoom(&mut app, '+', &format!("{percent}%"));
+        zoom(&mut app, '+');
         test(&mut app, percent);
     }
-    display.key('0', Modifiers::CTRL).unwrap();
-    app.wait_until(".zoom-level", |level| texts(level) == ["100%"]);
+    zoom(&mut app, '0');
     for percent in [90, 80, 75, 67] {
-        zoom(&mut app, '-', &format!("{percent}%"));
+        zoom(&mut app, '-');
         test(&mut app, percent);
     }
 }

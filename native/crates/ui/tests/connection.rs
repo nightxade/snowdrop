@@ -11,6 +11,7 @@ use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const LABELS: &str = ".setting-section .";
+const RAIL: &str = ".sd-rail";
 
 /// Presses the button that says so, once it stands still.
 fn press(app: &mut App<'_>, selector: &str, label: &str) {
@@ -175,8 +176,10 @@ fn a_real_account_is_signed_out_and_what_stays_is_named() {
 fn the_demo_forgets_its_drafts_and_keeps_the_settings() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = common::demo(&display);
+    let usual = app.wait_for(RAIL).width;
     display.key('-', Modifiers::CTRL).unwrap();
-    let zoom = app.wait_for(".zoom-level").text;
+    let is_smaller = |rail: &[Node]| rail.len() == 1 && rail[0].width < usual;
+    app.wait_until(RAIL, is_smaller);
     common::open(&mut app, "Priya Castellan");
     app.click(common::COMPOSER).unwrap();
     display.type_text("an unsent thought").unwrap();
@@ -197,8 +200,7 @@ fn the_demo_forgets_its_drafts_and_keeps_the_settings() {
     app.wait_for(".demo-ready");
     common::open(&mut app, "Priya Castellan");
     app.wait_until(common::COMPOSER, |field| texts(field) == [""]);
-    display.key('-', Modifiers::CTRL).unwrap();
-    assert_ne!(app.wait_for(".zoom-level").text, zoom);
+    app.wait_until(RAIL, is_smaller);
 }
 
 #[test]

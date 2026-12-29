@@ -181,6 +181,11 @@
   transition: background-color var(--snowdrop-duration-fast) var(--snowdrop-ease);
 }
 
+/* The lines of some emoji are higher than the button. */
+.picture-choice label {
+  margin: -8px 0;
+}
+
 .picture-choice:hover {
   background: var(--snowdrop-bg-active);
 }
@@ -196,8 +201,10 @@
   font-weight: var(--snowdrop-font-weight-semibold);
 }
 
-/* Room for the ring around the chosen one, which would be cut off otherwise. */
+/* Room for the ring around the chosen one, which would be cut off otherwise. It takes none of the
+   dialog's. */
 .hues {
+  margin: -4px 0 -6px -4px;
   padding: 4px 0 0 4px;
 }
 
@@ -211,8 +218,8 @@
 }
 
 .swatch {
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 25px;
+  min-height: 25px;
   border-radius: var(--snowdrop-radius-full);
   background: var(--hue);
   transition: transform var(--snowdrop-duration-fast) var(--snowdrop-ease);

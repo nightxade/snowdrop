@@ -70,6 +70,16 @@ fn a_space_is_made_from_a_chat() {
     click(&mut app, rows.iter().find(|row| !is_picked(row)).unwrap());
     app.wait_until(".chip", |chips| chips.len() == picked + 1);
     picture(&mut app, "create-space.png");
+    // At a zoom of 0.9: 40 px high, and a round of 25 px that begins where its label does.
+    let icon = app.find(".picture-choice").unwrap().remove(0);
+    let hues = app.find(".hue-choice .swatch").unwrap();
+    assert!((icon.height - 36.0).abs() < 1.0, "{icon:?}");
+    assert!(
+        (hues[1].x - hues[0].x - 27.9).abs() < 1.0,
+        "{:?}",
+        &hues[..2]
+    );
+    assert!((hues[0].x - icon.x).abs() < 1.0, "{:?} {icon:?}", hues[0]);
     let create = app.find(".button.primary").unwrap().swap_remove(0);
     click(&mut app, &create);
     closed(&mut app);

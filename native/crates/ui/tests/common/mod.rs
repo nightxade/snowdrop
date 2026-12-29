@@ -203,12 +203,24 @@ pub fn newest_is_seen(app: &mut App<'_>, text: &str) -> f64 {
     }
 }
 
+/// Makes everything larger or smaller by a step, and waits until it is. What the window says about
+/// it goes away again; how high a button at its top is stays.
+#[track_caller]
+pub fn zoom(app: &mut App<'_>, key: char) {
+    const BUTTON: &str = ".sd-demo-banner .button";
+    let before = app.wait_for(BUTTON).height;
+    app.display.key(key, Modifiers::CTRL).unwrap();
+    app.wait_until(BUTTON, |now| {
+        now.len() == 1 && (now[0].height - before).abs() > 0.5
+    });
+}
+
 /// Leaves the window no room for what is beside the chat: everything in it is larger. The display
 /// can't make a window wide again, but this can be undone with [`wide`].
 pub fn narrow(app: &mut App<'_>) {
-    for level in ["110%", "125%", "150%", "175%", "200%"] {
-        app.display.key('+', Modifiers::CTRL).unwrap();
-        app.wait_until(".zoom-level", |shown| texts(shown) == [level]);
+    // To 110%, 125%, 150%, 175% and 200%.
+    for _ in 0..5 {
+        zoom(app, '+');
     }
     app.wait_for(".sd-navigation-toggle");
 }
