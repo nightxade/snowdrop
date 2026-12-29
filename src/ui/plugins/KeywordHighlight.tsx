@@ -39,9 +39,11 @@ function keywordRanges(root: Node, keyword: string): Range[] {
   return ranges;
 }
 
-/** Keyword Alerts' decoration: a chip naming the keyword, and the underline in the body. */
-export function makeKeywordChip(matcher: (message: Message) => string | null) {
-  return function KeywordChip({ message }: { message: Message }) {
+type Matcher = (message: Message) => string | null;
+
+/** The underline in the body. In every message, unlike the chip, which only a group's first has. */
+export function makeKeywordUnderline(matcher: Matcher) {
+  return function KeywordUnderline({ message }: { message: Message }) {
     const hit = matcher(message);
     const ref = useRef<HTMLSpanElement>(null);
     useEffect(() => {
@@ -60,10 +62,18 @@ export function makeKeywordChip(matcher: (message: Message) => string | null) {
         for (const r of ranges) highlight?.delete(r);
       };
     }, [hit, message.body]);
+    return hit && <span ref={ref} hidden />;
+  };
+}
+
+/** The chip beside the author, naming the keyword. */
+export function makeKeywordChip(matcher: Matcher) {
+  return function KeywordChip({ message }: { message: Message }) {
+    const hit = matcher(message);
     if (!hit) return null;
     return (
       <Tooltip label={`Matches your keyword “${hit}”`}>
-        <span ref={ref} className={styles.keyword} data-keyword-hit="">
+        <span className={styles.keyword} data-keyword-hit="">
           <BellRing size={11} aria-hidden />
           <VisuallyHidden>Matches your keyword </VisuallyHidden>
           {hit}

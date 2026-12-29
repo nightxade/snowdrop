@@ -5,7 +5,7 @@
  */
 import { createKeywordAlertsPlugin, type PluginDefinition } from '@/core/plugins';
 import { contactNotesBadgePlugin } from './ContactNotesBadge';
-import { KEYWORD_HIGHLIGHT_CSS, makeKeywordChip } from './KeywordHighlight';
+import { KEYWORD_HIGHLIGHT_CSS, makeKeywordChip, makeKeywordUnderline } from './KeywordHighlight';
 import { messageToolsPlugin } from './MessageTools';
 import { relativeTimestampsPlugin } from './RelativeTimestamps';
 import { vimPlugin } from './vim';
@@ -23,6 +23,7 @@ const UI_PLUGINS: readonly PluginDefinition[] = [
 export function withUiPlugins(builtins: readonly PluginDefinition[]): PluginDefinition[] {
   const keywordAlerts = createKeywordAlertsPlugin({
     highlight: makeKeywordChip,
+    underline: makeKeywordUnderline,
     highlightCss: KEYWORD_HIGHLIGHT_CSS,
   });
   return [...builtins.map((p) => (p.id === keywordAlerts.id ? keywordAlerts : p)), ...UI_PLUGINS];

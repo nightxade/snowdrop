@@ -443,6 +443,13 @@ describe('visual mode', () => {
     ['a\n|b\nc', 'Vj>', 'a\n  |b\n  c'],
     ['|a\nb\nc', 'VjJ', 'a| b\nc'],
     ['|ab cd', 'vd', '|b cd'],
+    ['a\n|b\n', 'Vjd', '|a'],
+    ['a\n|b\n', 'VGd', '|a'],
+    ['a\nb\n|', 'Vkd', '|a'],
+    ['a\n|b\n', 'vjD', '|a'],
+    ['a\n|b\n', 'Vjcx', 'a\nx|'],
+    ['|x\nb\n', 'yyjVjp', 'x\n|x'],
+    ['|a\nb\nc\n', 'VGJ', 'a b |c'],
     ['one |two', 'v<Esc>', 'one |two'],
     ['one |two', 'vv', 'one |two'],
   ])('%j  %s  →  %j', (input, keys, expected) => {
@@ -466,6 +473,11 @@ describe('visual mode', () => {
     expect(state.register.text).toBe('two');
     state = press(state, 'u').state;
     expect(state.text).toBe('one two');
+  });
+
+  it('takes an empty last line along', () => {
+    const { state } = press(start('a\n|b\n'), 'Vjy');
+    expect(state.register).toEqual({ text: 'b\n\n', linewise: true });
   });
 
   it('labels modes', () => {

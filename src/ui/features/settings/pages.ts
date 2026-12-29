@@ -69,8 +69,7 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     group: 'you',
     icon: UserRound,
     title: 'My profile',
-    description:
-      'How you appear to others. Your profile is managed in the Signal app on your phone.',
+    description: 'How you appear to others on Signal.',
     keywords: ['account', 'name', 'avatar', 'number'],
     entries: [
       { id: 'profile.card', label: 'Profile', keywords: ['name', 'about', 'avatar'] },
