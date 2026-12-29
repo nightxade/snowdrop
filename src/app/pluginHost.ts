@@ -71,7 +71,9 @@ function createMessageActions(deps: PluginHostDeps): PluginMessageActions {
     async react(message: Message, emoji: string) {
       const selfId = stores.session.getState().self?.id;
       if (message.reactions.some((r) => r.authorId === selfId && r.emoji === emoji)) return;
-      stores.local.getState().noteReactionUsed(emoji);
+      if (!message.reactions.some((r) => r.emoji === emoji)) {
+        stores.local.getState().noteReactionUsed(emoji);
+      }
       await send.react(message.conversationId, message, emoji);
     },
     async copy(message: Message) {

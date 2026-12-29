@@ -71,7 +71,9 @@ export function react(app: AppServices, m: Message, emoji: string): void {
 export function toggleReaction(app: AppServices, m: Message, emoji: string): void {
   const selfId = app.stores.session.getState().self?.id;
   const adding = !m.reactions.some((r) => r.authorId === selfId && r.emoji === emoji);
-  if (adding) app.stores.local.getState().noteReactionUsed(emoji);
+  if (!m.reactions.some((r) => r.emoji === emoji)) {
+    app.stores.local.getState().noteReactionUsed(emoji);
+  }
   // A reaction that could not go out is taken back; say so, as for a failed delete or vote.
   void app.send.toggleReaction(m.conversationId, m, emoji).then((ok) => {
     if (!ok) report(app, adding ? "Couldn't send your reaction" : "Couldn't remove your reaction");
