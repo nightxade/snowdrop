@@ -39,6 +39,8 @@ pub mod service;
 pub mod signal_cli_install;
 pub mod startup;
 pub mod storage;
+#[cfg(all(test, target_os = "linux"))]
+mod test_bus;
 pub mod tray;
 pub mod vault;
 pub mod vault_bridge;
@@ -454,21 +456,21 @@ pub fn run() {
             let WindowEvent::CloseRequested { api, .. } = event else { return };
             api.prevent_close();
             let handle = window.app_handle();
-            match tray::close_decision(tray::available(handle), tray::close_to_tray(handle)) {
-                tray::CloseAction::Hide => {
-                    let _ = window.hide();
-                }
-                tray::CloseAction::Quit => {
-                    // `begin_quit` takes a `WebviewWindow` (it's also called
-                    // from the tray menu, which only ever has one of those
-                    // to hand) — re-fetched here since this handler's own
-                    // `window` is the plain `Window` half.
-                    if let Some(webview_window) = handle.get_webview_window("main") {
-                        let gate = handle.state::<Arc<CloseGate>>().inner().clone();
-                        begin_quit(&webview_window, gate);
+            // `begin_quit` takes a `WebviewWindow` (it's also called from the
+            // tray menu, which only ever has one of those to hand); this
+            // handler's own `window` is the plain `Window` half.
+            let Some(window) = handle.get_webview_window("main") else { return };
+            let gate = handle.state::<Arc<CloseGate>>().inner().clone();
+            let (has_icon, close_to_tray) = (tray::available(handle), tray::close_to_tray(handle));
+            // Asking the desktop can take a moment: not on the window's thread.
+            tauri::async_runtime::spawn(async move {
+                match tray::close_decision(has_icon && tray::is_shown().await, close_to_tray) {
+                    tray::CloseAction::Hide => {
+                        let _ = window.hide();
                     }
+                    tray::CloseAction::Quit => begin_quit(&window, gate),
                 }
-            }
+            });
         })
         .invoke_handler(tauri::generate_handler![
             commands::clipboard_read_files,

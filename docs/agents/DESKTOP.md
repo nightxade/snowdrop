@@ -378,7 +378,11 @@ Linux, `Shell_NotifyIcon` on Windows, `NSStatusItem` on macOS.
 - **Close to tray** (`behaviour.closeToTray`, default on): when a tray
   exists and the setting is on, the main window's `CloseRequested` hides it
   instead of running the quit handshake (`tray::close_decision`, a pure
-  function of `tray_available × closeToTray`); single-instance relaunch
+  function of the two). On Linux the desktop is asked at that moment whether
+  a tray is running (`tray::is_shown`: `IsStatusNotifierHostRegistered` on
+  the session bus); without one the app quits instead of hiding behind an
+  icon nobody sees. On X11 without an answer a tray of the older kind is
+  assumed, since those can't be asked. A single-instance relaunch
   (`focus_main`) re-shows a hidden window the same as any other, and
   notifications and the tray badge keep updating while hidden. Rust mirrors
   the setting itself via the `app_set_close_to_tray` command (the frontend
