@@ -141,7 +141,6 @@
   min-height: var(--snowdrop-tui-row);
   margin: 0;
   padding: 0 var(--snowdrop-tui-pad-x);
-  text-transform: lowercase;
 }
 
 :root[data-shell='tui'] .section-toggle {
@@ -206,10 +205,6 @@
   margin: 0;
   padding: 0 var(--snowdrop-tui-pad-x);
   border-radius: 0;
-}
-
-:root[data-shell='tui'] .member-list {
-  padding: 0;
 }
 
 /* The spaces are a list of their names. */
@@ -306,7 +301,6 @@
 .author-column {
   min-width: 18ch;
   padding-right: 1ch;
-  font-size: var(--snowdrop-font-size-message);
 }
 
 :root[data-shell='tui'] .author-column .message-name {

@@ -114,6 +114,22 @@ fn the_ways_through_the_messages_are_chips_in_the_corners() {
     open(&mut app, "Orchard · Engineering");
     app.wait_until(TITLE, |all| texts(all).contains(&"members"));
     picture(&mut app, "tui-group.png");
+    // A picture is no wider than 48 characters of the window's text, each 0.6 of 10.8 px.
+    let shown = app.wait_until(".media-grid", |all| all.iter().any(|one| one.width > 0.0));
+    let widest = shown.iter().map(|one| one.width).fold(0.0, f64::max);
+    assert!((widest - 311.0).abs() < 4.0, "{widest}");
+    // The members have room beside them, and the time begins where the message does.
+    let members = one(&mut app, ".sd-members");
+    let list = one(&mut app, ".member-list");
+    assert!(
+        (list.x - members.x - 7.2).abs() < 1.5,
+        "{list:?} {members:?}"
+    );
+    let gutter = app.find(".message-row .gutter").unwrap().remove(0);
+    let time = app.find(".message-row .gutter .time").unwrap().remove(0);
+    assert!((time.x - gutter.x).abs() < 1.0, "{time:?} {gutter:?}");
+    let headings = app.find(".sd-section-header .").unwrap();
+    assert!(texts(&headings).contains(&"Teams"), "{headings:?}");
     app.hover(".chat-box").unwrap();
     app.scroll_until(-8, ".sd-jump-to-present", |all| !all.is_empty());
     let chip = one(&mut app, ".sd-jump-to-present");

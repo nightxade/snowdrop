@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node, WAIT_LIMIT};
 
 pub const ROW: &str = ".sd-conversation-row";
 pub const ITEM: &str = ".menu-item";
@@ -190,11 +190,12 @@ pub fn newest_is_seen(app: &mut App<'_>, text: &str) -> f64 {
         {
             return gap;
         }
-        if start.elapsed() > Duration::from_secs(8) {
+        let is_late = start.elapsed() > WAIT_LIMIT;
+        if is_late {
             picture(app, "not-in-view.png");
         }
         assert!(
-            start.elapsed() < Duration::from_secs(8),
+            !is_late,
             "{text:?} is not in view at the end: {now:?}, {:?}",
             app.find(WORDS).unwrap().pop()
         );

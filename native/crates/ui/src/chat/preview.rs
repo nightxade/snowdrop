@@ -44,6 +44,7 @@ impl PreviewCard {
     pub fn draw(&self, of: &MessageRow) {
         let context = &self.here.context;
         self.root.set_visible(of.preview.is_some());
+        self.plan.set_in_line(of.is_line);
         self.plan.set_plan(Plan::Card(WIDTH), context.scale());
         if self.shown.borrow().as_ref().map(|(shown, _)| shown) == of.preview.as_ref() {
             return;

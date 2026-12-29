@@ -145,7 +145,11 @@ fn a_quote_leads_to_the_message_it_is_of() {
     let quote = quotes.iter().find(|quote| quote.y > pane.y).unwrap();
     app.click_on(quote, Button::Left).unwrap();
     let there = app.wait_for(".data-flash");
-    assert!(there.y >= pane.y && there.y + there.height <= pane.y + pane.height);
+    // The list glides there.
+    app.wait_until(".message-item", |all| {
+        let one = all.iter().find(|one| one.id == there.id);
+        one.is_some_and(|one| one.y >= pane.y && one.y + one.height <= pane.y + pane.height)
+    });
     picture(&mut app, "quoted.png");
     // It stands out only for a moment.
     app.wait_until(".data-flash", <[Node]>::is_empty);

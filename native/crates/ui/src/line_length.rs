@@ -21,6 +21,12 @@ pub fn in_lines_of(zeros: i32, text: &gtk::Label) -> gtk::Box {
     around
 }
 
+/// How wide so many zeros are, in the font `widget` has now.
+pub fn zeros_wide(zeros: i32, widget: &impl IsA<gtk::Widget>) -> i32 {
+    let zeros = "0".repeat(usize::try_from(zeros).unwrap_or_default());
+    widget.create_pango_layout(Some(&zeros)).pixel_size().0
+}
+
 mod imp {
     use std::cell::Cell;
 
@@ -45,9 +51,7 @@ mod imp {
     impl LineLength {
         /// The longest line there may be, in the font the text has now.
         fn longest(&self, text: &gtk::Widget) -> i32 {
-            let zeros = "0".repeat(usize::try_from(self.zeros.get()).unwrap_or_default());
-            let line = text.create_pango_layout(Some(&zeros));
-            line.pixel_size().0
+            super::zeros_wide(self.zeros.get(), text)
         }
     }
 

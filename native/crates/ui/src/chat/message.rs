@@ -228,7 +228,7 @@ impl Message {
     /// When it was, who wrote it and how far it came, each in its column.
     fn draw_line(&self, now: &MessageRow) {
         let time = time(&now.clock, &now.sent, "compact");
-        time.set_halign(gtk::Align::End);
+        time.set_halign(gtk::Align::Start);
         time.set_valign(gtk::Align::Start);
         time.set_hexpand(true);
         self.gutter.append(&time);

@@ -124,7 +124,8 @@ These are in both. Changing one is a decision of its own.
   through its strip in a corner of the window; the web app says neither. If signal-cli was downloaded but does not
   start, the reason is told by its kind and not guessed from its text.
 - The boxed layout: the chat's name is in the border only, so it cannot be reached with Tab.
-  The headings of the lists are in lower case, as the web's own rule for them says; there the browser keeps it from them.
+  Its panes are up to a tenth wider and fit names like "Mireille Tanaka": their widths are in letters, which WebKitGTK
+  takes to be a whole pixel wide each. The spaces show their unread counts, which have no room on the web.
 - No sheet of actions for a long press with a finger: a message has its bar and its menu.
 - A menu that is open keeps the entries it opened with. On the web those of a message change with the chat.
 - The log says when the window froze, and on which kind of screen. The TypeScript also logs the id of the chat.

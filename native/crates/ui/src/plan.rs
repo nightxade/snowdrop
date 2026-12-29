@@ -13,6 +13,8 @@ const GAP: f64 = 4.0;
 /// The least a square is wide, and what is between two.
 const SQUARE: f64 = 96.0;
 const BETWEEN: f64 = 2.0;
+/// In the boxed layout nothing in a message is wider than so many zeros.
+const LINE: i32 = 48;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Plan {
@@ -149,6 +151,13 @@ impl Planned {
             self.layout_changed();
         }
     }
+
+    /// Whether it is in a message of the boxed layout, where everything is narrower.
+    pub fn set_in_line(&self, is_line: bool) {
+        if self.imp().is_line.replace(is_line) != is_line {
+            self.layout_changed();
+        }
+    }
 }
 
 mod imp {
@@ -158,12 +167,14 @@ mod imp {
     use gtk::subclass::prelude::*;
     use gtk::{glib, gsk};
 
-    use super::Plan;
+    use super::{LINE, Plan};
+    use crate::line_length::zeros_wide;
 
     #[derive(Debug, Default)]
     pub struct Planned {
         /// And what a px of it comes to.
         pub(super) plan: Cell<(Plan, f64)>,
+        pub(super) is_line: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -202,6 +213,11 @@ mod imp {
                 wide.max().unwrap_or(0)
             } else {
                 px(plan.width() * scale)
+            };
+            let natural = if self.is_line.get() {
+                natural.min(zeros_wide(LINE, parent))
+            } else {
+                natural
             };
             if orientation == gtk::Orientation::Horizontal {
                 let least = match plan {

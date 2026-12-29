@@ -152,6 +152,7 @@ impl FileList {
         let (media, more) = now.grid();
         let count = media.len();
         let scale = self.context.scale();
+        self.plan.set_in_line(of.is_line);
         self.plan.set_plan(
             match media[..] {
                 [alone] => {

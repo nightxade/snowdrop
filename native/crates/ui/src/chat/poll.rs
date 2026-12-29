@@ -104,6 +104,7 @@ impl PollCard {
             card
         });
         card.id.replace(of.id.clone());
+        card.plan.set_in_line(of.is_line);
         self.settled.around(&self.root, || card.draw(poll));
     }
 }
