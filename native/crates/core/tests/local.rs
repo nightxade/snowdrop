@@ -262,8 +262,11 @@ fn the_long_lists_are_capped() {
     for n in 0..30 {
         local.note_reaction_used(&n.to_string());
     }
+    // The last of a full list makes room for a new one, which can become a favourite.
     let written = encode(&LocalSchema, &local);
-    assert!(written.contains(r#""23":1}"#), "{written}");
+    assert!(written.contains(r#""22":1,"29":1}"#), "{written}");
+    local.note_reaction_used("29");
+    assert_eq!(local.quick_reactions(), ["29", "0", "1"]);
 }
 
 #[test]

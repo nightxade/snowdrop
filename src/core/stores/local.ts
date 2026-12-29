@@ -108,6 +108,7 @@ export interface LocalState extends LocalData {
   setDraftMentions(id: ConversationId, mentions: readonly { id: string; label: string }[]): void;
   /** Empty notes are removed. */
   setNote(contactId: string, note: string): void;
+  /** For an emoji nobody had put on the message yet: joining others says little about taste. */
   noteReactionUsed(emoji: string): void;
   /** Moves (or adds) a sticker to the front of the recents, capped. */
   noteStickerSent(sticker: RecentSticker): void;
@@ -221,12 +222,14 @@ export function createLocalStore(initial: LocalData = defaultLocalData()): Local
     },
     noteReactionUsed: (emoji) => {
       set((s) => {
-        const usage = { ...s.reactionUsage, [emoji]: (s.reactionUsage[emoji] ?? 0) + 1 };
-        // Keep the map small: only the most used survive.
-        const kept = Object.entries(usage)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, MAX_TRACKED_REACTIONS);
-        return { reactionUsage: Object.fromEntries(kept) };
+        const { [emoji]: count = 0, ...others } = s.reactionUsage;
+        const mostUsedFirst = (a: [string, number], b: [string, number]) => b[1] - a[1];
+        // Keep the map small: only the most used survive, and this one, or a new one never could.
+        const kept = Object.entries(others)
+          .sort(mostUsedFirst)
+          .slice(0, MAX_TRACKED_REACTIONS - 1);
+        const usage = [...kept, [emoji, count + 1] as [string, number]].sort(mostUsedFirst);
+        return { reactionUsage: Object.fromEntries(usage) };
       });
     },
     noteStickerSent: (sticker) => {

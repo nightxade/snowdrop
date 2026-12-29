@@ -461,6 +461,37 @@ fn a_reaction_that_does_not_go_out_says_so() {
 }
 
 #[test]
+fn a_reaction_counts_only_when_nobody_put_that_emoji_there_before() {
+    let mut chat = Chat::new();
+    let by = |author: &str, emoji: &str| Reaction {
+        emoji: emoji.to_owned(),
+        author_id: author.into(),
+        at: 1,
+    };
+    let id = chat.show(Message {
+        reactions: vec![by("bo", "😅"), by("me", "🎉")],
+        ..chat.message("bo")
+    });
+    let quick = |chat: &Chat| {
+        let local = chat.app.stores.local.get();
+        local.quick_reactions().join(" ")
+    };
+    let react = |emoji: &str| {
+        let what = OnMessage::React(emoji.to_owned());
+        chat.app
+            .act(Action::Message(chat.id.clone(), id.clone(), what));
+    };
+    // Joining another's, and taking one back.
+    react("😅");
+    react("🎉");
+    chat.time.settle();
+    assert_eq!(quick(&chat), "👍 ❤️ 😂");
+    react("😮");
+    chat.time.settle();
+    assert_eq!(quick(&chat), "😮 👍 ❤️");
+}
+
+#[test]
 fn a_pin_and_a_deletion_ask_first() {
     let mut chat = Chat::new();
     let id = chat.show(chat.message("me"));

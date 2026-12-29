@@ -270,6 +270,19 @@ describe('a reaction or pin that could not be sent', () => {
     expect(toasts(app)).toEqual([]);
   });
 
+  it('counts a reaction only when nobody put that emoji there before', () => {
+    const app = withSend({ toggleReaction: vi.fn(() => Promise.resolve(true)) });
+    const used = () => app.stores.local.getState().reactionUsage;
+    const theirs = { ...base, reactions: [{ emoji: '😅', authorId: PEER, at: 1 }] };
+    toggleReaction(app, theirs, '😅');
+    expect(used()).toEqual({});
+    toggleReaction(app, theirs, '🎉');
+    expect(used()).toEqual({ '🎉': 1 });
+    // Taking one back is no use of it either.
+    toggleReaction(app, { ...base, reactions: [{ emoji: '🎉', authorId: 'me', at: 1 }] }, '🎉');
+    expect(used()).toEqual({ '🎉': 1 });
+  });
+
   it('says so when a pin or an unpin fails, and confirms one that went', async () => {
     const pin = vi.fn(() => Promise.resolve(false));
     const app = withSend({ pin });

@@ -317,6 +317,21 @@ describe('localStore', () => {
     expect(localSelectors.quickReactions(store.getState())).toEqual(['🎯', '🎉', '👍']);
   });
 
+  it('lets a new reaction become a favourite when the list of them is full', () => {
+    const store = createLocalStore();
+    const used = (emoji: string) => {
+      store.getState().noteReactionUsed(emoji);
+    };
+    for (let i = 0; i < 30; i++) used(`old${i}`);
+    for (let i = 0; i < 24; i++) used(`old${i}`);
+    expect(Object.keys(store.getState().reactionUsage)).toHaveLength(24);
+    used('🎯');
+    expect(Object.keys(store.getState().reactionUsage)).toHaveLength(24);
+    used('🎯');
+    used('🎯');
+    expect(localSelectors.quickReactions(store.getState())[0]).toBe('🎯');
+  });
+
   it('keeps the most recent stickers first, once each, capped', () => {
     const store = createLocalStore();
     const note = (s: { packId: string; stickerId: number; emoji?: string }) => {

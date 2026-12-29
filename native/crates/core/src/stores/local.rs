@@ -314,9 +314,13 @@ impl Local {
         }
     }
 
+    /// For an emoji nobody had put on the message yet: joining others says little about taste.
     pub fn note_reaction_used(&mut self, emoji: &str) {
         let usage = Rc::make_mut(&mut self.reaction_usage);
-        *usage.entry(emoji.to_owned()).or_default() += 1;
+        let count = usage.shift_remove(emoji).unwrap_or_default();
+        // This one stays however little it was used, or a new one could never become a favourite.
+        keep_largest(usage, MAX_TRACKED_REACTIONS - 1);
+        usage.insert(emoji.to_owned(), count + 1);
         keep_largest(usage, MAX_TRACKED_REACTIONS);
     }
 

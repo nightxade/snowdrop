@@ -115,16 +115,18 @@ impl Snowdrop {
     }
 
     fn react(&self, message: &Message, emoji: &str) {
-        let adding = {
-            let session = self.stores.session.get();
-            let mut reactions = message.reactions.iter();
-            !reactions.any(|r| Some(&r.author_id) == session.self_id() && r.emoji == emoji)
-        };
-        let failed = if adding {
+        let same = || message.reactions.iter().filter(|r| r.emoji == emoji);
+        if same().next().is_none() {
             self.stores.local.update(|l| l.note_reaction_used(emoji));
-            "Couldn't send your reaction"
-        } else {
+        }
+        let is_own = {
+            let session = self.stores.session.get();
+            same().any(|r| Some(&r.author_id) == session.self_id())
+        };
+        let failed = if is_own {
             "Couldn't remove your reaction"
+        } else {
+            "Couldn't send your reaction"
         };
         self.told(self.send.toggle_reaction(message, emoji), None, failed);
     }
