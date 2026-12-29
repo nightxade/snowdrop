@@ -1,6 +1,7 @@
 //! Everything has its place at every zoom.
 
 #![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
+#![allow(clippy::float_cmp, reason = "a width that changed at all")]
 
 mod common;
 
@@ -9,19 +10,23 @@ use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const WINDOW: &str = ".sd-app";
+const RAIL: &str = ".sd-rail";
 
 fn zoom_to(app: &mut App<'_>, percent: u32) {
     let key = if percent > 100 { '+' } else { '-' };
-    let level = format!("{percent}%");
+    // What the window says about it goes away again. How wide this is stays.
+    let usual = app.wait_for(RAIL).width;
+    let wanted = usual * f64::from(percent) / 100.0;
+    let mut before = usual;
     for _ in 0..8 {
         app.display.key(key, Modifiers::CTRL).unwrap();
-        let says = app.wait_until(".zoom-level", |all| all.len() == 1);
-        if says[0].text.as_deref() == Some(&level) {
+        let rail = app.wait_until(RAIL, |all| all.len() == 1 && all[0].width != before);
+        before = rail[0].width;
+        if (before - wanted).abs() < 0.02 * usual {
             return;
         }
-        common::a_while();
     }
-    panic!("it never says {level}");
+    panic!("it never is at {percent}%: {before}, not {wanted}");
 }
 
 fn right(node: &Node) -> f64 {

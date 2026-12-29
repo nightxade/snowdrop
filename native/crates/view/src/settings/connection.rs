@@ -102,8 +102,8 @@ pub struct Shown {
     pub backends: Vec<(String, &'static str)>,
     /// The one that is chosen.
     pub backend: String,
-    /// What runs now: its name and how it is.
-    pub running: (&'static str, &'static str),
+    /// What runs now: its name, how it is, and that in words.
+    pub running: (&'static str, ConnectionStatus, &'static str),
     /// As the user typed it. `None` where there is nothing to set.
     pub desktop: Option<DesktopConnection>,
     pub is_changed: bool,
@@ -313,6 +313,7 @@ impl ConnectionEdits {
                 } else {
                     label.map_or(running, |(_, label)| label)
                 },
+                session.link(),
                 status_text(session.link()),
             ),
             desktop: is_signal.then(|| {

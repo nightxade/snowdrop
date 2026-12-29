@@ -144,7 +144,7 @@ struct Shortcut {
 impl Shortcut {
     fn new(context: &Context, page: &Rc<Shortcuts>, line: &Line) -> Rc<Self> {
         let recorder = gtk::Button::builder()
-            .css_classes(["recorder", ANCHOR])
+            .css_classes(["key-recorder", ANCHOR])
             .build();
         let reset = icon_button(
             Shape::RotateCcw,

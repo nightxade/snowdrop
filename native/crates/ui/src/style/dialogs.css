@@ -258,6 +258,7 @@
 }
 
 .check-row {
+  /* 44px with its padding. */
   min-height: 36px;
   padding: var(--snowdrop-space-2) var(--snowdrop-space-3);
   border-radius: var(--snowdrop-radius-sm);
@@ -586,12 +587,8 @@
   gap: var(--snowdrop-space-6);
 }
 
-.poll-options {
+.poll-answers {
   gap: var(--snowdrop-space-3);
-}
-
-.poll-option {
-  gap: var(--snowdrop-space-2);
 }
 
 .poll-remove {
@@ -914,8 +911,11 @@
   background: var(--snowdrop-bg-sidebar);
 }
 
+/* Five lines. */
 .area {
-  min-height: 112px;
+  min-height: calc(
+    5 * var(--snowdrop-line-height-message) * var(--snowdrop-font-size-message) + 2 * var(--snowdrop-space-4)
+  );
   border: 1px solid var(--snowdrop-border-strong);
   border-radius: var(--snowdrop-radius-sm);
   background: var(--snowdrop-bg-input);
@@ -1019,7 +1019,8 @@
 }
 
 .shortcut-row {
-  min-height: 36px;
+  /* 36px with its border. */
+  min-height: 35px;
   border-bottom: 1px solid var(--snowdrop-border);
   color: var(--snowdrop-text);
   gap: var(--snowdrop-space-5);
@@ -1053,12 +1054,7 @@
   color: var(--snowdrop-text-muted);
 }
 
-.people-row {
-  min-height: 44px;
-}
-
-.group-form,
-.group-link {
+.group-form {
   gap: var(--snowdrop-space-6);
 }
 
@@ -1070,8 +1066,9 @@
   gap: var(--snowdrop-space-6);
 }
 
+/* Four lines. */
 .group-about {
-  min-height: 96px;
+  min-height: calc(4 * 1.45 * var(--snowdrop-font-size-ui) + 2 * var(--snowdrop-space-4));
 }
 
 .group-about .area-text {
@@ -1116,7 +1113,7 @@
   font-weight: var(--snowdrop-font-weight-medium);
 }
 
-.link-card {
+.link-written {
   padding: var(--snowdrop-space-4);
   border-radius: var(--snowdrop-radius-sm);
   background: var(--snowdrop-bg-input);
@@ -1127,6 +1124,10 @@
   color: var(--snowdrop-text);
   font-family: var(--snowdrop-font-mono);
   font-size: var(--snowdrop-font-size-xs);
+}
+
+.link-choice {
+  gap: 0;
 }
 
 .link-modes .button {

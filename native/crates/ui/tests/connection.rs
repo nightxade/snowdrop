@@ -28,6 +28,13 @@ fn says(app: &mut App<'_>, selector: &str, what: &str) {
     app.wait_until(selector, |all| texts(all).iter().any(|t| t.contains(what)));
 }
 
+/// What is said about a setting in pieces, as one text.
+fn says_whole(app: &mut App<'_>, what: &str) {
+    app.wait_until(".setting-pieces .", |all| {
+        texts(all).concat().contains(what)
+    });
+}
+
 fn connection<'a>(display: &'a Display, arguments: &[&str]) -> App<'a> {
     let mut app = demo_with(display, arguments);
     open_page(&mut app);
@@ -49,7 +56,7 @@ fn open_page(app: &mut App<'_>) {
 fn another_connection_is_tried_and_then_applied() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = connection(&display, &["signal-cli"]);
-    says(&mut app, LABELS, "Now using the demo: Connected");
+    says_whole(&mut app, "Now using the demo: Connected");
     says(&mut app, LABELS, "Simulated activity");
     picture(&mut app, "connection.png");
 
@@ -98,7 +105,7 @@ fn another_connection_is_tried_and_then_applied() {
     app.wait_for(".demo-tidy");
     app.wait_for(".demo-ready");
     open_page(&mut app);
-    says(&mut app, LABELS, "Now using signal-cli: Connected");
+    says_whole(&mut app, "Now using signal-cli: Connected");
     says(&mut app, LABELS, "Daemon address");
 }
 
@@ -141,7 +148,7 @@ fn the_demo_is_left_from_the_menu_or_the_settings() {
 fn a_real_account_is_signed_out_and_what_stays_is_named() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = connection(&display, &["account", "encrypted", "stubborn"]);
-    says(&mut app, LABELS, "Signed in as Juniper Hale.");
+    says_whole(&mut app, "Signed in as Juniper Hale.");
     let title = app.find(".settings-page-title").unwrap().remove(0);
     app.hover_on(&title).unwrap();
     app.scroll_until(3, ".setting-section .button .", |all| {

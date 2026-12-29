@@ -194,6 +194,42 @@
   font-weight: var(--snowdrop-font-weight-medium);
 }
 
+.setting-pieces {
+  color: var(--snowdrop-text-muted);
+  font-size: var(--snowdrop-font-size-sm);
+  line-height: 1.45;
+}
+
+.setting-pieces .strong {
+  color: var(--snowdrop-text-strong);
+  font-weight: var(--snowdrop-font-weight-semibold);
+}
+
+.setting-pieces .bright {
+  color: var(--snowdrop-text-strong);
+}
+
+.status-dot {
+  min-width: 8px;
+  min-height: 8px;
+  margin-right: 5px;
+  border-radius: var(--snowdrop-radius-full);
+  background: var(--snowdrop-text-faint);
+}
+
+.status-dot[data-status='online'] {
+  background: var(--snowdrop-success);
+}
+
+.status-dot[data-status='connecting'] {
+  background: var(--snowdrop-warning);
+}
+
+.status-dot[data-status='error'],
+.status-dot[data-status='offline'] {
+  background: var(--snowdrop-danger);
+}
+
 .setting-about {
   color: var(--snowdrop-text-muted);
   font-size: var(--snowdrop-font-size-sm);
@@ -470,7 +506,7 @@
   min-width: 28px;
 }
 
-.recorder {
+.key-recorder {
   min-width: 106px;
   min-height: 34px;
   padding: 0 var(--snowdrop-space-4);
@@ -480,11 +516,11 @@
   box-shadow: inset 0 0 0 1px var(--snowdrop-border-strong);
 }
 
-.recorder:hover {
+.key-recorder:hover {
   box-shadow: inset 0 0 0 1px var(--snowdrop-text-faint);
 }
 
-.recorder[data-recording] {
+.key-recorder[data-recording] {
   border-color: var(--snowdrop-accent);
   background: var(--snowdrop-accent-soft);
   box-shadow: none;
@@ -561,7 +597,9 @@
 }
 
 .plugin-card[data-on] {
-  box-shadow: inset 3px 0 0 var(--snowdrop-accent);
+  background-image: linear-gradient(var(--snowdrop-accent), var(--snowdrop-accent));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
 }
 
 .plugin-head {

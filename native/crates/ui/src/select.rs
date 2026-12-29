@@ -7,6 +7,29 @@ use gtk::accessible::Property;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::icon::{Icon, Shape};
+
+/// Draws the one that is chosen, with the arrow.
+fn chosen() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let label = gtk::Label::builder().xalign(0.0).hexpand(true).build();
+        let line = gtk::Box::builder().build();
+        line.append(&label);
+        let arrow = Icon::new(Shape::ChevronDown, 16);
+        arrow.add_css_class("select-arrow");
+        line.append(&arrow);
+        item.set_child(Some(&line));
+        item.property_expression("item")
+            .chain_property::<gtk::StringObject>("string")
+            .bind(&label, "label", gtk::Widget::NONE);
+    });
+    factory
+}
+
 /// It shows what is so, not what the user picked: that it becomes so is up to whoever is told.
 pub struct Select<T> {
     pub root: gtk::DropDown,
@@ -20,6 +43,10 @@ impl<T: Copy + PartialEq + 'static> Select<T> {
         let labels: Vec<&str> = choices.iter().map(|(_, label)| *label).collect();
         let root = gtk::DropDown::from_strings(&labels);
         root.add_css_class("select");
+        // GTK's own arrow is heavier than the other icons.
+        root.set_show_arrow(false);
+        root.set_list_factory(root.factory().as_ref());
+        root.set_factory(Some(&chosen()));
         root.set_valign(gtk::Align::Center);
         root.update_property(&[Property::Label(label), Property::Description(hint)]);
         Self {

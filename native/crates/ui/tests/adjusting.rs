@@ -58,7 +58,7 @@ fn a_shortcut_that_would_stop_the_buttons_is_not_taken() {
     app.wait_until(".setting-label", |all| {
         texts(all).first() == Some(&"Open settings")
     });
-    let recorder = app.find(".recorder").unwrap().swap_remove(0);
+    let recorder = app.find(".key-recorder").unwrap().swap_remove(0);
     app.click_on(&recorder, Button::Left).unwrap();
     app.wait_for(".recorder-listens");
     key(&app, Key::ENTER);
@@ -114,7 +114,7 @@ fn the_recorder_has_the_focus_after_a_reset_or_a_refusal() {
     let mut app = demo(&display);
     settings(&mut app, "Keybinds");
     let record = |app: &mut App<'_>, key: char| {
-        let first = app.find(".recorder").unwrap().swap_remove(0);
+        let first = app.find(".key-recorder").unwrap().swap_remove(0);
         app.click_on(&first, Button::Left).unwrap();
         app.wait_for(".recorder-listens");
         app.display.key(key, Modifiers::CTRL).unwrap();
@@ -124,13 +124,13 @@ fn the_recorder_has_the_focus_after_a_reset_or_a_refusal() {
     app.wait_for(".shortcut-question");
     press(&mut app, ".shortcut-question .button", "Cancel");
     app.wait_until(".shortcut-question", <[Node]>::is_empty);
-    keeps_focus(&mut app, ".recorder");
+    keeps_focus(&mut app, ".key-recorder");
     // Nobody has this one.
     record(&mut app, 'j');
     let reset = app.wait_until(RESET, |all| all.len() == 1);
     app.click_on(&reset[0], Button::Left).unwrap();
     app.wait_until(RESET, <[Node]>::is_empty);
-    keeps_focus(&mut app, ".recorder");
+    keeps_focus(&mut app, ".key-recorder");
     // All of them at once.
     record(&mut app, 'j');
     app.wait_for(RESET);

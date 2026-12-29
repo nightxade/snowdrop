@@ -69,7 +69,7 @@ impl NewPoll {
         let group = column("labelled");
         group.set_accessible_role(gtk::AccessibleRole::Group);
         name(&group, "Options");
-        let rows = column("poll-options");
+        let rows = column("poll-answers");
         group.append(&heading("Options"));
         group.append(&rows);
         form.append(&group);

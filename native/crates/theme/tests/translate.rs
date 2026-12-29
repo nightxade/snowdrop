@@ -473,3 +473,11 @@ fn nested_selector_lists_do_not_multiply_without_end() {
     assert!(out.css.len() < 100_000, "{}", out.css.len());
     assert!(out.problems.iter().any(|p| p.why.contains("too many")));
 }
+
+#[test]
+fn a_sheet_of_gtks_own_is_only_scaled() {
+    let css = "/* 2 px */ a { margin: -4px 0 1.5px; color: @px; top: calc(1px + var(--px)); }";
+    let half = "/* 2 px */ a { margin: -2px 0 0.75px; color: @px; top: calc(0.5px + var(--px)); }";
+    assert_eq!(snowdrop_theme::gtk_css::zoomed(css, 0.5), half);
+    assert_eq!(snowdrop_theme::gtk_css::zoomed(css, 1.0), css);
+}

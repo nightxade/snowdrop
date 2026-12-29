@@ -157,7 +157,7 @@ fn a_shortcut_is_recorded_taken_and_reset() {
     app.wait_until(".settings-list .field .", is_focused);
     display.type_text("new message").unwrap();
     app.wait_until(LABEL, |all| texts(all).first() == Some(&"New message"));
-    app.click(".recorder").unwrap();
+    app.click(".key-recorder").unwrap();
     app.wait_for(".recorder-listens");
     // These are the switcher's.
     display.key('k', Modifiers::CTRL).unwrap();
@@ -166,8 +166,8 @@ fn a_shortcut_is_recorded_taken_and_reset() {
     picture(&mut app, "settings-shortcut-taken.png");
     key(&app, Key::ENTER);
     app.wait_until(".shortcut-question", <[Node]>::is_empty);
-    app.wait_until(".recorder", is_focused);
-    app.wait_until(".recorder .key", |keys| {
+    app.wait_until(".key-recorder", is_focused);
+    app.wait_until(".key-recorder .key", |keys| {
         texts(keys).starts_with(&["Ctrl", "K"])
     });
 

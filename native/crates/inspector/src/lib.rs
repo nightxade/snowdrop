@@ -239,7 +239,7 @@ async fn answer(question: &Value) -> Value {
         return json!({ "ok": null });
     }
     if let Some(file) = question["screenshot"].as_str() {
-        return match screenshot(file) {
+        return match screenshot(file).await {
             Ok(value) => json!({ "ok": value }),
             Err(error) => json!({ "error": error }),
         };
@@ -249,7 +249,7 @@ async fn answer(question: &Value) -> Value {
     }
     if let Some([x, y]) = question["colour"].as_array().map(Vec::as_slice) {
         let place = (x.as_f64().unwrap_or(-1.0), y.as_f64().unwrap_or(-1.0));
-        return match colour(place) {
+        return match colour(place).await {
             Ok(value) => json!({ "ok": value }),
             Err(error) => json!({ "error": error }),
         };
@@ -413,14 +413,14 @@ fn popovers(widget: &gtk::Widget, shadow: (f64, f64), snapshot: &gtk::Snapshot) 
     }
 }
 
-fn screenshot(file: &str) -> Result<(), String> {
-    let (texture, _) = picture()?;
+async fn screenshot(file: &str) -> Result<(), String> {
+    let (texture, _) = drawn().await?;
     texture.save_to_png(file).map_err(|error| error.to_string())
 }
 
 /// Red, green and blue of what is drawn at `place`, which is as [`place`] has it.
-fn colour(place: (f64, f64)) -> Result<[u8; 3], String> {
-    let (texture, shadow) = picture()?;
+async fn colour(place: (f64, f64)) -> Result<[u8; 3], String> {
+    let (texture, shadow) = drawn().await?;
     let (x, y) = (place.0 - shadow.0, place.1 - shadow.1);
     let (width, height) = (f64::from(texture.width()), f64::from(texture.height()));
     if !(0.0..width).contains(&x) || !(0.0..height).contains(&y) {
@@ -441,8 +441,25 @@ fn colour(place: (f64, f64)) -> Result<[u8; 3], String> {
     }
 }
 
+type Picture = (gdk::Texture, (f64, f64));
+
+/// The picture of the window, once there is one: between a change, as each one in a video, and the
+/// next frame GTK has nothing to give.
+async fn drawn() -> Result<Picture, String> {
+    let end = Instant::now() + WORK;
+    loop {
+        if let Some(picture) = picture()? {
+            return Ok(picture);
+        }
+        if Instant::now() > end {
+            return Err("the window draws nothing".to_owned());
+        }
+        in_place().await;
+    }
+}
+
 /// What the window shows, and how far its corner is from that of its surface.
-fn picture() -> Result<(gdk::Texture, (f64, f64)), String> {
+fn picture() -> Result<Option<Picture>, String> {
     let window = roots()
         .into_iter()
         .find(WidgetExt::is_mapped)
@@ -453,7 +470,9 @@ fn picture() -> Result<(gdk::Texture, (f64, f64)), String> {
     let native = window.native().ok_or("the window has no surface")?;
     let shadow = native.surface_transform();
     popovers(window.upcast_ref(), shadow, &snapshot);
-    let node = snapshot.to_node().ok_or("the window draws nothing")?;
+    let Some(node) = snapshot.to_node() else {
+        return Ok(None);
+    };
     let renderer = native.renderer().ok_or("the window has no renderer")?;
-    Ok((renderer.render_texture(node, None), shadow))
+    Ok(Some((renderer.render_texture(node, None), shadow)))
 }

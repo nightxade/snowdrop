@@ -3,7 +3,6 @@
 use gtk::prelude::*;
 use snowdrop_core::Subscription;
 use snowdrop_core::commands::core_ids as ids;
-use snowdrop_domain::conversation::ConnectionStatus;
 use snowdrop_view::Account;
 use snowdrop_view::menu::account_menu;
 
@@ -14,7 +13,7 @@ use crate::context::Context;
 use crate::icon::{Icon, Shape};
 use crate::menu::{self, Menu, Side};
 use crate::parts::{icon_button, line, name, set_label};
-use crate::style::Mark;
+use crate::style::{Mark, status_name};
 
 /// The user's name. In the boxed layout the connection is a dot beside it.
 fn beside_dot(own_name: &gtk::Label) -> (gtk::Box, gtk::Label) {
@@ -98,14 +97,8 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
         subtitle.set_text(&me.line);
         link.set_tooltip_text(Some(&me.line));
         name(&link, &me.line);
-        let status = match me.status {
-            ConnectionStatus::Online => "online",
-            ConnectionStatus::Connecting => "connecting",
-            ConnectionStatus::Offline => "offline",
-            ConnectionStatus::Error => "error",
-        };
         for part in [&subtitle, &link] {
-            part.mark_as("status", status);
+            part.mark_as("status", status_name(me.status));
         }
         progress.set_visible(me.importing.is_some());
         progress.set_fraction(f64::from(me.importing.unwrap_or(0)) / 100.0);

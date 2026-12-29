@@ -169,6 +169,27 @@ fn token_value(token: Token, value: &str, context: Context) -> Result<String, St
     Ok(written)
 }
 
+/// A stylesheet that is GTK's already, with its lengths in px multiplied by the page's scale.
+pub fn zoomed(css: &str, zoom: f64) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut pieces = css.split("px").peekable();
+    while let Some(piece) = pieces.next() {
+        if pieces.peek().is_none() {
+            out.push_str(piece);
+            break;
+        }
+        let is_part = |c: char| c.is_ascii_digit() || c == '.';
+        let words = piece.trim_end_matches(is_part);
+        out.push_str(words);
+        match piece[words.len()..].parse::<f64>() {
+            Ok(length) => out.push_str(&value::number(length * zoom)),
+            Err(_) => out.push_str(&piece[words.len()..]),
+        }
+        out.push_str("px");
+    }
+    out
+}
+
 /// Translates a person's web stylesheet; `zoom` is the page's scale ([`effective_zoom`] of the
 /// setting).
 pub fn translate(css: &str, origin: Origin, zoom: f64) -> Translation {

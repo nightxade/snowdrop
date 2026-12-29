@@ -35,7 +35,7 @@
 //! With `signal-cli` there is one to choose, and with `account` the demo passes for it.
 //! With `catching-up` nobody says that all messages have arrived, until a journey does.
 //! With `long` the first chat of the first space has 400 messages.
-//! With `tui` the window has the boxed layout.
+//! With `tui` the window has the boxed layout, and with `light` the light theme.
 //! With `blocked` two people and a group are.
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
@@ -669,6 +669,9 @@ fn choose_settings(settings: &mut Settings) {
     let (looks, behaves) = (&mut settings.appearance, &mut settings.behaviour);
     if is_asked_for("tui") {
         looks.shell = Shell::Tui;
+    }
+    if is_asked_for("light") {
+        "linen".clone_into(&mut looks.theme_id);
     }
     if is_asked_for("large-text") {
         looks.font_size = 24;

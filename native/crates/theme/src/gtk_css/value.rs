@@ -98,7 +98,7 @@ fn inline_url(address: &str) -> Result<String, Why> {
 }
 
 /// Four decimals are far below a pixel, and keep `13px * 0.9` from printing its noise.
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
     let rounded = (value * 10_000.0).round() / 10_000.0;
     format!("{}", if rounded == 0.0 { 0.0 } else { rounded })
 }

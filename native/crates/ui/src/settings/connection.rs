@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gtk::glib;
 use gtk::prelude::*;
 use snowdrop_app::commands::sign_out_label;
 use snowdrop_core::stores::settings::DaemonMode;
@@ -11,13 +10,14 @@ use snowdrop_view::settings::connection::{ConnectionEdits, Mood, Note, Shown, Sy
 use snowdrop_view::sign_out::Flow;
 
 use super::foot::Unsaved;
-use super::rows::{Content, Row, Section, Tone, Way};
+use super::rows::{Content, Piece, Row, Section, Tone, Way};
 use crate::arrange::{AtMost, arranged};
 use crate::context::Context;
 use crate::controls::{Doer, Line, Segments, Variant};
 use crate::dialogs::reload::Reload;
 use crate::dialogs::sign_out::SignOut;
 use crate::icon::Shape;
+use crate::style::status_name;
 
 /// The widest a field is, at 100%, in px.
 const WIDTH: f64 = 440.0;
@@ -321,11 +321,13 @@ impl Page {
         if self.drawn.borrow().as_ref() == Some(&now) {
             return;
         }
-        let (what, how) = now.running;
-        self.source.say_markup(&format!(
-            "Now using <b>{}</b>: {how}",
-            glib::markup_escape_text(what)
-        ));
+        let (what, status, how) = now.running;
+        self.source.say_pieces(&[
+            Piece::Plain("Now using "),
+            Piece::Strong(what),
+            Piece::Plain(": "),
+            Piece::Is(status_name(status), how),
+        ]);
         self.sources.set(now.source());
         self.desktop.draw(&now);
         self.liveliness.set_wanted(now.is_demo);
@@ -333,11 +335,12 @@ impl Page {
         let sync = now.sync.unwrap_or_default();
         self.sync_now.say(sync.label());
         self.sync_now.set_busy(sync == Sync::Busy);
-        let user = now.user.as_deref().map(glib::markup_escape_text);
-        match user {
-            Some(user) => self
-                .leave
-                .say_markup(&format!("Signed in as <b>{user}</b>.")),
+        match now.user.as_deref() {
+            Some(user) => self.leave.say_pieces(&[
+                Piece::Plain("Signed in as "),
+                Piece::Strong(user),
+                Piece::Plain("."),
+            ]),
             None if self.flow == Flow::Demo => self.leave.say("Return to the Welcome screen."),
             None => self.leave.say("Signed in; account unknown."),
         }

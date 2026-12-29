@@ -119,6 +119,8 @@ fn people_are_ticked_with_the_keyboard() {
     app.wait_until(FIELD, focused);
     let people = app.wait_until(PERSON, |all| all.len() > 5);
     assert!(people.iter().any(|one| checked(one) && !one.enabled));
+    // 44 px without its padding, at a zoom of 0.9.
+    assert!((people[0].height - 32.4).abs() <= 1.0, "{:?}", people[0]);
     picture(&mut app, "add-members.png");
     let add = app.find(MAIN).unwrap();
     assert!(!add[0].enabled);
@@ -209,6 +211,8 @@ fn who_may_write_is_changed() {
     about(&mut app, "Permissions");
     titled(&mut app, "Permissions");
     let rules = app.wait_until(".modal .select", |all| all.len() == 3);
+    // 180 px, at a zoom of 0.9.
+    assert!((rules[0].width - 162.0).abs() <= 1.0, "{:?}", rules[0]);
     picture(&mut app, "permissions.png");
     press(&mut app, &rules[2]);
     // Those that are chosen, and the two there are for this one.

@@ -112,13 +112,13 @@ impl GroupLinkDialog {
                 });
             }
         });
-        let written = gtk::Box::builder().css_classes(["link-card"]).build();
+        let written = gtk::Box::builder().css_classes(["link-written"]).build();
         written.append(&text);
         written.append(&copy);
         card.append(&written);
         let code = gtk::Box::builder().halign(gtk::Align::Center).build();
         card.append(&code);
-        let choice = column("labelled");
+        let choice = column("link-choice");
         choice.set_accessible_role(gtk::AccessibleRole::Group);
         name(&choice, "When someone opens the link");
         choice.append(&heading("When someone opens the link"));

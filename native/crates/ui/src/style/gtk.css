@@ -218,11 +218,9 @@ dropdown.select > button {
   font-size: var(--snowdrop-font-size-ui);
 }
 
-dropdown.select > button arrow {
-  min-width: 16px;
-  min-height: 16px;
+.select-arrow {
+  margin-left: var(--snowdrop-space-3);
   color: var(--snowdrop-text-muted);
-  -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
 }
 
 dropdown.select > button:hover {

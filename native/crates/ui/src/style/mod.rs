@@ -8,8 +8,10 @@ use gtk::gdk;
 use gtk::prelude::*;
 use snowdrop_core::stores::settings::{self, Settings};
 use snowdrop_core::{Store, Subscription};
+use snowdrop_domain::conversation::ConnectionStatus;
 use snowdrop_theme::engine::{Appearance, ReducedMotion};
 use snowdrop_theme::gtk_css;
+use snowdrop_theme::zoom::effective_zoom;
 
 /// The look of the parts, in web CSS so that it is scaled and themed like everything else.
 pub const LOOK: &str = concat!(
@@ -115,8 +117,6 @@ impl Style {
         let [reset, elements, own, provider, trial] =
             std::array::from_fn(|_| gtk::CssProvider::new());
         reset.load_from_string(RESET);
-        own.load_from_string(OF_GTK);
-        trial.load_from_string(OF_TRIAL);
         // The reset gives way to everything of ours, however little that names.
         let layers = [
             (&reset, 0),
@@ -144,6 +144,9 @@ impl Style {
                 let sheet = gtk_css::stylesheet(appearance, LOOK, os_reduced_motion);
                 provider.load_from_string(&sheet.css);
                 elements.load_from_string(&sheet.elements);
+                let zoom = effective_zoom(appearance.zoom);
+                own.load_from_string(&gtk_css::zoomed(OF_GTK, zoom));
+                trial.load_from_string(&gtk_css::zoomed(OF_TRIAL, zoom));
                 let classes = gtk_css::window_classes(appearance);
                 for class in given.replace(classes.clone()) {
                     window.remove_css_class(&class);
@@ -166,6 +169,16 @@ impl Style {
             desktop,
             os_reduced_motion,
         }
+    }
+}
+
+/// What the look calls the ways a connection can be.
+pub const fn status_name(status: ConnectionStatus) -> &'static str {
+    match status {
+        ConnectionStatus::Online => "online",
+        ConnectionStatus::Connecting => "connecting",
+        ConnectionStatus::Offline => "offline",
+        ConnectionStatus::Error => "error",
     }
 }
 
@@ -203,11 +216,50 @@ impl<W: IsA<gtk::Widget>> Mark for W {}
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
 
     #[test]
     fn nothing_of_the_look_is_lost_in_translation() {
         let sheet = gtk_css::stylesheet(&Appearance::default(), LOOK, false);
         assert_eq!(sheet.problems, []);
+    }
+
+    /// The classes that a file gives a look of their own, wherever they are.
+    fn classes(css: &str) -> Vec<&str> {
+        let selectors = css.split('}').filter_map(|rule| rule.split_once('{'));
+        let last =
+            |before: &'static str, text: &str| text.rfind(before).map(|at| at + before.len());
+        let selectors =
+            selectors.map(|(selector, _)| &selector[last("*/", selector).unwrap_or(0)..]);
+        selectors
+            .flat_map(|selector| selector.split(','))
+            .map(str::trim)
+            .filter(|one| one.starts_with('.') && !one[1..].contains([' ', '.', ':', '[', '>']))
+            .collect()
+    }
+
+    /// Two parts of the app that took the same name for something would share its look.
+    #[test]
+    fn no_class_has_its_look_in_two_files() {
+        let files = [
+            include_str!("base.css"),
+            include_str!("rail.css"),
+            include_str!("sidebar.css"),
+            include_str!("chat.css"),
+            include_str!("overlays.css"),
+            include_str!("dialogs.css"),
+            include_str!("settings.css"),
+            include_str!("viewer.css"),
+            include_str!("first.css"),
+        ];
+        let mut seen = HashMap::new();
+        for (at, file) in files.into_iter().enumerate() {
+            for class in classes(file) {
+                assert_eq!(*seen.entry(class).or_insert(at), at, "{class}");
+            }
+        }
+        assert!(seen.contains_key(".recorder"));
     }
 }

@@ -30,12 +30,23 @@ struct Inner {
     root: gtk::Box,
     label: gtk::Label,
     about: gtk::Label,
+    /// The same in pieces that look different.
+    pieces: gtk::Box,
     note: gtk::Box,
     note_icon: RefCell<Option<Icon>>,
     note_text: gtk::Label,
     text: gtk::Box,
     /// What a search says, and what the page says.
     shows: Cell<[bool; 2]>,
+}
+
+/// A part of what is said about a setting.
+#[derive(Clone, Copy, Debug)]
+pub enum Piece<'a> {
+    Plain(&'a str),
+    Strong(&'a str),
+    /// How something is, by a name the look knows and in words.
+    Is(&'static str, &'a str),
 }
 
 /// How a note under a setting is meant.
@@ -105,6 +116,11 @@ impl Row {
         about.set_visible(false);
         text.append(&label);
         text.append(&in_lines_of(LINE, &about));
+        let pieces = gtk::Box::builder()
+            .css_classes(["setting-pieces"])
+            .visible(false)
+            .build();
+        text.append(&pieces);
         root.append(&text);
         let note = gtk::Box::builder()
             .css_classes(["setting-note"])
@@ -125,6 +141,7 @@ impl Row {
             root,
             label,
             about,
+            pieces,
             note,
             note_icon: RefCell::default(),
             note_text,
@@ -140,6 +157,7 @@ impl Row {
 
     /// Says something else about it.
     pub fn say(&self, text: &str) {
+        self.0.pieces.set_visible(false);
         self.0.about.set_text(text);
         self.0.about.set_visible(!text.is_empty());
     }
@@ -148,6 +166,37 @@ impl Row {
     pub fn say_markup(&self, markup: &str) {
         self.0.about.set_markup(markup);
         self.0.about.set_visible(!markup.is_empty());
+    }
+
+    /// Says it in pieces, on one line.
+    pub fn say_pieces(&self, pieces: &[Piece<'_>]) {
+        let line = &self.0.pieces;
+        while let Some(old) = line.first_child() {
+            line.remove(&old);
+        }
+        for piece in pieces {
+            let (text, class) = match piece {
+                Piece::Plain(text) => (text, "plain"),
+                Piece::Strong(text) => (text, "strong"),
+                Piece::Is(_, text) => (text, "bright"),
+            };
+            if let Piece::Is(status, _) = piece {
+                let dot = gtk::Box::builder()
+                    .css_classes(["status-dot"])
+                    .valign(gtk::Align::Center)
+                    .build();
+                dot.mark_as("status", status);
+                line.append(&dot);
+            }
+            let label = gtk::Label::builder()
+                .label(*text)
+                .css_classes([class])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            line.append(&label);
+        }
+        self.0.about.set_visible(false);
+        line.set_visible(true);
     }
 
     /// What it is changed with.

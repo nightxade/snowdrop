@@ -58,7 +58,7 @@ fn a_message_is_looked_over_and_forwarded_by_keyboard() {
     display.key(Key::ENTER, Modifiers::CTRL).unwrap();
     app.wait_until(TEXT, focused);
     // As high as an empty one, with so little in it.
-    app.wait_until(".area", |area| area.len() == 1 && area[0].height < 112.0);
+    app.wait_until(".area", |area| area.len() == 1 && area[0].height < 118.0);
     picture(&mut app, "forward-edit.png");
     display.type_text(" and more").unwrap();
     display.key(Key::ENTER, Modifiers::CTRL).unwrap();

@@ -17,6 +17,7 @@ use snowdrop_core::signal_cli::{Installed, Probed, Source};
 use snowdrop_core::stores::settings::DaemonMode;
 use snowdrop_core::testing::{FakeBackend, FakeSignalCli, FakeStorage, TestRuntime, message};
 use snowdrop_domain::ConversationId;
+use snowdrop_domain::conversation::ConnectionStatus;
 use snowdrop_view::settings::connection::{ConnectionEdits, Mood, Sync, Test};
 use snowdrop_view::sign_out::{Flow, leave_demo, restart, sign_out};
 
@@ -80,7 +81,7 @@ fn it_tells_what_runs_and_what_would() {
     w.edits.open();
     w.time.settle();
     let now = w.edits.now();
-    assert_eq!(now.running, ("", "Connected"));
+    assert_eq!(now.running, ("", ConnectionStatus::Online, "Connected"));
     assert_eq!(now.desktop, None);
     assert!(!now.is_changed);
     w.edits.choose("signal-cli");
