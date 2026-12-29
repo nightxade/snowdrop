@@ -79,8 +79,8 @@ These are in both. Changing one is a decision of its own.
 - Letters are drawn without hinting, unless the desktop has font settings of its own: GTK cuts the tops off small
   hinted ones.
 - Sent pictures are kept as small JPEG copies, or PNG where they are see-through, not WebP.
-- With no tray running, closing the window ends the program. The TypeScript only asks whether the library for an icon is
-  installed, and hides a window that no icon can bring back.
+- With no tray running, closing the window ends the program. On X11 that is so for trays of the older kind, too, which
+  this app doesn't know; the TypeScript assumes that one may be there, and hides the window.
 - Notifications: the TypeScript on Linux asks for no permission, and clicking a notification does nothing. So here, too.
 - Esc that stops a recording always takes the keyboard to it. On the web that is so only from the recorder.
 - A voice note that was just recorded is kept if the message it answers is gone; on the web it is lost. The waveform of
@@ -88,10 +88,7 @@ These are in both. Changing one is a decision of its own.
 - Forwarding: a failed copy left in a chat is replaced by the next try, also after a try that stopped early.
 - Narrow windows: the panels over the chat slide in, but close at once; a profile stays a card instead of a sheet from
   below.
-- Vim mode: an empty line at the end of what `V` selected is deleted, changed or replaced with the rest; on the web it
-  is left out.
-- Keyword Alerts: the word is underlined with a line, not dots, which Pango does not have; and in every message that has
-  it, not only in one with a name above it.
+- Keyword Alerts: the word is underlined with a line, not dots, which Pango does not have.
 - A slash command that sends text keeps the mentions in it also where a name has characters that Markdown uses.
 - Vim mode: in Normal mode a key never reaches an input method, so it can't begin a word there by itself; only what it
   puts together from dead keys begins Insert mode.

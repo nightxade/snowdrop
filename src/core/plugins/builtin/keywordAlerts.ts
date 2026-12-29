@@ -69,6 +69,8 @@ export interface KeywordAlertsUi {
    * Receives the matcher so the component stays in sync with the settings.
    */
   highlight?: (matcher: (message: Message) => string | null) => ComponentLike<MessageSlotProps>;
+  /** Builds what marks the keyword in the text of a matching message; it is in every message's row. */
+  underline?: (matcher: (message: Message) => string | null) => ComponentLike<MessageSlotProps>;
   /** CSS injected while highlighting is on (e.g. tinting the matching row). */
   highlightCss?: string;
 }
@@ -140,6 +142,7 @@ export function createKeywordAlertsPlugin(ui: KeywordAlertsUi = {}) {
         undo = [];
         if (!on) return;
         if (ui.highlight) undo.push(ctx.messages.addDecoration('keyword', ui.highlight(matcher)));
+        if (ui.underline) undo.push(ctx.messages.addAccessory('underline', ui.underline(matcher)));
         if (ui.highlightCss) undo.push(ctx.styles.inject(ui.highlightCss, 'highlight'));
       };
       sync(ctx.settings.get('highlight'));

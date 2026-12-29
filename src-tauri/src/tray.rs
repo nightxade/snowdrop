@@ -298,6 +298,52 @@ fn appindicator_available() -> bool {
     true
 }
 
+// ─── Whether a tray is showing the icon ────────────────────────────────────
+
+/// How long the desktop may take to answer; one that works answers at once.
+#[cfg(target_os = "linux")]
+const TRAY_ANSWER_LIMIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Whether something shows the icon right now, asked each time the window is closed: on Linux the
+/// icon can be built with no tray running (a bar that crashed, a desktop that has none), and the
+/// window would then hide behind an icon nobody sees.
+#[cfg(target_os = "linux")]
+pub async fn is_shown() -> bool {
+    let answer = tokio::time::timeout(TRAY_ANSWER_LIMIT, has_host(None)).await;
+    let on_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty());
+    shown(answer.ok().and_then(Result::ok), on_wayland)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn is_shown() -> bool {
+    true
+}
+
+/// `host` is what the desktop answered, if it did. X11 also has trays of an older kind, which the
+/// AppIndicator library falls back to and which can't be asked: there, no answer counts as a tray.
+#[cfg(target_os = "linux")]
+fn shown(host: Option<bool>, on_wayland: bool) -> bool {
+    host.unwrap_or(!on_wayland)
+}
+
+/// Whether a tray is registered on the session bus, or on the one at `bus`. An error where the
+/// desktop knows no trays at all.
+#[cfg(target_os = "linux")]
+async fn has_host(bus: Option<&str>) -> zbus::Result<bool> {
+    let connection = match bus {
+        None => zbus::Connection::session().await?,
+        Some(address) => zbus::connection::Builder::address(address)?.build().await?,
+    };
+    let watcher = zbus::Proxy::new(
+        &connection,
+        "org.kde.StatusNotifierWatcher",
+        "/StatusNotifierWatcher",
+        "org.kde.StatusNotifierWatcher",
+    )
+    .await?;
+    watcher.get_property("IsStatusNotifierHostRegistered").await
+}
+
 // ─── Tauri glue ─────────────────────────────────────────────────────────────
 
 /// The bundle's own icon, supersampled relative to the ~22–32px most tray
@@ -597,6 +643,53 @@ mod tests {
         assert_eq!(close_decision(true, false), CloseAction::Quit);
         assert_eq!(close_decision(false, true), CloseAction::Quit);
         assert_eq!(close_decision(false, false), CloseAction::Quit);
+    }
+
+    #[cfg(target_os = "linux")]
+    struct Watcher(bool);
+
+    #[cfg(target_os = "linux")]
+    #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
+    impl Watcher {
+        #[zbus(property)]
+        fn is_status_notifier_host_registered(&self) -> bool {
+            self.0
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_tray_counts_only_while_one_is_running() {
+        let Some(bus) = crate::test_bus::Bus::start() else {
+            eprintln!("skipped: no dbus-daemon to start a private bus with");
+            return;
+        };
+        let address = bus.address.as_str();
+        assert!(has_host(Some(address)).await.is_err(), "nothing there");
+        for is_running in [false, true] {
+            let desktop = zbus::connection::Builder::address(address)
+                .unwrap()
+                .name("org.kde.StatusNotifierWatcher")
+                .unwrap()
+                .serve_at("/StatusNotifierWatcher", Watcher(is_running))
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            assert_eq!(has_host(Some(address)).await.unwrap(), is_running);
+            desktop.close().await.unwrap();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn without_an_answer_only_x11_may_have_a_tray() {
+        assert!(!shown(None, true));
+        assert!(shown(None, false));
+        for on_wayland in [true, false] {
+            assert!(shown(Some(true), on_wayland));
+            assert!(!shown(Some(false), on_wayland));
+        }
     }
 
     #[test]

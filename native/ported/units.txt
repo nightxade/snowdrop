@@ -273,6 +273,7 @@ src/ui/features/chat/list/useFollowOwnSend.test.tsx = ui/sending
 src/ui/features/chat/list/useReadTracking.test.tsx = view/reading ui/arriving
 
 src/ui/features/chat/message/actions.test.tsx = view/message view/menus
+src/ui/features/chat/message/keywordUnderline.test.tsx = view/plugins
 src/ui/features/chat/message/Attachments.test.tsx = ui/files view/files
 src/ui/features/chat/message/backfillGate.test.ts = view/files ui/files
 src/ui/features/chat/message/backfillTiming.test.ts = view/files ui/files

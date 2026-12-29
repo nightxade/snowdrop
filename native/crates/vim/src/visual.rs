@@ -11,8 +11,9 @@ use crate::operators::in_case;
 impl Edit<'_> {
     pub fn stretch(&mut self, motion: &Motion, count: Count) {
         if let Some(landing) = self.motion(motion, count, false) {
-            let last = self.vim.text.len().saturating_sub(1);
-            self.vim.cursor = self.vim.text.offset(landing.to.min(last));
+            let text = &self.vim.text;
+            let last = text.line_last(text.line_of(text.len()));
+            self.vim.cursor = text.offset(landing.to.min(last));
             self.vim.goal = landing.goal;
         }
     }

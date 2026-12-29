@@ -2,14 +2,14 @@
 import type { Exec } from './exec';
 import type { MotionSpec } from './parse';
 import { applyOperator, indent, join, toggleCase } from './operators';
-import { clampNormal, lineRange, toNormal, visualRange } from './positions';
+import { clampNormal, toNormal, visualLines, visualRange } from './positions';
 import { textObject } from './motions';
 
 export function moveVisual(x: Exec, spec: MotionSpec, count: number, countGiven: boolean): void {
   const r = x.motion(spec, count, countGiven, false);
   if (!r) return;
   x.set({
-    cursor: x.m.offset(Math.min(r.to, Math.max(0, x.m.n - 1))),
+    cursor: x.m.offset(Math.min(r.to, x.m.lineLast(x.m.lineCount - 1))),
     goal: r.goal === undefined ? x.s.goal : r.goal,
   });
 }
@@ -30,6 +30,8 @@ export function visualCommand(
   const { m } = x;
   const lineMode = x.s.mode === 'visual-line';
   const range = visualRange(m, x.s);
+  const [l1, l2] = visualLines(m, x.s);
+  const lines = { from: m.lineStart(l1), to: m.lineEnd(l2) };
   const exitTo = (i: number) => {
     x.s = toNormal(x.s, x.m, i);
   };
@@ -56,10 +58,10 @@ export function visualCommand(
     case 'y':
     case 'Y': {
       const linewise = lineMode || key === 'Y';
-      const r = key === 'Y' ? lineRange(m, range) : range;
+      const r = linewise ? lines : range;
       x.s = { ...x.s, mode: 'normal' };
       applyOperator(x, 'y', r, linewise, register);
-      x.setCursor(clampNormal(x.m, linewise ? x.m.lineStart(m.lineOf(range.from)) : range.from));
+      x.setCursor(clampNormal(x.m, r.from));
       return;
     }
     case 'd':
@@ -75,13 +77,11 @@ export function visualCommand(
       const linewise = lineMode || ['X', 'D', 'C', 'S', 'R'].includes(key);
       const op = ['c', 's', 'C', 'S', 'R'].includes(key) ? 'c' : 'd';
       x.s = { ...x.s, mode: 'normal', cursor: m.offset(range.from) };
-      applyOperator(x, op, linewise ? lineRange(m, range) : range, linewise, register);
+      applyOperator(x, op, linewise ? lines : range, linewise, register);
       return;
     }
     case '>':
     case '<': {
-      const l1 = m.lineOf(range.from);
-      const l2 = m.lineOf(Math.max(range.from, range.to - 1));
       x.s = { ...x.s, mode: 'normal' };
       x.change(() => {
         for (let k = 0; k < count; k++) indent(x, l1, l2, key === '>');
@@ -119,8 +119,6 @@ export function visualCommand(
       return;
     }
     case 'J': {
-      const l1 = m.lineOf(range.from);
-      const l2 = m.lineOf(Math.max(range.from, range.to - 1));
       x.s = { ...x.s, mode: 'normal' };
       x.change(() => {
         join(x, l1, Math.max(2, l2 - l1 + 1));
@@ -130,7 +128,7 @@ export function visualCommand(
     case 'p':
     case 'P': {
       const reg = x.s.register;
-      const r = lineMode ? lineRange(m, range) : range;
+      const r = lineMode ? lines : range;
       const removed = m.slice(r.from, r.to);
       x.s = { ...x.s, mode: 'normal' };
       x.change(() => {

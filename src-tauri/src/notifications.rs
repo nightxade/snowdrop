@@ -243,6 +243,7 @@ impl Notifications {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use crate::test_bus::Bus;
     use std::time::{Duration, Instant};
 
     struct Received {
@@ -349,44 +350,6 @@ mod tests {
         while !done() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    /// A private session bus for one test: its own `dbus-daemon`, so nothing
-    /// here can reach (or be reached from) the user's desktop.
-    struct Bus {
-        child: std::process::Child,
-        address: String,
-    }
-
-    impl Bus {
-        /// None where there is no `dbus-daemon` to start.
-        fn start() -> Option<Bus> {
-            use std::io::{BufRead, BufReader};
-            let mut child = std::process::Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address=1"])
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .ok()?;
-            let mut address = String::new();
-            let read = child
-                .stdout
-                .take()
-                .map(|out| BufReader::new(out).read_line(&mut address));
-            if !matches!(read, Some(Ok(n)) if n > 0) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-            Some(Bus { child, address: address.trim().to_owned() })
-        }
-    }
-
-    impl Drop for Bus {
-        fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
         }
     }
 

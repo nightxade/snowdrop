@@ -21,7 +21,8 @@ here as there. The TypeScript stays on this branch until the native app passes e
 | 11  | **Tests press real keys on a private Broadway display**                                                                                       | As the journeys do now, and nobody sees a window                                                                                                                                                                    | Calling widget methods                                                                                                                             |
 | 12  | **Our own chat list** (`crates/list`), placed by the row being read instead of a scroll offset                                                | Tried `GtkListView`: it makes 205 rows to show 7 (first frame 0.32 s), and slides 18 px when a message arrives at the end. Ours makes only the rows near the view, and C1, C5, C14 and C25 follow from how it works | `GtkListView`                                                                                                                                      |
 
-Smaller ones made on the way are in [CHOICES.md](CHOICES.md). Linux is what is built and tested; no choice may shut out
+Smaller ones made on the way are in [CHOICES.md](CHOICES.md), with the reasons in
+[CHOICES-FULL.md](CHOICES-FULL.md). Linux is what is built and tested; no choice may shut out
 Windows or macOS.
 
 ## Will not be identical

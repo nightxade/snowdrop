@@ -401,13 +401,19 @@ fn a_selection_grows_with_motions_and_objects() {
     assert_eq!(Mode::VisualLine.label(), "V-LINE");
 }
 
-/// The TypeScript leaves the last line out if it is empty.
 #[test]
 fn an_empty_line_at_the_end_of_a_selection_is_part_of_it() {
     all(&[
         ("|a\nb\n\nc", "VjjdP", "|a\nb\n\nc"),
         ("|a\n\nb", "Vjd", "|b"),
         ("|a\n\nb\nc", "VjJ", "|a\nb\nc"),
+        ("a\n|b\n", "Vjd", "|a"),
+        ("a\n|b\n", "VGd", "|a"),
+        ("a\nb\n|", "Vkd", "|a"),
+        ("a\n|b\n", "vjD", "|a"),
+        ("a\n|b\n", "Vjcx", "a\nx|"),
+        ("|x\nb\n", "yyjVjp", "x\n|x"),
+        ("|a\nb\nc\n", "VGJ", "a b |c"),
     ]);
 }
 

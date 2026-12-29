@@ -20,18 +20,20 @@ export function visualRange(m: TextModel, s: VimState): Range {
   const a = m.indexAt(s.anchor);
   const c = m.indexAt(s.cursor);
   if (s.mode === 'visual-line') {
-    const l1 = m.lineOf(Math.min(a, c));
-    const l2 = m.lineOf(Math.max(a, c));
+    const [l1, l2] = visualLines(m, s);
     return { from: m.lineStart(l1), to: m.lineEnd(l2) };
   }
   return { from: Math.min(a, c), to: Math.min(m.n, Math.max(a, c) + 1) };
 }
 
-/** Widens a range to the whole lines it touches. */
-export function lineRange(m: TextModel, r: Range): Range {
-  const l1 = m.lineOf(r.from);
-  const l2 = m.lineOf(Math.max(r.from, r.to - 1));
-  return { from: m.lineStart(l1), to: m.lineEnd(l2) };
+/**
+ * The first and last line of the Visual selection. Told by its two ends and not by the range they
+ * cover: on an empty last line there is no character to cover.
+ */
+export function visualLines(m: TextModel, s: VimState): [number, number] {
+  const a = m.lineOf(m.indexAt(s.anchor));
+  const c = m.lineOf(m.indexAt(s.cursor));
+  return [Math.min(a, c), Math.max(a, c)];
 }
 
 export function toNormal(s: VimState, m: TextModel, at: number): VimState {

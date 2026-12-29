@@ -115,7 +115,7 @@ static PAGES: [PageInfo; Page::ALL.len()] = [
         id: Page::Profile,
         group: You,
         title: "My profile",
-        description: "How you appear to others. Your profile is managed in the Signal app on your phone.",
+        description: "How you appear to others on Signal.",
         keywords: &["account", "name", "avatar", "number"],
         entries: &[
             Entry {
