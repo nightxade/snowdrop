@@ -156,6 +156,12 @@ fn safe_mode_url(mut url: url::Url) -> url::Url {
     url
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+    }
+}
+
 /// Loads the main window's page again in safe mode (unsaved state is
 /// flushed on `pagehide`, as on any reload).
 fn open_in_safe_mode(app: &AppHandle) {
@@ -407,13 +413,19 @@ pub fn run() {
                 open_in_safe_mode(app.handle());
             }
             let start_in_tray = tray::wants_start_in_tray(&args);
-            if tray::show_at_launch(start_in_tray, tray::available(app.handle())) {
+            if start_in_tray && tray::available(app.handle()) {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if !tray::appears(tray::is_shown).await {
+                        log::warn!("snowdrop: --start-in-tray ignored: there is no system tray to start in.");
+                        show_main_window(&handle);
+                    }
+                });
+            } else {
                 if start_in_tray {
                     log::warn!("snowdrop: --start-in-tray ignored: there is no system tray to start in.");
                 }
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                }
+                show_main_window(app.handle());
             }
             // Everything the vault bridge reaches through `AppHandle` is
             // managed now. Try the same silent keyring unlock the webview's

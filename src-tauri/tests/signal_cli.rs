@@ -1684,3 +1684,43 @@ async fn a_mutating_request_aborted_after_it_was_written_marks_the_vault_dirty()
     assert!(dirty.try_recv().is_ok(), "the send may have been carried out, so the vault has to be synced");
     svc.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_signal_cli_said_last_is_waited_for_and_outlives_a_restart() {
+    let dir = temp_dir("last-words");
+    // The first one is gone at once, while its reason is still on its way.
+    let program = bash_signal_cli(
+        &dir,
+        &format!(
+            r#"if [ "$(wc -l < "{}/spawns")" = 1 ]; then
+  (sleep 0.3; echo "ERROR the reason" >&2) &
+  exit 1
+fi"#,
+            dir.display()
+        ),
+    );
+    let process = RpcProcess::start(
+        ProcessOptions {
+            program,
+            fallback: None,
+            args: Vec::new(),
+            envs: Vec::new(),
+            current_dir: None,
+            backoff: fast_backoff(),
+            grace: Duration::from_secs(5),
+        },
+        Arc::new(|_, _| {}),
+        Arc::new(|_| {}),
+    );
+    process.wait_running(Duration::from_secs(60)).await.unwrap();
+    assert_eq!(
+        process.last_words().await.as_deref(),
+        Some("ERROR the reason")
+    );
+    eventually("another one", || spawn_count(&dir) > 1).await;
+    assert_eq!(
+        process.last_words().await.as_deref(),
+        Some("ERROR the reason")
+    );
+    process.shutdown().await;
+}

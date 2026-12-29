@@ -391,9 +391,9 @@ Linux, `Shell_NotifyIcon` on Windows, `NSStatusItem` on macOS.
   `src/app/createSnowdrop.ts` for the matching unread-count path.
 - **Start in the tray** (`--start-in-tray`, Signal Desktop's flag name): the
   main window is created hidden (`"visible": false` in `tauri.conf.json`)
-  and `setup()` shows it unless the flag is present _and_ a tray exists
-  (`tray::show_at_launch`); with no tray the flag is ignored, with a warning
-  in the log. The app connects and keeps the badge and notifications going
+  and `setup()` shows it unless the flag is present. With the flag it waits up
+  to 5 s for a tray (`tray::appears`: at login the bar can start after us); if
+  none comes the window is shown, with a warning in the log. The app connects and keeps the badge and notifications going
   while hidden. A relaunch without the flag shows the window
   (single-instance → `focus_main`); a relaunch _with_ it does nothing, so an
   autostart entry firing while Snowdrop already runs doesn't pop it up.

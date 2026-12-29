@@ -226,11 +226,19 @@ pub fn wants_start_in_tray<S: AsRef<str>>(args: &[S]) -> bool {
     args.iter().any(|a| a.as_ref() == START_IN_TRAY_FLAG)
 }
 
-/// Whether the main window is shown at launch: always, unless started with
-/// [`START_IN_TRAY_FLAG`] *and* a tray exists to bring it back from — with no
-/// tray the flag is ignored, so Snowdrop never runs with no way to reach it.
-pub fn show_at_launch(start_in_tray: bool, tray_available: bool) -> bool {
-    !(start_in_tray && tray_available)
+/// How long a start with [`START_IN_TRAY_FLAG`] waits for a tray: at login the bar can start after us.
+const TRAY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const TRAY_ASKED_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Whether a tray shows up within [`TRAY_WAIT`]. Without one the window has to be shown, or
+/// Snowdrop would run with no way to reach it.
+pub async fn appears<Answer: std::future::Future<Output = bool>>(is_shown: impl Fn() -> Answer) -> bool {
+    let shown = async {
+        while !is_shown().await {
+            tokio::time::sleep(TRAY_ASKED_EVERY).await;
+        }
+    };
+    tokio::time::timeout(TRAY_WAIT, shown).await.is_ok()
 }
 
 /// Settings → Behaviour's "Keep running in the tray" (`behaviour.closeToTray`
@@ -693,14 +701,22 @@ mod tests {
     }
 
     #[test]
-    fn starts_hidden_only_with_the_flag_and_a_tray() {
+    fn only_the_flag_asks_to_start_in_the_tray() {
         assert!(wants_start_in_tray(&["snowdrop", "--start-in-tray"]));
         assert!(!wants_start_in_tray(&["snowdrop"]));
         assert!(!wants_start_in_tray(&["snowdrop", "--start-in-tray=1", "start-in-tray"]));
-        assert!(!show_at_launch(true, true));
-        assert!(show_at_launch(true, false), "no tray: the flag is ignored");
-        assert!(show_at_launch(false, true));
-        assert!(show_at_launch(false, false));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tray_that_comes_a_little_later_is_waited_for() {
+        let asked = std::cell::Cell::new(0);
+        let late = || {
+            asked.set(asked.get() + 1);
+            std::future::ready(asked.get() > 8)
+        };
+        assert!(appears(late).await);
+        assert_eq!(asked.get(), 9);
+        assert!(!appears(|| std::future::ready(false)).await, "none comes");
     }
 
     #[test]
