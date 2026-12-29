@@ -52,3 +52,15 @@ it('resetting one shortcut stays a single click (it is one local change)', async
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(Object.keys(overrides())).toEqual([CoreCommand.NewMessage]);
 });
+
+it.each([
+  ['a browser', null, true],
+  ['the desktop app', {} as NonNullable<Snowdrop['desktop']>, false],
+])('in %s, a shortcut browsers keep: warned about?', async (_where, desktop, warned) => {
+  app = await bootSnowdrop();
+  act(() => {
+    app.stores.settings.getState().setKeybind(CoreCommand.NewMessage, 'Mod+T');
+  });
+  renderWithSnowdrop({ ...app, desktop }, <KeybindsPage />);
+  expect(screen.queryByText(/Your browser probably keeps this shortcut/u) !== null).toBe(warned);
+});

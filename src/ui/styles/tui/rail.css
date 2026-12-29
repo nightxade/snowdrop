@@ -18,7 +18,9 @@
 :root[data-shell='tui'] [data-snowdrop='rail'] button[data-roving-item] {
   display: flex;
   align-items: center;
-  width: 100%;
+  /* What the mention badge leaves: the name is cut before the badge is. */
+  flex: 1;
+  min-width: 0;
   min-height: var(--snowdrop-tui-row);
   height: auto;
   padding: 0 var(--snowdrop-tui-pad-x);
@@ -82,6 +84,6 @@
 
 :root[data-shell='tui'] [data-snowdrop='rail'] [data-variant='mention'] {
   position: static;
-  margin-left: auto;
+  margin: 0 var(--snowdrop-tui-pad-x) 0 0;
   box-shadow: none;
 }

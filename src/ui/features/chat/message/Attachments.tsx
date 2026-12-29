@@ -25,7 +25,7 @@ import {
 } from '../lib/attachments';
 import { VoiceNoteCard } from '../voice/VoiceNoteCard';
 import { useAttachmentUrl } from './useAttachmentUrl';
-import { useViewerAttachment } from './useViewerAttachment';
+import { useViewerAttachment, viewerStatus } from './useViewerAttachment';
 import styles from './Attachments.module.css';
 
 export interface AttachmentsProps {
@@ -163,7 +163,6 @@ function AttachmentViewer({
   const selected = media[index];
   if (!selected) throw new Error('Attachment viewer index is out of range');
   const state = useViewerAttachment(conversationId, message, selected, attachmentIds, props.open);
-  const failure = state.status === 'error' ? attachmentFailureCopy(state.kind) : undefined;
   const items: LightboxItem[] = media.map((a, i) => {
     const src = i === index && state.status === 'ready' ? state.url : '';
     return {
@@ -176,18 +175,7 @@ function AttachmentViewer({
       height: a.height,
     };
   });
-  return (
-    <Lightbox
-      {...props}
-      items={items}
-      index={index}
-      mediaStatus={state.status === 'held' ? 'loading' : state.status}
-      errorLabel={state.fromPhone ? FROM_PHONE_STATUS : failure?.label}
-      onMediaError={state.onMediaError}
-      onRetry={state.fromPhone ?? (failure?.retryable ? state.retry : undefined)}
-      retryLabel={state.fromPhone ? FROM_PHONE_ACTION : undefined}
-    />
-  );
+  return <Lightbox {...props} items={items} index={index} {...viewerStatus(state)} />;
 }
 
 function singleStyle(a: Attachment): CSSProperties {

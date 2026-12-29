@@ -158,10 +158,6 @@
   margin-top: calc(-1 * var(--snowdrop-space-2));
 }
 
-.dangerAction {
-  color: var(--snowdrop-danger);
-}
-
 .pluginLabel {
   flex-basis: 100%;
   color: var(--snowdrop-text-faint);

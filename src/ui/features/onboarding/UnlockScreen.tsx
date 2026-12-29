@@ -1,11 +1,11 @@
 import { LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import type { StorageAdmin, StorageStatus, StorageUnlockMethod } from '@/core/backend';
-import { friendlyErrorMessage } from '@/ui/lib/connectionErrors';
+import { describeFailure } from '@/ui/lib/connectionErrors';
 import { Button, Checkbox, Modal, Segmented, TextInput } from '@/ui/primitives';
 import { OnboardingShell } from './OnboardingShell';
 import setupStyles from './Setup.module.css';
-import { errorKind, tryAgainLabel, unlockReasonCopy } from './storageCopy';
+import { tryAgainLabel, unlockReasonCopy } from './storageCopy';
 import styles from './Storage.module.css';
 
 export interface UnlockScreenProps {
@@ -58,7 +58,7 @@ export function UnlockScreen({ status, admin, onStatusChange }: UnlockScreenProp
     try {
       onStatusChange(await admin.status());
     } catch (e) {
-      setError(friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)));
+      setError(describeFailure(e));
     } finally {
       setChecking(false);
     }
@@ -71,7 +71,7 @@ export function UnlockScreen({ status, admin, onStatusChange }: UnlockScreenProp
       onStatusChange(await admin.unlock(method, secret, remember));
       setSecret('');
     } catch (e) {
-      setError(friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -251,7 +251,7 @@ function StartFreshDialog({
       // EncryptionSection's DangerZone erase flow.
       await admin.restart();
     } catch (e) {
-      setError(friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)));
+      setError(describeFailure(e));
       setBusy(false);
     }
   };

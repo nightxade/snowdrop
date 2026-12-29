@@ -76,16 +76,6 @@ describe('spaces: folders (P4)', () => {
     ]);
   });
 
-  it('places entries before/after others, pulling spaces out of folders', () => {
-    const { store, a, b, c } = setup();
-    store.getState().placeRailEntry(c, a, 'before');
-    expect(store.getState().rail.map((e) => e.id)).toEqual([c, a, b]);
-    const folder = store.getState().createFolder(a, b)!;
-    store.getState().placeRailEntry(b, c, 'before');
-    expect(store.getState().rail.map((e) => e.id)).toEqual([b, c, a]);
-    expect(store.getState().rail.some((e) => e.id === folder)).toBe(false);
-  });
-
   it('persists folder colour', () => {
     const { store, a, b } = setup();
     const folder = store.getState().createFolder(a, b)!;

@@ -1,12 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeatureStore } from '@/core/backend/features';
-import { type ConversationId } from '@/core/domain';
+import { directConversationId, type ConversationId } from '@/core/domain';
 import { makeMessage } from '@/core/domain/testing';
 import { createStores, localSelectors } from '@/core/stores';
+import { releaseMedia, resetReleasedMedia } from '../message/useMediaHold';
 import type { TrackDeps } from './voiceTrack';
 import { voiceTrackOf } from './voiceTrack';
 
-const cid = 'conv' as ConversationId;
+beforeEach(resetReleasedMedia);
+
+const cid = directConversationId('ana');
 const voice = (id: string) => ({
   id,
   contentType: 'audio/mpeg',
@@ -59,6 +62,41 @@ describe('voiceTrackOf', () => {
     const mine = setup('ana');
     voiceTrackOf(mine.deps, cid, mine.a.id, 'ana', 1, voice('va')).onStart?.();
     expect(localSelectors.voiceNotePlayed(key)(mine.stores.local.getState())).toBe(false);
+  });
+
+  describe('from someone who was not let in yet', () => {
+    function request() {
+      const all = setup();
+      const { stores } = all;
+      stores.session.getState().setSelf({ id: 'me', name: 'Me', color: '#000', isSelf: true });
+      stores.contacts.getState().upsert({ id: 'ana', name: 'Ana', color: '#111' });
+      stores.conversations.getState().upsert({
+        id: cid,
+        kind: 'direct',
+        title: 'Ana',
+        memberIds: ['me', 'ana'],
+        adminIds: [],
+        expireTimerSec: 0,
+        lastActivityAt: 1,
+      });
+      const { a, deps } = all;
+      return { ...all, track: voiceTrackOf(deps, cid, a.id, a.authorId, a.sentAt, voice('va')) };
+    }
+
+    it('does not go on to a note that was not asked for', async () => {
+      const { track } = request();
+      expect(await track.next?.()).toBeUndefined();
+    });
+
+    it('goes on to one that was downloaded, and to any once the chat is accepted', async () => {
+      const { stores, track } = request();
+      releaseMedia(cid, 'vb');
+      expect((await track.next?.())?.key).toContain('vb');
+      resetReleasedMedia();
+      expect(await track.next?.()).toBeUndefined();
+      stores.local.getState().markAccepted(cid, 1);
+      expect((await track.next?.())?.key).toContain('vb');
+    });
   });
 
   it('looks in storage when the playing message has left the window (scrolled far away)', async () => {

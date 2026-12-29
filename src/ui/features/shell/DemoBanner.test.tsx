@@ -6,26 +6,29 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnowdropContextProvider, type AppServices } from '@/ui/hooks';
+import { AppError } from '@/core/lib';
 import { DemoBanner } from './DemoBanner';
 
 afterEach(cleanup);
 
 function fakeApp(
   kind: 'mock' | 'signal-cli',
-  options: { update?: ReturnType<typeof vi.fn>; reload?: ReturnType<typeof vi.fn> } = {},
+  options: Partial<Record<'update' | 'reload' | 'pushToast', ReturnType<typeof vi.fn>>> = {},
 ): AppServices {
   const update = options.update ?? vi.fn();
   const reload = options.reload ?? vi.fn(() => Promise.resolve());
+  const ui = { setSigningOut: vi.fn(), pushToast: options.pushToast ?? vi.fn() };
   return {
     backend: { kind },
     stores: {
       settings: { getState: () => ({ update, connection: { backend: 'mock', account: null } }) },
-      ui: { getState: () => ({ setSigningOut: vi.fn() }) },
+      ui: { getState: () => ui },
     },
     admin: {
       reload,
       persist: vi.fn(() => Promise.resolve()),
       clearAccountData: vi.fn(() => Promise.resolve()),
+      resumePersistence: vi.fn(),
     },
   } as unknown as AppServices;
 }
@@ -81,5 +84,26 @@ describe('DemoBanner', () => {
     expect(update).toHaveBeenCalledWith('connection', { backend: null });
     expect(order).toEqual(['update', 'reload']);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says so when leaving fails', async () => {
+    const pushToast = vi.fn();
+    const app = fakeApp('mock', {
+      reload: vi.fn(() => Promise.reject(new AppError('io', 'The disk is full.'))),
+      pushToast,
+    });
+    render(
+      <SnowdropContextProvider value={app}>
+        <DemoBanner />
+      </SnowdropContextProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use your Signal account' }));
+    await waitFor(() => {
+      expect(pushToast).toHaveBeenCalledWith({
+        message: 'Couldn’t leave the demo: The disk is full.',
+        kind: 'error',
+        source: 'core',
+      });
+    });
   });
 });

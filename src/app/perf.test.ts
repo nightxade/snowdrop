@@ -4,6 +4,7 @@
  * we choose to advance between manually-driven beats (250 ms = on time).
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import type { ConversationId } from '@/core/domain';
 import { createStores, type Stores } from '@/core/stores';
 import { installStallDetector } from './perf';
 
@@ -54,7 +55,20 @@ describe('installStallDetector', () => {
     expect(warnSpy).toHaveBeenCalledTimes(1);
     const [line] = warnSpy.mock.calls[0] as [string];
     expect(line).toContain('UI stalled 650 ms');
-    expect(line).toContain('route=space:home');
+    expect(line).toContain('route=home');
+    stop();
+  });
+
+  it('says that a chat was open, never which one', () => {
+    const chat = 'dm:5550100-secret' as ConversationId;
+    stores.ui.getState().selectConversation(chat, 'space-7');
+    const stop = installStallDetector(stores);
+    tick(250);
+    tick(900);
+    const line = (warnSpy.mock.calls[0] ?? []).join(' ');
+    expect(line).toContain('route=space/chat');
+    expect(line).not.toContain('5550100');
+    expect(line).not.toContain('space-7');
     stop();
   });
 

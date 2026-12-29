@@ -142,11 +142,11 @@ describe('searchConversations', () => {
 
 describe('switcher model', () => {
   it('parses prefixes', () => {
-    expect(parseQuery('>set')).toEqual({ scope: 'commands', text: 'set' });
-    expect(parseQuery('  @ ana')).toEqual({ scope: 'direct', text: 'ana' });
-    expect(parseQuery('#climb')).toEqual({ scope: 'groups', text: 'climb' });
-    expect(parseQuery('*crux')).toEqual({ scope: 'spaces', text: 'crux' });
-    expect(parseQuery('plain')).toEqual({ scope: 'all', text: 'plain' });
+    expect(parseQuery('>set')).toEqual({ scope: 'commands', text: 'set', typed: 'set' });
+    expect(parseQuery('  @ ana')).toEqual({ scope: 'direct', text: 'ana', typed: ' ana' });
+    expect(parseQuery('#climb')).toEqual({ scope: 'groups', text: 'climb', typed: 'climb' });
+    expect(parseQuery('*crux')).toEqual({ scope: 'spaces', text: 'crux', typed: 'crux' });
+    expect(parseQuery('plain')).toEqual({ scope: 'all', text: 'plain', typed: 'plain' });
   });
 
   it('ranks word-start matches first', () => {

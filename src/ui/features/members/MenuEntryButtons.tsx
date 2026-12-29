@@ -78,7 +78,7 @@ export function MenuEntryButtons({
             size="sm"
             icon={entry.icon}
             disabled={entry.disabled ?? false}
-            className={entry.danger ? styles.dangerAction : undefined}
+            danger={entry.danger ?? false}
             onClick={entry.onSelect}
           >
             {entry.label}

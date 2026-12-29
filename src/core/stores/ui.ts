@@ -36,13 +36,6 @@ export interface EditingTarget {
   session?: number;
 }
 
-/** Where the list was scrolled, so switching back restores the position. */
-export interface ScrollAnchor {
-  messageId: MessageId;
-  offset: number;
-  atBottom: boolean;
-}
-
 export type ToastKind = 'info' | 'success' | 'error';
 
 export interface Toast {
@@ -87,7 +80,6 @@ export interface UiState {
    * reopens it with the text (keyed by chat and message; only until the app closes).
    */
   parkedDrafts: Record<string, EditingTarget>;
-  scrollAnchors: Record<ConversationId, ScrollAnchor>;
   windowFocused: boolean;
   /**
    * How many full-screen overlays that hide the chat are open (the photo viewer, Settings): the chat
@@ -156,13 +148,14 @@ export interface UiState {
    * just closed. No-op when nothing is being edited.
    */
   closeEditingKeepingDraft(): void;
+  /** Drops the text kept for `edit`, unless the message was edited again since. */
+  forgetParkedEdit(edit: EditingTarget): void;
   /** Updates the open editor's text (no-op when nothing is being edited). */
   setEditDraft(draft: string): void;
   /** Replaces the open editor's picked mentions (no-op when nothing is being edited). */
   setEditMentions(mentions: readonly { id: string; label: string }[]): void;
   /** Records that the open editor's preview card for `url` was removed (no-op when not editing). */
   dismissEditPreview(url: string): void;
-  setScrollAnchor(conversationId: ConversationId, anchor: ScrollAnchor | null): void;
   setWindowFocused(focused: boolean): void;
   /** A full-screen overlay opened over the chat; call the returned function once when it closes. */
   coverChat(): () => void;
@@ -186,7 +179,6 @@ export const PER_CONVERSATION_STATE = [
   'replyTo',
   'replySource',
   'parkedEdits',
-  'scrollAnchors',
   'unreadMarkers',
   'scrolledUp',
 ] as const satisfies readonly (keyof UiState)[];
@@ -214,7 +206,6 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     editing: null,
     parkedEdits: {},
     parkedDrafts: {},
-    scrollAnchors: {},
     windowFocused: true,
     covers: 0,
     toasts: [],
@@ -365,6 +356,16 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
         };
       });
     },
+    forgetParkedEdit: (edit) => {
+      set((s) => {
+        const { [draftKey(edit)]: draft, ...parkedDrafts } = s.parkedDrafts;
+        const { [edit.conversationId]: open, ...parkedEdits } = s.parkedEdits;
+        return {
+          ...(draft?.session === edit.session ? { parkedDrafts } : {}),
+          ...(open?.session === edit.session ? { parkedEdits } : {}),
+        };
+      });
+    },
     setEditDraft: (draft) => {
       set((s) => (s.editing ? { editing: { ...s.editing, draft } } : s));
     },
@@ -373,12 +374,6 @@ export function createUiStore(newId: () => string = () => createNonce('toast')):
     },
     setEditMentions: (mentions) => {
       set((s) => (s.editing ? { editing: { ...s.editing, mentions } } : s));
-    },
-    setScrollAnchor: (conversationId, anchor) => {
-      set((s) => {
-        const { [conversationId]: _previous, ...rest } = s.scrollAnchors;
-        return { scrollAnchors: anchor === null ? rest : { ...rest, [conversationId]: anchor } };
-      });
     },
     setWindowFocused: (windowFocused) => {
       set({ windowFocused });
@@ -456,6 +451,10 @@ export const uiSelectors = {
     !chatCovered(s) &&
     (s.selectedConversationBySpace[s.selectedSpace] ?? null) === id &&
     s.scrolledUp[id] !== true,
+  /** Whether the text typed in an editor that closed is kept for when its message is edited again. */
+  isEditParked: (edit: EditingTarget) => (s: UiState) =>
+    s.parkedDrafts[draftKey(edit)]?.session === edit.session ||
+    s.parkedEdits[edit.conversationId]?.session === edit.session,
   selectedSpace: (s: UiState) => s.selectedSpace,
   selectedConversation: (s: UiState): ConversationId | null =>
     s.selectedConversationBySpace[s.selectedSpace] ?? null,

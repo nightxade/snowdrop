@@ -1442,14 +1442,15 @@ export class SyncService {
         this.parkReaction(id, e, live);
       return;
     }
-    if (
-      selfId === undefined ||
-      before.authorId !== selfId ||
-      before.conversationId !== e.conversationId ||
-      before.deleted ||
-      actorId === selfId
-    )
+    if (selfId === undefined || before.conversationId !== e.conversationId || before.deleted)
       return;
+    if (actorId === selfId) {
+      // Made on another device: it counts for the quick reactions as one made here does.
+      if (!e.remove && !before.reactions.some((r) => r.emoji === e.reaction.emoji))
+        this.deps.stores.local.getState().noteReactionUsed(e.reaction.emoji);
+      return;
+    }
+    if (before.authorId !== selfId) return;
     const previous = before.reactions.find((r) => r.authorId === actorId);
     const message = (await this.deps.repository.get(id)) ?? before;
     const base = {

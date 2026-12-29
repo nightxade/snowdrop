@@ -1,18 +1,13 @@
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { KeyringStatus, StorageAdmin, StorageStatus } from '@/core/backend';
-import { friendlyErrorMessage } from '@/ui/lib/connectionErrors';
+import { describeFailure } from '@/ui/lib/connectionErrors';
 import { Button, TextInput } from '@/ui/primitives';
 import { OnboardingShell } from './OnboardingShell';
 import { PassphraseStrengthHint } from './PassphraseStrengthHint';
 import { RecoveryKeyReveal } from './RecoveryKeyReveal';
 import setupStyles from './Setup.module.css';
-import {
-  errorKind,
-  friendlyKeyringBackend,
-  passphraseFieldProblem,
-  passphraseProblem,
-} from './storageCopy';
+import { friendlyKeyringBackend, passphraseFieldProblem, passphraseProblem } from './storageCopy';
 import styles from './Storage.module.css';
 
 export interface StorageSetupProps {
@@ -113,7 +108,7 @@ function ProtectYourData({
       setConfirm('');
       onProtected(result);
     } catch (e) {
-      setError(friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)));
+      setError(describeFailure(e));
     } finally {
       setSettingUp(null);
     }
@@ -275,7 +270,7 @@ function RecoveryKeyStep({
       const result = await admin.createRecovery();
       setStep({ step: 'created', code: result.code });
     } catch (e) {
-      setError(friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -303,10 +298,7 @@ function RecoveryKeyStep({
             try {
               confirmed = await admin.confirmRecovery();
             } catch (e) {
-              throw new Error(
-                friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e)),
-                { cause: e },
-              );
+              throw new Error(describeFailure(e), { cause: e });
             }
             setStep({ step: 'offer' });
             onDone(confirmed);

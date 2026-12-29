@@ -11,6 +11,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Icon before the label. */
   icon?: ReactNode;
   fullWidth?: boolean;
+  /** Written in the colour of danger, for a quiet button (`ghost`) that does something drastic. */
+  danger?: boolean;
   /**
    * Working: looks disabled and ignores activation, but is not `disabled`, so a focused button
    * keeps focus (WebKit drops focus to the page when the focused button becomes disabled). A
@@ -26,6 +28,7 @@ export function Button({
   size = 'md',
   icon,
   fullWidth,
+  danger,
   className,
   children,
   type = 'button',
@@ -47,6 +50,7 @@ export function Button({
       className={[styles.button, className].filter(Boolean).join(' ')}
       data-variant={variant}
       data-size={size}
+      data-danger={danger ? '' : undefined}
       data-full={fullWidth ? '' : undefined}
       aria-busy={busy ? true : undefined}
       aria-disabled={inert ? true : undefined}

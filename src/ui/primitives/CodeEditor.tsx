@@ -13,6 +13,8 @@ export interface CodeEditorProps extends Omit<
 
 const INDENT = '  ';
 
+const MODIFIERS: ReadonlySet<string> = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
 /** Inserts through the editing pipeline so Ctrl+Z undoes it like typing. */
 function insert(el: HTMLTextAreaElement, text: string): void {
   let done: boolean;
@@ -54,7 +56,8 @@ export function CodeEditor({ value, onValueChange, label, className, ...rest }: 
       return;
     }
     if (e.key !== 'Tab' || released || e.ctrlKey || e.metaKey || e.altKey) {
-      if (e.key !== 'Tab') setReleased(false);
+      // Held for the next key, as for Shift+Tab: not a key of its own.
+      if (e.key !== 'Tab' && !MODIFIERS.has(e.key)) setReleased(false);
       return;
     }
     e.preventDefault();

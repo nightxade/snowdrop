@@ -202,7 +202,6 @@ describe('uiStore', () => {
       ui.getState().setEditing({ conversationId: a, messageId: m.id });
       ui.getState().setEditDraft('half typed');
       ui.getState().setReplyTo(a, m.id, m);
-      ui.getState().setScrollAnchor(a, { messageId: m.id, offset: 3, atBottom: false });
       ui.getState().setUnreadMarker(a, 4);
       ui.getState().setScrolledUp(a, true);
       ui.getState().selectConversation(b); // parks the edit
@@ -226,7 +225,6 @@ describe('uiStore', () => {
       expect(s.editing).toBeNull();
       expect(s.replyTo[a]).toBeUndefined();
       expect(s.replySource[a]).toBeUndefined();
-      expect(s.scrollAnchors[a]).toBeUndefined();
       expect(s.unreadMarkers[a]).toBeUndefined();
       expect(s.scrolledUp[a]).toBeUndefined();
       expect(s.parkedEdits[a]).toBeUndefined();

@@ -69,7 +69,7 @@ export function QuickSwitcher({
   const target = useRef<(() => HTMLElement | null) | null>(null);
   const mac = isMacPlatform();
 
-  const { scope } = parseQuery(query);
+  const { scope, text, typed } = parseQuery(query);
   const bindings = useMemo(() => resolveKeybinds(allCommands, overrides), [allCommands, overrides]);
 
   const sections = useMemo(() => {
@@ -130,7 +130,7 @@ export function QuickSwitcher({
   };
 
   const insertPrefix = (prefix: string) => {
-    setQuery(`${prefix}${parseQuery(query).text}`);
+    setQuery(`${prefix}${text}`);
   };
 
   return (
@@ -183,7 +183,7 @@ export function QuickSwitcher({
         <CommandPaletteInput
           data-autofocus
           // Once a prefix becomes the scope chip, the field shows only the search text.
-          value={scope === 'all' ? query : parseQuery(query).text}
+          value={typed}
           onValueChange={(v) => {
             setQuery(scope === 'all' ? v : `${prefixFor(scope)}${v}`);
           }}
@@ -201,7 +201,7 @@ export function QuickSwitcher({
           }
           onKeyDown={(e) => {
             // Backspace on an empty scoped query drops the scope.
-            if (e.key === 'Backspace' && scope !== 'all' && parseQuery(query).text === '') {
+            if (e.key === 'Backspace' && scope !== 'all' && typed === '') {
               e.preventDefault();
               setQuery('');
             }
@@ -211,8 +211,8 @@ export function QuickSwitcher({
           label="Results"
           empty={
             sections.every((s) => s.items.length === 0)
-              ? parseQuery(query).text
-                ? `Nothing matches “${parseQuery(query).text}”.`
+              ? text
+                ? `Nothing matches “${text}”.`
                 : 'Nothing here yet.'
               : undefined
           }

@@ -11,7 +11,7 @@ import {
 } from '@/core/domain';
 import { ManualScheduler } from '@/core/lib';
 import { MemoryMessageRepository } from '@/core/persistence';
-import { createStores } from '@/core/stores';
+import { createStores, type Stores } from '@/core/stores';
 import { NotificationService, type NotificationApi } from './NotificationService';
 import { PendingOpsBuffer, PENDING_OPS_TTL_MS } from './PendingOpsBuffer';
 import { ReceiptBuffer } from './ReceiptBuffer';
@@ -213,6 +213,34 @@ describe('unread reactions on the user’s own messages', () => {
     await sync.idle();
     expect(seen.map((e) => e.kind)).toEqual(['react']);
     expect(stores.local.getState().unreadActivity[conv]).toEqual([NOW + 1]);
+  });
+
+  describe('the user’s own reactions, made on the phone', () => {
+    const counted = ({ stores }: { stores: Stores }) => stores.local.getState().reactionUsage;
+
+    it('count for the quick reactions when nobody had put that emoji there', async () => {
+      const s = await setup();
+      const peer = s.peerOf(s.conv);
+      s.backend.deliver(message(s.conv, peer, NOW + 3));
+      await s.sync.idle();
+      s.react(NOW + 3, s.selfId, '🎯', false, peer);
+      s.react(NOW + 3, s.selfId, '🎯', false, peer); // a re-delivery
+      await s.sync.idle();
+      expect(counted(s)).toEqual({ '🎯': 1 });
+    });
+
+    it('do not count when they join someone, are taken back, or can’t be placed', async () => {
+      const s = await setup();
+      const peer = s.peerOf(s.conv);
+      s.backend.deliver(message(s.conv, peer, NOW + 3));
+      s.react(NOW + 3, peer, '🎉', false, peer);
+      s.react(NOW + 3, s.selfId, '🎉', false, peer);
+      s.react(NOW + 3, s.selfId, '🎉', true, peer);
+      s.react(NOW + 3, s.selfId, '👍', true, peer);
+      s.react(NOW + 99, s.selfId, '👍', false, peer);
+      await s.sync.idle();
+      expect(counted(s)).toEqual({});
+    });
   });
 
   it('does not treat a reaction to someone else’s message as news', async () => {

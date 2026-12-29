@@ -196,7 +196,8 @@ describe('Edit group', () => {
     });
     // A joiner and an emoji after the 32nd character extend it: still one grapheme, ever longer.
     const typed = ['\uD83D', '\uDC68', '\u200D', '\uD83D', '\uDC69', '\u200D'];
-    for (let i = 0; i < 4000; i += 1) {
+    // Twice what the limit of 1024 bytes takes.
+    for (let i = 0; i < 1100; i += 1) {
       const unit = typed[i % typed.length]!;
       act(() => {
         fireEvent.change(name, { target: { value: name.value + unit } });
@@ -204,7 +205,7 @@ describe('Edit group', () => {
     }
     expect(new TextEncoder().encode(name.value).length).toBeLessThanOrEqual(1024);
     expect(name.value.startsWith('x'.repeat(31))).toBe(true);
-    // 4000 renders: near the default 5 s when the whole suite shares the machine.
+    // 1100 renders take a while when the whole suite shares the machine.
   }, 20_000);
 
   it('shows the refusal and keeps the dialog open when Signal says no', async () => {

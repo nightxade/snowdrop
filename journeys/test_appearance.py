@@ -18,6 +18,7 @@ from common import (
     open_conversation,
     open_theme_picker,
     quiet,
+    select_space,
     send,
     settle,
 )
@@ -199,6 +200,27 @@ def tui_messages_sit_in_aligned_columns(page):
             && getComputedStyle(b, '::before').content === '"["' && getComputedStyle(b, '::after').content === '"]"');
         })()""",
         'an unread count does not read [n]',
+    )
+
+
+@journey(settings=TUI_SETTINGS)
+def tui_spaces_show_their_whole_name_and_mentions(page):
+    """The TUI shell: a space's name is written out in the rail, beside its count of mentions ([n]), and both are on screen."""
+    open_conversation(page, 'dm-priya')
+    page.wait_for('!!document.querySelector("[data-snowdrop=rail] [data-variant=mention]")')
+    quiet(page)
+    page.expect(
+        """(() => {
+          const rail = document.querySelector('[data-snowdrop=rail]').getBoundingClientRect();
+          const badge = document.querySelector('[data-snowdrop=rail] [data-variant=mention]'), seen = badge.getBoundingClientRect();
+          const button = badge.closest('[data-tone]').querySelector('button'), style = getComputedStyle(button), before = getComputedStyle(button, '::before');
+          const pen = document.createElement('canvas').getContext('2d');
+          pen.font = `${before.fontWeight} ${before.fontSize} ${before.fontFamily}`;
+          const name = pen.measureText('● ' + button.getAttribute('data-rail-label')).width;
+          const room = button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return seen.width > 0 && seen.right <= rail.right && seen.left >= button.getBoundingClientRect().right && name <= room;
+        })()""",
+        "a space's name is cut, or its mentions are out of view",
     )
 
 
@@ -664,3 +686,16 @@ def the_zoom_level_shows_at_the_top_of_the_window(page):
     page.expect(f'(() => {{ const b = {ZOOM_PILL}; return b.top >= 0 && b.bottom <= b.height * 0.2; }})()', f'the zoom pill is not at the top of the window: {box}')
     page.expect(f'!{ZOOM_PILL}.overlapsComposer', f'the zoom pill covers the composer: {box}')
     page.key('0', ['ctrl'])
+
+
+@journey()
+def drastic_quiet_buttons_are_red(page):
+    """Block, a quiet button on the card of a person, is written in the colour of danger."""
+    select_space(page, 'Climbing')
+    open_conversation(page, 'crux')
+    page.click('[data-snowdrop=member-row]')
+    page.wait_for('[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Block")')
+    page.expect(
+        f'getComputedStyle([...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Block")).color === {colour_of("var(--snowdrop-danger)")}',
+        'Block is not red',
+    )

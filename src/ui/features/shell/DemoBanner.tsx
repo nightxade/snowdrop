@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { useSnowdrop } from '@/ui/hooks';
+import { describeFailure } from '@/ui/lib/connectionErrors';
 import { Button } from '@/ui/primitives';
 import styles from './DemoBanner.module.css';
 
@@ -25,7 +26,15 @@ export function DemoBanner() {
         variant="secondary"
         className={styles.action}
         onClick={() => {
-          void import('@/ui/features/settings').then(({ leaveDemo }) => leaveDemo(app));
+          import('@/ui/features/settings')
+            .then(({ leaveDemo }) => leaveDemo(app))
+            .catch((error: unknown) => {
+              app.stores.ui.getState().pushToast({
+                message: `Couldn’t leave the demo: ${describeFailure(error)}`,
+                kind: 'error',
+                source: 'core',
+              });
+            });
         }}
       >
         Use your Signal account

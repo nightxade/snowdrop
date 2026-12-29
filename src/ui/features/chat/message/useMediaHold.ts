@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 import type { ConversationId } from '@/core/domain';
-import { sessionSelectors } from '@/core/stores';
+import { selectMessageRequestState, sessionSelectors, type Stores } from '@/core/stores';
 import { useMessageRequestState } from '@/ui/features/conversation';
 import { useStores } from '@/ui/hooks';
 
@@ -32,6 +32,26 @@ export function resetReleasedMedia(): void {
 const keyOf = (conversationId: ConversationId, itemId: string): string =>
   `${conversationId}\u0000${itemId}`;
 
+/** Lets this one attachment be fetched and shown. */
+export function releaseMedia(conversationId: ConversationId, itemId: string): void {
+  released.add(keyOf(conversationId, itemId));
+  for (const listener of listeners) listener();
+}
+
+/** `useMediaHold`, asked once, for what goes on without being on screen. */
+export function isMediaHeld(
+  stores: Stores,
+  conversationId: ConversationId,
+  authorId: string,
+  itemId: string,
+): boolean {
+  return (
+    authorId !== stores.session.getState().self?.id &&
+    selectMessageRequestState(stores, conversationId) !== 'accepted' &&
+    !released.has(keyOf(conversationId, itemId))
+  );
+}
+
 /**
  * Whether another person's media in this conversation is being held back
  * (the conversation is a message request or blocked). Your own messages'
@@ -58,8 +78,7 @@ export function useMediaHold(
   const key = keyOf(conversationId, itemId);
   const chosen = useSyncExternalStore(subscribe, () => released.has(key));
   const release = useCallback(() => {
-    released.add(key);
-    for (const listener of listeners) listener();
-  }, [key]);
+    releaseMedia(conversationId, itemId);
+  }, [conversationId, itemId]);
   return { held: heldByConversation && !chosen, release };
 }

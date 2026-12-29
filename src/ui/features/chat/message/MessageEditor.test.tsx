@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import type { OutgoingLinkPreview } from '@/core/backend';
-import type { Message } from '@/core/domain';
+import { directConversationId, messageId, type Message } from '@/core/domain';
+import type { UiState } from '@/core/stores';
 import { bootForward } from '@/test/forwardKit';
 import { renderWithSnowdrop, settle } from '@/test/renderWithSnowdrop';
 import { setConversationFocusPolicy } from '@/ui/hooks';
@@ -124,6 +125,83 @@ describe('<MessageEditor />', () => {
       expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull();
     });
     expect(edit).not.toHaveBeenCalled();
+  });
+
+  describe('when another message is edited before the save is answered', () => {
+    async function savingWhile(leave: (ui: UiState, chat: Message['conversationId']) => void) {
+      const all = await editing({ body: 'hello' });
+      const { snowdrop, kit, edit, type, save } = all;
+      let answer!: (saved: boolean) => void;
+      edit.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      type('hello there');
+      save();
+      const ui = snowdrop.stores.ui.getState;
+      act(() => {
+        leave(ui(), kit.conversationId);
+      });
+      return {
+        ui,
+        chat: kit.conversationId,
+        answer: (saved: boolean) =>
+          act(async () => {
+            answer(saved);
+            await Promise.resolve();
+          }),
+        again: () => {
+          act(() => {
+            ui().setEditing({ conversationId: kit.conversationId, messageId: kit.message.id });
+          });
+        },
+      };
+    }
+
+    const other = messageId('someone', 5);
+    const savingWhileAnotherOpens = () =>
+      savingWhile((ui, conversationId) => {
+        ui.setEditing({ conversationId, messageId: other });
+      });
+
+    it('leaves that one open, and forgets the text that was saved', async () => {
+      const { ui, answer, again } = await savingWhileAnotherOpens();
+      await answer(true);
+      expect(ui().editing?.messageId).toBe(other);
+      again();
+      expect(ui().editing?.draft).toBeUndefined();
+    });
+
+    it('says when it could not be saved, and keeps the text', async () => {
+      const { ui, answer, again } = await savingWhileAnotherOpens();
+      await answer(false);
+      expect(ui().editing?.messageId).toBe(other);
+      expect(ui().toasts.at(-1)?.message).toBe(
+        "Couldn't save the edit. Edit the message again: your text is still there.",
+      );
+      again();
+      expect(ui().editing?.draft).toBe('hello there');
+    });
+
+    it('forgets the text that was saved when the chat was left meanwhile', async () => {
+      const { ui, chat, answer } = await savingWhile((ui) => {
+        ui.selectConversation(directConversationId('ana'));
+      });
+      await answer(true);
+      act(() => {
+        ui().selectConversation(chat);
+      });
+      expect(ui().editing).toBeNull();
+    });
+
+    it('promises no text once the edit was cancelled', async () => {
+      const { ui, answer } = await savingWhile((ui) => {
+        ui.setEditing(null);
+      });
+      await answer(false);
+      expect(ui().toasts.at(-1)?.message).toBe("Couldn't save the edit.");
+    });
   });
 
   describe('where focus goes when the edit ends', () => {

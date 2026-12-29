@@ -29,10 +29,17 @@ export function prefixFor(scope: SwitcherScope): string {
   return Object.entries(PREFIXES).find(([, sc]) => sc === scope)?.[0] ?? '';
 }
 
-export function parseQuery(raw: string): { scope: SwitcherScope; text: string } {
+export function parseQuery(raw: string): {
+  scope: SwitcherScope;
+  /** What is searched for. */
+  text: string;
+  /** What stands in the field: the same with the spaces around it. */
+  typed: string;
+} {
   const trimmed = raw.trimStart();
   const scope = PREFIXES[trimmed.charAt(0)];
-  return scope ? { scope, text: trimmed.slice(1).trim() } : { scope: 'all', text: raw.trim() };
+  const typed = scope ? trimmed.slice(1) : raw;
+  return { scope: scope ?? 'all', text: typed.trim(), typed };
 }
 
 export type SwitcherItem =

@@ -87,6 +87,31 @@ describe('quick switcher', () => {
     );
   });
 
+  it('keeps the spaces typed after a prefix, and Backspace takes them before the scope', async () => {
+    await bootDemo();
+    key({ key: 'k', code: 'KeyK', ctrlKey: true });
+    const input = await screen.findByRole<HTMLInputElement>('combobox', { name: 'Quick switcher' });
+    const type = (value: string) => {
+      act(() => {
+        fireEvent.change(input, { target: { value } });
+      });
+    };
+    type('>');
+    expect(input.value).toBe('');
+    type('open ');
+    expect(input.value).toBe('open ');
+    type('open settings');
+    expect(screen.getAllByRole('option')[0]!.textContent).toContain('Open settings');
+    type(' ');
+    expect(input.value).toBe(' ');
+    key({ key: 'Backspace' }, input);
+    expect(screen.getByRole('dialog').textContent).not.toContain('Where would you like');
+    expect(input.placeholder).toBe('Search commands');
+    type('');
+    key({ key: 'Backspace' }, input);
+    expect(input.placeholder).toBe('Where would you like to go?');
+  });
+
   it('announces "Nothing matches" outside an empty (hidden) listbox', async () => {
     await bootDemo();
     key({ key: 'k', code: 'KeyK', ctrlKey: true });
