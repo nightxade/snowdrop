@@ -166,6 +166,8 @@ export interface JourneyState {
   windowFocused: boolean;
   /** Whether the open chat's list is scrolled away from the newest message. */
   scrolledUp: boolean;
+  /** How many messages of the open chat are loaded. */
+  loaded: number;
   selfId: string;
   conversations: JourneyConversation[];
 }
@@ -174,6 +176,11 @@ function openScrolledUp(snowdrop: Snowdrop): boolean {
   const ui = snowdrop.stores.ui.getState();
   const open = uiSelectors.selectedConversation(ui);
   return open !== null && ui.scrolledUp[open] === true;
+}
+
+function openLoaded(snowdrop: Snowdrop): number {
+  const open = uiSelectors.selectedConversation(snowdrop.stores.ui.getState());
+  return open === null ? 0 : (snowdrop.stores.messages.getState().windows[open]?.ids.length ?? 0);
 }
 
 let lastSentAt = 0;
@@ -433,6 +440,7 @@ export function createJourneyDriver(snowdrop: Snowdrop, backend: MockBackend): J
         notificationsHeld: session.getState().notificationsHeld,
         windowFocused: snowdrop.stores.ui.getState().windowFocused,
         scrolledUp: openScrolledUp(snowdrop),
+        loaded: openLoaded(snowdrop),
         selfId,
         conversations: rows,
       };

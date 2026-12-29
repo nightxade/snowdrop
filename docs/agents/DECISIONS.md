@@ -1078,8 +1078,7 @@ once, also not again after Reset to defaults in the plugin's settings.
 ### M11. Vim: opening a conversation never lands in the composer
 
 Every open path (sidebar click, J/K, ]u, gt, switcher, notification) lands on the message list; "Focus the
-message box" and type-to-focus are ignored; only i, a, I, A, gi focus the composer. J/K from a focused sidebar
-row follows to the new row. Saving or cancelling an edit, `dd` (the message before the deleted one) and the
+message box" and type-to-focus are ignored; only i, a, I, A, gi focus the composer. Saving or cancelling an edit, `dd` (the message before the deleted one) and the
 search panel's close button (`ChatController.focusAfterPanel`) also go to the list, and the list stands in for
 the composer in M15's fallback. With the navigation keys off and modal editing on, type-to-focus stays: a
 typed letter goes to the composer, switching a Normal-mode composer to Insert at the end of the draft first
@@ -1087,8 +1086,8 @@ typed letter goes to the composer, switching a Normal-mode composer to Insert at
 
 - **Why**: user request.
 - **Pinned by**: ui/plugins/vim/vim.integration.test.tsx :: a sidebar click with the composer focused lands on
-  the message list, not the composer; J/K from the list lands on the list; J/K from a sidebar row stays on the
-  sidebar; i focuses the composer from a sidebar row; gi focuses the composer with the caret at the end of the
+  the message list, not the composer; J/K from the list lands on the list; J/K from a sidebar row steps from
+  the open conversation and lands on the list; i focuses the composer from a sidebar row; gi focuses the composer with the caret at the end of the
   draft, from anywhere; outside Vim mode, a sidebar click leaves focus on the clicked row; outside Vim mode,
   type-to-focus still sends a stray letter to the composer; with only the composer half on, a letter typed from
   the list opens a Normal-mode composer in Insert mode at the end of the draft; ui/hooks/focusTargets.test.ts;
@@ -1097,6 +1096,23 @@ typed letter goes to the composer, switching a Normal-mode composer to Insert at
   vim_modal_editing_alone_keeps_the_draft_when_typing_from_the_list,
   vim_dd_lands_on_the_list_after_deleting_the_newest_message, vim_search_close_button_lands_on_the_list,
   vim_edit_ends_on_the_message_list.
+
+### M11a. Vim: keys that lead elsewhere work from any control
+
+J, K, ]u, [u, gt and gT work wherever focus is outside a text field: also on a space's tile or a sidebar row, where
+focus is left in a space with no chat open. With no chat open, next/previous unread starts in the space on screen.
+
+- **Why**: user request.
+- **Pinned by**: ui/features/sidebar/model.test.ts; journeys/test_vim.py :: vim_leaves_a_space_where_no_chat_is_open.
+
+### M11b. Scrolling and jumping by key
+
+Ctrl+D/U scroll exactly half a page; focus follows without scrolling, so a message taller than that is passed, not
+returned to. gg goes to the first stored message without loading those in between (`HistoryService.firstMessage`);
+zz, zt and zb scroll the focused message to the middle, top and bottom.
+
+- **Pinned by**: journeys/test_vim.py :: vim_half_pages_go_past_messages_taller_than_that,
+  vim_gg_goes_to_the_first_message_at_once, vim_scroll_keys_move_the_list_and_keep_a_message_focused.
 
 ### M12. Vim: Esc returns to the message list
 
@@ -2180,11 +2196,12 @@ the setting (`app_set_close_to_tray`), so a close before that quits.
 
 ### T11. Start in tray
 
-`--start-in-tray` creates the window hidden only if a tray exists; a relaunch without the flag shows it, with it
-does nothing.
+`--start-in-tray` keeps the window hidden if a tray is there or comes within 5 s (at login the bar can start
+later); else the window is shown. A relaunch without the flag shows it, with it does nothing.
 
 - **Why**: Signal Desktop parity.
-- **Pinned by**: src-tauri/src/tray.rs :: starts_hidden_only_with_the_flag_and_a_tray.
+- **Pinned by**: src-tauri/src/tray.rs :: only_the_flag_asks_to_start_in_the_tray,
+  a_tray_that_comes_a_little_later_is_waited_for.
 - **Not pinned**: the relaunch (desktop end-to-end).
 
 ### T12. Tray badge

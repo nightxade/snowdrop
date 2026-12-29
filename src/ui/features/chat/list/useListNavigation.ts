@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import type { VirtuosoHandle } from 'react-virtuoso';
 import type { MessageId } from '@/core/domain';
 import type { ListNavigation } from '../ChatController';
 import type { MessageAction, RowState } from './rowState';
@@ -9,9 +8,10 @@ const LINE_PX = 40;
 
 export interface ListNavigationDeps {
   scroller: RefObject<HTMLElement | null>;
-  virtuoso: RefObject<VirtuosoHandle | null>;
   rows: RowState;
   jumpToPresent: () => Promise<void>;
+  /** Shows and focuses the first message of the whole chat, loaded or not. */
+  jumpToFirst: () => Promise<void>;
   /** Loads older history (when there is any). */
   loadOlder: () => void;
   reducedMotion: () => boolean;
@@ -84,12 +84,8 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
     return {
       navigate(to, count) {
         if (to === 'first') {
-          d().loadOlder();
-          d().virtuoso.current?.scrollToIndex({ index: 0, align: 'start', behavior: 'auto' });
-          afterRender(() => {
-            const first = rowEls()[0];
-            if (first) focusRow(first, 'start');
-          });
+          focusList();
+          void d().jumpToFirst();
           return true;
         }
         if (to === 'last') {
@@ -131,22 +127,23 @@ export function useListNavigation(deps: ListNavigationDeps): ListNavigation {
             focusRow((direction > 0 ? all[0] : all.at(-1)) as HTMLElement, false);
             return;
           }
-          // Half page: focus the row at the same height the focused one was.
+          // Half page: focus the row at the same height the focused one was. Focus only: showing
+          // all of a row as tall as a photo would scroll back what was just scrolled.
           const y = view.top + Math.max(0, Math.min(el.clientHeight - 1, offset));
           const target =
             all.find((r) => {
               const box = r.getBoundingClientRect();
               return box.top <= y && box.bottom > y;
             }) ?? (direction > 0 ? all.at(-1) : all[0]);
-          if (target) focusRow(target, 'nearest');
+          if (target) focusRow(target, false);
         });
       },
 
-      center() {
+      place(block) {
         const row = focusedRow() ?? tabStop();
         if (!row) return;
         if (row !== document.activeElement) focusRow(row, false);
-        row.scrollIntoView({ block: 'center', behavior: d().reducedMotion() ? 'auto' : 'smooth' });
+        row.scrollIntoView({ block, behavior: d().reducedMotion() ? 'auto' : 'smooth' });
       },
 
       act(action: MessageAction) {

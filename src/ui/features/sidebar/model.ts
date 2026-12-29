@@ -210,23 +210,29 @@ export function wantsAttention(
   return needsAttention(attentionOf(unread, muted, markedUnread));
 }
 
+/**
+ * The next conversation that wants attention, around the end if need be. With none open in the
+ * space on screen, the space's own come first.
+ */
 export function stepUnread(
   order: readonly Location[],
-  current: Location | null,
+  current: { space: SpaceSelection; id: ConversationId | null },
   delta: 1 | -1,
   attention: (id: ConversationId) => boolean,
 ): Location | null {
   const n = order.length;
   if (n === 0) return null;
-  const start = current
-    ? order.findIndex((l) => l.id === current.id && l.space === current.space)
-    : -1;
+  const isHere = (l: Location) => l.space === current.space;
+  let origin: number;
+  if (current.id !== null) origin = order.findIndex((l) => isHere(l) && l.id === current.id);
+  else if (delta === 1) origin = Math.max(0, order.findIndex(isHere)) - 1;
+  else origin = order.findLastIndex(isHere) + 1;
   // With no current position, walking backwards starts from the end.
-  const origin = start === -1 && delta === -1 ? n : start;
+  if (origin === -1 && delta === -1) origin = n;
   for (let step = 1; step <= n; step++) {
     const index = (((origin + step * delta) % n) + n) % n;
     const candidate = order[index];
-    if (candidate && !(current && candidate.id === current.id) && attention(candidate.id)) {
+    if (candidate && candidate.id !== current.id && attention(candidate.id)) {
       return candidate;
     }
   }

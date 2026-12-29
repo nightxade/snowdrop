@@ -23,8 +23,8 @@ export interface ListNavigation {
   navigate(to: 'next' | 'prev' | 'first' | 'last', count: number): boolean;
   /** Scrolls by half a page or a line; focus follows like Vim's Ctrl+D / Ctrl+E. */
   scroll(by: 'halfPage' | 'line', direction: 1 | -1, count: number): void;
-  /** Centres the focused message. */
-  center(): void;
+  /** Scrolls so that the focused message is in the middle, at the top or at the bottom. */
+  place(block: 'center' | 'start' | 'end'): void;
   /** Runs an action on the focused message (else the tab stop); false if it doesn't apply. */
   act(action: MessageAction): boolean;
   /** Focuses the list's tab stop. */

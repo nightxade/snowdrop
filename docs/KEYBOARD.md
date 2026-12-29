@@ -123,10 +123,10 @@ Normal mode.
 | Keys                  | Action                                                                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `j` / `k`             | Next / previous message (from outside the list, the first press lands on its tab stop: the newest message, or the last one you were on) |
-| `gg` / `G`            | First loaded message (and load older) / latest message (jump to latest)                                                                 |
+| `gg` / `G`            | First message of the chat / latest message                                                                                              |
 | `Ctrl+d` / `Ctrl+u` ◆ | Half a page down / up (focus follows)                                                                                                   |
 | `Ctrl+e` / `Ctrl+y` ◆ | Scroll one line down / up                                                                                                               |
-| `zz`                  | Centre the focused message                                                                                                              |
+| `zz` / `zt` / `zb`    | Scroll the focused message to the middle / top / bottom                                                                                 |
 | `J` / `K`             | Next / previous conversation (as Alt+↓ / Alt+↑)                                                                                         |
 | `]u` / `[u` ◆         | Next / previous unread conversation                                                                                                     |
 | `gt` / `gT` ◆         | Next / previous space                                                                                                                   |

@@ -107,6 +107,8 @@ export const MessageCommand = {
   LineDown: 'chat.list.lineDown',
   LineUp: 'chat.list.lineUp',
   Center: 'chat.message.center',
+  ToTop: 'chat.list.toTop',
+  ToBottom: 'chat.list.toBottom',
   Reply: 'chat.message.reply',
   Forward: 'chat.message.forward',
   Edit: 'chat.message.edit',

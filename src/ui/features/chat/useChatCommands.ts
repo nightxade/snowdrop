@@ -173,9 +173,7 @@ export function useChatCommands(): void {
         }),
       ),
       commands.register(
-        listCommand(MessageCommand.First, 'First loaded message', () =>
-          nav()?.navigate('first', 1),
-        ),
+        listCommand(MessageCommand.First, 'First message', () => nav()?.navigate('first', 1)),
       ),
       commands.register(
         listCommand(MessageCommand.Last, 'Latest message', () => {
@@ -204,7 +202,17 @@ export function useChatCommands(): void {
       ),
       commands.register(
         listCommand(MessageCommand.Center, 'Centre focused message', () => {
-          nav()?.center();
+          nav()?.place('center');
+        }),
+      ),
+      commands.register(
+        listCommand(MessageCommand.ToTop, 'Scroll focused message to the top', () => {
+          nav()?.place('start');
+        }),
+      ),
+      commands.register(
+        listCommand(MessageCommand.ToBottom, 'Scroll focused message to the bottom', () => {
+          nav()?.place('end');
         }),
       ),
       ...MESSAGE_ACTIONS.map(([id, title, action]) =>

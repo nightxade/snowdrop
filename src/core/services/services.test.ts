@@ -2641,6 +2641,18 @@ describe('HistoryService', () => {
     expect(await history.jumpTo(id, messageId('nobody', 1))).toBe(false);
   });
 
+  it('finds the first message of a conversation, however little of it is loaded', async () => {
+    const { history, conv, memberOf, list, repository } = await setup();
+    const id = conv('crux');
+    await repository.deleteConversation(id);
+    expect(await history.firstMessage(id)).toBeNull();
+    const all = Array.from({ length: 45 }, (_, i) => incoming(id, memberOf(id), NOW + i));
+    await repository.upsertMany(all, { backfill: false, merge: (existing) => existing });
+    await history.open(id);
+    expect(list(id).some((m) => m.id === all[0]!.id)).toBe(false);
+    expect(await history.firstMessage(id)).toBe(all[0]!.id);
+  });
+
   it('snapshots the unread marker on open, unaffected by later auto-read', async () => {
     const { stores, history, sync, conv } = await setup();
     const id = conv('orchard-eng');

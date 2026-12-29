@@ -30,8 +30,8 @@ export interface NavBinding {
   /**
    * Also available when focus is on any other non-text control (sidebar
    * rows, rail tiles, header buttons) — not just the list, a message or
-   * nothing. Used for the "focus the composer" keys, which make sense from
-   * anywhere.
+   * nothing. For the keys that lead somewhere else (another chat, another
+   * space, the composer), which make sense from anywhere.
    */
   anywhere?: boolean;
 }
@@ -52,12 +52,14 @@ export const NAV_BINDINGS: readonly NavBinding[] = [
   { keys: '<C-e>', run: cmd(MessageCommand.LineDown), inComposer: true },
   { keys: '<C-y>', run: cmd(MessageCommand.LineUp), inComposer: true },
   { keys: 'zz', run: cmd(MessageCommand.Center, false) },
-  { keys: 'J', run: cmd(CoreCommand.NextConversation) },
-  { keys: 'K', run: cmd(CoreCommand.PrevConversation) },
-  { keys: ']u', run: cmd(CoreCommand.NextUnread), inComposer: true },
-  { keys: '[u', run: cmd(CoreCommand.PrevUnread), inComposer: true },
-  { keys: 'gt', run: cmd(NavCommand.NextSpace), inComposer: true },
-  { keys: 'gT', run: cmd(NavCommand.PrevSpace), inComposer: true },
+  { keys: 'zt', run: cmd(MessageCommand.ToTop, false) },
+  { keys: 'zb', run: cmd(MessageCommand.ToBottom, false) },
+  { keys: 'J', run: cmd(CoreCommand.NextConversation), anywhere: true },
+  { keys: 'K', run: cmd(CoreCommand.PrevConversation), anywhere: true },
+  { keys: ']u', run: cmd(CoreCommand.NextUnread), inComposer: true, anywhere: true },
+  { keys: '[u', run: cmd(CoreCommand.PrevUnread), inComposer: true, anywhere: true },
+  { keys: 'gt', run: cmd(NavCommand.NextSpace), inComposer: true, anywhere: true },
+  { keys: 'gT', run: cmd(NavCommand.PrevSpace), inComposer: true, anywhere: true },
   { keys: '/', run: cmd(NavCommand.OpenSearch, false), inComposer: true },
   { keys: ':', run: cmd(NavCommand.CommandPalette, false), inComposer: true },
   { keys: '?', run: cmd(CoreCommand.ShortcutHelp, false), inComposer: true },
@@ -152,10 +154,11 @@ export function vimHelp(leader: string, composer: boolean): KeyHelpGroup[] {
       title: 'Vim · Navigation',
       items: rows(leader, [
         ['j|k', 'Next / previous message (counts: 5j)'],
-        ['gg|G', 'First loaded message / latest message'],
+        ['gg|G', 'First message / latest message'],
         ['<C-d>|<C-u>', 'Half a page down / up'],
         ['<C-e>|<C-y>', 'Scroll one line down / up'],
         ['zz', 'Centre the focused message'],
+        ['zt|zb', 'Focused message to the top / bottom'],
         ['J|K', 'Next / previous conversation (counts: 3J)'],
         [']u|[u', 'Next / previous unread conversation'],
         ['gt|gT', 'Next / previous space'],

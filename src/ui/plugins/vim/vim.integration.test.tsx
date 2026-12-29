@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, createSnowdrop, SnowdropProvider, type Snowdrop } from '@/app';
@@ -215,12 +215,14 @@ describe('Vim mode: navigation', () => {
     expect(afterSecond[firstIndex]?.hasAttribute('data-current')).toBe(false);
   });
 
-  it('jumps to the first loaded message with gg and back to the latest with G', async () => {
-    await bootVim();
+  it('jumps to the first message with gg and back to the latest with G', async () => {
+    const { snowdrop, id } = await bootVim();
+    const first = await snowdrop.history.firstMessage(id);
     blur();
     keys('gg');
-    await settle();
-    expect(focused()).toBe(rows()[0]);
+    await waitFor(() => {
+      expect(focused()?.dataset.messageId).toBe(first);
+    });
     keys('G');
     await settle();
     expect(focused()).toBe(rows().at(-1));
@@ -472,16 +474,17 @@ describe('Vim mode: opening a conversation never leaves focus in the composer', 
     expect(onMessageList()).toBe(true);
   });
 
-  it('J/K from a sidebar row stays on the sidebar (inert: not bound to i/a/I/A/gi)', async () => {
+  it('J/K from a sidebar row steps from the open conversation and lands on the list', async () => {
     const { snowdrop, id } = await bootVim();
     const row = sidebarRowFor(id);
     act(() => {
       row.focus();
     });
     press('J', { shiftKey: true });
-    expect(focused()).toBe(row);
+    await settleFrame();
+    expect(uiSelectors.selectedConversation(snowdrop.stores.ui.getState())).not.toBe(id);
+    expect(focused()).not.toBe(row);
     expect(focused()).not.toBe(composer());
-    expect(uiSelectors.selectedConversation(snowdrop.stores.ui.getState())).toBe(id);
   });
 
   it('a printable key on a sidebar row does not focus the composer', async () => {

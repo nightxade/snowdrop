@@ -212,7 +212,18 @@ describe('next/previous unread', () => {
       space: HOME,
       id: id('d1'),
     });
-    expect(stepUnread(order, null, -1, has)).toEqual({ space: 'work', id: id('g2') });
+    // Nothing open: what is unread in the space on screen comes first, both ways.
+    const nothing = { space: 'work', id: null };
+    expect(stepUnread(order, nothing, 1, has)).toEqual({ space: 'work', id: id('g2') });
+    expect(stepUnread(order, nothing, -1, has)).toEqual({ space: 'work', id: id('g2') });
+    expect(stepUnread(order, { space: HOME, id: null }, 1, has)).toEqual({
+      space: HOME,
+      id: id('d1'),
+    });
+    expect(stepUnread(order, { space: 'empty', id: null }, 1, has)).toEqual({
+      space: HOME,
+      id: id('d1'),
+    });
     expect(stepUnread(order, { space: HOME, id: id('d1') }, 1, (c) => c === id('d1'))).toBeNull();
   });
 

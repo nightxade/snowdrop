@@ -26,7 +26,7 @@ export function jumpToUnread(stores: Stores, delta: 1 | -1): boolean {
     for (const c of space.categories) for (const id of c.conversationIds) spaceOf.set(id, space.id);
   const target = stepUnread(
     currentGlobalOrder(stores),
-    current ? { space: ui.selectedSpace, id: current } : null,
+    { space: ui.selectedSpace, id: current },
     delta,
     (id) => {
       const spaceId = spaceOf.get(id);
