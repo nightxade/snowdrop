@@ -26,6 +26,7 @@ import {
   parseTokenBlock,
   removedSummary,
   resolvedThemeTokens,
+  type Rgb,
   rgbToOklch,
   sanitizeUserCss,
   stepZoom,
@@ -90,17 +91,28 @@ test('colour', () => {
     delta: r.pick([0.05, -0.06, 0.01, -0.3, 0.6, 1, -1, 0, r.int(-100, 100) / 200]),
     alpha: r.pick([0.16, 0.1, 0.22, 0.05, 0, 1, 0.72]),
   }));
+  // The last digits are another with another version of Node.
+  const rounded = (value: number) => Number(value.toFixed(10));
+  const near = <T>(value: T): T =>
+    JSON.parse(JSON.stringify(value), (_, part: unknown) =>
+      typeof part === 'number' ? rounded(part) : part,
+    ) as T;
+  // What has no colour has no hue either: only noise.
+  const polar = (rgb: Rgb) => {
+    const { l, c, h } = rgbToOklch(rgb);
+    return { l, c, h: rounded(c) < 1e-6 ? 0 : h };
+  };
   golden(CRATE, 'color', inputs, ({ a, b, delta, alpha }) => {
     const rgb = parseHex(a);
-    return {
+    return near({
       hex: rgb,
       parsed: parseColor(a),
       adjusted: adjustLightness(a, delta),
       faded: withAlpha(a, alpha),
       contrast: contrastRatio(a, b),
       over: compositeOver(a, b),
-      oklch: rgb ? rgbToOklch(rgb) : null,
-    };
+      oklch: rgb ? polar(rgb) : null,
+    });
   });
 });
 

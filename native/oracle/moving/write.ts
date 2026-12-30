@@ -3,7 +3,7 @@
  * `make.py` opens. What it answers is what the native app has to find there.
  */
 import type { SendInput } from '@/core/backend/types';
-import type { ContactId, ConversationId, Message } from '@/core/domain';
+import type { ConversationId, Message } from '@/core/domain';
 import { hydrateKeyValue, IdbMessageRepository } from '@/core/persistence';
 import { webCryptoCipher } from '@/core/persistence/crypto/webCryptoCipher';
 import { CHATS, message } from '../fixtures';
@@ -35,10 +35,10 @@ const RECORDS = {
 };
 
 /** Who writes to the account of `scripts/fake-signal-cli`. */
-const FRIEND = '22222222-2222-4222-8222-222222222222' as ContactId;
+const FRIEND = '22222222-2222-4222-8222-222222222222';
 const THEIR_CHAT = `dm:${FRIEND}` as ConversationId;
 
-const ME = ACCOUNT as ContactId;
+const ME = ACCOUNT;
 
 /** What every message in their chat has. */
 const theirs = (sentAt: number) => ({
@@ -73,7 +73,7 @@ function waiting(chat: ConversationId): SendInput[] {
       ...plain,
       body: 'look :wave: https://example.com',
       ranges: [{ start: 0, length: 4, style: 'bold' }],
-      quote: { authorId: 'ana' as ContactId, sentAt: 5, text: 'what?' },
+      quote: { authorId: 'ana', sentAt: 5, text: 'what?' },
       customEmoji: [{ name: 'wave', dataUrl: 'data:image/png;base64,AQID' }],
       preview: { url: 'https://example.com', title: 'An example' },
       attachments: [

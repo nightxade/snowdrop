@@ -8,7 +8,7 @@ python3 ported/check.py
 # It says what the TypeScript does, and writes only what is no longer so.
 # Not beside the compiler, which takes every core there is: that made this nine times as slow.
 (cd .. && npx vitest run --config native/oracle/vitest.config.ts)
-git diff --exit-code --stat -- 'crates/*/tests/golden' crates/demo/src/content.json \
+git diff --exit-code --stat -- ':(glob)crates/*/tests/golden/**' crates/demo/src/content.json \
   crates/ui/src/icon/lucide.rs crates/view/src/emoji/list.tsv \
   crates/view/src/compose/names.tsv crates/view/src/settings/licences.tsv
 cargo clippy --all-targets --quiet -- -D warnings
