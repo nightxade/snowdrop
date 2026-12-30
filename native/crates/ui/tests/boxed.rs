@@ -251,15 +251,20 @@ fn opened(app: &mut App<'_>, selector: &str) -> Node {
         .remove(0)
 }
 
-/// There is a line not far above `node`, whose own place is inside of what is free around it.
+/// There is a line at the upper edge of `node`, or not far above it where the node is inside of what
+/// is free around it. While it opens it grows, and its edge is a little lower than it will be.
 #[track_caller]
 fn has_border(app: &mut App<'_>, node: &Node) {
     let middle = node.x + node.width / 2.0;
-    let above = (0..10).map(|by| app.colour((middle, node.y - f64::from(by))).unwrap());
-    let above: Vec<_> = above.collect();
-    // It can be between two pixels. The rest of it is dark.
-    let lines = above.iter().filter(|colour| colour.0 > 100).count();
-    assert!((1..=2).contains(&lines), "{above:?}");
+    let mut across = Vec::new();
+    let is_there = app.until(|app| {
+        let places = (-3..10).map(|by| (middle, node.y - f64::from(by)));
+        across = places.map(|place| app.colour(place).unwrap()).collect();
+        // It can be between two pixels. The rest of it is dark.
+        let lines = across.iter().filter(|colour| colour.0 > 100).count();
+        (1..=2).contains(&lines).then_some(())
+    });
+    assert!(is_there.is_some(), "{across:?}");
 }
 
 /// Menus and what opens from the composer have a thin border instead of a shadow.
