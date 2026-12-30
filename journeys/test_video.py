@@ -39,7 +39,7 @@ def watch_it_open(page):
         size = page.eval(SEEN)
         if size and size not in sizes:
             sizes.append(size)
-        if page.eval(PLAYING):
+        if sizes and page.eval(PLAYING):
             return sizes
         pump(10)
     raise ExpectationFailed('the video did not start: ' + str(page.eval('document.querySelector("[role=dialog]")?.textContent')))

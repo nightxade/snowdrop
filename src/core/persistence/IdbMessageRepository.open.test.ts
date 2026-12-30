@@ -42,7 +42,6 @@ describe('IdbMessageRepository: opening', () => {
     await expect(IdbMessageRepository.open(name)).rejects.toThrow(/another Snowdrop window/);
     holder.close();
     // The abandoned open completes once the holder lets go, and must not keep the database open.
-    await new Promise((resolve) => setTimeout(resolve, 20));
     const check = await openDB(name, 99);
     check.close();
   });

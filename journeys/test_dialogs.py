@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, fill, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle
+from common import stage_file, drop_connection, forget_expected_errors, TUI_SETTINGS, COMPOSER, IN_COMPOSER, SCROLLER, fill, click_menu_item, click_text, deliver_and_find, deliver_voice_note, emit, forget_expected_send_failures, is_current, open_conversation, open_menu, quiet, select_space, send, settle, held_in_view, open_received_emoji
 from harness import Gdk, journey, pump
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -124,10 +124,10 @@ def alt_arrow_in_settings_leaves_the_open_chat(page):
     opened = page.eval('__journey.state().selected')
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
-    settle(page, 300)
+    quiet(page)
     page.key('ArrowDown', ['alt'])
     settle(page, 700)
-    page.expect(f'__journey.state().selected === {opened!r}', 'Alt+Down changed the chat behind Settings')
+    page.expect_soon(f'__journey.state().selected === {opened!r}', 'Alt+Down changed the chat behind Settings')
 
 
 @journey()
@@ -141,7 +141,7 @@ def request_answered_on_the_phone_under_an_open_dialog(page):
     emit(page, 'messageRequestResponse', {'conversationId': conversation, 'answer': 'accept', 'at': 4000000000000})
     page.wait_for(f'!document.querySelector("[role=alertdialog], [role=dialog]") && !!document.querySelector({COMPOSER!r})')
     settle(page, 500)
-    page.expect('document.activeElement !== document.body', 'focus fell to the page when the request was answered under its dialog')
+    page.expect_soon('document.activeElement !== document.body', 'focus fell to the page when the request was answered under its dialog')
 
 
 @journey()
@@ -164,7 +164,7 @@ def dialogs_of_a_message_close_when_it_is_deleted_for_everyone(page):
         emit(page, 'messageDeleted', {'conversationId': conversation, 'authorId': author, 'targetSentAt': int(sent)})
         page.wait_for(f'!{dialog}')
         settle(page, 500)
-        page.expect('document.activeElement !== document.body', f'focus fell to the page when the {text} dialog closed under it')
+        page.expect_soon('document.activeElement !== document.body', f'focus fell to the page when the {text} dialog closed under it')
 
 
 @journey()
@@ -176,7 +176,7 @@ def settings_nav_item_with_focus_hides_when_the_window_narrows(page):
     page.wait_for('document.activeElement?.getAttribute("data-page-id") === "appearance"')
     page.resize(630, 800)
     settle(page, 500)
-    page.expect('document.activeElement?.hasAttribute("data-page-heading") === true', 'focus did not go to the page heading')
+    page.expect_soon('document.activeElement?.hasAttribute("data-page-heading") === true', 'focus did not go to the page heading')
 
 
 DIALOG = '!!document.querySelector("[role=dialog]")'
@@ -386,7 +386,7 @@ def edit_closes_when_the_chat_is_blocked_on_the_phone(page):
     page.type_fast(' more')
     block_on_the_phone(page, 'dm-priya')
     settle(page, 300)
-    page.expect('!document.querySelector("[data-snowdrop=message] textarea")', 'the editor is still open in a blocked chat')
+    page.expect_soon('!document.querySelector("[data-snowdrop=message] textarea")', 'the editor is still open in a blocked chat')
     quiet(page)
     page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the editor closed under the user')
 
@@ -401,7 +401,7 @@ def delete_for_everyone_question_closes_when_the_chat_is_blocked_on_the_phone(pa
     page.wait_for('!!document.querySelector("[role=alertdialog], [role=dialog]")')
     block_on_the_phone(page, 'dm-priya')
     settle(page, 300)
-    page.expect('!document.querySelector("[role=alertdialog], [role=dialog]")', 'the question is still open in a blocked chat')
+    page.expect_soon('!document.querySelector("[role=alertdialog], [role=dialog]")', 'the question is still open in a blocked chat')
     quiet(page)
     page.expect(FOCUS_ON_PAGE, 'focus fell to the page when the question closed under the user')
 
@@ -507,7 +507,7 @@ def accepting_a_request_then_opening_another_chat_does_not_take_focus(page):
     page.wait_for(f'!document.querySelector("[data-conversation-id=\\"{conversation}\\"]").closest("li").hasAttribute("data-request")', 5000)
     quiet(page)
     settle(page, 200)
-    page.expect(f'!({IN_COMPOSER})', "focus went into the other chat's composer")
+    page.expect_soon(f'!({IN_COMPOSER})', "focus went into the other chat's composer")
 
 
 
@@ -755,7 +755,7 @@ def forward_does_not_send_to_a_group_left_after_it_was_picked(page):
     if page.eval(f'!!{FORWARD_DIALOG}'):
         page.key('Enter', ['ctrl'])  # send
     settle(page, 500)  # the send, if there is one, runs on the demo backend
-    page.expect('!__journey.state().conversations.find((c) => c.key === "allotment").expectedPreview.includes("forward into a group")', 'a message was forwarded into a group you left')
+    page.expect_soon('!__journey.state().conversations.find((c) => c.key === "allotment").expectedPreview.includes("forward into a group")', 'a message was forwarded into a group you left')
 
 
 @journey()
@@ -807,9 +807,7 @@ def photo_viewer_stays_open_when_the_window_narrows_below_760(page):
     open_conversation(page, 'orchard-design')
     tile = '[data-open-attachment]'
     page.wait_for(f'!!document.querySelector({tile!r})')
-    page.eval(f'(document.querySelector({tile!r}).scrollIntoView({{ block: "center" }}), 1)')
-    quiet(page)
-    settle(page, 400)
+    held_in_view(page, tile)
     page.eval(f'(document.querySelector({tile!r}).focus(), 1)')
     page.key('Enter')  # from the keyboard: a click can land while the list is still settling
     page.wait_for('!!document.querySelector("[role=dialog] img")')
@@ -855,12 +853,12 @@ def global_search_no_results_text_stays_inside_the_dialog(page):
 def typing_in_the_settings_search_of_a_narrow_window_keeps_the_field(page):
     """Settings in a 700 px window, a word typed in the search field: the field stays on screen with focus and holds the whole word, the results below it (M15)."""
     page.resize(630, 800)
-    settle(page, 300)
+    quiet(page)
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     page.type('theme')
     settle(page, 400)
-    page.expect('document.activeElement === document.querySelector("input[type=search]")', 'focus fell to the page when the results replaced the nav')
+    page.expect_soon('document.activeElement === document.querySelector("input[type=search]")', 'focus fell to the page when the results replaced the nav')
     page.expect('document.querySelector("input[type=search]")?.value === "theme"', 'the narrow search kept the whole query')
     page.expect('(() => { const r = document.querySelector("input[type=search]").getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; })()', 'the search field left the screen')
     page.expect('[...document.querySelectorAll("[role=status]")].some((e) => e.textContent.includes("Results for"))', 'no results showed under the field')
@@ -875,7 +873,7 @@ def esc_in_the_settings_search_clears_the_field_first(page):
     page.wait_for('document.querySelector("input[type=search]").value === "theme"')
     page.key('Escape')
     settle(page, 300)
-    page.expect('!!document.querySelector("[role=dialog]")', 'Esc closed Settings instead of clearing the search')
+    page.expect_soon('!!document.querySelector("[role=dialog]")', 'Esc closed Settings instead of clearing the search')
     page.expect('document.querySelector("input[type=search]").value === ""', 'Esc did not clear the search')
     page.key('Escape')
     page.wait_for('!document.querySelector("[role=dialog]")')
@@ -885,7 +883,7 @@ def esc_in_the_settings_search_clears_the_field_first(page):
 def closing_settings_in_a_narrow_window_with_no_chat_open_keeps_focus_off_the_page(page):
     """Settings opened over a 700 px window with no chat open, closed with Esc: focus goes to the header's menu button that opens the navigation, not the page (M15)."""
     page.resize(630, 800)
-    settle(page, 300)
+    quiet(page)
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     page.key('Escape')
@@ -923,22 +921,7 @@ def adding_a_received_emoji_keeps_focus_off_the_page(page):
     """P14, M15: Enter on a received emoji's "Add to my emoji" adds it; the card shows "Added" and focus stays on something in it (or the emoji it came from), never the page."""
     select_space(page, 'Work')
     open_conversation(page, 'orchard-design')
-    emoji = 'button[aria-label^="Custom emoji"]'
-    for _ in range(12):
-        if page.eval(f'document.querySelectorAll({emoji!r}).length') > 0:
-            break
-        page.scroll(SCROLLER, -600)
-        settle(page, 300)
-    # The row can be re-laid out just after it is scrolled to, which swallows a click: try again until the card is open.
-    for _ in range(4):
-        page.eval(f'(document.querySelector({emoji!r}).scrollIntoView({{block: "center"}}), 1)')
-        quiet(page)
-        settle(page, 500)
-        page.click(emoji)
-        settle(page, 500)
-        if page.eval('!!document.querySelector("[data-snowdrop=custom-emoji-card]")'):
-            break
-    page.wait_for('document.activeElement?.matches("[data-card-primary]")')
+    open_received_emoji(page)
     page.key('Enter')
     page.wait_for('document.querySelector("[data-snowdrop=custom-emoji-card]")?.textContent.includes("Added")')
     quiet(page)
@@ -1049,7 +1032,7 @@ def my_profile_follows_a_name_changed_on_the_phone(page):
     emit(page, 'contactUpdated', {'id': me, 'name': 'Phone Renamed', 'profileName': 'Phone Renamed', 'profileGivenName': 'Phone', 'profileFamilyName': 'Renamed', 'color': '#336699', 'isSelf': True})
     quiet(page)
     settle(page, 300)
-    page.expect('[...document.querySelectorAll("[role=dialog] input")].some((i) => i.value === "Phone")', 'My profile still shows the old name after the phone changed it')
+    page.expect_soon('[...document.querySelectorAll("[role=dialog] input")].some((i) => i.value === "Phone")', 'My profile still shows the old name after the phone changed it')
 
 
 @journey()
@@ -1084,7 +1067,7 @@ def resetting_vim_settings_does_not_bring_the_intro_toast_back(page):
     quiet(page)
     page.click('[aria-label="Enable Vim Mode"]')
     settle(page, 1500)
-    page.expect(f'{INTRO_COUNT} === 1', 'the intro toast showed again after Reset to defaults')
+    page.expect_soon(f'{INTRO_COUNT} === 1', 'the intro toast showed again after Reset to defaults')
 
 
 # ------------------------------------------------------------------ a save that fails with the connection down (M15)

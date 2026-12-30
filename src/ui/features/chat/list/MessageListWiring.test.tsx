@@ -86,7 +86,9 @@ describe('MessageList wiring', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 400));
     });
-    expect(document.activeElement?.getAttribute('data-message-id')).toBe(ids[0]);
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-message-id')).toBe(ids[0]);
+    });
   });
 
   it('many scroll events within one frame measure the divider at most once', async () => {

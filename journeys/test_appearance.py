@@ -21,6 +21,7 @@ from common import (
     select_space,
     send,
     settle,
+    held_in_view,
 )
 from harness import journey
 
@@ -40,14 +41,13 @@ def choose_theme(page, theme_id):
     click_text(page, '[role=dialog] button', 'Appearance')
     open_theme_picker(page)
     page.wait_for(f'!!document.querySelector("[data-theme-card={theme_id}]")')
-    settle(page, 200)
+    quiet(page)
     # Whether the three tags are still the last children of <head> as the card is clicked. A lazily loaded
     # stylesheet (a dialog's, the composer's popover) lands after them; the app then moves them back on its next
     # apply, as designed. Only a switch with nothing displaced must leave them alone.
     page.eval('(window.__inPlace = %s.every((id, i, ids) => document.head.children[document.head.children.length - ids.length + i]?.id === id), window.__moves = 0, true)' % (list(THEME_TAGS),))
     # 23 cards in family groups run past one screen: bring the card into view first, as a scroll would.
-    page.eval(f'(document.querySelector("[data-theme-card={theme_id}]").scrollIntoView({{ block: "center" }}), true)')
-    settle(page, 100)
+    held_in_view(page, f'[data-theme-card="{theme_id}"]')
     page.click(f'[data-theme-card="{theme_id}"]')
     page.wait_for(f'document.documentElement.getAttribute("data-theme") === {theme_id!r}')
     page.key('Escape')
@@ -117,7 +117,7 @@ def themes_are_grouped_by_family_and_every_new_family_repaints(page):
     click_text(page, '[role=dialog] button', 'Appearance')
     open_theme_picker(page)
     settle(page, 200)
-    page.expect('document.querySelectorAll("[data-theme-card]").length === 23', 'not all 23 built-in themes are offered')
+    page.expect_soon('document.querySelectorAll("[data-theme-card]").length === 23', 'not all 23 built-in themes are offered')
     assert page.eval(GROUP_NAMES) == FAMILIES, page.eval(GROUP_NAMES)
     first, second = page.rect('[data-theme-card=rose-pine]'), page.rect('[data-theme-card=rose-pine-moon]')
     assert abs(first['y'] - second['y']) < 2 and second['x'] > first['x'], 'the variants of a family are not side by side'
@@ -492,7 +492,7 @@ def tui_side_sheets_are_inset_panes_with_whole_titles(page):
             page.key('f', ['ctrl'])
         page.wait_for(f'!!document.querySelector({sel!r})')
         settle(page, 500)
-        page.expect(
+        page.expect_soon(
             f"""(() => {{ const a = document.querySelector({sel!r}), s = getComputedStyle(a), t = getComputedStyle(a, '::before'), r = a.getBoundingClientRect();
               return a.getAttribute('data-pane-title') === {pane!r} && Math.round(parseFloat(s.borderTopWidth)) === 1 && Math.round(parseFloat(s.borderLeftWidth)) === 1
                 && r.top + parseFloat(t.top) >= 0 && r.top >= 4 && innerHeight - r.bottom >= 4 && innerWidth - r.right >= 4; }})()""",

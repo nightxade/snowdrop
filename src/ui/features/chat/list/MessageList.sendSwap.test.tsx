@@ -115,6 +115,9 @@ describe('MessageList: a sent message replacing its pending row', () => {
         .replaceWindow(conv.id, [older, sent], { hasMoreBefore: false, hasMoreAfter: false });
       await new Promise((r) => setTimeout(r, 50));
     });
+    await waitFor(() => {
+      expect(row(sent.id)).toBeTruthy();
+    });
     expect(screen.getByRole('alertdialog', { name: 'Delete for me' })).toBe(dialog);
     const remove = vi.spyOn(snowdrop.send, 'deleteForMe');
     fireEvent.click(screen.getByRole('button', { name: 'Delete for me' }));

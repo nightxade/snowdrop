@@ -50,8 +50,7 @@ describe('createPersistence', () => {
     await expect(createPersistence({ cipher: plaintextCipher(), storage, dbName })).rejects.toThrow(
       'storage unavailable',
     );
-    // Let the open that was already under way finish; a leaked connection would block the delete.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // It waits for the open that was already under way; a leaked connection would block it for good.
     const outcome = await new Promise<string>((resolve) => {
       const request = indexedDB.deleteDatabase(dbName);
       request.onsuccess = () => {
@@ -59,9 +58,6 @@ describe('createPersistence', () => {
       };
       request.onerror = () => {
         resolve('error');
-      };
-      request.onblocked = () => {
-        resolve('blocked');
       };
     });
     expect(outcome).toBe('deleted');

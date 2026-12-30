@@ -622,6 +622,9 @@ describe('an outgoing message anywhere accepts the chat (Desktop: sentMessageCou
           withArchive(ids, log)(backend);
         },
       });
+      await vi.waitFor(() => {
+        expect(log.filter((l) => l.startsWith('end:'))).toHaveLength(2);
+      });
       await settle();
       expect(s.state(s.group)).toBe('accepted');
       expect(s.state(s.dm)).toBe('request');
@@ -640,17 +643,23 @@ describe('an outgoing message anywhere accepts the chat (Desktop: sentMessageCou
       const s = await setup({ prepare: withArchive(new Set(), log, gate) });
       // setup() returned: the sync finished although the first ask is still pending.
       expect(s.stores.session.getState().phase).toBe('ready');
+      await vi.waitFor(() => {
+        expect(log).toHaveLength(1);
+      });
       await settle();
       expect(log).toHaveLength(1);
       release();
-      await settle();
-      expect(log.map((l) => l.split(':')[0])).toEqual(['start', 'end', 'start', 'end']);
+      await vi.waitFor(() => {
+        expect(log.map((l) => l.split(':')[0])).toEqual(['start', 'end', 'start', 'end']);
+      });
     });
 
     it('keeps a request a request when the answer is no, and asks once', async () => {
       const log: string[] = [];
       const s = await setup({ prepare: withArchive(new Set(), log) });
-      await settle();
+      await vi.waitFor(() => {
+        expect(log.filter((l) => l.startsWith('end:'))).toHaveLength(2);
+      });
       expect(s.state(s.dm)).toBe('request');
       await s.sync.start();
       await settle();
