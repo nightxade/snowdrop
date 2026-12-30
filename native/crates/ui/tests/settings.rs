@@ -297,12 +297,7 @@ fn labelled(app: &mut App<'_>, text: &str) -> Node {
     let is_it =
         |node: &&Node| node.text.as_deref() == Some(text) && node.y > 60.0 && is_in_sight(node);
     app.scroll_until(5, ".button .", |all| all.iter().any(|node| is_it(&node)));
-    // Until the page stands still, a click would go past it.
-    let before = std::cell::Cell::new(None);
-    let all = app.wait_until(".button .", |all| {
-        let now = all.iter().find(is_it).map(|node| node.y);
-        now.is_some() && before.replace(now) == now
-    });
+    let all = app.find(".button .").unwrap();
     all.into_iter().find(|node| is_it(&node)).unwrap()
 }
 

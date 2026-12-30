@@ -4,10 +4,9 @@
 
 mod common;
 
-use std::cell::Cell;
 use std::collections::BTreeSet;
 
-use common::{COMPOSER, ROW, demo, demo_with, first_space, open, picture, texts};
+use common::{COMPOSER, ROW, demo, demo_with, first_space, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const STATUS: &str = ".sd-status-line .status-item";
@@ -248,12 +247,8 @@ fn the_spaces_have_whole_names_and_their_mentions() {
 /// What just opened, once it is where it stays: it can be there before it has its place.
 #[track_caller]
 fn opened(app: &mut App<'_>, selector: &str) -> Node {
-    let before = Cell::new(None);
-    app.wait_until(selector, |all| {
-        let now = all.first().map(|node| (node.x, node.y));
-        now.is_some_and(|(x, y)| x > 0.0 && y > 0.0) && before.replace(now) == now
-    })
-    .remove(0)
+    app.wait_until(selector, nth(0, |node| node.x > 0.0 && node.y > 0.0))
+        .remove(0)
 }
 
 /// There is a line not far above `node`, whose own place is inside of what is free around it.

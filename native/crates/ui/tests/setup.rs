@@ -4,20 +4,11 @@
 
 mod common;
 
-use common::{ROW, nth, picture, start, texts};
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use common::{ROW, nth, picture, press, start, texts};
+use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 fn titled(app: &mut App<'_>, title: &str) {
     app.wait_until(".first-title", |all| texts(all) == [title]);
-}
-
-fn press(app: &mut App<'_>, selector: &str, label: &str) {
-    let of = |all: &[Node]| {
-        let found = all.iter().find(|one| one.text.as_deref() == Some(label));
-        found.cloned()
-    };
-    let all = app.wait_until(selector, |all| of(all).is_some());
-    app.click_on(&of(&all).unwrap(), Button::Left).unwrap();
 }
 
 #[test]
@@ -30,7 +21,7 @@ fn the_user_chooses_what_to_connect_to() {
     display.key('n', Modifiers::CTRL).unwrap();
     press(
         &mut app,
-        ".welcome-demo .",
+        ".welcome-demo",
         "Not ready to link? Try the demo first",
     );
     app.wait_for(".demo-ready");
@@ -46,7 +37,7 @@ fn the_way_out_of_the_demo_leads_to_the_account() {
     picture(&mut app, "setup-demo-banner.png");
     press(
         &mut app,
-        ".sd-demo-banner .button .",
+        ".sd-demo-banner .button",
         "Use your Signal account",
     );
     app.wait_for(".demo-tidy");
@@ -72,7 +63,7 @@ fn a_phone_links_this_computer() {
     });
     picture(&mut app, "setup-code.png");
 
-    press(&mut app, ".link-name .", "Change name");
+    press(&mut app, ".link-name", "Change name");
     app.wait_until(".first-form .field .", nth(0, |one| one.focused));
     assert!(app.find(".link-code .qr").unwrap().is_empty());
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
@@ -146,11 +137,11 @@ fn an_account_is_named_or_another_way_is_taken() {
         texts(all) == ["Enter the phone number the daemon was started with."]
     });
     picture(&mut app, "setup-account.png");
-    press(&mut app, ".first-back .", "Use the demo or another daemon");
+    press(&mut app, ".first-back", "Use the demo or another daemon");
     app.wait_until(".welcome-choice", nth(0, |one| one.focused));
     press(
         &mut app,
-        ".welcome-demo .",
+        ".welcome-demo",
         "Not ready to link? Try the demo first",
     );
     app.wait_for(".demo-tidy");
@@ -177,20 +168,12 @@ fn a_computer_that_was_removed_is_linked_again() {
         )
     });
     picture(&mut app, "setup-removed.png");
-    press(
-        &mut app,
-        ".sd-connection-banner .banner-act .",
-        "Link again",
-    );
+    press(&mut app, ".sd-connection-banner .banner-act", "Link again");
     titled(&mut app, "Link Snowdrop again");
-    press(&mut app, ".first-back .", "Cancel");
+    press(&mut app, ".first-back", "Cancel");
     app.wait_until(".first-title", <[Node]>::is_empty);
 
-    press(
-        &mut app,
-        ".sd-connection-banner .banner-act .",
-        "Link again",
-    );
+    press(&mut app, ".sd-connection-banner .banner-act", "Link again");
     titled(&mut app, "Link Snowdrop again");
     app.wait_until(".first-form .field .", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
@@ -201,7 +184,7 @@ fn a_computer_that_was_removed_is_linked_again() {
         texts(all).contains(&"Sign out first…")
     });
     picture(&mut app, "setup-other.png");
-    press(&mut app, ".link-side .button .", "Get a new code");
+    press(&mut app, ".link-side .button", "Get a new code");
     app.wait_for(".link-code .qr");
     display.key(Key::F7, Modifiers::NONE).unwrap();
     app.wait_until(".first-title", <[Node]>::is_empty);
@@ -216,17 +199,13 @@ fn a_computer_that_was_removed_is_linked_again() {
 fn signing_out_is_offered_for_another_account() {
     let display = Display::start(1100, 800).unwrap();
     let mut app = start(&display, &["removed", "encrypted"]);
-    press(
-        &mut app,
-        ".sd-connection-banner .banner-act .",
-        "Link again",
-    );
+    press(&mut app, ".sd-connection-banner .banner-act", "Link again");
     titled(&mut app, "Link Snowdrop again");
     app.wait_until(".first-form .field .", nth(0, |one| one.focused));
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_for(".link-code .qr");
     display.key(Key::F8, Modifiers::NONE).unwrap();
-    press(&mut app, ".link-side .button .", "Sign out first…");
+    press(&mut app, ".link-side .button", "Sign out first…");
     app.wait_for(".modal");
     assert!(app.find(".first-title").unwrap().is_empty());
 }
@@ -241,6 +220,6 @@ fn a_lost_connection_is_told_and_tried_again() {
             .any(|text| text.starts_with("You're offline."))
     });
     picture(&mut app, "setup-offline.png");
-    press(&mut app, ".sd-connection-banner .banner-act .", "Retry");
+    press(&mut app, ".sd-connection-banner .banner-act", "Retry");
     app.wait_until(".sd-connection-banner", <[Node]>::is_empty);
 }

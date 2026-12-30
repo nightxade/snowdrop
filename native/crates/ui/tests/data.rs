@@ -4,7 +4,6 @@
 
 mod common;
 
-use std::cell::Cell;
 use std::fs;
 
 use common::{TITLE, closed, demo_with, is_in_sight, nth, picture, texts};
@@ -12,17 +11,8 @@ use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const FIELDS: &str = ".modal .field .";
 
-/// Presses the button that says so, once it stands still.
 fn press(app: &mut App<'_>, within: &str, label: &str) {
-    let selector = format!("{within} .button .");
-    let is_it = |node: &&Node| node.text.as_deref() == Some(label) && node.enabled;
-    let before = Cell::new(None);
-    let all = app.wait_until(&selector, |all| {
-        let now = all.iter().find(is_it).map(|node| (node.x, node.y));
-        now.is_some() && before.replace(now) == now
-    });
-    let button = all.iter().find(is_it).unwrap();
-    app.click_on(button, Button::Left).unwrap();
+    common::press(app, &format!("{within} .button"), label);
 }
 
 fn says(app: &mut App<'_>, selector: &str, what: &str) {

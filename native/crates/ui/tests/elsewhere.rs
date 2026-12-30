@@ -6,7 +6,8 @@
 mod common;
 
 use common::{
-    COMPOSER, CURRENT, EDITOR, TITLE, WORDS, demo, focus_is_somewhere, item, key, open, texts,
+    COMPOSER, CURRENT, EDITOR, TITLE, WORDS, demo, focus_is_somewhere, item, key, labelled, open,
+    press, texts,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -14,17 +15,6 @@ use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 const BAR: &str = ".request-bar";
 const NOTICE: &str = ".group-notice";
 const BUTTONS: &str = ".request-actions .button";
-
-fn labelled(app: &mut App<'_>, selector: &str, label: &str) -> Node {
-    let says = |node: &Node| node.text.as_deref() == Some(label);
-    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(says));
-    all.into_iter().find(says).unwrap()
-}
-
-fn press(app: &mut App<'_>, selector: &str, label: &str) {
-    let button = labelled(app, selector, label);
-    app.click_on(&button, Button::Left).unwrap();
-}
 
 fn asked(app: &mut App<'_>) {
     app.wait_until(TITLE, |titles| !titles.is_empty());

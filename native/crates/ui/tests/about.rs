@@ -16,12 +16,7 @@ fn open_page(app: &mut App<'_>, page: &str) {
     app.hover_on(&first).unwrap();
     let is_it = |node: &Node| node.text.as_deref() == Some(page) && is_in_sight(node);
     app.scroll_until(2, ".settings-item .", |all| all.iter().any(is_it));
-    // It stands still once it is where it was a moment ago.
-    let before = std::cell::Cell::new(None);
-    let items = app.wait_until(".settings-item .", |all| {
-        let now = all.iter().find(|node| is_it(node)).map(|node| node.y);
-        now.is_some() && before.replace(now) == now
-    });
+    let items = app.find(".settings-item .").unwrap();
     let item = items.iter().find(|node| is_it(node)).unwrap();
     app.click_on(item, Button::Left).unwrap();
     app.wait_until(".settings-page-title", |all| texts(all) == [page]);

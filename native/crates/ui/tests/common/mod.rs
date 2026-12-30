@@ -83,6 +83,14 @@ pub fn item(app: &mut App<'_>, label: &str) -> Node {
     app.find(ITEM).unwrap().swap_remove(at.unwrap())
 }
 
+/// What says `label` in one of these, once it does.
+#[track_caller]
+pub fn labelled(app: &mut App<'_>, selector: &str, label: &str) -> Node {
+    let is_it = |node: &Node| node.text.as_deref() == Some(label);
+    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(is_it));
+    all.into_iter().find(is_it).unwrap()
+}
+
 /// Keeps a picture, for whoever asked for them.
 pub fn picture(app: &mut App<'_>, name: &str) {
     if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
@@ -245,12 +253,12 @@ pub fn a_while(app: &mut App<'_>) {
     app.pass(Duration::from_millis(600));
 }
 
-/// Clicks what says `label` in one of these.
+/// Clicks what says `label` in one of these, once it can be used.
 #[track_caller]
 pub fn press(app: &mut App<'_>, selector: &str, label: &str) {
-    let says = |node: &Node| node.text.as_deref() == Some(label);
-    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(says));
-    let it = all.into_iter().find(says).unwrap();
+    let is_it = |node: &Node| node.text.as_deref() == Some(label) && node.enabled;
+    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(is_it));
+    let it = all.into_iter().find(is_it).unwrap();
     app.click_on(&it, Button::Left).unwrap();
 }
 

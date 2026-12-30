@@ -48,20 +48,10 @@ fn is_inside(inner: &Node, window: &Node) {
     );
 }
 
-#[track_caller]
-fn stands_still(app: &mut App<'_>, selector: &str) -> Node {
-    let before = std::cell::Cell::new(None);
-    let all = app.wait_until(selector, |all| {
-        let now = all.first().map(|one| (one.x, one.y, one.width, one.height));
-        now.is_some() && before.replace(now) == now
-    });
-    all.into_iter().next().unwrap()
-}
-
-/// Waits until it stands still, and is inside of the window.
+/// It is inside of the window.
 #[track_caller]
 fn fits(app: &mut App<'_>, selector: &str) -> Node {
-    let node = stands_still(app, selector);
+    let node = app.wait_for(selector);
     is_inside(&node, &app.wait_for(WINDOW));
     node
 }
@@ -137,7 +127,7 @@ fn distances(percent: u32) -> Vec<(&'static str, f64)> {
     }
     let mut distances = Vec::new();
     let mut opens = |app: &mut App<'_>, what: &'static str, from: &Node| {
-        distances.push((what, gap(&stands_still(app, what), from)));
+        distances.push((what, gap(&app.wait_for(what), from)));
     };
     let closes = |app: &mut App<'_>, what: &str| {
         display.key(Key::ESCAPE, Modifiers::NONE).unwrap();

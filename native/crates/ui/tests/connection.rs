@@ -4,26 +4,12 @@
 
 mod common;
 
-use std::cell::Cell;
-
-use common::{TITLE, demo_with, is_in_sight, nth, picture, texts};
+use common::{TITLE, demo_with, is_in_sight, nth, picture, press, texts};
 use serde_json::json;
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
+use snowdrop_journey::{App, Display, Key, Modifiers, Node};
 
 const LABELS: &str = ".setting-section .";
 const RAIL: &str = ".sd-rail";
-
-/// Presses the button that says so, once it stands still.
-fn press(app: &mut App<'_>, selector: &str, label: &str) {
-    let is_it = |node: &&Node| node.text.as_deref() == Some(label) && node.enabled;
-    let before = Cell::new(None);
-    let all = app.wait_until(selector, |all| {
-        let now = all.iter().find(is_it).map(|node| (node.x, node.y));
-        now.is_some() && before.replace(now) == now
-    });
-    let button = all.iter().find(is_it).unwrap();
-    app.click_on(button, Button::Left).unwrap();
-}
 
 fn says(app: &mut App<'_>, selector: &str, what: &str) {
     app.wait_until(selector, |all| texts(all).iter().any(|t| t.contains(what)));
@@ -49,7 +35,7 @@ fn open_page(app: &mut App<'_>) {
     app.hover_on(&first).unwrap();
     let is_it = |node: &Node| node.text.as_deref() == Some("Connection") && is_in_sight(node);
     app.scroll_until(1, ".settings-item .", |all| all.iter().any(is_it));
-    press(app, ".settings-item .", "Connection");
+    press(app, ".settings-item", "Connection");
     app.wait_until(".settings-page-title", |all| texts(all) == ["Connection"]);
 }
 
@@ -61,14 +47,14 @@ fn another_connection_is_tried_and_then_applied() {
     says(&mut app, LABELS, "Simulated activity");
     picture(&mut app, "connection.png");
 
-    press(&mut app, ".segment .", "signal-cli");
+    press(&mut app, ".segment", "signal-cli");
     says(
         &mut app,
         ".setting-note .",
         "Snowdrop will run the one on your PATH.",
     );
     says(&mut app, ".setting-note .", "Not downloaded yet.");
-    press(&mut app, ".setting-section .button .", "Download");
+    press(&mut app, ".setting-section .button", "Download");
     says(
         &mut app,
         ".setting-note .",
@@ -76,7 +62,7 @@ fn another_connection_is_tried_and_then_applied() {
     );
     press(
         &mut app,
-        ".setting-section .field .",
+        ".setting-section .field",
         "Find signal-cli automatically",
     );
     display.type_text("/opt/signal-cli").unwrap();
@@ -92,16 +78,16 @@ fn another_connection_is_tried_and_then_applied() {
     app.wait_until(".settings", <[Node]>::is_empty);
     open_page(&mut app);
     app.wait_for(".unsaved-bar");
-    press(&mut app, ".segment .", "External daemon");
+    press(&mut app, ".segment", "External daemon");
     says(&mut app, LABELS, "Daemon address");
-    press(&mut app, ".setting-section .button .", "Test");
+    press(&mut app, ".setting-section .button", "Test");
     says(&mut app, ".setting-note .", "works, with 1 account.");
     picture(&mut app, "connection-external.png");
 
-    press(&mut app, ".unsaved-buttons .button .", "Apply and reload");
+    press(&mut app, ".unsaved-buttons .button", "Apply and reload");
     says(&mut app, TITLE, "Reload Snowdrop?");
     picture(&mut app, "connection-reload.png");
-    press(&mut app, ".modal .button .", "Reload now");
+    press(&mut app, ".modal .button", "Reload now");
     app.wait_until(".settings", <[Node]>::is_empty);
     app.wait_for(".demo-tidy");
     app.wait_for(".demo-ready");
@@ -114,9 +100,9 @@ fn another_connection_is_tried_and_then_applied() {
 fn a_change_is_taken_back() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = connection(&display, &["signal-cli"]);
-    press(&mut app, ".segment .", "signal-cli");
+    press(&mut app, ".segment", "signal-cli");
     app.wait_for(".unsaved-bar");
-    press(&mut app, ".unsaved-buttons .button .", "Discard changes");
+    press(&mut app, ".unsaved-buttons .button", "Discard changes");
     app.wait_until(".unsaved-bar", <[Node]>::is_empty);
     // The keyboard goes on from the choice that is chosen again.
     app.wait_until(".segment", |all| {
@@ -132,15 +118,15 @@ fn the_demo_is_left_from_the_menu_or_the_settings() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = connection(&display, &[]);
     says(&mut app, LABELS, "Leave the demo");
-    press(&mut app, ".setting-section .button .", "Leave demo…");
+    press(&mut app, ".setting-section .button", "Leave demo…");
     says(&mut app, TITLE, "Leave the demo?");
     app.wait_until(".modal .button", |all| all.iter().any(|one| one.focused));
     picture(&mut app, "sign-out-demo.png");
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".modal", <[Node]>::is_empty);
     app.wait_until(".settings", nth(0, |_| true));
-    press(&mut app, ".setting-section .button .", "Leave demo…");
-    press(&mut app, ".modal .button .", "Leave demo");
+    press(&mut app, ".setting-section .button", "Leave demo…");
+    press(&mut app, ".modal .button", "Leave demo");
     app.wait_until(".settings", <[Node]>::is_empty);
     app.wait_for(".demo-tidy");
 }
@@ -156,11 +142,11 @@ fn a_real_account_is_signed_out_and_what_stays_is_named() {
         let is_it = |node: &Node| node.text.as_deref() == Some("Sign out…") && is_in_sight(node);
         all.iter().any(is_it)
     });
-    press(&mut app, ".setting-section .button .", "Sign out…");
+    press(&mut app, ".setting-section .button", "Sign out…");
     says(&mut app, TITLE, "Sign out of Signal on this computer?");
     says(&mut app, ".modal .", "Currently signed in as Juniper Hale.");
     picture(&mut app, "sign-out.png");
-    press(&mut app, ".modal .button .", "Sign out");
+    press(&mut app, ".modal .button", "Sign out");
     says(&mut app, TITLE, "Restart Snowdrop to finish");
     says(&mut app, ".modal .", "permission denied");
     app.wait_until(".modal .button", |all| all.iter().any(|one| one.focused));
@@ -188,13 +174,13 @@ fn the_demo_forgets_its_drafts_and_keeps_the_settings() {
     });
     press(
         &mut app,
-        ".sd-demo-banner .button .",
+        ".sd-demo-banner .button",
         "Use your Signal account",
     );
     app.wait_for(".demo-tidy");
     press(
         &mut app,
-        ".welcome-demo .",
+        ".welcome-demo",
         "Not ready to link? Try the demo first",
     );
     app.wait_for(".demo-ready");
@@ -208,8 +194,8 @@ fn a_full_disk_keeps_the_user_in_the_demo_and_says_so() {
     let display = Display::start(1200, 1100).unwrap();
     let mut app = connection(&display, &[]);
     app.happens(&json!({"what": "disk_full"}));
-    press(&mut app, ".setting-section .button .", "Leave demo…");
-    press(&mut app, ".modal .button .", "Leave demo");
+    press(&mut app, ".setting-section .button", "Leave demo…");
+    press(&mut app, ".modal .button", "Leave demo");
     app.wait_until(".modal .error", |all| !all.is_empty());
     picture(&mut app, "sign-out-full.png");
     assert!(app.find(".welcome-choice").unwrap().is_empty());

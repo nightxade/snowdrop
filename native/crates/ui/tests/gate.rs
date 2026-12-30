@@ -15,12 +15,7 @@ fn start<'a>(display: &'a Display, arguments: &[&str], title: &str) -> App<'a> {
 }
 
 fn press(app: &mut App<'_>, label: &str) {
-    let of = |all: &[Node]| {
-        let found = all.iter().find(|one| one.text.as_deref() == Some(label));
-        found.cloned()
-    };
-    let all = app.wait_until(".button .", |all| of(all).is_some());
-    app.click_on(&of(&all).unwrap(), Button::Left).unwrap();
+    common::press(app, ".button", label);
 }
 
 fn is_in(app: &mut App<'_>) {

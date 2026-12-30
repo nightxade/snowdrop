@@ -6,7 +6,8 @@
 mod common;
 
 use common::{
-    CHAT, closed, demo, first_space, focused, key, nth, open, picture, tab_to, texts, titled,
+    CHAT, closed, demo, first_space, focused, key, labelled, nth, open, picture, tab_to, texts,
+    titled,
 };
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -22,13 +23,6 @@ fn press(app: &mut App<'_>, node: &Node) {
 
 fn checked(node: &Node) -> bool {
     node.classes.iter().any(|class| class == "data-checked")
-}
-
-/// What says `label` in one of these buttons, once it does.
-fn labelled(app: &mut App<'_>, selector: &str, label: &str) -> Node {
-    let says = |node: &Node| node.text.as_deref() == Some(label);
-    let all = app.wait_until(&format!("{selector} ."), |all| all.iter().any(says));
-    all.into_iter().find(says).unwrap()
 }
 
 /// The group the user runs with someone else.
