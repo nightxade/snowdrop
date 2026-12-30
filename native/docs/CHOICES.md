@@ -47,7 +47,7 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 
 ## Bugs found
 
-All are fixed, in both apps where both had them. None of the fixes is on GitHub yet.
+All are fixed, in both apps where both had them. The current app's fixes are on GitHub.
 
 Reported by you, trying the native demo:
 

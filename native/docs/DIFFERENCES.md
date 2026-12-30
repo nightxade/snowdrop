@@ -48,6 +48,8 @@ These are in both. Changing one is a decision of its own.
   business. The look needs no copy for the time before unlocking: `config.json` can be read then.
 - Data from before records had an account is moved by the import (N7), not at each start.
 - Linux only: no Mac shortcuts, and no warning about shortcuts a browser keeps for itself.
+- No unread count on the taskbar. The web app's needs `libunity`, which few systems still have, and shows nothing
+  without it. The tray icon and the window title have the count in both.
 - A click outside an open menu only closes it. On the web, one outside a right-click menu also does what it would do.
 - What the emoji picker finds is shown from the top; on the web the grid stays scrolled as it was. Which emoji can be
   drawn is asked of the fonts here, so a newer or older font shows more or fewer.
