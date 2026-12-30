@@ -215,12 +215,20 @@ async function play(ops: readonly Op[]) {
         answer = ref(
           await repo.update(o.id as MessageId, (m) => {
             const e = o.edit;
-            if (e.kind === 'body') return { ...m, body: e.body };
-            if (e.kind === 'delete') return applyDelete(m);
-            if (e.kind === 'strip') return { ...m, attachments: [] };
-            if (e.kind === 'pin') return { ...m, pinned: e.pinned };
-            if (e.kind === 'expire') return { ...m, expiresAt: e.at };
-            return { ...m, conversationId: e.chat as ConversationId };
+            switch (e.kind) {
+              case 'body':
+                return { ...m, body: e.body };
+              case 'delete':
+                return applyDelete(m);
+              case 'strip':
+                return { ...m, attachments: [] };
+              case 'pin':
+                return { ...m, pinned: e.pinned };
+              case 'expire':
+                return { ...m, expiresAt: e.at };
+              case 'move':
+                return { ...m, conversationId: e.chat as ConversationId };
+            }
           }),
         );
         break;

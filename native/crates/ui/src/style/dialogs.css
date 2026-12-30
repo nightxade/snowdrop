@@ -921,7 +921,8 @@
 /* Five lines. */
 .area {
   min-height: calc(
-    5 * var(--snowdrop-line-height-message) * var(--snowdrop-font-size-message) + 2 * var(--snowdrop-space-4)
+    5 * var(--snowdrop-line-height-message) * var(--snowdrop-font-size-message) + 2 *
+      var(--snowdrop-space-4)
   );
   border: 1px solid var(--snowdrop-border-strong);
   border-radius: var(--snowdrop-radius-sm);

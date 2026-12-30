@@ -6,11 +6,11 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { isValidElement, type ReactNode } from 'react';
 import { afterEach, test, vi } from 'vitest';
+import type { Feature } from '@/core/backend';
 import {
   DAY,
   HOUR,
   MINUTE,
-  type BackendFeature,
   type Contact,
   type Conversation,
   type ConversationId,
@@ -292,7 +292,7 @@ test('message', () => {
     stores.messages
       .getState()
       .replaceWindow(run.chat.id, [m], { hasMoreBefore: false, hasMoreAfter: false });
-    const features = new Set<BackendFeature>(run.can.stickers ? ['stickers'] : []);
+    const features = new Set<Feature>(run.can.stickers ? ['stickers'] : []);
     const nothing = () => undefined;
     const none: never[] = [];
     const app = {

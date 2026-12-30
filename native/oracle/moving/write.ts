@@ -125,8 +125,7 @@ async function fill() {
   const { seq: _, ...older } = message(random);
   await history.upsertMany(
     [{ ...older, id: 'ana:5' as Message['id'], conversationId: chats[0] } as Message],
-    'older',
-    replace,
+    { backfill: true, merge: replace },
   );
   await history.setReadCursor(chats[0] as ConversationId, 7);
   await history.setReadCursor(chats[1] as ConversationId, -1);

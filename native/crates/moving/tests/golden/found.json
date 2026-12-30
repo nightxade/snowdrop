@@ -7,6 +7,39 @@
  },
  "messages": [
   {
+   "id": "ana:5",
+   "conversationId": "dm:me",
+   "authorId": "ana",
+   "sentAt": 8553599999,
+   "receivedAt": 8553599999,
+   "body": "",
+   "ranges": [],
+   "attachments": [],
+   "reactions": [
+    {
+     "emoji": "❤️",
+     "authorId": "cy",
+     "at": 1
+    }
+   ],
+   "status": "delivered",
+   "kind": "normal",
+   "customEmoji": [],
+   "unshownAttachmentIds": [
+    "thumb",
+    "thumb",
+    "a1"
+   ],
+   "sticker": {
+    "packId": "ab",
+    "stickerId": 1
+   },
+   "deleted": true,
+   "deletedBy": "ana",
+   "pinned": true,
+   "seq": 0
+  },
+  {
    "id": "me:8726404001",
    "conversationId": "dm:me",
    "authorId": "me",
@@ -1109,39 +1142,6 @@
    "seq": 77
   },
   {
-   "id": "ana:5",
-   "conversationId": "dm:me",
-   "authorId": "ana",
-   "sentAt": 8553599999,
-   "receivedAt": 8553599999,
-   "body": "",
-   "ranges": [],
-   "attachments": [],
-   "reactions": [
-    {
-     "emoji": "❤️",
-     "authorId": "cy",
-     "at": 1
-    }
-   ],
-   "status": "delivered",
-   "kind": "normal",
-   "customEmoji": [],
-   "unshownAttachmentIds": [
-    "thumb",
-    "thumb",
-    "a1"
-   ],
-   "sticker": {
-    "packId": "ab",
-    "stickerId": 1
-   },
-   "deleted": true,
-   "deletedBy": "ana",
-   "pinned": true,
-   "seq": 82
-  },
-  {
    "id": "me:9",
    "conversationId": "dm:me",
    "authorId": "ana",
@@ -1184,7 +1184,7 @@
      "image": "emoji-key"
     }
    ],
-   "seq": 83
+   "seq": 82
   },
   {
    "id": "bo:8553605001",
@@ -4455,7 +4455,7 @@
    "nonce": "n2",
    "authorId": "+15550100",
    "body": "look :wave: https://example.com",
-   "seq": 84,
+   "seq": 83,
    "status": "pending",
    "quote": {
     "authorId": "ana",
@@ -4475,7 +4475,7 @@
    "nonce": "n3",
    "authorId": "+15550100",
    "body": "",
-   "seq": 85,
+   "seq": 84,
    "status": "pending"
   },
   {
@@ -4490,7 +4490,7 @@
    "nonce": "n4",
    "authorId": "+15550100",
    "body": "",
-   "seq": 86,
+   "seq": 85,
    "status": "pending",
    "sticker": {
     "packId": "abcd",
@@ -4510,7 +4510,7 @@
    "nonce": "n5",
    "authorId": "+15550100",
    "body": "",
-   "seq": 87,
+   "seq": 86,
    "status": "pending"
   },
   {
@@ -4525,7 +4525,7 @@
    "nonce": "n6",
    "authorId": "+15550100",
    "body": "with a file",
-   "seq": 88,
+   "seq": 87,
    "status": "pending"
   }
  ],

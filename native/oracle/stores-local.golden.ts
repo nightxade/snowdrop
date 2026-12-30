@@ -1,5 +1,5 @@
 import { test, vi } from 'vitest';
-import type { ConversationId } from '@/core/domain';
+import type { ConversationId, LocalConversationState, MuteState } from '@/core/domain';
 import { createMemoryStorage, loadVersioned, writeVersioned } from '@/core/persistence/keyValue';
 import {
   emojiImageKey,
@@ -7,6 +7,7 @@ import {
   extractCustomEmojiNames,
   parseCustomEmojiLibrary,
   parseEmoticonText,
+  type CustomEmoji,
 } from '@/core/stores/customEmoji';
 import {
   createLocalStore,
@@ -16,24 +17,27 @@ import {
   selectLocalData,
   type LocalData,
   type LocalStore,
+  type RecentSticker,
 } from '@/core/stores/local';
 import { golden, Random } from './golden';
 
 /** The record as written, with the fields of each chat in the order a load gives them. */
 function written(data: LocalData): string {
   const order = ['pinned', 'muted', 'archived', 'markedUnread', 'draft', 'draftMentions'] as const;
+  const ordered = (entry: LocalConversationState) =>
+    Object.fromEntries(order.filter((k) => entry[k] !== undefined).map((k) => [k, entry[k]]));
   const conversations = Object.fromEntries(
     Object.entries(data.conversations).map(([id, entry]) => [
       id,
-      Object.fromEntries(order.filter((k) => entry[k] !== undefined).map((k) => [k, entry[k]])),
+      ordered(entry) as unknown as LocalConversationState,
     ]),
-  ) as LocalData['conversations'];
+  );
   const storage = createMemoryStorage();
   writeVersioned(storage, localSchema, { ...data, conversations });
   return storage.getItem(localSchema.key) as string;
 }
 
-const CHATS = ['group:a', 'group:b', 'dm:c'];
+const CHATS = ['group:a', 'group:b', 'dm:c'] as ConversationId[];
 const PNG = 'data:image/png;base64,aGVsbG8=';
 const EMOJI = ['👍', '❤️', '😂', '🎯', '🎉', ...'abcdefghijklmnopqrstuvwxyz'];
 const TEXT = ['', ' ', 'hi', 'hi @Ada', ' x '];
@@ -63,7 +67,26 @@ function things(random: Random) {
   return { chat, at, mentions, emoji, sticker };
 }
 
-type Op = { op: string; [key: string]: unknown };
+type Op =
+  | { op: 'saveEmoji'; value: unknown }
+  | { op: 'removeEmoji'; name: string }
+  | {
+      op: 'pinned' | 'archived' | 'undoArchive' | 'markedUnread';
+      chat: ConversationId;
+      on: boolean;
+    }
+  | { op: 'muted'; chat: ConversationId; mute: MuteState }
+  | { op: 'unarchive' | 'clearDeleted'; chat: ConversationId }
+  | { op: 'draft'; chat: ConversationId; text: string }
+  | { op: 'mentions'; chat: ConversationId; mentions: { id: string; label: string }[] }
+  | { op: 'note'; contact: string; text: string }
+  | { op: 'reaction'; emoji: string }
+  | { op: 'sticker'; sticker: RecentSticker }
+  | { op: 'backfill' | 'played'; key: string; now: number }
+  | { op: 'activity' | 'accept' | 'delete'; chat: ConversationId; at: number }
+  | { op: 'dropActivity'; at: number }
+  | { op: 'grandfather'; chats: ConversationId[]; at: number }
+  | { op: 'seed'; pinned: ConversationId[]; muted: ConversationId[] };
 
 function ops(random: Random): () => Op {
   const { chat, at, mentions, emoji, sticker } = things(random);
@@ -74,7 +97,7 @@ function ops(random: Random): () => Op {
     () => ({
       op: 'muted',
       chat: chat(),
-      mute: random.pick<unknown>([true, false, { until: at() }]),
+      mute: random.pick<MuteState>([true, false, { until: at() }]),
     }),
     () => ({ op: 'archived', chat: chat(), on: random.chance(0.5) }),
     () => ({ op: 'unarchive', chat: chat() }),
@@ -101,80 +124,78 @@ function ops(random: Random): () => Op {
 
 function apply(store: LocalStore, o: Op): string | null {
   const s = store.getState();
-  const v = o as unknown as Record<string, never>;
-  const chat = v.chat as ConversationId;
   switch (o.op) {
     case 'saveEmoji':
       try {
-        s.saveCustomEmoji(v.value);
+        s.saveCustomEmoji(o.value as CustomEmoji);
       } catch (error) {
         return (error as Error).message;
       }
       break;
     case 'removeEmoji':
-      s.removeCustomEmoji(v.name);
+      s.removeCustomEmoji(o.name);
       break;
     case 'pinned':
-      s.setPinned(chat, v.on);
+      s.setPinned(o.chat, o.on);
       break;
     case 'muted':
-      s.setMuted(chat, v.mute);
+      s.setMuted(o.chat, o.mute);
       break;
     case 'archived':
-      s.setArchived(chat, v.on);
+      s.setArchived(o.chat, o.on);
       break;
     case 'unarchive':
-      s.unarchive(chat);
+      s.unarchive(o.chat);
       break;
     case 'undoArchive':
-      s.patchConversation(chat, { archived: false, pinned: v.on });
+      s.patchConversation(o.chat, { archived: false, pinned: o.on });
       break;
     case 'markedUnread':
-      s.setMarkedUnread(chat, v.on);
+      s.setMarkedUnread(o.chat, o.on);
       break;
     case 'draft':
-      s.setDraft(chat, v.text);
+      s.setDraft(o.chat, o.text);
       break;
     case 'mentions':
-      s.setDraftMentions(chat, v.mentions);
+      s.setDraftMentions(o.chat, o.mentions);
       break;
     case 'note':
-      s.setNote(v.contact, v.text);
+      s.setNote(o.contact, o.text);
       break;
     case 'reaction':
-      s.noteReactionUsed(v.emoji);
+      s.noteReactionUsed(o.emoji);
       break;
     case 'sticker':
-      s.noteStickerSent(v.sticker);
+      s.noteStickerSent(o.sticker);
       break;
     case 'backfill':
-      vi.setSystemTime(v.now);
-      s.markBackfillRequested(v.key);
+      vi.setSystemTime(o.now);
+      s.markBackfillRequested(o.key);
       break;
     case 'played':
-      vi.setSystemTime(v.now);
-      s.markVoiceNotePlayed(v.key);
+      vi.setSystemTime(o.now);
+      s.markVoiceNotePlayed(o.key);
       break;
     case 'activity':
-      s.noteUnreadActivity(chat, v.at);
+      s.noteUnreadActivity(o.chat, o.at);
       break;
     case 'dropActivity':
-      s.dropUnreadActivity(v.at);
+      s.dropUnreadActivity(o.at);
       break;
     case 'accept':
-      s.markAccepted(chat, v.at);
+      s.markAccepted(o.chat, o.at);
       break;
     case 'delete':
-      s.markDeleted(chat, v.at);
+      s.markDeleted(o.chat, o.at);
       break;
     case 'clearDeleted':
-      s.clearDeleted(chat);
+      s.clearDeleted(o.chat);
       break;
     case 'grandfather':
-      s.grandfather(v.chats, v.at);
+      s.grandfather(o.chats, o.at);
       break;
     case 'seed':
-      s.seedDefaults({ pinned: v.pinned, muted: v.muted });
+      s.seedDefaults({ pinned: o.pinned, muted: o.muted });
       break;
   }
   return null;

@@ -560,8 +560,8 @@ test('appearance', () => {
     const extraThemes = extra.map(toTheme);
     const { doc, head, attributes } = fakeDocument();
     applyAppearance(doc, { ...i, extraThemes });
-    const theme =
-      BUILTIN_THEMES.concat(extraThemes).find((t) => t.id === i.themeId) ?? BUILTIN_THEMES[0];
+    const known = (id: string) => BUILTIN_THEMES.concat(extraThemes).find((t) => t.id === id);
+    const theme = known(i.themeId) ?? known(DEFAULT_THEME_ID)!;
     return {
       sheets: head.map((el) => el.textContent),
       attributes: Object.entries(attributes),

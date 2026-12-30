@@ -1,7 +1,7 @@
 /** Stories on the whole app: what it shows and stores after every step. */
 import { test } from 'vitest';
 import type { Message } from '@/core/domain';
-import { Player } from './play';
+import { type Act, Player } from './play';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -300,13 +300,13 @@ story('safety_numbers', 60, async (p) => {
 story('polls_and_pins', 60, async (p) => {
   const chat = p.chat('crux');
   await p.step({ do: 'open', chat }, { do: 'wait', ms: 500 });
-  const ask = {
+  const ask: Act = {
     do: 'poll',
     chat,
     question: ' When? ',
     options: ['Tue', ' Thu', ''],
     multiple: false,
-  } as const;
+  };
   await p.step(ask, { do: 'wait', ms: 60 });
   const poll = p.last('crux', (m) => m.poll !== undefined);
   const { sentAt, authorId } = p.loaded(chat).find((m) => m.id === poll.id)!;

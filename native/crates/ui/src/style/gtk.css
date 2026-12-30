@@ -201,7 +201,9 @@ text > placeholder {
   outline-offset: 2px;
 }
 
-.made-link link { color: var(--snowdrop-text); }
+.made-link link {
+  color: var(--snowdrop-text);
+}
 
 .setting-about link,
 .first-hint link {

@@ -20,3 +20,6 @@ docs/integrations/pywal/snowdrop.json
 # The native app: Rust output and recorded answers
 native/target
 native/crates/*/tests/golden
+# Written by native/oracle/demo.golden.ts, and CSS with mistakes made on purpose
+native/crates/demo/src/content.json
+native/crates/theme/tests/everything.css

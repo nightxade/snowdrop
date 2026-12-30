@@ -284,7 +284,7 @@ function apply(stores: Stores, step: Op): void {
       messages.remove(CHAT, step.id);
       break;
     case 'marker':
-      stores.ui.getState().setUnreadMarker(CHAT, step.seq ?? undefined);
+      stores.ui.getState().setUnreadMarker(CHAT, step.seq);
       break;
     case 'clock':
       settings.update('appearance', { clock24h: step.on });

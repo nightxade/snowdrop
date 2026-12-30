@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 
 cargo fmt --check
 python3 ported/check.py
+# The scripts beside this app are checked as the rest of the TypeScript is.
+(cd .. && npm run --silent format:check && npm run --silent lint && npm run --silent typecheck)
 # It says what the TypeScript does, and writes only what is no longer so.
 # Not beside the compiler, which takes every core there is: that made this nine times as slow.
 (cd .. && npx vitest run --config native/oracle/vitest.config.ts)

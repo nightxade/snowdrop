@@ -44,7 +44,33 @@ function written(data: SpacesData): string {
   return storage.getItem(spacesSchema.key) as string;
 }
 
-type Op = { op: string; [key: string]: unknown };
+type Actions = ReturnType<SpacesStore['getState']>;
+
+/** Spaces, categories and folders go by their place among those there are. */
+type Op =
+  | {
+      op: 'create';
+      name: string;
+      emoji: string | null;
+      hue: number | null;
+      chats: ConversationId[];
+    }
+  | { op: 'update'; space: number; patch: Parameters<Actions['updateSpace']>[1] }
+  | { op: 'delete' | 'unfolder'; space: number }
+  | { op: 'assign'; chat: ConversationId; space: number; category: number | null }
+  | { op: 'unassign'; chat: ConversationId }
+  | { op: 'move'; chat: ConversationId; category: number; index: number }
+  | { op: 'addCategory'; space: number; name: string }
+  | { op: 'renameCategory'; space: number; category: number; name: string }
+  | { op: 'removeCategory' | 'toggleCategory'; space: number; category: number }
+  | { op: 'moveRail'; from: number; to: number }
+  | { op: 'folder'; target: number; dragged: number; name: string | null }
+  | { op: 'toggleFolder' | 'dissolve'; folder: number }
+  | { op: 'renameFolder'; folder: number; name: string }
+  | { op: 'folderHue'; folder: number; hue: number | null }
+  | { op: 'moveCategory'; space: number; category: number; index: number }
+  | { op: 'toggleHome'; section: HomeSection }
+  | { op: 'seed'; seeds: Parameters<Actions['seedDefaults']>[0] };
 
 function maker(random: Random): () => Op {
   const chat = () => random.pick(CHATS);
@@ -126,100 +152,78 @@ const folderAt = (store: SpacesStore, n: number) => {
   return ids[n % Math.max(1, ids.length)]?.id ?? 'none';
 };
 
-/** What the operations carry; each uses its own. */
-interface Fields {
-  space: number;
-  category: number | null;
-  folder: number;
-  chat: ConversationId;
-  chats: ConversationId[];
-  name: string | null;
-  emoji: string | null;
-  hue: number | null;
-  patch: Parameters<ReturnType<SpacesStore['getState']>['updateSpace']>[1];
-  index: number;
-  from: number;
-  to: number;
-  /** A space to put in a folder. */
-  target: number;
-  dragged: number;
-  section: HomeSection;
-  seeds: Parameters<ReturnType<SpacesStore['getState']>['seedDefaults']>[0];
-}
-
 function apply(store: SpacesStore, o: Op): string | boolean | null {
   const s = store.getState();
-  const v = o as unknown as Fields;
-  const space = () => spaceAt(store, v.space);
+  const space = 'space' in o ? spaceAt(store, o.space) : 'none';
   switch (o.op) {
     case 'create':
       return s.createSpace({
-        name: v.name,
-        conversationIds: v.chats,
-        ...(v.emoji === null ? {} : { emoji: v.emoji }),
-        ...(v.hue === null ? {} : { hue: v.hue }),
+        name: o.name,
+        conversationIds: o.chats,
+        ...(o.emoji === null ? {} : { emoji: o.emoji }),
+        ...(o.hue === null ? {} : { hue: o.hue }),
       });
     case 'update':
-      s.updateSpace(space(), v.patch);
+      s.updateSpace(space, o.patch);
       break;
     case 'delete':
-      s.deleteSpace(space());
+      s.deleteSpace(space);
       break;
     case 'assign':
       s.assign(
-        v.chat,
-        space(),
-        v.category === null ? undefined : ownCategory(store, space(), v.category),
+        o.chat,
+        space,
+        o.category === null ? undefined : ownCategory(store, space, o.category),
       );
       break;
     case 'unassign':
-      s.unassign(v.chat);
+      s.unassign(o.chat);
       break;
     case 'move':
-      s.moveConversation(v.chat, categoryAt(store, v.category), v.index);
+      s.moveConversation(o.chat, categoryAt(store, o.category), o.index);
       break;
     case 'addCategory':
-      return s.addCategory(space(), v.name);
+      return s.addCategory(space, o.name);
     case 'renameCategory':
-      s.renameCategory(space(), ownCategory(store, space(), v.category), v.name);
+      s.renameCategory(space, ownCategory(store, space, o.category), o.name);
       break;
     case 'removeCategory':
-      return s.removeCategory(space(), ownCategory(store, space(), v.category));
+      return s.removeCategory(space, ownCategory(store, space, o.category));
     case 'toggleCategory':
-      s.toggleCategory(space(), ownCategory(store, space(), v.category));
+      s.toggleCategory(space, ownCategory(store, space, o.category));
       break;
     case 'moveRail':
-      s.moveRailEntry(v.from, v.to);
+      s.moveRailEntry(o.from, o.to);
       break;
     case 'folder':
       return s.createFolder(
-        spaceAt(store, v.target),
-        spaceAt(store, v.dragged),
-        v.name ?? undefined,
+        spaceAt(store, o.target),
+        spaceAt(store, o.dragged),
+        o.name ?? undefined,
       );
     case 'unfolder':
-      s.removeFromFolder(space());
+      s.removeFromFolder(space);
       break;
     case 'toggleFolder':
-      s.toggleFolder(folderAt(store, v.folder));
+      s.toggleFolder(folderAt(store, o.folder));
       break;
     case 'renameFolder':
-      s.renameFolder(folderAt(store, v.folder), v.name);
+      s.renameFolder(folderAt(store, o.folder), o.name);
       break;
     case 'folderHue':
-      s.setFolderHue(folderAt(store, v.folder), v.hue);
+      s.setFolderHue(folderAt(store, o.folder), o.hue);
       break;
     case 'dissolve':
-      s.dissolveFolder(folderAt(store, v.folder));
+      s.dissolveFolder(folderAt(store, o.folder));
       break;
     case 'moveCategory':
-      s.moveCategory(space(), ownCategory(store, space(), v.category), v.index);
+      s.moveCategory(space, ownCategory(store, space, o.category), o.index);
       break;
     case 'toggleHome':
-      s.toggleHomeSection(v.section);
+      s.toggleHomeSection(o.section);
       break;
     case 'seed':
-      s.seedDefaults(v.seeds);
+      s.seedDefaults(o.seeds);
       break;
   }
   return null;

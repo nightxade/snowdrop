@@ -8,7 +8,25 @@ const CHATS = ['group:a', 'group:b', 'dm:c'] as ConversationId[];
 const PLACES = ['home', 's1', 's2'];
 const MESSAGES = ['m-1', 'm-2', 'm-3'] as MessageId[];
 
-type Op = { op: string; [key: string]: unknown };
+type Op =
+  | { op: 'select'; chat: ConversationId; space: string | null }
+  | { op: 'edit'; chat: ConversationId; msg: MessageId }
+  | { op: 'draft' | 'toast'; text: string }
+  | { op: 'selectSpace' | 'forget'; space: string }
+  | { op: 'remember'; chat: ConversationId; space: string }
+  | { op: 'deselect'; chat: ConversationId }
+  | { op: 'members'; open: boolean | null }
+  | { op: 'modal'; type: string }
+  | { op: 'closeModal' | 'stopEdit' | 'closeKeeping' | 'cover' | 'hideZoom' }
+  | { op: 'reply'; chat: ConversationId; msg: MessageId | null; source: MessageId | null }
+  | { op: 'mentions'; label: string }
+  | { op: 'preview'; url: string }
+  | { op: 'focus' | 'signingOut' | 'relinking' | 'themes'; on: boolean }
+  | { op: 'uncover' | 'dismiss'; n: number }
+  | { op: 'marker'; chat: ConversationId; seq: number | null }
+  | { op: 'scrolled'; chat: ConversationId; on: boolean }
+  | { op: 'archive'; space: string | null }
+  | { op: 'zoom'; percent: number };
 
 function maker(random: Random): () => Op {
   const chat = () => random.pick(CHATS);
@@ -57,59 +75,44 @@ function maker(random: Random): () => Op {
 
 function apply(store: UiStore, releases: (() => void)[], o: Op): void {
   const s = store.getState();
-  const v = o as unknown as {
-    chat: ConversationId;
-    msg: MessageId | null;
-    source: MessageId | null;
-    space: string | null;
-    open: boolean | null;
-    on: boolean;
-    type: string;
-    text: string;
-    label: string;
-    url: string;
-    n: number;
-    seq: number | null;
-    percent: number;
-  };
   switch (o.op) {
     case 'select':
-      s.selectConversation(v.chat, v.space ?? undefined);
+      s.selectConversation(o.chat, o.space ?? undefined);
       break;
     case 'selectSpace':
-      s.selectSpace(v.space);
+      s.selectSpace(o.space);
       break;
     case 'remember':
-      s.rememberConversation(v.chat, v.space);
+      s.rememberConversation(o.chat, o.space);
       break;
     case 'deselect':
-      s.deselectConversation(v.chat);
+      s.deselectConversation(o.chat);
       break;
     case 'members':
-      s.toggleMemberList(v.open ?? undefined);
+      s.toggleMemberList(o.open ?? undefined);
       break;
     case 'modal':
-      s.openModal({ type: v.type });
+      s.openModal({ type: o.type });
       break;
     case 'closeModal':
       s.closeModal();
       break;
     case 'reply':
       s.setReplyTo(
-        v.chat,
-        v.msg,
-        v.source === null
+        o.chat,
+        o.msg,
+        o.source === null
           ? undefined
-          : { ...makeMessage({ conversationId: v.chat, authorId: 'x', sentAt: 1 }), id: v.source },
+          : { ...makeMessage({ conversationId: o.chat, authorId: 'x', sentAt: 1 }), id: o.source },
       );
       break;
     case 'edit': {
       // What the edit action does.
       const open = s.editing;
-      if (open?.conversationId === v.chat && open.messageId === v.msg) {
+      if (open?.conversationId === o.chat && open.messageId === o.msg) {
         const { session: _spent, ...same } = open;
         s.setEditing(same);
-      } else s.setEditing({ conversationId: v.chat, messageId: v.msg });
+      } else s.setEditing({ conversationId: o.chat, messageId: o.msg });
       break;
     }
     case 'stopEdit':
@@ -119,54 +122,54 @@ function apply(store: UiStore, releases: (() => void)[], o: Op): void {
       s.closeEditingKeepingDraft();
       break;
     case 'draft':
-      s.setEditDraft(v.text);
+      s.setEditDraft(o.text);
       break;
     case 'mentions':
-      s.setEditMentions([{ id: 'x', label: v.label }]);
+      s.setEditMentions([{ id: 'x', label: o.label }]);
       break;
     case 'preview':
-      s.dismissEditPreview(v.url);
+      s.dismissEditPreview(o.url);
       break;
     case 'focus':
-      s.setWindowFocused(v.on);
+      s.setWindowFocused(o.on);
       break;
     case 'cover':
       releases.push(s.coverChat());
       break;
     case 'uncover': {
-      const [release] = releases.splice(v.n % Math.max(1, releases.length), 1);
+      const [release] = releases.splice(o.n % Math.max(1, releases.length), 1);
       release?.();
       break;
     }
     case 'marker':
-      s.setUnreadMarker(v.chat, v.seq);
+      s.setUnreadMarker(o.chat, o.seq);
       break;
     case 'scrolled':
-      s.setScrolledUp(v.chat, v.on);
+      s.setScrolledUp(o.chat, o.on);
       break;
     case 'signingOut':
-      s.setSigningOut(v.on);
+      s.setSigningOut(o.on);
       break;
     case 'relinking':
-      s.setRelinking(v.on);
+      s.setRelinking(o.on);
       break;
     case 'themes':
-      s.setThemesOpen(v.on);
+      s.setThemesOpen(o.on);
       break;
     case 'archive':
-      s.setArchiveOpenIn(v.space);
+      s.setArchiveOpenIn(o.space);
       break;
     case 'forget':
-      s.forgetSpace(v.space);
+      s.forgetSpace(o.space);
       break;
     case 'toast':
-      s.pushToast({ message: v.text, kind: 'info', source: 'core' });
+      s.pushToast({ message: o.text, kind: 'info', source: 'core' });
       break;
     case 'dismiss':
-      s.dismissToast(s.toasts[v.n % Math.max(1, s.toasts.length)]?.id ?? '0');
+      s.dismissToast(s.toasts[o.n % Math.max(1, s.toasts.length)]?.id ?? '0');
       break;
     case 'zoom':
-      s.showZoomNotice(v.percent);
+      s.showZoomNotice(o.percent);
       break;
     case 'hideZoom':
       s.hideZoomNotice();

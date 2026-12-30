@@ -2,8 +2,8 @@
 /** Stickers and link previews: the real components on states set here. */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, test, vi } from 'vitest';
-import type { StickerPackDetails } from '@/core/backend';
-import type { BackendFeature, ConversationId, StickerContent } from '@/core/domain';
+import type { Feature, StickerPackDetails } from '@/core/backend';
+import type { ConversationId, StickerContent } from '@/core/domain';
 import { createStores } from '@/core/stores';
 import { fitMedia } from '@/ui/features/chat/lib/attachments';
 import {
@@ -75,7 +75,7 @@ test('sticker packs', async () => {
   for (const run of cases) {
     const { pack, fails, supported, install } = run;
     shown = { status: 'loading' };
-    const features = new Set<BackendFeature>([
+    const features = new Set<Feature>([
       'stickers',
       ...(supported ? (['stickerPackInstall'] as const) : []),
     ]);

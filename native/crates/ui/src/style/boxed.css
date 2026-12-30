@@ -63,10 +63,7 @@
   font-size: var(--snowdrop-font-size-xs);
   letter-spacing: var(--snowdrop-tracking-label);
   line-height: 1.3;
-  transform: translate(
-    var(--snowdrop-tui-pad-x),
-    calc(0.65em - var(--snowdrop-tui-pad-y))
-  );
+  transform: translate(var(--snowdrop-tui-pad-x), calc(0.65em - var(--snowdrop-tui-pad-y)));
 }
 
 .chat-box > * > .pane-title {

@@ -102,9 +102,7 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       The user decides which app keeps the link to the phone. Now this app is linked anew, beside the old one, and
       both go on. To take over the old link instead, signal-cli's folder or its vault would be copied, and the old app
       must never connect again after that.
-- [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. If this comes to `main` before
-      that: `npm run typecheck` fails on `native/oracle` (some 55 places), and
-      `scripts/check.sh web` with it. Before any release: the
+- [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the
       crates, in a file that the About page points to.
 

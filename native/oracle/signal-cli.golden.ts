@@ -847,17 +847,25 @@ const asError = (e: unknown) =>
     : { error: 'other', message: (e as Error).message };
 
 function params({ call, args }: ParamsInput): unknown {
-  const a = args as never as Record<string, never>;
+  // Each call uses its own.
+  const a = args as {
+    id: ConversationId;
+    type: string;
+    name: string;
+    base64: string;
+    groupId: string;
+    packId: string;
+    stickerId: number;
+    attachments: Parameters<typeof quoteAttachmentParams>[0];
+    replies: unknown[];
+  };
   const run = (): unknown => {
     switch (call) {
       case 'target':
-        return targetParams(
-          a.id as unknown as ConversationId,
-          new Set([SELF, SELF_NUMBER]),
-          (id) =>
-            Object.hasOwn(args.addresses as Json, id)
-              ? (((args.addresses as Json)[id] as string | null) ?? undefined)
-              : id,
+        return targetParams(a.id, new Set([SELF, SELF_NUMBER]), (id) =>
+          Object.hasOwn(args.addresses as Json, id)
+            ? (((args.addresses as Json)[id] as string | null) ?? undefined)
+            : id,
         );
       case 'dataUri':
         return toDataUri(a.type, a.name, a.base64);

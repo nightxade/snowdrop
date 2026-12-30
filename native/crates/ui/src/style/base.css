@@ -24,38 +24,112 @@
 }
 
 /* A colour of the palette, for whatever is in it. */
-.hue-1 { --hue: var(--snowdrop-avatar-1); }
-.hue-2 { --hue: var(--snowdrop-avatar-2); }
-.hue-3 { --hue: var(--snowdrop-avatar-3); }
-.hue-4 { --hue: var(--snowdrop-avatar-4); }
-.hue-5 { --hue: var(--snowdrop-avatar-5); }
-.hue-6 { --hue: var(--snowdrop-avatar-6); }
-.hue-7 { --hue: var(--snowdrop-avatar-7); }
-.hue-8 { --hue: var(--snowdrop-avatar-8); }
-.hue-9 { --hue: var(--snowdrop-avatar-9); }
-.hue-10 { --hue: var(--snowdrop-avatar-10); }
-.hue-11 { --hue: var(--snowdrop-avatar-11); }
-.hue-12 { --hue: var(--snowdrop-avatar-12); }
+.hue-1 {
+  --hue: var(--snowdrop-avatar-1);
+}
+.hue-2 {
+  --hue: var(--snowdrop-avatar-2);
+}
+.hue-3 {
+  --hue: var(--snowdrop-avatar-3);
+}
+.hue-4 {
+  --hue: var(--snowdrop-avatar-4);
+}
+.hue-5 {
+  --hue: var(--snowdrop-avatar-5);
+}
+.hue-6 {
+  --hue: var(--snowdrop-avatar-6);
+}
+.hue-7 {
+  --hue: var(--snowdrop-avatar-7);
+}
+.hue-8 {
+  --hue: var(--snowdrop-avatar-8);
+}
+.hue-9 {
+  --hue: var(--snowdrop-avatar-9);
+}
+.hue-10 {
+  --hue: var(--snowdrop-avatar-10);
+}
+.hue-11 {
+  --hue: var(--snowdrop-avatar-11);
+}
+.hue-12 {
+  --hue: var(--snowdrop-avatar-12);
+}
 
 /* Someone who is not known. */
-.no-hue { --hue: var(--snowdrop-text-strong); }
+.no-hue {
+  --hue: var(--snowdrop-text-strong);
+}
 
-.icon-11 { min-width: 11px; min-height: 11px; }
-.icon-12 { min-width: 12px; min-height: 12px; }
-.icon-13 { min-width: 13px; min-height: 13px; }
-.icon-14 { min-width: 14px; min-height: 14px; }
-.icon-16 { min-width: 16px; min-height: 16px; }
-.icon-18 { min-width: 18px; min-height: 18px; }
-.icon-19 { min-width: 19px; min-height: 19px; }
-.icon-20 { min-width: 20px; min-height: 20px; }
-.icon-22 { min-width: 22px; min-height: 22px; }
-.icon-24 { min-width: 24px; min-height: 24px; }
-.icon-26 { min-width: 26px; min-height: 26px; }
-.icon-28 { min-width: 28px; min-height: 28px; }
-.icon-32 { min-width: 32px; min-height: 32px; }
-.icon-40 { min-width: 40px; min-height: 40px; }
-.icon-48 { min-width: 48px; min-height: 48px; }
-.icon-56 { min-width: 56px; min-height: 56px; }
+.icon-11 {
+  min-width: 11px;
+  min-height: 11px;
+}
+.icon-12 {
+  min-width: 12px;
+  min-height: 12px;
+}
+.icon-13 {
+  min-width: 13px;
+  min-height: 13px;
+}
+.icon-14 {
+  min-width: 14px;
+  min-height: 14px;
+}
+.icon-16 {
+  min-width: 16px;
+  min-height: 16px;
+}
+.icon-18 {
+  min-width: 18px;
+  min-height: 18px;
+}
+.icon-19 {
+  min-width: 19px;
+  min-height: 19px;
+}
+.icon-20 {
+  min-width: 20px;
+  min-height: 20px;
+}
+.icon-22 {
+  min-width: 22px;
+  min-height: 22px;
+}
+.icon-24 {
+  min-width: 24px;
+  min-height: 24px;
+}
+.icon-26 {
+  min-width: 26px;
+  min-height: 26px;
+}
+.icon-28 {
+  min-width: 28px;
+  min-height: 28px;
+}
+.icon-32 {
+  min-width: 32px;
+  min-height: 32px;
+}
+.icon-40 {
+  min-width: 40px;
+  min-height: 40px;
+}
+.icon-48 {
+  min-width: 48px;
+  min-height: 48px;
+}
+.icon-56 {
+  min-width: 56px;
+  min-height: 56px;
+}
 
 .icon-button {
   min-width: 32px;
@@ -125,19 +199,59 @@
   outline-offset: -2px;
 }
 
-.avatar-16 { min-width: 16px; min-height: 16px; font-size: 6.4px; }
-.avatar-20 { min-width: 20px; min-height: 20px; font-size: 8px; }
-.avatar-24 { min-width: 24px; min-height: 24px; font-size: 9.6px; }
-.avatar-32 { min-width: 32px; min-height: 32px; font-size: 12.8px; }
-.avatar-40 { min-width: 40px; min-height: 40px; font-size: 16px; }
-.avatar-48 { min-width: 48px; min-height: 48px; font-size: 19.2px; }
-.avatar-80 { min-width: 80px; min-height: 80px; font-size: 32px; }
-.avatar-20.rounded { border-radius: 6px; }
-.avatar-24.rounded { border-radius: 7px; }
-.avatar-32.rounded { border-radius: 9.6px; }
-.avatar-40.rounded { border-radius: 12px; }
-.avatar-48.rounded { border-radius: 14.4px; }
-.avatar-80.rounded { border-radius: 24px; }
+.avatar-16 {
+  min-width: 16px;
+  min-height: 16px;
+  font-size: 6.4px;
+}
+.avatar-20 {
+  min-width: 20px;
+  min-height: 20px;
+  font-size: 8px;
+}
+.avatar-24 {
+  min-width: 24px;
+  min-height: 24px;
+  font-size: 9.6px;
+}
+.avatar-32 {
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 12.8px;
+}
+.avatar-40 {
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 16px;
+}
+.avatar-48 {
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 19.2px;
+}
+.avatar-80 {
+  min-width: 80px;
+  min-height: 80px;
+  font-size: 32px;
+}
+.avatar-20.rounded {
+  border-radius: 6px;
+}
+.avatar-24.rounded {
+  border-radius: 7px;
+}
+.avatar-32.rounded {
+  border-radius: 9.6px;
+}
+.avatar-40.rounded {
+  border-radius: 12px;
+}
+.avatar-48.rounded {
+  border-radius: 14.4px;
+}
+.avatar-80.rounded {
+  border-radius: 24px;
+}
 
 .badge {
   min-width: calc(6px * var(--snowdrop-font-scale));

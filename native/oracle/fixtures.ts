@@ -40,7 +40,7 @@ export function contact(random: Random, id = random.pick(PEOPLE)): Contact {
   maybe(random, c, 'about', () => 'hi');
   maybe(random, c, 'aboutEmoji', () => '👋');
   maybe(random, c, 'avatarUrl', () => 'blob:a');
-  maybe(random, c, 'hasAvatar', () => true);
+  maybe(random, c, 'hasAvatar', () => true as const);
   maybe(random, c, 'avatarVersion', () => random.int(0, 9));
   for (const flag of [
     'isSelf',
@@ -74,7 +74,7 @@ export function conversation(random: Random): Conversation {
   maybe(random, c, 'historyHasMessages', () => true);
   maybe(random, c, 'historyUnreadable', () => true);
   maybe(random, c, 'blocked', () => true, 0.2);
-  maybe(random, c, 'left', () => true, 0.2);
+  maybe(random, c, 'left', () => true as const, 0.2);
   maybe(random, c, 'pendingMemberIds', () => ids(random));
   maybe(random, c, 'requestingMemberIds', () => ids(random));
   maybe(random, c, 'bannedIds', () => ids(random));
@@ -249,7 +249,7 @@ export function message(random: Random): Message {
   maybe(random, m, 'reactionRemovals', () =>
     random.list(0, 2, () => ({ authorId: random.pick(PEOPLE), at: random.int(0, 5) })),
   );
-  maybe(random, m, 'phoneUnread', () => true, 0.1);
+  maybe(random, m, 'phoneUnread', () => true as const, 0.1);
   maybe(random, m, 'edits', () => random.pick([0, 1, 9, 10, 11]));
   maybe(random, m, 'editedAt', () => random.int(0, 5));
   maybe(random, m, 'deleted', () => true, 0.12);
@@ -261,12 +261,12 @@ export function message(random: Random): Message {
   );
   maybe(random, m, 'systemText', () => 's', 0.1);
   maybe(random, m, 'pinned', () => random.chance(0.6), 0.2);
-  maybe(random, m, 'previewless', () => true, 0.1);
-  maybe(random, m, 'viewOnce', () => true, 0.1);
+  maybe(random, m, 'previewless', () => true as const, 0.1);
+  maybe(random, m, 'viewOnce', () => true as const, 0.1);
   maybe(random, m, 'failedRecipients', () => ['bo'], 0.1);
   maybe(random, m, 'failureReason', () => 'f', 0.1);
-  maybe(random, m, 'sendUnconfirmed', () => true, 0.1);
-  maybe(random, m, 'sendStarted', () => true, 0.1);
+  maybe(random, m, 'sendUnconfirmed', () => true as const, 0.1);
+  maybe(random, m, 'sendStarted', () => true as const, 0.1);
   maybe(random, m, 'blockedByIdentity', () => ['bo'], 0.1);
   maybe(random, m, 'receipts', () => receipts(random));
   maybe(random, m, 'nonce', () => random.pick(['n1', 'n2']));
