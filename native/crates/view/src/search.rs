@@ -14,6 +14,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ContactId, ConversationId, Message, MessageId};
 use snowdrop_history::Search as Wanted;
 
+use crate::each_minute::EachMinute;
 use crate::found::{Found, signature};
 use crate::look::Look;
 use crate::until::Until;
@@ -58,6 +59,7 @@ struct Inner {
 pub struct Search {
     inner: Rc<Inner>,
     _watching: Subscription,
+    _each_minute: EachMinute,
 }
 
 impl fmt::Debug for Search {
@@ -88,9 +90,16 @@ impl Search {
                 inner.ask();
             }
         });
+        let of = Rc::downgrade(&inner);
+        let each_minute = EachMinute::new(&app.app().runtime, move || {
+            if let Some(inner) = of.upgrade() {
+                inner.changed.emit(&());
+            }
+        });
         Self {
             inner,
             _watching: watching,
+            _each_minute: each_minute,
         }
     }
 

@@ -22,6 +22,7 @@ use snowdrop_domain::{ConversationId, Message, MessageId};
 
 pub use snowdrop_domain::gallery::GalleryKind;
 
+use crate::each_minute::EachMinute;
 use crate::files::{Attached, Frame, is_held, is_media};
 use crate::look::Look;
 use crate::message::clock_of;
@@ -280,6 +281,7 @@ struct Inner {
 pub struct Gallery {
     inner: Rc<Inner>,
     _watching: Vec<Subscription>,
+    _each_minute: EachMinute,
 }
 
 impl fmt::Debug for Gallery {
@@ -316,7 +318,7 @@ impl Gallery {
                 inner.follow();
             }
         });
-        // Names, and whether the chat was accepted.
+        // Names, whether the chat was accepted, and what is "today".
         let again = || {
             let of = Rc::downgrade(&inner);
             move || {
@@ -331,10 +333,12 @@ impl Gallery {
             stores.local.subscribe(again()),
             stores.conversations.subscribe(again()),
         ];
+        let each_minute = EachMinute::new(&app.app().runtime, again());
         inner.load(GalleryKind::Media);
         Self {
             inner,
             _watching: watching,
+            _each_minute: each_minute,
         }
     }
 

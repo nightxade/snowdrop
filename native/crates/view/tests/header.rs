@@ -455,6 +455,32 @@ fn messages_of_the_chat_with_every_word_are_found() {
 }
 
 #[test]
+fn what_was_found_says_when_it_was_as_days_go_by() {
+    let (mut here, search) = Here::meetings();
+    here.type_in(&search, "meeting");
+    let times = Rc::new(Cell::new(0));
+    let _follows = search.changed().subscribe({
+        let times = Rc::clone(&times);
+        move |()| times.set(times.get() + 1)
+    });
+    here.time.advance(Duration::from_secs(60));
+    assert_eq!(times.get(), 1);
+}
+
+#[test]
+fn a_list_of_messages_says_when_they_were_as_days_go_by() {
+    let mut here = Here::new();
+    let list = here.list(What::Mentions);
+    let times = Rc::new(Cell::new(0));
+    let _follows = list.changed().subscribe({
+        let times = Rc::clone(&times);
+        move |()| times.set(times.get() + 1)
+    });
+    here.time.advance(Duration::from_secs(60));
+    assert_eq!(times.get(), 1);
+}
+
+#[test]
 fn what_was_found_for_something_else_is_not_opened() {
     let (mut here, search) = Here::meetings();
     here.type_in(&search, "meeting");

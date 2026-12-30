@@ -14,6 +14,7 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{ConversationId, Message, MessageId};
 
 use crate::body::{Body, Drawing};
+use crate::each_minute::EachMinute;
 use crate::face::Face;
 use crate::look::Look;
 use crate::message::clock_of;
@@ -147,6 +148,7 @@ struct Inner {
 pub struct Results {
     inner: Rc<Inner>,
     _watching: Option<Subscription>,
+    _each_minute: EachMinute,
 }
 
 impl fmt::Debug for Results {
@@ -203,9 +205,16 @@ impl Results {
                 }))
             }
         };
+        let of = Rc::downgrade(&inner);
+        let each_minute = EachMinute::new(&app.app().runtime, move || {
+            if let Some(inner) = of.upgrade() {
+                inner.changed.emit(&());
+            }
+        });
         Self {
             inner,
             _watching: watching,
+            _each_minute: each_minute,
         }
     }
 

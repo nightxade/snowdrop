@@ -1,26 +1,23 @@
 //! The rows of the open chat, kept up to date.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fmt;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
 
 use snowdrop_app::Snowdrop;
 use snowdrop_core::backend::Feature;
 use snowdrop_core::stores::messages::Window;
-use snowdrop_core::{Emitter, Store, Subscription, Timer};
+use snowdrop_core::{Emitter, Store, Subscription};
 use snowdrop_domain::group_messages::{GroupOptions, RenderItem, group_messages};
 use snowdrop_domain::ids::{ContactId, ConversationId, MessageId};
 use snowdrop_domain::message::SystemAction;
 use snowdrop_domain::text::lowercase;
 use snowdrop_domain::time::{DateFormat, format_clock};
 
+use crate::each_minute::EachMinute;
 use crate::look::Look;
 use crate::message::{MessageRow, clock_of};
-
-/// How often the times that count from now are looked at again.
-const TICK: Duration = Duration::from_secs(60);
 
 /// One row, by a name that it keeps when a message that was on its way gets its id.
 #[derive(Clone, PartialEq, Eq)]
@@ -127,6 +124,7 @@ pub struct OpenChat {
     pub lines: Store<Vec<Line>>,
     inner: Rc<Inner>,
     _watching: Vec<Subscription>,
+    _each_minute: EachMinute,
 }
 
 impl fmt::Debug for OpenChat {
@@ -142,7 +140,6 @@ struct Inner {
     lines: Store<Vec<Line>>,
     changed: Emitter<()>,
     due: Cell<bool>,
-    tick: RefCell<Option<Timer>>,
 }
 
 impl OpenChat {
@@ -155,16 +152,19 @@ impl OpenChat {
             lines: lines.clone(),
             changed: Emitter::default(),
             due: Cell::new(false),
-            tick: RefCell::default(),
         });
         inner.update();
-        inner.wait_for_tick();
         let watching = inner.watch();
+        let of = Rc::downgrade(&inner);
+        let each_minute = EachMinute::new(&app.app().runtime, move || {
+            with(&of, |this| this.changed.emit(&()));
+        });
         Self {
             chat,
             lines,
             inner,
             _watching: watching,
+            _each_minute: each_minute,
         }
     }
 
@@ -282,17 +282,6 @@ impl Inner {
             self.lines.update(|now| *now = lines);
         }
         self.changed.emit(&());
-    }
-
-    fn wait_for_tick(self: &Rc<Self>) {
-        let this = Rc::downgrade(self);
-        let timer = self.app.app().runtime.after(TICK, move || {
-            with(&this, |this| {
-                this.wait_for_tick();
-                this.changed.emit(&());
-            });
-        });
-        self.tick.replace(Some(timer));
     }
 }
 

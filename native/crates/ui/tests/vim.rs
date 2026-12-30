@@ -93,6 +93,23 @@ fn a_chat_is_read_and_answered_by_vims_keys() {
     picture(&mut app, "vim-messages.png");
 }
 
+/// Time stands still, so nothing of the chat is there yet when the keys come.
+#[test]
+fn a_chat_that_is_slow_to_open_has_the_keyboard_before_its_messages() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim", "slow", "writes-at-once"]);
+    let chat = row(&mut app, "Lucía Fenwick");
+    app.click_on(&chat, Button::Left).unwrap();
+    is_open(&mut app, "Lucía Fenwick");
+    assert!(app.find(WORDS).unwrap().is_empty());
+    display.type_text("jx").unwrap();
+    says(&mut app, "");
+    app.wait_until(WORDS, |all| !all.is_empty());
+    says(&mut app, "");
+    display.type_text("k").unwrap();
+    on_messages(&mut app);
+}
+
 /// Vim mode as it is when it is switched on.
 #[test]
 fn the_composer_is_written_in_as_without_vim() {

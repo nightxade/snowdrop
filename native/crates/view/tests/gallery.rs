@@ -4,8 +4,9 @@
 
 mod common;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use common::app::app_of;
 use futures_channel::oneshot;
@@ -155,6 +156,23 @@ fn pictures_are_together_by_when_they_came_newest_first() {
         shown.iter().map(|item| &item.key).collect::<Vec<_>>()
     );
     assert!(frames[2].caption.starts_with("Bo Lind · Yesterday"));
+}
+
+#[test]
+fn what_came_today_came_yesterday_once_the_day_is_over() {
+    let mut here_ = Here::new(vec![photo(1, NOW - 1000)]);
+    let gallery = Rc::new(here_.open());
+    let label = Rc::new(RefCell::new(String::new()));
+    let _follows = gallery.changed().subscribe({
+        let (label, gallery) = (Rc::clone(&label), Rc::clone(&gallery));
+        move |()| {
+            here(&gallery).0[0]
+                .label
+                .clone_into(&mut label.borrow_mut());
+        }
+    });
+    here_.time.advance(Duration::from_secs(24 * 60 * 60));
+    assert_eq!(*label.borrow(), "Yesterday");
 }
 
 #[test]

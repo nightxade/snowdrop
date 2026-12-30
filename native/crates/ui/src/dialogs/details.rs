@@ -1,23 +1,18 @@
 //! When a message was sent, whom it reached, and its files.
 
-use std::cell::RefCell;
-use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
 use gtk::prelude::*;
-use snowdrop_core::Timer;
 use snowdrop_domain::{ConversationId, MessageId};
 use snowdrop_view::dialog::{Details, Person};
 
-use snowdrop_view::Portraits;
+use snowdrop_view::{EachMinute, Portraits};
 
 use crate::avatar::Avatar;
 use crate::context::Context;
 use crate::modal::{Dialog, Frame, Size};
 use crate::parts::{flowing, line};
-
-/// How often it looks again how long the message still has.
-const TICK: Duration = Duration::from_secs(60);
 
 pub struct MessageDetails {
     context: Context,
@@ -25,7 +20,8 @@ pub struct MessageDetails {
     message: MessageId,
     frame: Frame,
     shown: RefCell<Option<Details>>,
-    tick: RefCell<Option<Timer>>,
+    /// How long the message still has is another then.
+    each_minute: OnceCell<EachMinute>,
 }
 
 impl MessageDetails {
@@ -39,23 +35,18 @@ impl MessageDetails {
             message: message.clone(),
             frame,
             shown: RefCell::default(),
-            tick: RefCell::default(),
+            each_minute: OnceCell::new(),
         });
-        this.tick_on();
+        let of = Rc::downgrade(&this);
+        this.each_minute.get_or_init(|| {
+            EachMinute::new(&context.app.app().runtime, move || {
+                if let Some(this) = of.upgrade() {
+                    // Once the message is gone, the store says so.
+                    this.refresh();
+                }
+            })
+        });
         this.refresh().then_some(this)
-    }
-
-    fn tick_on(self: &Rc<Self>) {
-        let this: Weak<Self> = Rc::downgrade(self);
-        let runtime = &self.context.app.app().runtime;
-        let next = runtime.after(TICK, move || {
-            if let Some(this) = this.upgrade() {
-                // Once the message is gone, the store says so.
-                this.refresh();
-                this.tick_on();
-            }
-        });
-        self.tick.replace(Some(next));
     }
 
     fn draw(&self, details: &Details) {

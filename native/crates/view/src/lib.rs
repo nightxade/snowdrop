@@ -9,6 +9,7 @@ pub mod body;
 pub mod compose;
 pub mod dialog;
 pub mod dropped;
+mod each_minute;
 mod elsewhere;
 pub mod emoji;
 pub mod encryption;
@@ -57,6 +58,7 @@ mod walk;
 pub use account::Account;
 pub use announcer::Announcer;
 pub use at_hand::{HoverBar, Stroke, ages_in, quick_delete};
+pub use each_minute::EachMinute;
 pub use elsewhere::waits_elsewhere;
 pub use face::{Face, Portrait, Shape};
 pub use files::{
