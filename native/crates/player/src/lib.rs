@@ -63,6 +63,10 @@ pub struct Status {
     pub ended: bool,
 }
 
+/// What is in memory opens in far less than this. Now and then GStreamer (1.28) stops while it
+/// opens, on a busy computer, and says nothing: `decodebin3` holds the streams back for good.
+const PATIENCE: Duration = Duration::from_secs(3);
+
 /// One sound or video. Dropped, it stops.
 pub struct Player(Rc<Inner>);
 
@@ -78,6 +82,8 @@ struct Inner {
     needs_picture: bool,
     changed: Box<dyn Fn()>,
     watch: RefCell<Option<gst::bus::BusWatchGuard>>,
+    /// Opens it anew if it takes too long.
+    late: RefCell<Option<glib::JoinHandle<()>>>,
 }
 
 impl fmt::Debug for Player {
@@ -108,7 +114,12 @@ impl Player {
         output: Output,
         changed: impl Fn() + 'static,
     ) -> Result<Self, NoPlayer> {
-        Self::new(bytes, output, None, changed)
+        Self::new(
+            |playbin| source::feed(playbin, bytes),
+            output,
+            None,
+            changed,
+        )
     }
 
     /// A video, and where its picture is to be seen.
@@ -121,12 +132,13 @@ impl Player {
         gstgtk4::plugin_register_static()?;
         let sink = gst::ElementFactory::make("gtk4paintablesink").build()?;
         let picture = sink.property::<gdk::Paintable>("paintable");
-        let player = Self::new(bytes, output, Some(&sink), changed)?;
+        let feed = |playbin: &_| source::feed(playbin, bytes);
+        let player = Self::new(feed, output, Some(&sink), changed)?;
         Ok((player, picture))
     }
 
     fn new(
-        bytes: Arc<[u8]>,
+        feed: impl FnOnce(&gst::Element),
         output: Output,
         picture: Option<&gst::Element>,
         changed: impl Fn() + 'static,
@@ -149,7 +161,7 @@ impl Player {
                 .build()?;
             playbin.set_property("audio-sink", nowhere);
         }
-        source::feed(&playbin, bytes);
+        feed(&playbin);
 
         let inner = Rc::new(Inner {
             playbin,
@@ -160,6 +172,7 @@ impl Player {
             needs_picture: picture.is_some(),
             changed: Box::new(changed),
             watch: RefCell::default(),
+            late: RefCell::default(),
         });
         let bus = inner.playbin.bus();
         let this = Rc::downgrade(&inner);
@@ -172,7 +185,7 @@ impl Player {
             })
         });
         inner.watch.replace(watch.transpose()?);
-        inner.set_state(gst::State::Paused);
+        inner.open(PATIENCE);
         Ok(Self(inner))
     }
 
@@ -266,6 +279,22 @@ impl Inner {
         }
     }
 
+    fn open(self: &Rc<Self>, patience: Duration) {
+        self.set_state(gst::State::Paused);
+        let this = Rc::downgrade(self);
+        let late = glib::MainContext::ref_thread_default().spawn_local(async move {
+            glib::timeout_future(patience).await;
+            let Some(this) = this.upgrade() else { return };
+            if this.status.get().phase == Phase::Opening {
+                log::warn!("a player did not open for {patience:?}, and is opened again");
+                this.set_state(gst::State::Null);
+                // The computer may only be slow.
+                this.open(patience * 2);
+            }
+        });
+        self.late.replace(Some(late));
+    }
+
     fn update(&self, change: impl FnOnce(&mut Status)) {
         let before = self.status.get();
         let mut status = before;
@@ -310,6 +339,8 @@ impl Inner {
         match message.view() {
             // It stands where it was sent, with its picture.
             MessageView::AsyncDone(_) => self.is_there(),
+            // On its way to another place it is no longer where that was the end.
+            MessageView::Eos(_) if self.sent.get().is_some() => {}
             MessageView::Eos(_) => {
                 self.set_state(gst::State::Paused);
                 self.update(|status| {
@@ -378,6 +409,56 @@ fn is_missing_decoder(message: &gst::StructureRef) -> bool {
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        if let Some(late) = self.late.take() {
+            late.abort();
+        }
         self.set_state(gst::State::Null);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use gstreamer_app::AppSrc;
+
+    use super::*;
+
+    /// A second of silence.
+    fn silence() -> Arc<[u8]> {
+        let mut wav = b"RIFF\xa4\x3e\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+        wav.extend(b"\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\x3e\0\0");
+        wav.resize(wav.len() + 16000, 0);
+        wav.into()
+    }
+
+    #[test]
+    fn what_stops_while_it_opens_is_opened_again() {
+        let context = glib::MainContext::new();
+        let test = || {
+            let times = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let (count, bytes) = (Arc::clone(&times), silence());
+            let feed = move |playbin: &gst::Element| {
+                playbin.set_property("uri", "appsrc://");
+                playbin.connect("source-setup", false, move |values| {
+                    let source = values.get(1)?.get::<AppSrc>().ok()?;
+                    // The first one never gives anything.
+                    if count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                        source::fill(&source, &bytes);
+                    }
+                    None
+                });
+            };
+            let player = Player::new(feed, Output::Nowhere, None, || {}).unwrap();
+            player.play();
+            let start = Instant::now();
+            while !player.status().ended {
+                assert!(start.elapsed() < PATIENCE * 6, "{player:?}");
+                context.iteration(false);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!(times.load(std::sync::atomic::Ordering::SeqCst), 2);
+        };
+        context.with_thread_default(test).unwrap();
     }
 }

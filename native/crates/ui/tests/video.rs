@@ -4,11 +4,15 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{demo_with, key, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Node};
 
 const PLAYER: &str = ".theatre";
 const TIME: &str = ".play-time";
+/// After so long without a move, only the video is left.
+const STILL: Duration = Duration::from_secs(2);
 
 /// Lucía's chat, that ends with a video.
 fn received(display: &Display) -> App<'_> {
@@ -78,10 +82,9 @@ fn it_is_paused_sought_and_played_again() {
     app.wait_for(".theatre.data-paused");
     let buttons = app.find(".play-button").unwrap();
     app.click_on(&buttons[0], Button::Left).unwrap();
-    app.wait_until(".theatre.data-paused", <[Node]>::is_empty);
     // At its end it stops, and starts over.
-    app.wait_for(".theatre.data-paused");
     time_is(&mut app, |time| time == "0:04");
+    app.wait_for(".theatre.data-paused");
     app.click_on(&buttons[0], Button::Left).unwrap();
     it_moves_on_from(&mut app, "0:04");
 }
@@ -171,12 +174,18 @@ fn over_the_whole_screen_only_the_video_is_left_when_nothing_moves() {
     let mut app = received(&display);
     watch(&mut app);
     fill_the_screen(&mut app);
-    // It is long enough for that only from its start.
+    // It is long enough for that only from its start, and plays on while the test waits. So it
+    // starts anew, once it surely stands.
+    app.wait_for(".theatre.data-paused");
     key(&app, Key::LEFT);
+    time_is(&mut app, |time| time == "0:00");
+    key(&app, ' ');
+    app.pass(STILL);
     app.wait_for(".theatre.data-still");
     display.move_pointer(600, 300).unwrap();
     app.wait_until(".theatre.data-still", <[Node]>::is_empty);
     key(&app, Key::LEFT);
+    app.pass(STILL);
     app.wait_for(".theatre.data-still");
     // Paused, there is something to do.
     key(&app, ' ');

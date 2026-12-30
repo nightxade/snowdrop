@@ -133,6 +133,24 @@ fn of_many_places_the_last_one_counts() {
 }
 
 #[test]
+fn an_end_it_was_sent_away_from_is_not_its_end() {
+    with(silence(4), |here| {
+        here.until_ready();
+        for _ in 0..20 {
+            here.player.seek(ms(4000));
+            here.player.seek(ms(1000));
+            here.player.play();
+            // It gets there, and goes on.
+            here.until("goes on", |player| {
+                assert!(!player.status().ended);
+                player.position() > ms(1000)
+            });
+            here.player.pause();
+        }
+    });
+}
+
+#[test]
 fn it_plays_faster() {
     with(silence(60), |here| {
         here.player.set_speed(2.0);
