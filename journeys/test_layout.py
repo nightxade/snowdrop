@@ -289,7 +289,7 @@ def bottom_gap_journey(page):
     quiet(page)
     gaps['jumped to the latest'] = page.eval(GAP_UNDER_NEWEST)
 
-    # Part way back to the end (inside the follow slack, the newest message below the fold): focusing it scrolls it into view.
+    # Part way back to the end (within half a page, the newest message below the fold): focusing it scrolls it into view.
     scroll_to_distance(page, 90)
     page.click(COMPOSER)
     page.key('Escape')

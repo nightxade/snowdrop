@@ -25,7 +25,7 @@ import { useChatController } from '../ChatController';
 import { MessageItem } from '../message/MessageItem';
 import { RowStateProvider } from '../message/RowStateProvider';
 import { useRenderProbe } from '../lib/useRenderProbe';
-import { BottomPin, PIN_SLACK_PX } from './bottomPin';
+import { AT_END_PX, BottomPin } from './bottomPin';
 import { ConversationIntro } from './ConversationIntro';
 import { DayDivider } from './DayDivider';
 import { HistorySkeleton } from './HistorySkeleton';
@@ -45,6 +45,7 @@ import { useArrivalsBelow } from './useArrivalsBelow';
 import { useFollowOwnSend } from './useFollowOwnSend';
 import { useScrollerBinding } from './useScrollerBinding';
 import { useUnreadDivider } from './useUnreadDivider';
+import { useEndWatch } from './useEndWatch';
 import styles from './MessageList.module.css';
 
 interface ListContext {
@@ -57,6 +58,8 @@ interface ListContext {
   hasMoreBefore: boolean;
   loaded: boolean;
   loading: boolean;
+  /** Temporary diagnostic (C3a): the rendered list, for height changes. */
+  observeLog: (el: HTMLElement | null) => void;
 }
 
 /** Items within this many rows of the end open at the bottom instead of at the divider. */
@@ -72,9 +75,8 @@ const ROW_HEIGHT = 21;
 const TOP_OFFSET = -48;
 /**
  * How far (px) below the visible area the newest message's bottom may be and still count as seen.
- * "At the bottom" for following and for auto-reading arrivals is looser (the follow slack, C1); a
- * chat that already has unread messages is marked read only once the reader has really reached its
- * end (C7).
+ * A list on its way to its end is already "at the bottom" for following and for auto-reading arrivals
+ * (C1); a chat that already has unread messages is marked read only once it is there (C7).
  */
 const NEWEST_SEEN_PX = 4;
 /** How many animation frames a scroll to the end keeps checking that it reached the end. */
@@ -120,10 +122,19 @@ const ListEl = forwardRef<
   HTMLDivElement,
   HTMLAttributes<HTMLDivElement> & { context?: ListContext }
 >(function ListEl({ context, children, ...props }, ref) {
+  const observe = context?.observeLog;
+  const both = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+      observe?.(el);
+    },
+    [ref, observe],
+  );
   return (
     <div
       {...props}
-      ref={ref}
+      ref={both}
       role="feed"
       aria-busy={context?.loading ?? false}
       aria-label={context ? `Messages in ${context.title}` : 'Messages'}
@@ -190,7 +201,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const [atBottom, setAtBottom] = useState(false);
   // The mount (epoch) in which the reader released the list from where it opened (see BottomPin).
   const [releasedEpoch, setReleasedEpoch] = useState<number | null>(null);
-  // Whether the end of the list is on screen (not merely within the follow slack of it). Measured
+  // Whether the end of the list is on screen (not merely held: the list may be on its way). Measured
   // afresh after a remount, like `atBottom`.
   const [atEnd, setAtEnd] = useState(true);
   const [bottomEpoch, setBottomEpoch] = useState(epoch);
@@ -207,13 +218,21 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     const el = scroller.current;
     if (el) setAtEnd(newestRowBelow(el) <= NEWEST_SEEN_PX);
   };
-  // Half the visible height (see `slackFor`), shared by the pin and Virtuoso's at-bottom.
-  const [slack, setSlack] = useState(PIN_SLACK_PX);
-  const measureSlack = (el: HTMLElement) => {
-    pin.setViewportHeight(el.clientHeight);
-    setSlack(pin.slackPx);
+  // The reader is at the bottom while the pin holds it, not while the end happens to be on screen: a
+  // list on its way to a new message, or left short of its end, is still theirs to be followed in.
+  const syncAtBottom = () => {
+    setAtBottom(pin.isStuck);
   };
   const [rows] = useState(() => new RowState());
+  const { watch, observeLog } = useEndWatch({
+    pin,
+    scroller: () => scroller.current,
+    present: anchoredToPresent,
+    atBottom,
+    items,
+    firstItemIndex,
+    epoch,
+  });
   // Rows above a reader who has scrolled up change size (a reaction, an edit, a delete): the
   // message being read stays put. A list pinned to the bottom, or held where it opened, has its
   // own rules (the pin, the divider).
@@ -224,7 +243,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       anchor.rebaseSoon(el, firstItemIndex);
       return;
     }
-    anchor.hold(el, firstItemIndex);
+    if (anchor.hold(el, firstItemIndex)) watch.own('anchor-hold');
   };
 
   useEffect(
@@ -237,6 +256,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const repin = () => {
     if (!pin.shouldRepin() || !anchoredToPresent) return;
     pin.beginFollow(scrollTopNow());
+    watch.sent('repin');
     scrollToBottom();
   };
   // The older page a list held at the unread divider has not requested yet (see `holdsOlder`).
@@ -252,8 +272,10 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       const el = scroller.current;
       if (!el) return;
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      measureSlack(el);
+      pin.setViewportHeight(el.clientHeight);
       pin.onScroll(distance, el.scrollTop);
+      syncAtBottom();
+      watch.scrolled({ top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight });
       anchor.noteScroll(el, firstItemIndex);
       if (!pin.isHeldAway) {
         setReleasedEpoch(epoch);
@@ -264,13 +286,16 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       scheduleMeasure();
     },
     onResize: () => {
-      if (scroller.current) measureSlack(scroller.current);
+      if (scroller.current) pin.setViewportHeight(scroller.current.clientHeight);
+      watch.changed('viewport-resize');
       repin();
       measureEnd();
     },
-    onReaderInput: () => {
+    onReaderInput: (kind, direction) => {
+      watch.input(kind);
       cancelAnimationFrame(bottomFrame.current);
-      pin.onReaderInput();
+      pin.onReaderInput(direction);
+      syncAtBottom();
       setReleasedEpoch(epoch);
       loadDeferredOlder();
     },
@@ -283,6 +308,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   const scrollToBottom = useCallback(() => {
     const go = () =>
       virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
+    watch.own('scrollToBottom');
     go();
     cancelAnimationFrame(bottomFrame.current);
     let frames = 0;
@@ -290,15 +316,19 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       const el = scroller.current;
       if (!el || !pin.isStuck || (frames += 1) > BOTTOM_SETTLE_FRAMES) return;
       if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) {
+        watch.own('re-check');
         go();
         // Still short a frame after being aimed again: the virtualiser's own numbers are what is off,
         // so go to the real end of the scroller.
-        if (frames > 2) el.scrollTop = el.scrollHeight;
+        if (frames > 2) {
+          watch.own('re-check-end');
+          el.scrollTop = el.scrollHeight;
+        }
       }
       bottomFrame.current = requestAnimationFrame(look);
     };
     bottomFrame.current = requestAnimationFrame(look);
-  }, [pin, scroller]);
+  }, [pin, scroller, watch]);
   useEffect(
     () => () => {
       cancelAnimationFrame(bottomFrame.current);
@@ -315,6 +345,10 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     scroller,
     rows,
     reducedMotion,
+    onMove: () => {
+      watch.moved('jump-target');
+      pin.onReaderMove();
+    },
   });
 
   useFollowOwnSend({ items, epoch, anchoredToPresent, pin, scrollTopNow, scrollToBottom });
@@ -365,7 +399,8 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
   // Each (re)mount decides once whether to hold the bottom — never on later renders.
   useLayoutEffect(() => {
     pin.reset(initialIndex.index === 'LAST');
-  }, [pin, initialIndex]);
+    watch.reset(initialIndex.index === 'LAST');
+  }, [pin, watch, initialIndex]);
 
   // The divider sits before the first unread message that is loaded, so a page of older history can
   // move it relative to the rows (it is the first row of the loaded unread run, not a row of its own).
@@ -377,6 +412,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     seenDivider.current = { epoch, abs: dividerAbs };
     if (seen.epoch !== epoch || seen.abs < 0 || dividerAbs < 0 || seen.abs === dividerAbs) return;
     if (initialIndex.index === 'LAST' || !pin.isHeldAway) return;
+    watch.moved('divider');
     virtuoso.current?.scrollToIndex({
       index: dividerIndex,
       align: 'start',
@@ -543,8 +579,9 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     if (w && !w.anchoredToPresent) await history.jumpToPresent(conversationId);
     clearNewBelow();
     pin.beginFollow(scrollTopNow());
+    watch.sent('jump-present');
     requestAnimationFrame(scrollToBottom);
-  }, [stores, history, conversationId, scrollToBottom, pin, scrollTopNow, clearNewBelow]);
+  }, [stores, history, conversationId, scrollToBottom, pin, scrollTopNow, clearNewBelow, watch]);
 
   const reveal = useCallback(
     async (id: MessageId, options?: { flash?: boolean; focus?: boolean }) => {
@@ -583,6 +620,10 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       if (first !== null) await reveal(first, { flash: false, focus: true });
     },
     reducedMotion,
+    onMove: () => {
+      watch.moved('navigation');
+      pin.onReaderMove();
+    },
   });
 
   useEffect(
@@ -638,6 +679,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
     hasMoreBefore,
     loaded,
     loading,
+    observeLog,
   };
 
   /**
@@ -669,7 +711,10 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
       return;
     }
     // ↑ on the oldest rendered message: scroll up, which loads older history.
-    if (!next && e.key === 'ArrowUp') scroller.current?.scrollBy({ top: -200 });
+    if (!next && e.key === 'ArrowUp') {
+      watch.moved('navigation');
+      scroller.current?.scrollBy({ top: -200 });
+    }
     e.preventDefault();
     if (next) {
       const id = next.dataset.messageId as MessageId | undefined;
@@ -688,6 +733,12 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
           listHasFocus.current =
             e.target instanceof Node && scroller.current?.contains(e.target) === true;
           focusedRowId.current = e.target instanceof Element ? rowIdOf(e.target) : null;
+          // Focus on a row that is off screen takes the list there.
+          const view = scroller.current?.getBoundingClientRect();
+          if (view && focusedRowId.current !== null) {
+            const row = e.target.getBoundingClientRect();
+            if (row.top < view.top || row.bottom > view.bottom) watch.moved('row-focus');
+          }
         }}
         onBlur={(e) => {
           // A row that is taken out of the page while focused is not the user leaving it.
@@ -709,14 +760,15 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
             void jumpToPresent();
           }}
           onJump={() => {
-            if (dividerIndex >= 0)
+            if (dividerIndex >= 0) {
+              watch.moved('divider');
               virtuoso.current?.scrollToIndex({
                 index: dividerIndex,
                 align: 'start',
                 offset: TOP_OFFSET,
                 behavior: reducedMotion() ? 'auto' : 'smooth',
               });
-            else void jumpToFirstUnread();
+            } else void jumpToFirstUnread();
           }}
         />
         <Virtuoso<RenderItem, ListContext>
@@ -730,7 +782,7 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
           computeItemKey={(_, item) => item.key}
           alignToBottom
           itemSize={exactSize}
-          atBottomThreshold={slack}
+          atBottomThreshold={AT_END_PX}
           increaseViewportBy={{ top: 800, bottom: 400 }}
           defaultItemHeight={ROW_HEIGHT}
           skipAnimationFrameInResizeObserver
@@ -742,16 +794,18 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
               if (!pin.isStuck) return false;
               // The scrolling that follows is the list's own: it must not read as the reader leaving.
               pin.beginFollow(scrollTopNow());
+              watch.sent('follow');
               return reducedMotion() ? 'auto' : 'smooth';
             })
           }
           atBottomStateChange={(bottom) => {
             if (bottom) pin.onReachedBottom();
             else pin.onLeftBottom();
-            setAtBottom(bottom);
+            syncAtBottom();
             measureEnd();
           }}
           totalListHeightChanged={() => {
+            watch.changed('total-height');
             repin();
             holdReader();
             measureEnd();

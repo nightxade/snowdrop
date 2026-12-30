@@ -30,6 +30,8 @@ interface Options {
   scroller: RefObject<HTMLElement | null>;
   rows: RowState;
   reducedMotion: () => boolean;
+  /** Called before each scroll to the target. */
+  onMove?: () => void;
 }
 
 /**
@@ -39,7 +41,11 @@ interface Options {
  * request (a reveal that failed after a newer one took over) cannot clear
  * the newer target.
  */
-export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion }: Options) {
+export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion, onMove }: Options) {
+  const move = useRef(onMove);
+  useEffect(() => {
+    move.current = onMove;
+  });
   const [target, setTargetState] = useState<JumpTarget | null>(null);
   const sequence = useRef(0);
   // The latest scheduled focus-after-scroll, so a second "jump to" within
@@ -70,6 +76,7 @@ export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion }
     if (index < 0) return;
     const { id, flash, focus } = target;
     const frame = requestAnimationFrame(() => {
+      move.current?.();
       virtuoso.current?.scrollToIndex({
         index,
         align: 'center',
@@ -133,8 +140,10 @@ export function useJumpTarget({ items, virtuoso, scroller, rows, reducedMotion }
         if (!reader && waited < SETTLE_GIVE_UP_MS) {
           if (!(row && el && centreIsShown(row, el))) {
             seen = undefined;
-            if (at >= 0)
+            if (at >= 0) {
+              move.current?.();
               virtuoso.current?.scrollToIndex({ index: at, align: 'center', behavior: 'auto' });
+            }
             retry();
             return;
           }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BottomPin, PIN_SLACK_PX, slackFor } from './bottomPin';
+import { AT_END_PX, BottomPin, PIN_SLACK_PX, slackFor } from './bottomPin';
 
 describe('BottomPin (stick / followOutput rules)', () => {
   it('a list opened at the bottom holds it while rows settle', () => {
@@ -14,7 +14,7 @@ describe('BottomPin (stick / followOutput rules)', () => {
     expect(pin.shouldRepin()).toBe(false);
   });
 
-  it('opened at the divider with its end within the slack: settling rows do not pin it', () => {
+  it('opened at the divider with its end near: settling rows do not pin it', () => {
     const pin = new BottomPin();
     pin.setViewportHeight(648);
     pin.reset(false);
@@ -26,15 +26,21 @@ describe('BottomPin (stick / followOutput rules)', () => {
     expect(pin.shouldRepin()).toBe(false);
   });
 
-  it('a reader released from the divider within the slack follows again', () => {
-    const pin = new BottomPin();
-    pin.setViewportHeight(648);
-    pin.reset(false);
-    pin.onReachedBottom();
-    pin.onReaderInput();
-    expect(pin.isHeldAway).toBe(false);
-    pin.onScroll(200, 1600);
-    expect(pin.shouldRepin()).toBe(true);
+  it('a reader released from the divider follows if the end is on screen, and not if it is below', () => {
+    const shown = new BottomPin();
+    shown.reset(false);
+    shown.onReachedBottom();
+    expect(shown.shouldRepin()).toBe(false);
+    shown.onReaderInput('down');
+    expect(shown.isHeldAway).toBe(false);
+    expect(shown.shouldRepin()).toBe(true);
+
+    const below = new BottomPin();
+    below.setViewportHeight(648);
+    below.reset(false);
+    below.onReaderInput('down');
+    below.onScroll(200, 1600);
+    expect(below.shouldRepin()).toBe(false);
   });
 
   it('a list held at the divider is released by reaching the very bottom, or by a jump there', () => {
@@ -70,19 +76,77 @@ describe('BottomPin (stick / followOutput rules)', () => {
     expect(pin.shouldRepin()).toBe(false);
   });
 
-  it('a nudge within the slack keeps following', () => {
-    const pin = new BottomPin(true);
-    pin.onScroll(PIN_SLACK_PX - 30);
+  /** A list resting at its end, 1000 px down. */
+  const atEnd = () => {
+    const pin = new BottomPin();
+    pin.setViewportHeight(800);
+    pin.reset(true);
+    pin.onScroll(0, 1000);
+    pin.onReachedBottom();
+    return pin;
+  };
+
+  it('a reader who scrolls up past the space under the newest message is never moved', () => {
+    const at = atEnd();
+    at.onReaderInput('up');
+    at.onScroll(AT_END_PX, 1000 - AT_END_PX);
+    expect(at.shouldRepin()).toBe(true);
+    at.onLeftBottom();
+    at.onScroll(AT_END_PX + 1, 1000 - AT_END_PX - 1);
+    expect(at.shouldRepin()).toBe(false);
+  });
+
+  it('a reader who has left is not taken back by coming part of the way down, only by the end', () => {
+    const pin = atEnd();
+    pin.onReaderInput('up');
+    pin.onLeftBottom();
+    pin.onScroll(300, 700);
+    pin.onReaderInput('down');
+    pin.onScroll(60, 940);
+    expect(pin.shouldRepin()).toBe(false);
+    pin.onScroll(0, 1000);
     expect(pin.shouldRepin()).toBe(true);
   });
 
-  it('the slack boundary: at it the new message is followed, one px beyond it is not', () => {
-    const at = new BottomPin(true);
-    at.onScroll(PIN_SLACK_PX);
-    expect(at.shouldRepin()).toBe(true);
-    const beyond = new BottomPin(true);
-    beyond.onScroll(PIN_SLACK_PX + 1);
-    expect(beyond.shouldRepin()).toBe(false);
+  it('a scroll up of which the first bit still leaves the end on screen goes on to release it', () => {
+    const pin = atEnd();
+    pin.onReaderInput('up');
+    pin.onScroll(0.5, 999.5);
+    pin.onScroll(8, 992);
+    pin.onLeftBottom();
+    pin.onScroll(40, 960);
+    expect(pin.shouldRepin()).toBe(false);
+  });
+
+  it('a jump to a message a little way up is the reader leaving; one that opens the list there holds it', () => {
+    const jumped = atEnd();
+    jumped.onReaderMove();
+    jumped.onLeftBottom();
+    jumped.onScroll(90, 910);
+    expect(jumped.shouldRepin()).toBe(false);
+
+    const opened = new BottomPin();
+    opened.reset(false);
+    opened.onReaderMove();
+    expect(opened.isHeldAway).toBe(true);
+  });
+
+  it('a list that moved with no input from the reader still holds its end', () => {
+    const pin = atEnd();
+    pin.onLeftBottom();
+    pin.onScroll(104, 896);
+    expect(pin.shouldRepin()).toBe(true);
+    // Nor does a wheel turned down at the end, or one that has since come back to it, make it theirs.
+    const down = atEnd();
+    down.onReaderInput('down');
+    down.onScroll(104, 896);
+    expect(down.shouldRepin()).toBe(true);
+    const back = atEnd();
+    back.onReaderInput('up');
+    back.onScroll(50, 950);
+    back.onScroll(0, 1000);
+    back.onScroll(104, 896);
+    expect(back.shouldRepin()).toBe(true);
   });
 
   it('the slack is half the visible height, and never less than the minimum', () => {
@@ -90,7 +154,7 @@ describe('BottomPin (stick / followOutput rules)', () => {
     expect(slackFor(100)).toBe(PIN_SLACK_PX);
   });
 
-  it('a reader up to half a page away keeps following; past it, never moved', () => {
+  it('moved with no input, up to half a page away it keeps following; past it, not', () => {
     const near = new BottomPin(true);
     near.setViewportHeight(800);
     near.onScroll(400);
@@ -120,6 +184,15 @@ describe('BottomPin (stick / followOutput rules)', () => {
   });
 
   describe('following the newest message', () => {
+    it('the reader scrolling up a little during a follow takes the pin away', () => {
+      const pin = new BottomPin(true);
+      pin.setViewportHeight(800);
+      pin.beginFollow(1000);
+      pin.onReaderInput('up');
+      pin.onScroll(100, 990);
+      expect(pin.shouldRepin()).toBe(false);
+    });
+
     it("the list's own scrolling does not release the pin, however far the new row put the bottom", () => {
       const pin = new BottomPin(true);
       // A new message made the bottom 140px away; the smooth scroll to it fires events on the way.

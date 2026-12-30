@@ -4,18 +4,22 @@
  * "Stuck" means the user is reading the newest messages: then rows growing
  * (images, fonts, a reaction), the viewport shrinking (the composer grows,
  * a reply bar opens) or a new message must keep the bottom in view. The
- * moment the user scrolls away by more than a small slack it un-sticks, and
- * nothing may pull them back down until they return to the bottom
- * themselves (or jump there).
+ * moment the user moves any of the newest message out of sight it un-sticks,
+ * and nothing may pull them back down until they return to the bottom
+ * themselves (or jump there, or send).
  *
  * Kept free of React and the virtualiser so the rules are unit-testable.
  */
 /**
- * How far from the bottom still counts as "at the bottom": half the visible
- * height of the list, and never less than this. A reader that close is
- * followed to a new message; one further up is never moved. Also the list's
- * at-bottom threshold, so "stuck", "follows a new message" and the jump pill
- * agree on the same distance.
+ * How far from the bottom still counts as "at the bottom": the space under the newest message, so all
+ * of it is on screen. Also the virtualiser's at-bottom threshold: it scrolls to the end by itself when
+ * a list within it grows or its viewport shrinks.
+ */
+export const AT_END_PX = 20;
+
+/**
+ * How far a list that moved with no input from the reader may end up from the bottom and still hold it:
+ * half its visible height, and never less than this. Further away something took it there on purpose.
  */
 export const PIN_SLACK_PX = 120;
 
@@ -34,15 +38,17 @@ export class BottomPin {
   private following = false;
   /** Where the previous scroll event left `scrollTop`, to tell moving down from moving up. */
   private lastTop: number | null = null;
+  /** The reader is moving the list, and not down: scrolling up is theirs until it is back at the end. */
+  private readerUp = false;
   private slack = PIN_SLACK_PX;
   /**
    * Opened at the unread divider or a jump target. Until the reader moves the list themselves, reaches
    * the very bottom or jumps there, the virtualiser saying "at the bottom" (its first positioning, rows
-   * settling, an end that happens to lie within the slack) neither pins the list nor counts as the
-   * reader being there.
+   * settling, an end that happens to be on screen) neither pins the list nor counts as the reader
+   * being there.
    */
   private heldAway = false;
-  /** What the virtualiser last said about being within the slack of the bottom. */
+  /** What the virtualiser last said about being at the bottom (within `AT_END_PX`). */
   private reportedBottom = false;
 
   constructor(initiallyStuck = false) {
@@ -58,9 +64,9 @@ export class BottomPin {
     return this.heldAway;
   }
 
-  /** The current slack in px (see `slackFor`). */
-  get slackPx(): number {
-    return this.slack;
+  /** Whether the list is scrolling itself to the newest message (see `following`). */
+  get isFollowing(): boolean {
+    return this.following;
   }
 
   /** The list's visible height changed: the slack is half of it. */
@@ -73,17 +79,17 @@ export class BottomPin {
     this.stuck = stuck;
     this.following = false;
     this.lastTop = null;
+    this.readerUp = false;
     this.heldAway = !stuck;
     this.reportedBottom = false;
   }
 
   /**
    * Every scroll, user or programmatic: distance from the bottom edge in px,
-   * and `scrollTop` when known. While the list is following the newest
-   * message, a scroll that is not upwards is its own animation (it starts
-   * further than the slack from the new bottom); only the reader moving up
-   * takes the pin away. Outside a follow (or with no position to compare
-   * to) any scroll beyond the slack does.
+   * and `scrollTop` when known. The reader moving up takes the pin away as
+   * soon as the end is out of sight. A scroll nobody asked for takes it only
+   * beyond the slack, and not at all while the list is following the newest
+   * message and moving down: that is its own animation.
    */
   onScroll(distanceFromBottom: number, scrollTop?: number): void {
     const movedUp = scrollTop !== undefined && (this.lastTop === null || scrollTop < this.lastTop);
@@ -92,10 +98,14 @@ export class BottomPin {
       this.stuck = true;
       this.following = false;
       this.heldAway = false;
-    } else if (!this.heldAway && this.reportedBottom && distanceFromBottom <= this.slack) {
-      // A reader released from where the list opened, within the slack: as if they had scrolled there.
-      this.stuck = true;
-    } else if (distanceFromBottom > this.slack && (!this.following || movedUp)) {
+      if (!movedUp) this.readerUp = false;
+    } else if (distanceFromBottom <= AT_END_PX) {
+      // On screen: neither leaves the end nor, for a list held where it opened, reaches it.
+      if (!this.heldAway) this.stuck = true;
+    } else if (
+      (this.readerUp && movedUp) ||
+      (distanceFromBottom > this.slack && (!this.following || movedUp))
+    ) {
       this.stuck = false;
       this.following = false;
     }
@@ -109,14 +119,26 @@ export class BottomPin {
     this.following = false;
   }
 
-  /** The virtualiser is no longer within the slack of the bottom. */
+  /** The virtualiser is no longer at the bottom. */
   onLeftBottom(): void {
     this.reportedBottom = false;
   }
 
-  /** The reader moved the list themselves (wheel, touch, a key, the scroll bar). */
-  onReaderInput(): void {
+  /**
+   * The reader moves the list themselves (wheel, touch, a key, the scroll bar). Up is also what may
+   * turn out to be either.
+   */
+  onReaderInput(direction: 'up' | 'down'): void {
+    this.readerUp = direction === 'up';
+    if (!this.heldAway) return;
     this.heldAway = false;
+    // Released with the end on screen: as if they had scrolled there.
+    this.stuck = this.reportedBottom;
+  }
+
+  /** The list is about to be moved for the reader: a jump to a message, a command. */
+  onReaderMove(): void {
+    this.readerUp = true;
   }
 
   /**

@@ -43,7 +43,8 @@ def send(page, text, keys=False):
 
 # How far the message list's end is below its view, in px.
 DISTANCE = f'(() => {{ const s = document.querySelector({SCROLLER!r}); return s.scrollHeight - s.scrollTop - s.clientHeight; }})()'
-# The follow slack (DECISIONS C1): half the list's visible height, at least 120 px.
+# Half the list's visible height, at least 120 px: further than this, a list moved by script no longer holds its end
+# (DECISIONS C1). The reader's own wheel lets go of it at once.
 SLACK = f'(() => Math.max(120, Math.round(document.querySelector({SCROLLER!r}).clientHeight / 2)))()'
 AT_BOTTOM = f'{DISTANCE} < 3'
 
