@@ -72,10 +72,11 @@ export function conversationFocusTarget(
 ): HTMLElement | null {
   // A plugin's focus policy (Vim mode) always wins over "prefer the composer":
   // the setting that asks for it is ignored while that policy is active.
-  const effective = preferComposer && !conversationFocusPolicyActive();
-  const first = effective ? composerResolver?.(id) : listResolver?.(id);
+  // Nor does it fall back to the composer: a list that is late would leave the next key typed into it.
+  if (conversationFocusPolicyActive()) return listResolver?.(id) ?? sidebarRow(id);
+  const first = preferComposer ? composerResolver?.(id) : listResolver?.(id);
   if (first) return first;
-  const second = effective ? listResolver?.(id) : composerResolver?.(id);
+  const second = preferComposer ? listResolver?.(id) : composerResolver?.(id);
   if (second) return second;
   return sidebarRow(id);
 }
@@ -83,10 +84,10 @@ export function conversationFocusTarget(
 /**
  * How many animation frames a path that opens a conversation keeps looking
  * for its target: the new view's list registers a frame or two after the
- * view mounts. (A list that remounts later, as its messages load, hands focus
+ * view mounts, and much later on a slow computer (about 10 s is allowed). (A list that remounts later, as its messages load, hands focus
  * on itself: see MessageList.)
  */
-const FOCUS_SETTLE_FRAMES = 30;
+const FOCUS_SETTLE_FRAMES = 600;
 
 /** How many animation frames `followConversationOpenFocus` waits for the list before the fallback chain. */
 const FOCUS_RETRY_FRAMES = 5;

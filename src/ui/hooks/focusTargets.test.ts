@@ -320,6 +320,28 @@ describe('focusTargets', () => {
       expect(queue).toHaveLength(0);
     });
 
+    it.each([
+      ['opened by a click', () => followConversationOpenFocus],
+      ['stepped to from the old list', () => followConversationFocus()],
+    ])('waits for a list that is late, and never lands in the composer: %s', (_name, follow) => {
+      fakeFrames();
+      unregisters.push(setConversationFocusPolicy(() => true));
+      const row = makeSidebarRow(otherId);
+      const old = makeFocusable();
+      old.focus();
+      follow()(otherId);
+      const composer = makeFocusable();
+      unregisters.push(setConversationFocusResolver(() => composer));
+      for (let i = 0; i < 100; i++) runFrame();
+      expect(document.activeElement).toBe(row);
+      const list = makeFocusable();
+      unregisters.push(setConversationListFocusResolver(() => list));
+      runFrame();
+      expect(document.activeElement).toBe(list);
+      runFrame();
+      expect(queue).toHaveLength(0);
+    });
+
     it("stops once it has landed on the list: a later remount is the list's job", () => {
       fakeFrames();
       const list = makeFocusable();
