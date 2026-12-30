@@ -428,7 +428,7 @@ fn the_stylesheet_carries_tokens_theme_and_custom_css_in_the_web_order() {
     ];
     assert!(order.is_sorted(), "{order:?}");
     // Zoomed by the 0.9 base, and `ch` in the monospace shell's own terms.
-    assert!(css.contains("--snowdrop-rail-width: 12em;"), "{css}");
+    assert!(css.contains("--snowdrop-rail-width: 14.4em;"), "{css}");
     assert!(css.contains("--snowdrop-space-3: 7.2px;"));
     for token in Token::ALL {
         assert!(css.contains(&format!("  {}: ", token.css_var())), "{token}");

@@ -53,6 +53,8 @@ pub mod message {
     pub const LINE_DOWN: &str = "chat.list.lineDown";
     pub const LINE_UP: &str = "chat.list.lineUp";
     pub const CENTER: &str = "chat.message.center";
+    pub const TO_TOP: &str = "chat.list.toTop";
+    pub const TO_BOTTOM: &str = "chat.list.toBottom";
     pub const REPLY: &str = "chat.message.reply";
     pub const FORWARD: &str = "chat.message.forward";
     pub const EDIT: &str = "chat.message.edit";

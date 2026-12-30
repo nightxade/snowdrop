@@ -114,8 +114,9 @@ struct Shared {
     can_fall_back: AtomicBool,
     /// Asks the supervisor to give up on the primary (it never answered).
     abandon: Notify,
-    /// The last non-empty line the current (or latest) child wrote to stderr.
-    last_stderr: Arc<Mutex<Option<String>>>,
+    /// The last non-empty line that the latest child to exit wrote to stderr, or an empty one if
+    /// it wrote nothing. `None` until one exited and all it wrote was read.
+    last_words: watch::Sender<Option<String>>,
 }
 
 impl Shared {
@@ -164,7 +165,7 @@ impl RpcProcess {
             has_fallback: options.fallback.is_some(),
             can_fall_back: AtomicBool::new(options.fallback.is_some()),
             abandon: Notify::new(),
-            last_stderr: Arc::new(Mutex::new(None)),
+            last_words: watch::Sender::new(None),
         });
         let (shutdown, shutdown_rx) = watch::channel(false);
         let supervisor = tokio::spawn(supervise(shared.clone(), options, shutdown_rx));
@@ -196,10 +197,16 @@ impl RpcProcess {
             .unwrap_or_else(|_| Err(Error::new(ErrorKind::Timeout, "signal-cli didn't start in time.")))
     }
 
-    /// The last non-empty line signal-cli wrote to stderr (capped like every
-    /// stderr line), for saying why it stopped. Not redacted.
-    pub fn last_stderr_line(&self) -> Option<String> {
-        self.shared.last_stderr.lock().expect("stderr lock").clone()
+    /// The last non-empty line signal-cli wrote to stderr before it exited
+    /// (capped like every stderr line), for saying why it stopped. Not redacted.
+    ///
+    /// A request can fail while the rest of stderr is still being read, so this
+    /// waits for that, but not for long: something else may hold the pipe open.
+    pub async fn last_words(&self) -> Option<String> {
+        let mut words = self.shared.last_words.subscribe();
+        let said = tokio::time::timeout(KILL_WAIT, words.wait_for(Option::is_some));
+        let said = said.await.ok()?.ok()?.clone();
+        said.filter(|line| !line.is_empty())
     }
 
     /// The program running now: the primary, or the fallback once it took over.
@@ -378,8 +385,8 @@ async fn supervise(shared: Arc<Shared>, options: ProcessOptions, mut shutdown: w
         let confirm = unconfirmed.take().zip(options.fallback.as_ref()).map(|(reason, f)| (reason, f.on_confirmed.clone()));
         let writer = tokio::spawn(write_loop(stdin, rx));
         let reader = tokio::spawn(read_loop(stdout, shared.clone(), answered.clone(), confirm));
-        shared.last_stderr.lock().expect("stderr lock").take();
-        let drain = tokio::spawn(drain_stderr(stderr, shutdown.clone(), native_fault.clone(), shared.last_stderr.clone()));
+        let last_stderr = Arc::new(Mutex::new(None));
+        let drain = tokio::spawn(drain_stderr(stderr, shutdown.clone(), native_fault.clone(), last_stderr.clone()));
         shared.set_state(ProcessState::Running { generation });
         let started = Instant::now();
 
@@ -409,6 +416,8 @@ async fn supervise(shared: Arc<Shared>, options: ProcessOptions, mut shutdown: w
         writer.abort();
         let _ = reader.await;
         let _ = drain.await;
+        let said = last_stderr.lock().expect("stderr lock").take();
+        shared.last_words.send_replace(Some(said.unwrap_or_default()));
         shared.fail_pending();
 
         // Only the primary can fail as a build, and only in these ways; a restart of a
@@ -464,6 +473,8 @@ fn switch_to_fallback(shared: &Shared, program: &mut PathBuf, next: &Fallback) {
     *program = next.program.clone();
     *shared.program.lock().expect("program lock") = next.program.clone();
     shared.can_fall_back.store(false, Ordering::SeqCst);
+    // What the other one said is not why this one stops.
+    shared.last_words.send_replace(None);
 }
 
 /// Closes stdin (signal-cli then saves and exits), waits up to `grace` in all
@@ -953,7 +964,7 @@ mod tests {
             has_fallback: false,
             can_fall_back: AtomicBool::new(false),
             abandon: Notify::new(),
-            last_stderr: Arc::new(Mutex::new(None)),
+            last_words: watch::Sender::new(None),
         });
         let (tx, rx) = oneshot::channel();
         shared.pending.lock().unwrap().insert(7, tx);
@@ -1029,7 +1040,7 @@ mod tests {
             has_fallback: true,
             can_fall_back: AtomicBool::new(true),
             abandon: Notify::new(),
-            last_stderr: Arc::new(Mutex::new(None)),
+            last_words: watch::Sender::new(None),
         });
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         *shared.writer.lock().unwrap() = Some(line_tx);

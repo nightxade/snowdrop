@@ -391,6 +391,18 @@ fn a_group_is_not_edited_without_the_connection() {
     keeps_focus(&mut app, ".modal .");
 }
 
+/// It is written in the colour of danger.
+fn is_red(app: &mut App<'_>, selector: &str, label: &str) {
+    let is_it = |node: &Node| node.text.as_deref() == Some(label);
+    let all = app.wait_until(selector, |all| all.iter().any(is_it));
+    let (x, y) = all.into_iter().find(is_it).unwrap().middle();
+    let mut along = (-20..20).map(|by| app.colour((x + f64::from(by), y)).unwrap());
+    assert!(
+        along.any(|colour| colour.0 > 170 && colour.1 < 130 && colour.2 < 130),
+        "{label} is not red"
+    );
+}
+
 #[test]
 fn a_question_over_two_sheets_leaves_the_focus_in_the_one_on_top() {
     let display = Display::start(600, 800).unwrap();
@@ -413,6 +425,7 @@ fn a_question_over_two_sheets_leaves_the_focus_in_the_one_on_top() {
     let members = app.wait_until(".sheet-layer .members .member", |all| all.len() > 3);
     app.click_on(&members[0], Button::Left).unwrap();
     app.wait_for(".profile");
+    is_red(&mut app, ".profile .button .", "Block");
     press(&mut app, ".profile .button", "Block");
     app.wait_for(DIALOG);
     key(&app, Key::ESCAPE);

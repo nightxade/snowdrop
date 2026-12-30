@@ -18,7 +18,7 @@ interface PendingReassign {
 }
 
 export function KeybindsPage() {
-  const { commands, stores, plugins } = useSnowdrop();
+  const { commands, stores, plugins, desktop } = useSnowdrop();
   const all = useSyncExternalStore(
     (fn) => commands.subscribe(fn),
     () => commands.all(),
@@ -179,7 +179,7 @@ export function KeybindsPage() {
                       <TriangleAlert size={14} aria-hidden />
                       Also used by {clash.map(titleOf).join(', ')}. Only the first one listed runs.
                     </>
-                  ) : effective && browserReserved(effective) ? (
+                  ) : desktop === null && effective && browserReserved(effective) ? (
                     <>
                       <TriangleAlert size={14} aria-hidden />
                       {browserReserved(effective)}

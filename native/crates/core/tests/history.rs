@@ -639,6 +639,19 @@ fn jumps_to_the_first_message_from_someone_else_after_the_read_position() {
     assert_eq!(f.time.block_on(jump), None);
 }
 
+/// However little of the chat is loaded.
+#[test]
+fn finds_the_first_message_of_a_chat() {
+    let mut f = Fixture::local_only();
+    let first = f.history.first_message(&chat());
+    assert_eq!(f.time.block_on(first), None);
+    f.store((1..=60).map(archived).collect::<Vec<_>>());
+    f.open(&chat());
+    assert!(!f.shown().contains(&1));
+    let first = f.history.first_message(&chat());
+    assert_eq!(f.time.block_on(first), Some(archived(1).id));
+}
+
 #[test]
 fn notes_the_read_position_on_open_and_keeps_it_while_reading_goes_on() {
     let mut f = Fixture::local_only();

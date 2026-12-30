@@ -209,6 +209,18 @@ export class HistoryService {
     return (await this.jumpTo(conversationId, first.id)) ? first.id : null;
   }
 
+  /**
+   * The first message of the conversation as far as it is stored here, loaded or not: `jumpTo` goes
+   * there without the ones in between. Null if there is none.
+   */
+  async firstMessage(conversationId: ConversationId): Promise<MessageId | null> {
+    const { messages } = await this.readPage(conversationId, {
+      after: Number.NEGATIVE_INFINITY,
+      limit: this.pageSize,
+    });
+    return (messages.find((m) => m.kind === 'normal') ?? messages[0])?.id ?? null;
+  }
+
   /** Loads the page before the oldest loaded message. */
   loadOlder(conversationId: ConversationId): Promise<void> {
     const window = this.deps.stores.messages.getState().windows[conversationId];

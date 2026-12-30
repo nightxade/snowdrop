@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  errorKind,
   friendlyKeyringBackend,
   groupRecoveryCode,
   MIN_PASSPHRASE,
@@ -10,19 +9,6 @@ import {
   tryAgainLabel,
   unlockReasonCopy,
 } from './storageCopy';
-
-describe('errorKind', () => {
-  it('reads a thrown command error kind', () => {
-    expect(errorKind({ kind: 'auth-failed', message: 'nope' })).toBe('auth-failed');
-  });
-
-  it('is null for anything else', () => {
-    expect(errorKind(new Error('boom'))).toBeNull();
-    expect(errorKind('a string')).toBeNull();
-    expect(errorKind(null)).toBeNull();
-    expect(errorKind(undefined)).toBeNull();
-  });
-});
 
 describe('friendlyKeyringBackend', () => {
   it('names every backend', () => {

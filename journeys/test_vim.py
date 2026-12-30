@@ -14,6 +14,7 @@ from common import (
     VIM_WITH_COMPOSER_ON_OPEN,
     click_text,
     colour_of,
+    fill,
     is_current,
     open_conversation,
     quiet,
@@ -505,3 +506,79 @@ def vim_scroll_keys_move_the_list_and_keep_a_message_focused(page):
     page.key('z')
     page.key('z')
     page.wait_for(f'Math.abs(({LIST_AT}).offCentre) <= 20')
+    middle = list_at(page)
+    page.key('z')
+    page.key('t')
+    page.wait_for(f'Math.abs(({LIST_AT}).from) <= 2')
+    page.key('z')
+    page.key('b')
+    # The list keeps a little room below what is scrolled to its end.
+    page.wait_for(f'(() => {{ const l = {LIST_AT}; return l.height - l.to >= 0 && l.height - l.to < 24; }})()')
+    page.expect(f'({LIST_AT}).id === {middle["id"]!r}', 'zt or zb went to another message')
+
+
+@journey(settings=VIM_SETTINGS)
+def vim_half_pages_go_past_messages_taller_than_that(page):
+    """Vim mode, messages more than half as tall as the window: Ctrl+U and Ctrl+D always move the list by half a page, and it stays where they left it."""
+    select_space(page, 'Home')
+    open_conversation(page, 'dm-priya')
+    tall = '\n'.join(f'line {n}' for n in range(18))
+    for n in range(4):
+        page.eval(f"__journey.deliver({{ conversation: 'dm-priya', text: {f'tall {n}' + chr(10) + tall!r}, exact: true }})")
+        page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("tall {n}")')
+    page.key('G', ['shift'])
+    page.wait_for(ON_LIST)
+    end = list_at(page)
+    page.expect(f'({LIST_AT}).to - ({LIST_AT}).from > {end["height"]} * 0.5', 'the messages are not tall enough to show anything')
+    for key, way in (('u', -1), ('u', -1), ('u', -1), ('d', 1), ('d', 1)):
+        before = list_at(page)
+        page.key(key, ['ctrl'])
+        moved = list_at(page)['top'] - before['top']
+        page.expect(str(abs(moved - way * before['height'] / 2) <= 2).lower(), f'Ctrl+{key.upper()} moved the list by {moved}, not by half of {before["height"]}')
+        page.expect(ON_LIST)
+
+
+@journey(settings=VIM_SETTINGS)
+def vim_gg_goes_to_the_first_message_at_once(page):
+    """Vim mode, a chat with more messages than are kept loaded: gg shows and focuses the very first one without loading those in between, and G comes back to the newest."""
+    open_conversation(page, 'dm-priya')
+    first = page.eval(f'document.querySelector({MESSAGE!r}).getAttribute("data-message-id")')
+    fill(page, count=150)
+    # Eight other chats are kept loaded in its place: it opens at its newest page again.
+    for other in ('dm-ines', 'dm-lucia', 'dm-mum', 'dm-bram', 'dm-beatrix', 'dm-rafferty', 'dm-oren', 'dm-annika'):
+        open_conversation(page, other)
+    open_conversation(page, 'dm-priya')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("filler 150")')
+    page.expect('__journey.state().loaded < 140', 'the whole chat is still loaded')
+    page.wait_for(ON_LIST)
+    page.key('G', ['shift'])
+    page.expect('document.activeElement.textContent.includes("filler 150")')
+    page.key('g')
+    page.key('g')
+    page.wait_for('document.activeElement.hasAttribute("data-message-id") && !document.activeElement.textContent.includes("filler")')
+    quiet(page)
+    page.expect(f'({LIST_AT}).inView', 'the first message is not on screen')
+    page.expect(f'__journey.state().loaded < 140', 'the messages in between were loaded')
+    page.key('G', ['shift'])
+    page.wait_for('document.activeElement.textContent.includes("filler 150")')
+
+
+@journey(settings=VIM_SETTINGS)
+def vim_leaves_a_space_where_no_chat_is_open(page):
+    """Vim mode, a space opened for the first time, so with no chat in it open: from the clicked tile, J opens its first chat; in another such space ]u opens an unread chat of that space, not one of Home."""
+    open_conversation(page, 'dm-priya')
+    page.eval("__journey.deliver({ conversation: 'dm-oren', count: 1, text: 'in Home' })")
+    select_space(page, 'Climbing')
+    page.wait_for('document.activeElement.closest("[data-snowdrop=rail]") !== null')
+    page.expect('__journey.state().selected === null')
+    page.key('J', ['shift'])
+    page.wait_for(f'document.querySelector("[data-snowdrop=conversation-row]").hasAttribute("data-selected")')
+    lands_on_the_list(page)
+    page.eval("__journey.deliver({ conversation: 'orchard-design', count: 1, text: 'in the space' })")
+    select_space(page, 'Work')
+    page.wait_for(f'{SPACE}.startsWith("Work")')
+    page.key(']')
+    page.key('u')
+    page.wait_for('__journey.state().selected !== null')
+    page.expect(f'{SPACE}.startsWith("Work")', 'it left the space, which has an unread chat')
+    lands_on_the_list(page)

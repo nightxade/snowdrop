@@ -45,6 +45,8 @@ pub struct Node {
     pub height: f64,
     pub focused: bool,
     pub enabled: bool,
+    /// The name of the one it has of its own.
+    pub cursor: Option<String>,
 }
 
 impl Node {

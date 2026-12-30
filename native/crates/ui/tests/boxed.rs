@@ -226,6 +226,25 @@ fn a_chat_that_is_opened_is_read() {
     is_unread(&mut app, false);
 }
 
+/// A space is written out, with the number of mentions in it beside its name.
+#[test]
+fn the_spaces_have_whole_names_and_their_mentions() {
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui"]);
+    let rail = one(&mut app, ".sd-rail");
+    let badges = app.wait_until(".rail-item .badge", |all| !all.is_empty());
+    let names = app.find(".rail-item .tile-name").unwrap();
+    picture(&mut app, "tui-rail.png");
+    for badge in &badges {
+        let name = names.iter().find(|name| (name.y - badge.y).abs() < 10.0);
+        let name = name.unwrap();
+        assert!(
+            right(name) <= badge.x && right(badge) < right(&rail),
+            "{name:?} {badge:?}"
+        );
+    }
+}
+
 /// What just opened, once it is where it stays: it can be there before it has its place.
 #[track_caller]
 fn opened(app: &mut App<'_>, selector: &str) -> Node {

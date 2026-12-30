@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import type { MessageRef } from '@/core/backend';
 import type { Attachment, ConversationId } from '@/core/domain';
 import { useSnowdrop } from '@/ui/hooks';
+import type { LightboxProps } from '@/ui/primitives';
+import { attachmentFailureCopy, FROM_PHONE_ACTION, FROM_PHONE_STATUS } from '../lib/attachments';
 import { useAttachmentUrl } from './useAttachmentUrl';
 
 /**
@@ -66,4 +68,35 @@ export function useViewerAttachment(
     };
   }
   return state;
+}
+
+/** What the viewer says in place of a file that isn't there, and the button that gets it. */
+export function viewerStatus(
+  state: ReturnType<typeof useAttachmentUrl>,
+): Pick<LightboxProps, 'mediaStatus' | 'errorLabel' | 'onRetry' | 'retryLabel' | 'onMediaError'> {
+  const { onMediaError } = state;
+  // A stranger's file stays where it is until the user asks for it.
+  if (state.status === 'held')
+    return {
+      mediaStatus: 'error',
+      errorLabel: 'Not downloaded yet',
+      onRetry: state.download,
+      retryLabel: 'Download',
+      onMediaError,
+    };
+  if (state.fromPhone)
+    return {
+      mediaStatus: state.status,
+      errorLabel: FROM_PHONE_STATUS,
+      onRetry: state.fromPhone,
+      retryLabel: FROM_PHONE_ACTION,
+      onMediaError,
+    };
+  const failure = state.status === 'error' ? attachmentFailureCopy(state.kind) : undefined;
+  return {
+    mediaStatus: state.status,
+    errorLabel: failure?.label,
+    onRetry: failure?.retryable ? state.retry : undefined,
+    onMediaError,
+  };
 }

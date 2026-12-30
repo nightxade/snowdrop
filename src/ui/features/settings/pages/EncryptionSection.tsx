@@ -17,7 +17,6 @@ import {
 import { useEffect, useState } from 'react';
 import type { StorageAdmin, StorageStatus } from '@/core/backend';
 import {
-  errorKind,
   friendlyKeyringBackend,
   passphraseFieldProblem,
   passphraseProblem,
@@ -25,7 +24,7 @@ import {
   RecoveryKeyReveal,
 } from '@/ui/features/onboarding';
 import { useSnowdrop } from '@/ui/hooks';
-import { friendlyErrorMessage } from '@/ui/lib/connectionErrors';
+import { describeFailure } from '@/ui/lib/connectionErrors';
 import { NotDeleted } from '@/ui/lib/NotDeleted';
 import { Button, IconButton, Modal, TextInput } from '@/ui/primitives';
 import { SettingRow } from '../rows/SettingRow';
@@ -33,10 +32,6 @@ import { SettingsSection } from '../rows/SettingsSection';
 import styles from './pages.module.css';
 
 const ERASE_WORD = 'ERASE';
-
-function describeError(e: unknown): string {
-  return friendlyErrorMessage(errorKind(e), e instanceof Error ? e.message : String(e));
-}
 
 export interface EncryptionSectionProps {
   admin: StorageAdmin;
@@ -53,7 +48,7 @@ export function EncryptionSection({ admin }: EncryptionSectionProps) {
         if (live) setStatus(s);
       },
       (e: unknown) => {
-        if (live) setStatus({ error: describeError(e) });
+        if (live) setStatus({ error: describeFailure(e) });
       },
     );
     return () => {
@@ -159,7 +154,7 @@ function RecoverySection({
       const result = await admin.createRecovery();
       setFlow({ kind: 'reveal', code: result.code });
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -172,7 +167,7 @@ function RecoverySection({
       onStatusChange(await admin.removeRecovery());
       setFlow({ kind: 'idle' });
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -321,7 +316,7 @@ function RecoverySection({
               try {
                 onStatusChange(await admin.confirmRecovery());
               } catch (e) {
-                throw new Error(describeError(e), { cause: e });
+                throw new Error(describeFailure(e), { cause: e });
               }
               setRevealNudge(0);
               setFlow({ kind: 'idle' });
@@ -423,7 +418,7 @@ function PassphraseSection({
       onStatusChange(await admin.setPassphrase(value));
       closeEdit();
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -436,7 +431,7 @@ function PassphraseSection({
       onStatusChange(await admin.setPassphrase(null));
       setFlow({ kind: 'idle' });
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
     } finally {
       setBusy(false);
     }
@@ -596,7 +591,7 @@ function KeyringSection({
       onStatusChange(await admin.enrollKeyring());
       setResult({ ok: true });
     } catch (e) {
-      setResult({ ok: false, message: describeError(e) });
+      setResult({ ok: false, message: describeFailure(e) });
     } finally {
       setBusy(false);
     }
@@ -663,7 +658,7 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
     try {
       await admin.restart();
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
       setBusy(false);
     }
   };
@@ -688,7 +683,7 @@ function DangerZone({ admin }: { admin: StorageAdmin }) {
         return;
       }
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFailure(e));
       setBusy(false);
       return;
     }

@@ -546,6 +546,7 @@ impl Item {
         name(&self.button, &marks.label(label));
         self.root.mark("unread", marks.unread);
         self.pip.set_visible(marks.unread);
+        self.root.mark("mentions", marks.mentions > 0);
         self.badge.set_count(marks.mentions);
     }
 

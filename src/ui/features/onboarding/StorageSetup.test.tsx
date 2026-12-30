@@ -7,6 +7,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StorageAdmin, StorageStatus } from '@/core/backend';
+import { AppError } from '@/core/lib';
 import { StorageSetup } from './StorageSetup';
 
 afterEach(cleanup);
@@ -371,4 +372,16 @@ describe('StorageSetup: keyring check that never answers', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('tells a failed setup in the storage’s own words, not as one of signal-cli', async () => {
+  const setup = () => Promise.reject(new AppError('io', "Couldn't write Snowdrop's key file."));
+  render(
+    <StorageSetup status={needsSetup} admin={fakeAdmin({ setup })} onDone={() => undefined} />,
+  );
+  await act(() => Promise.resolve());
+  fireEvent.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    "Couldn't write Snowdrop's key file.",
+  );
 });

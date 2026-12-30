@@ -17,7 +17,7 @@ use snowdrop_app::Snowdrop;
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
 use snowdrop_core::backend::{EditResult, FileData, OutgoingFile, OutgoingPreview};
-use snowdrop_core::error::Error;
+use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::stores::views::TitleOrder;
 use snowdrop_core::testing::{FakeBackend, TestRuntime};
@@ -134,6 +134,13 @@ impl Here {
     fn act(&self, id: &MessageId, what: OnMessage) {
         let action = Action::Message(self.chat.clone(), id.clone(), what);
         self.app.act(action);
+    }
+
+    /// What was typed into editors that closed before it was saved.
+    fn kept(&self) -> Vec<String> {
+        let ui = self.app.stores.ui.get();
+        let drafts = ui.parked_drafts(&self.chat);
+        drafts.filter_map(|edit| edit.draft.clone()).collect()
     }
 
     fn is_editing(&self) -> bool {
@@ -303,6 +310,45 @@ fn a_late_answer_leaves_another_edit_alone() {
     here.time.settle();
     assert!(here.is_editing());
     assert_eq!(second.writing.text(), "four");
+    // It is saved: nothing is left to go on with.
+    assert_eq!(here.kept(), Vec::<String>::new());
+}
+
+#[test]
+fn an_edit_that_fails_after_its_editor_closed_says_so() {
+    let mut here = Here::new();
+    let answer = here.backend.edit.held();
+    let (_, first) = here.edits("one", |_| {});
+    writes(&first.writing, "two");
+    first.save();
+    here.time.settle();
+    let (_, second) = here.edits("three", |_| {});
+    let _ = answer.send(Err(Error::new(ErrorKind::Unknown, "no")));
+    here.time.settle();
+    assert_eq!(*second.problem.get(), None);
+    assert_eq!(here.kept(), ["two"]);
+    let ui = here.app.stores.ui.get();
+    let said: Vec<_> = ui.toasts().iter().map(|toast| &*toast.message).collect();
+    assert_eq!(
+        said,
+        ["Couldn't save the edit. Edit the message again: your text is still there."]
+    );
+}
+
+#[test]
+fn a_cancelled_edit_that_fails_promises_no_text() {
+    let mut here = Here::new();
+    let answer = here.backend.edit.held();
+    let (_, editor) = here.edits("one", |_| {});
+    writes(&editor.writing, "two");
+    editor.save();
+    here.time.settle();
+    editor.cancel();
+    let _ = answer.send(Err(Error::new(ErrorKind::Unknown, "no")));
+    here.time.settle();
+    let ui = here.app.stores.ui.get();
+    let said: Vec<_> = ui.toasts().iter().map(|toast| &*toast.message).collect();
+    assert_eq!(said, ["Couldn't save the edit."]);
 }
 
 #[test]

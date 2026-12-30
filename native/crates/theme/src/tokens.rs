@@ -119,7 +119,7 @@ tokens! {
     RadiusMd => "radius-md", "12px", Some("2px");
     RadiusLg => "radius-lg", "16px", Some("2px");
     RadiusFull => "radius-full", "9999px", Some("2px");
-    RailWidth => "rail-width", "72px", Some("20ch");
+    RailWidth => "rail-width", "72px", Some("24ch");
     SidebarWidth => "sidebar-width", "248px", Some("28ch");
     MembersWidth => "members-width", "248px", Some("26ch");
     HeaderHeight => "header-height", "48px", Some("calc(var(--snowdrop-tui-row) + 2 * var(--snowdrop-tui-pad-y))");

@@ -19,6 +19,8 @@ pub enum Align {
     /// This far below the top.
     Start(f64),
     Center,
+    /// Its bottom at the bottom of the view.
+    End,
     /// Where it is, or no further than it takes to see it whole. This is the reader moving: the
     /// row is not held there.
     Nearest,
@@ -455,6 +457,7 @@ mod imp {
                     // A row taller than the view shows its beginning.
                     Some(((view.height - row) / 2.0).max(0.0))
                 }
+                Align::End => Some(view.height - height_of(&self.row(key), width)),
                 // It takes to know where the row is now.
                 Align::Nearest => None,
             }

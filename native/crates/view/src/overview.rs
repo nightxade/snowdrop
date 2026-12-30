@@ -152,8 +152,7 @@ impl Overview {
             })
             .collect();
         let ui = stores.ui.get();
-        let current = ui.selected().map(|chat| (ui.place().clone(), chat.clone()));
-        step_unread(everywhere, current.as_ref(), forward, |chat| {
+        step_unread(everywhere, ui.place(), ui.selected(), forward, |chat| {
             let marked = look.organisation(chat).marked_unread;
             attention_of(look.conversations.unread(chat), look.is_muted(chat), marked).is_needed()
         })

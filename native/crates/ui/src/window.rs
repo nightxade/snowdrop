@@ -126,6 +126,7 @@ impl Window {
         fonts::load(window);
         fonts::draw_as_measured(window);
         let style = Style::follow(window, &app.stores.settings, safe_mode);
+        crate::cursor::follow(window);
         keys::offer(window, &context);
         keys::listen(window, &context);
         let vim = vim::let_go(&context, window);

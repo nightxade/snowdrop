@@ -5,6 +5,9 @@
 
 mod common;
 
+use std::thread::sleep;
+use std::time::Duration;
+
 use common::{Computer, ROW, TITLE, press, protect, texts, titled, unlock, use_account};
 use snowdrop_journey::{App, Modifiers, Node};
 
@@ -117,6 +120,21 @@ fn it_starts_in_the_tray_when_there_is_one() {
     // The window is made, and nobody sees it.
     assert!(app.find(TITLE).unwrap().is_empty());
     computer.desktop().choose("Show Snowdrop");
+    titled(&mut app, "Protect your data");
+}
+
+/// The bar of a desktop can start after it, when the user logs in.
+#[test]
+fn it_starts_in_a_tray_that_comes_a_little_later() {
+    let computer = Computer::without_a_desktop();
+    let late = computer.desktop_soon(Duration::from_secs(1));
+    let mut app = computer.start_unseen(&["--start-in-tray"]);
+    let desktop = late.join().unwrap();
+    desktop.wait_until_icon_says("Snowdrop");
+    // Longer than it would have waited for one.
+    sleep(Duration::from_secs(6));
+    assert!(app.find(TITLE).unwrap().is_empty());
+    desktop.choose("Show Snowdrop");
     titled(&mut app, "Protect your data");
 }
 

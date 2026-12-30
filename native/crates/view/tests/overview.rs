@@ -228,6 +228,35 @@ fn stepping_starts_from_the_chat_open_now() {
     assert_eq!(window.overview.next_in_list(true), Some(id("bo")));
 }
 
+/// With no chat open, what is new in the place on screen comes first, in both directions.
+#[test]
+fn the_next_unread_is_looked_for_from_the_place_on_screen() {
+    let window = window();
+    let space = window.spaces.update(|spaces| {
+        spaces.create_space(&SpaceInput {
+            name: "Trips",
+            chats: &[id("bo")],
+            ..SpaceInput::default()
+        })
+    });
+    let conversations = &window.stores.conversations;
+    conversations.update(|c| {
+        c.set_unread(&id("ana"), NEW);
+        c.set_unread(&id("bo"), NEW);
+    });
+    let show = |place: &Place| window.stores.ui.update(|ui| ui.select_place(place.clone()));
+    let trips = Place::Space(space);
+    show(&trips);
+    for forward in [true, false] {
+        let next = window.overview.next_unread(forward);
+        assert_eq!(next, Some((trips.clone(), id("bo"))));
+    }
+    show(&Place::Home);
+    let next = |forward| window.overview.next_unread(forward);
+    assert_eq!(next(true), Some((Place::Home, id("ana"))));
+    assert_eq!(next(false), Some((Place::Home, id("bo"))));
+}
+
 #[test]
 fn the_first_chats_ever_are_held_as_they_come() {
     let mut window = window();

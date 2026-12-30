@@ -120,6 +120,7 @@ impl GateWindow {
         let window: &gtk::Window = root.upcast_ref();
         fonts::load(window);
         fonts::draw_as_measured(window);
+        crate::cursor::follow(window);
         let style = Style::follow(window, &options.settings, options.safe_mode);
         let settings = options.settings;
         let scale: Rc<dyn Fn() -> f64> = Rc::new(move || context::scale(&settings.get()));

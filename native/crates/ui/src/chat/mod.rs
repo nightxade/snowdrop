@@ -37,6 +37,7 @@ use gtk::{EventControllerScrollFlags, glib};
 use snowdrop_core::Subscription;
 use snowdrop_core::stores::ui::{DeleteFor, EditSession, Ui};
 use snowdrop_domain::{ConversationId, MessageId};
+use snowdrop_list::Align;
 
 use crate::banner::Connection;
 use crate::boxed;
@@ -91,8 +92,8 @@ pub trait Rows {
     fn step_to(&self, to: To);
     /// Scrolls by a part of the view, and the focus goes along.
     fn scroll(&self, by: By, down: bool);
-    /// Shows the message that has the focus in the middle.
-    fn center(&self);
+    /// Scrolls the message that has the focus to a place in the view.
+    fn place(&self, align: Align);
     /// The message something is to be done with: the one that has the focus, which else the one
     /// Tab comes to gets.
     fn at_hand(&self) -> Option<MessageId>;

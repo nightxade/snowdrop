@@ -573,11 +573,14 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
 
   const navigation = useListNavigation({
     scroller,
-    virtuoso,
     rows,
     jumpToPresent,
     loadOlder: () => {
       if (loaded && hasMoreBefore) void history.loadOlder(conversationId);
+    },
+    jumpToFirst: async () => {
+      const first = await history.firstMessage(conversationId);
+      if (first !== null) await reveal(first, { flash: false, focus: true });
     },
     reducedMotion,
   });
@@ -731,12 +734,17 @@ export function MessageList({ conversationId }: { conversationId: ConversationId
           increaseViewportBy={{ top: 800, bottom: 400 }}
           defaultItemHeight={ROW_HEIGHT}
           skipAnimationFrameInResizeObserver
-          followOutput={() => {
-            if (!pin.isStuck || !anchoredToPresent) return false;
-            // The scrolling that follows is the list's own: it must not read as the reader leaving.
-            pin.beginFollow(scrollTopNow());
-            return reducedMotion() ? 'auto' : 'smooth';
-          }}
+          // Off for a window onto older messages, not only answering "no": the virtualiser goes to the
+          // end of a list that grows there by itself, which would load all the way to the present.
+          followOutput={
+            anchoredToPresent &&
+            (() => {
+              if (!pin.isStuck) return false;
+              // The scrolling that follows is the list's own: it must not read as the reader leaving.
+              pin.beginFollow(scrollTopNow());
+              return reducedMotion() ? 'auto' : 'smooth';
+            })
+          }
           atBottomStateChange={(bottom) => {
             if (bottom) pin.onReachedBottom();
             else pin.onLeftBottom();

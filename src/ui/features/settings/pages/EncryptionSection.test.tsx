@@ -136,7 +136,7 @@ describe('EncryptionSection: status', () => {
   it('shows an error instead of crashing when status fails', async () => {
     const { admin } = makeAdmin({ status: () => Promise.reject(commandError('internal', 'boom')) });
     await mount(admin);
-    expect(await screen.findByText('signal-cli ran into an internal problem.')).toBeTruthy();
+    expect(await screen.findByText('boom')).toBeTruthy();
   });
 });
 
@@ -614,7 +614,7 @@ describe('EncryptionSection: erase all local data', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Erase and restart' }));
     });
 
-    expect(await screen.findByText('signal-cli ran into an internal problem.')).toBeTruthy();
+    expect(await screen.findByText('disk full')).toBeTruthy();
     // Settings must keep saving after a failed erase: stopPersistence()
     // never ran, and the app never restarted into the half-erased state.
     expect(stopPersistence).not.toHaveBeenCalled();
@@ -637,7 +637,7 @@ describe('EncryptionSection: erase all local data', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Erase and restart' }));
     });
 
-    expect(await screen.findByText('signal-cli ran into an internal problem.')).toBeTruthy();
+    expect(await screen.findByText('IPC timed out')).toBeTruthy();
     // The data is already gone: never re-offer the destructive action.
     expect(screen.queryByRole('button', { name: 'Erase and restart' })).toBeNull();
     expect(screen.queryByLabelText('Type ERASE to confirm')).toBeNull();

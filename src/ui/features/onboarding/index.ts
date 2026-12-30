@@ -19,7 +19,6 @@ export {
 } from './RecoveryKeyReveal';
 export { PassphraseStrengthHint } from './PassphraseStrengthHint';
 export {
-  errorKind,
   friendlyKeyringBackend,
   groupRecoveryCode,
   MIN_PASSPHRASE,

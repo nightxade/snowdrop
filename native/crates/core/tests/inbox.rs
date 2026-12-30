@@ -700,6 +700,21 @@ fn a_reaction_to_our_message_is_news_and_unread_until_read() {
     assert_eq!(f.unread(), 1);
 }
 
+/// As one made here does.
+#[test]
+fn a_reaction_made_on_the_phone_counts_for_the_quick_ones_if_it_is_a_new_one() {
+    let mut f = Fixture::away();
+    f.deliver(message("ana", 1));
+    let first = |f: &Fixture| f.app.stores.local.get().quick_reactions()[0].to_owned();
+    let usual = first(&f);
+    f.tell(reaction(to("ana", 1), "bo", "🐢", false));
+    f.tell(reaction(to("ana", 1), "me", "🐢", false));
+    f.tell(reaction(to("ana", 1), "me", "🐢", true));
+    assert_eq!(first(&f), usual);
+    f.tell(reaction(to("ana", 1), "me", "🦆", false));
+    assert_eq!(first(&f), "🦆");
+}
+
 #[test]
 fn a_reaction_the_user_sees_is_read_at_once() {
     let mut f = Fixture::new();

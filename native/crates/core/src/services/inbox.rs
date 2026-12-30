@@ -688,7 +688,20 @@ impl Inbox {
         };
         let changed = self.change(&reacted.chat, &id, Arc::new(op)).await?;
         let app = &self.0.app;
-        if app.is_self(&who) || !app.is_self(&target.author) {
+        if app.is_self(&who) {
+            // Made on another device: it counts for the quick reactions as one made here does.
+            let emoji = &reacted.reaction.emoji;
+            let is_new = changed.is_some_and(|Changed { before, .. }| {
+                before.conversation_id == reacted.chat
+                    && !before.deleted
+                    && before.reactions.iter().all(|r| r.emoji != *emoji)
+            });
+            if is_new && !remove {
+                app.stores.local.update(|l| l.note_reaction_used(emoji));
+            }
+            return Ok(());
+        }
+        if !app.is_self(&target.author) {
             return Ok(());
         }
         let Some(Changed { before, after }) = changed else {

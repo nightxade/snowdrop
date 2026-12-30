@@ -70,6 +70,11 @@
   color: var(--snowdrop-text-strong);
 }
 
+.button[data-variant='ghost'][data-danger],
+.button[data-variant='ghost'][data-danger]:hover:not(:disabled):not([aria-disabled='true']) {
+  color: var(--snowdrop-danger);
+}
+
 .button[data-variant='danger'] {
   background: var(--snowdrop-danger-strong);
   color: var(--snowdrop-text-on-danger);

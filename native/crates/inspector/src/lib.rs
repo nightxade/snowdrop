@@ -340,6 +340,7 @@ fn describe(widget: &gtk::Widget) -> Value {
         "height": widget.height(),
         "focused": widget.is_focus(),
         "enabled": widget.is_sensitive(),
+        "cursor": widget.cursor().and_then(|cursor| cursor.name()).map(|name| name.to_string()),
     })
 }
 

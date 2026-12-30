@@ -161,6 +161,10 @@
   min-height: var(--snowdrop-tui-row);
   margin: 0;
   padding: 0 var(--snowdrop-tui-pad-x);
+}
+
+/* On the button itself: a button does not take it over from around it. */
+:root[data-shell='tui'] [data-snowdrop='section-header'] button {
   text-transform: lowercase;
 }
 

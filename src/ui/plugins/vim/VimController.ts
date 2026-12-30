@@ -63,7 +63,7 @@ export class VimController {
   private readonly surfaces = new Map<string, TextSurface>();
   private nav: KeySequencer;
   private composerNav: KeySequencer;
-  /** i/a/I/A/gi from a non-text control (sidebar rows, rail tiles, header buttons). */
+  /** Bindings that work from a non-text control (sidebar rows, rail tiles, header buttons). */
   private otherNav: KeySequencer;
   private leader: string;
   /** The layer to install with ctx.keys.addLayer. */
@@ -200,7 +200,7 @@ export class VimController {
     )
       return this.onNavKey(stroke, ctx);
     // Any other focusable control (sidebar rows, rail tiles, header buttons):
-    // only the "focus the composer" keys apply, and only when they match —
+    // only the keys that lead somewhere else apply, and only when they match —
     // native activation (Space, Enter) must keep working on buttons.
     if (options.navigation && ctx.target === 'other') return this.onOtherKey(stroke, ctx);
     // A non-composer text field (sidebar search, a rename box…): Esc is

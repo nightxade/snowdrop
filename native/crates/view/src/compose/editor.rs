@@ -20,6 +20,11 @@ use super::writing::Writing;
 use crate::foot::Foot;
 
 const NOT_SAVED: &str = "Couldn't save the edit. Your text is still here; try again, or cancel.";
+/// Its editor closed meanwhile, and what was typed is kept.
+const NOT_SAVED_KEPT: &str =
+    "Couldn't save the edit. Edit the message again: your text is still there.";
+/// It was cancelled meanwhile.
+const NOT_SAVED_GONE: &str = "Couldn't save the edit.";
 
 /// What was typed is kept with the edit in the store, as the row comes and goes with scrolling.
 pub struct Editor {
@@ -140,6 +145,10 @@ impl Editor {
         let save = async move {
             let saved = edit.await;
             this.saving.set(false);
+            if this.session() != session {
+                this.saved_late(session, matches!(saved, Ok(true)));
+                return;
+            }
             let problem = match saved {
                 Ok(true) => return this.close(session),
                 Ok(false) => NOT_SAVED.to_owned(),
@@ -180,6 +189,24 @@ impl Inner {
         if changed {
             self.problem.update(|shown| *shown = problem);
         }
+    }
+
+    /// The user closed the editor, or went on to edit something else, which is left alone.
+    fn saved_late(&self, session: Option<EditSession>, is_saved: bool) {
+        // An edit that never was in the store has nothing kept there either.
+        let Some(session) = session else { return };
+        let ui = &self.app.stores.ui;
+        if is_saved {
+            ui.update(|ui| ui.forget_parked_edit(&self.chat, session));
+            return;
+        }
+        let is_kept = ui.get().is_edit_parked(&self.chat, session);
+        let why = if is_kept {
+            NOT_SAVED_KEPT
+        } else {
+            NOT_SAVED_GONE
+        };
+        self.app.tell(ToastKind::Error, why);
     }
 
     /// Unless something else is edited by now.

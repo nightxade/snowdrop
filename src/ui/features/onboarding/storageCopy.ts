@@ -6,13 +6,6 @@
  * `UnlockScreen` and `StorageUnavailable`.
  */
 import type { StorageReason } from '@/core/backend';
-import { toAppError } from '@/core/lib';
-
-/** A thrown command's `kind`, or null when it came without one. */
-export function errorKind(error: unknown): string | null {
-  const { kind } = toAppError(error);
-  return kind === 'unknown' ? null : kind;
-}
 
 const BACKEND_NAMES: Record<'secret-service' | 'macos-keychain' | 'windows', string> = {
   'secret-service': 'your system keyring (GNOME Keyring, KWallet, KeePassXC or similar)',

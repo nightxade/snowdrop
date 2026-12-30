@@ -56,6 +56,17 @@ struct Loaded {
     more_before: bool,
 }
 
+/// What a message does when the list comes to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arrival {
+    /// It is only shown.
+    Shown,
+    /// It has the focus.
+    Focused,
+    /// It has the focus, and stands out for a moment.
+    StandsOut,
+}
+
 struct Inner {
     here: Here,
     chat: OpenChat,
@@ -71,7 +82,7 @@ struct Inner {
     /// It moved, and what follows from that is still to be done.
     moved: Cell<bool>,
     /// The message to go to, once it is loaded, and whether it then stands out.
-    target: RefCell<Option<(MessageId, bool)>>,
+    target: RefCell<Option<(MessageId, Arrival)>>,
     /// The row to show which one it is, once it is there, and until when one does.
     flash: RefCell<Option<RowKey>>,
     flashing: RefCell<Option<Timer>>,
@@ -438,7 +449,7 @@ impl Inner {
         let this = Rc::downgrade(self);
         let go = async move {
             if let (Some(id), Some(this)) = (jump.await, this.upgrade()) {
-                this.target.replace(Some((id, false)));
+                this.target.replace(Some((id, Arrival::Shown)));
                 this.go_to_target(&this.chat.lines.get());
             }
         };
@@ -447,7 +458,12 @@ impl Inner {
 
     /// Loads the history around the message first, if it is not there.
     fn reveal(self: &Rc<Self>, id: &MessageId) {
-        self.target.replace(Some((id.clone(), true)));
+        self.travel_to(id, Arrival::StandsOut);
+    }
+
+    /// Goes to a message without those in between, which need not be loaded.
+    fn travel_to(self: &Rc<Self>, id: &MessageId, arrival: Arrival) {
+        self.target.replace(Some((id.clone(), arrival)));
         if self.go_to_target(&self.chat.lines.get()) {
             return;
         }
@@ -469,9 +485,9 @@ impl Inner {
     }
 
     fn go_to_target(self: &Rc<Self>, lines: &[Line]) -> bool {
-        let (key, stands_out) = {
+        let (key, arrival) = {
             let target = self.target.borrow();
-            let Some((target, stands_out)) = &*target else {
+            let Some((target, arrival)) = &*target else {
                 return false;
             };
             let line = lines.iter().find(|line| match &line.shows {
@@ -479,7 +495,7 @@ impl Inner {
                 _ => false,
             });
             let Some(line) = line else { return false };
-            (RowKey::from(line.key.as_str()), *stands_out)
+            (RowKey::from(line.key.as_str()), *arrival)
         };
         self.target.take();
         // Not in a chat that opens, or among messages that were loaded for this.
@@ -489,11 +505,12 @@ impl Inner {
         } else {
             self.list.go_to(&key, Align::Center);
         }
-        if stands_out {
+        if arrival != Arrival::Shown {
             self.set_current(Some(key.clone()));
             self.wanted.replace(Some(key.clone()));
         }
-        self.flash.replace(stands_out.then_some(key));
+        self.flash
+            .replace((arrival == Arrival::StandsOut).then_some(key));
         self.moved_soon();
         true
     }

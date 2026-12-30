@@ -91,11 +91,6 @@ export interface SpacesState extends SpacesData {
   setFolderHue(folderId: string, hue: number | null): void;
   /** Replaces the folder by its spaces, in order, at the folder's position. */
   dissolveFolder(folderId: string): void;
-  /**
-   * Moves a top-level space or folder so it sits before/after another rail
-   * entry (by entry id). Spaces inside folders are taken out first.
-   */
-  placeRailEntry(entryId: string, targetId: string, position: 'before' | 'after'): void;
   /** Moves a category to `index` within its space. */
   moveCategory(spaceId: SpaceId, categoryId: string, index: number): void;
   toggleHomeSection(section: HomeSection): void;
@@ -400,28 +395,6 @@ export function createSpacesStore(
               : [e],
           ),
         }));
-      },
-
-      placeRailEntry: (entryId, targetId, position) => {
-        if (entryId === targetId) return;
-        const { rail } = get();
-        const top = rail.find((e) => e.id === entryId);
-        let moving: RailEntry;
-        let rest: RailEntry[];
-        if (top) {
-          moving = top;
-          rest = rail.filter((e) => e !== top);
-        } else if (rail.some((e) => e.type === 'folder' && e.spaceIds.includes(entryId))) {
-          moving = { type: 'space', id: entryId };
-          rest = railWithout(rail, entryId);
-        } else return;
-        // Dissolving a folder of two can turn the target into a plain space entry with the same id.
-        const index = rest.findIndex(
-          (e) => e.id === targetId || (e.type === 'folder' && e.spaceIds.includes(targetId)),
-        );
-        if (index === -1) return;
-        rest.splice(position === 'before' ? index : index + 1, 0, moving);
-        set({ rail: rest });
       },
 
       moveCategory: (spaceId, categoryId, index) => {

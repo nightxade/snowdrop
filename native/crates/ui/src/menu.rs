@@ -252,6 +252,7 @@ impl Level {
             .autohide(parent.is_none())
             .child(&scroller)
             .build();
+        crate::cursor::follow(&popover);
         name(&popover, label);
         Rc::new_cyclic(|this| {
             let mut lines = Vec::new();

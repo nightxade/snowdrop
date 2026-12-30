@@ -21,7 +21,7 @@ use snowdrop_core::{Emitter, Runtime};
 use snowdrop_domain::ConversationId;
 use snowdrop_vim::{Effect, Mode, Place, Vim};
 
-use super::keymap::{BINDINGS, Does, NavBinding, Reach, TOGGLE_NOTIFICATIONS, help};
+use super::keymap::{BINDINGS, Does, NavBinding, TOGGLE_NOTIFICATIONS, help};
 use crate::Host;
 
 type Surface = Rc<dyn TextSurface>;
@@ -532,8 +532,8 @@ impl Sequencers {
         Self {
             leader,
             messages: of(|_| true),
-            composer: of(|binding| binding.reach == Reach::Composer),
-            others: of(|binding| binding.reach == Reach::Anywhere),
+            composer: of(|binding| binding.is_in_composer),
+            others: of(|binding| binding.is_on_controls),
         }
     }
 

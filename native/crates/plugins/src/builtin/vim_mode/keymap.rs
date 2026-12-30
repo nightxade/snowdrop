@@ -20,22 +20,16 @@ pub enum Does {
     ToggleNotifications,
 }
 
-/// Where a binding works other than on the messages, or with the focus nowhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    Messages,
-    /// Also in a composer in Normal mode: it edits no text.
-    Composer,
-    /// Also on buttons and in lists.
-    Anywhere,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct NavBinding {
     pub keys: &'static str,
     pub does: Does,
     pub is_countable: bool,
-    pub reach: Reach,
+    /// Not only on the messages, or with the focus nowhere, but also in a composer in Normal mode:
+    /// it edits no text.
+    pub is_in_composer: bool,
+    /// Also on buttons and in lists.
+    pub is_on_controls: bool,
 }
 
 /// Can be repeated: "5j".
@@ -55,20 +49,25 @@ const fn does(keys: &'static str, does: Does) -> NavBinding {
         keys,
         does,
         is_countable: false,
-        reach: Reach::Messages,
+        is_in_composer: false,
+        is_on_controls: false,
     }
 }
 
 const fn insert(keys: &'static str, place: Place) -> NavBinding {
+    also_on_controls(does(keys, Does::Insert(place)))
+}
+
+const fn also_on_controls(binding: NavBinding) -> NavBinding {
     NavBinding {
-        reach: Reach::Anywhere,
-        ..does(keys, Does::Insert(place))
+        is_on_controls: true,
+        ..binding
     }
 }
 
 const fn also_in_composer(binding: NavBinding) -> NavBinding {
     NavBinding {
-        reach: Reach::Composer,
+        is_in_composer: true,
         ..binding
     }
 }
@@ -83,12 +82,15 @@ pub static BINDINGS: &[NavBinding] = &[
     also_in_composer(times("<C-e>", message::LINE_DOWN)),
     also_in_composer(times("<C-y>", message::LINE_UP)),
     once("zz", message::CENTER),
-    times("J", core::NEXT_CONVERSATION),
-    times("K", core::PREV_CONVERSATION),
-    also_in_composer(times("]u", core::NEXT_UNREAD)),
-    also_in_composer(times("[u", core::PREV_UNREAD)),
-    also_in_composer(times("gt", navigation::NEXT_SPACE)),
-    also_in_composer(times("gT", navigation::PREV_SPACE)),
+    once("zt", message::TO_TOP),
+    once("zb", message::TO_BOTTOM),
+    // From a space with no chat open, too: the focus is on its tile then, or on a row.
+    also_on_controls(times("J", core::NEXT_CONVERSATION)),
+    also_on_controls(times("K", core::PREV_CONVERSATION)),
+    also_on_controls(also_in_composer(times("]u", core::NEXT_UNREAD))),
+    also_on_controls(also_in_composer(times("[u", core::PREV_UNREAD))),
+    also_on_controls(also_in_composer(times("gt", navigation::NEXT_SPACE))),
+    also_on_controls(also_in_composer(times("gT", navigation::PREV_SPACE))),
     also_in_composer(once("/", navigation::OPEN_SEARCH)),
     also_in_composer(once(":", navigation::COMMAND_PALETTE)),
     also_in_composer(once("?", core::SHORTCUT_HELP)),
@@ -122,10 +124,11 @@ static HELP: &[(&str, Rows)] = &[
         "Vim · Navigation",
         &[
             ("j|k", "Next / previous message (counts: 5j)"),
-            ("gg|G", "First loaded message / latest message"),
+            ("gg|G", "First message / latest message"),
             ("<C-d>|<C-u>", "Half a page down / up"),
             ("<C-e>|<C-y>", "Scroll one line down / up"),
             ("zz", "Centre the focused message"),
+            ("zt|zb", "Focused message to the top / bottom"),
             ("J|K", "Next / previous conversation (counts: 3J)"),
             ("]u|[u", "Next / previous unread conversation"),
             ("gt|gT", "Next / previous space"),

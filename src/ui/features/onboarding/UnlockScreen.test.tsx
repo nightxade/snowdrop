@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StorageAdmin, StorageStatus } from '@/core/backend';
+import { AppError } from '@/core/lib';
 import { UnlockScreen } from './UnlockScreen';
 
 afterEach(cleanup);
@@ -423,5 +424,24 @@ describe('UnlockScreen: start fresh with something left behind', () => {
     });
     expect(onStatusChange).toHaveBeenCalledWith(status, failures);
     expect(restart).not.toHaveBeenCalled();
+  });
+});
+
+describe('UnlockScreen: a failure of the storage', () => {
+  it('is told in its own words, not as one of signal-cli', async () => {
+    const admin = fakeAdmin({
+      unlock: () => Promise.reject(new AppError('io', "Couldn't read Snowdrop's key file.")),
+    });
+    render(
+      <UnlockScreen
+        status={{ ...baseStatus, hasPassphrase: true, hasRecovery: false }}
+        admin={admin}
+        onStatusChange={() => undefined}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'long enough' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByText("Couldn't read Snowdrop's key file.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain('signal-cli');
   });
 });

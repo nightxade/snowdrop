@@ -4,7 +4,10 @@
 
 mod common;
 
-use common::{CURRENT, OPEN_ROW, WORDS, demo_with, key, open, picture, row, texts};
+use common::{
+    CURRENT, OPEN_ROW, WORDS, demo_with, ends_with, fill, first_space, key, open, picture, row,
+    texts,
+};
 use serde_json::json;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -467,7 +470,7 @@ fn the_messages_are_scrolled_by_vims_keys() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = demo_with(&display, &["vim"]);
     open(&mut app, "Priya Castellan");
-    common::fill(&mut app, "dm-priya", 60);
+    fill(&mut app, "dm-priya", 60);
     let pane = app.wait_for(".sd-message-pane");
     let middle = |node: &Node| node.y + node.height / 2.0;
     display.type_text("G").unwrap();
@@ -525,4 +528,117 @@ fn started_safely_it_does_not_run_and_stays_switched_on() {
     app.wait_until(".plugin-card.data-on", |cards| !cards.is_empty());
     picture(&mut app, "vim-safe.png");
     assert!(app.find(MODE).unwrap().is_empty());
+}
+
+/// Going to one that is taller than that must not show it whole again: the list would never get past.
+#[test]
+fn half_pages_go_past_messages_taller_than_that() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    on_messages(&mut app);
+    fill(&mut app, "dm-priya", 30);
+    app.wait_until(WORDS, ends_with("filler 30"));
+    for at in 0..2 {
+        let text = format!("tall {at}{}", "\nline".repeat(26));
+        app.happens(&json!({"what": "message", "chat": "dm-priya", "text": text}));
+        app.wait_until(WORDS, ends_with(&text));
+    }
+    display.type_text("G").unwrap();
+    on_messages(&mut app);
+    for (key, is_there) in [('u', "filler 20"), ('d', "tall 1")] {
+        for _ in 0..8 {
+            display.key(key, Modifiers::CTRL).unwrap();
+            common::a_while();
+        }
+        let shows = |node: &Node| {
+            let is_seen = node.y < 700.0 && node.y + node.height > 60.0;
+            let text = node.text.as_deref().unwrap_or_default();
+            is_seen && (text.starts_with(is_there) || (key == 'u' && text < is_there))
+        };
+        let words = app.find(WORDS).unwrap();
+        assert!(words.iter().any(shows), "{key}: {:?}", texts(&words));
+    }
+}
+
+/// Without the messages in between: a long chat would take for ever.
+#[test]
+fn gg_goes_to_the_first_message_at_once() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    on_messages(&mut app);
+    fill(&mut app, "dm-priya", 150);
+    app.wait_until(WORDS, ends_with("filler 150"));
+    // Only the chats that were open last stay loaded.
+    display.type_text("9J").unwrap();
+    app.wait_until(OPEN_ROW, |open| texts(open) != ["Priya Castellan"]);
+    for _ in 0..8 {
+        let before = texts(&app.find(OPEN_ROW).unwrap()).join("");
+        display.type_text("K").unwrap();
+        app.wait_until(OPEN_ROW, |open| {
+            !open.is_empty() && texts(open).join("") != before
+        });
+    }
+    open(&mut app, "Priya Castellan");
+    app.wait_until(WORDS, ends_with("filler 150"));
+    display.type_text("G").unwrap();
+    app.wait_until(CURRENT, |rows| rows.iter().any(|row| row.focused));
+    display.type_text("gg").unwrap();
+    app.wait_until(WORDS, |words| {
+        !words.is_empty() && texts(words).iter().all(|text| !text.starts_with("filler"))
+    });
+    on_messages(&mut app);
+}
+
+#[test]
+fn zt_and_zb_put_a_message_at_the_top_and_the_bottom() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    fill(&mut app, "dm-priya", 60);
+    app.wait_until(WORDS, ends_with("filler 60"));
+    let pane = app.wait_for(".sd-message-pane");
+    display.type_text("G").unwrap();
+    on_messages(&mut app);
+    // Far enough from the end for it to come to the top.
+    for _ in 0..2 {
+        display.key('u', Modifiers::CTRL).unwrap();
+        common::a_while();
+    }
+    display.type_text("zt").unwrap();
+    let is_near = |a: f64, b: f64| (a - b).abs() < 3.0;
+    app.wait_until(CURRENT, |rows| {
+        rows.iter().any(|row| row.focused && is_near(row.y, pane.y))
+    });
+    display.type_text("zb").unwrap();
+    app.wait_until(CURRENT, |rows| {
+        let on = rows.iter().find(|row| row.focused);
+        on.is_some_and(|on| is_near(on.y + on.height, pane.y + pane.height))
+    });
+}
+
+/// The focus is on what was clicked then, or nowhere.
+#[test]
+fn a_space_with_no_chat_open_is_left_by_vims_keys() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo_with(&display, &["vim"]);
+    open(&mut app, "Priya Castellan");
+    on_messages(&mut app);
+    first_space(&mut app);
+    app.wait_until(OPEN_ROW, <[Node]>::is_empty);
+    let rows = app.find(".sd-conversation-row .title").unwrap();
+    display.type_text("J").unwrap();
+    let titles = texts(&rows)
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    app.wait_until(OPEN_ROW, |open| {
+        open.len() == 1
+            && open[0]
+                .text
+                .as_ref()
+                .is_some_and(|open| titles.contains(open))
+    });
+    on_messages(&mut app);
 }

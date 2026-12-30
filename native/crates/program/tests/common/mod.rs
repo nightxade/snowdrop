@@ -11,6 +11,8 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
+use std::thread::{JoinHandle, sleep, spawn};
+use std::time::Duration;
 
 use desktop::Desktop;
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -43,6 +45,15 @@ impl Computer {
         let mut computer = Self::without_a_desktop();
         computer.desktop = Some(Desktop::on(computer.display.bus().unwrap()));
         computer
+    }
+
+    /// One that starts after this long.
+    pub fn desktop_soon(&self, after: Duration) -> JoinHandle<Desktop> {
+        let bus = self.display.bus().unwrap().to_owned();
+        spawn(move || {
+            sleep(after);
+            Desktop::on(&bus)
+        })
     }
 
     /// Nobody shows an icon or a notification here.

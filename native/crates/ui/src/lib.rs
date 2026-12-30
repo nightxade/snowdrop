@@ -12,6 +12,7 @@ mod chat;
 mod choices;
 mod context;
 mod controls;
+mod cursor;
 mod dialogs;
 mod downloads;
 mod drag;

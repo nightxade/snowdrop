@@ -14,7 +14,7 @@
  * when a real `document` is available (never in headless tests).
  */
 import { createLogger } from '@/core/lib';
-import type { Stores, UiState } from '@/core/stores';
+import { HOME, uiSelectors, type Stores, type UiState } from '@/core/stores';
 import { desktopLastIpcCommand } from './platform';
 
 /** How often the heartbeat is scheduled. */
@@ -30,16 +30,14 @@ function now(): number {
   return performance.now();
 }
 
-/** The settings page if one is open, else the selected space/conversation — never message content. */
+/** The settings page if one is open, else what kind of screen is — never which chat or space. */
 function currentRoute(ui: UiState): string {
   if (ui.modal?.type === 'settings') {
     const page = ui.modal.props?.page;
     return `settings:${typeof page === 'string' ? page : 'general'}`;
   }
-  const conversationId = ui.selectedConversationBySpace[ui.selectedSpace];
-  return conversationId
-    ? `space:${ui.selectedSpace}/${conversationId}`
-    : `space:${ui.selectedSpace}`;
+  const place = ui.selectedSpace === HOME ? 'home' : 'space';
+  return uiSelectors.selectedConversation(ui) ? `${place}/chat` : place;
 }
 
 /** Context for one stall's log line: route, open modal type, and any IPC command started inside the gap. */

@@ -86,6 +86,7 @@ impl Suggestions {
             .position(gtk::PositionType::Top)
             .halign(gtk::Align::Start)
             .build();
+        crate::cursor::follow(&popover);
         popover.hook("autocomplete");
         Self {
             context: context.clone(),

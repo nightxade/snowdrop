@@ -321,6 +321,26 @@ impl HistoryService {
         }
     }
 
+    /// The first message of a chat, as far as it is stored here, whether it is loaded or not.
+    pub fn first_message(
+        &self,
+        chat: &ConversationId,
+    ) -> impl Future<Output = Option<MessageId>> + use<> {
+        let (core, chat) = (Rc::clone(self.core()), chat.clone());
+        async move {
+            let oldest = core.read_pages(&chat, [From::Oldest], core.limits.page);
+            let messages = match oldest.await {
+                Ok([page]) => page.messages,
+                Err(error) => {
+                    log::error!("loading history failed: {:?}", error.kind);
+                    return None;
+                }
+            };
+            let normal = messages.iter().find(|m| m.kind == MessageKind::Normal);
+            normal.or(messages.first()).map(|m| m.id.clone())
+        }
+    }
+
     /// Jumps to the first message after a read position that someone else sent. Answers with its
     /// id.
     pub fn jump_to_first_unread(

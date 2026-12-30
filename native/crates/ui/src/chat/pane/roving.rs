@@ -13,7 +13,7 @@ use snowdrop_domain::MessageId;
 use snowdrop_list::{Align, RowKey};
 use snowdrop_view::{Line, Shows};
 
-use super::{Inner, TOP};
+use super::{Arrival, Inner};
 use crate::chat::{By, OPENS, Rows, To};
 use crate::keys;
 use crate::parts::with_class;
@@ -313,10 +313,10 @@ impl Rows for Weak<Inner> {
         }
     }
 
-    fn center(&self) {
+    fn place(&self, align: Align) {
         let Some(this) = self.upgrade() else { return };
         if let Some(key) = this.take_in_hand() {
-            this.list.glide_to(&key, Align::Center);
+            this.list.glide_to(&key, align);
         }
     }
 
@@ -400,7 +400,7 @@ impl Inner {
         if self.key_of(id).is_some_and(|key| self.is_in_view(&key)) {
             return;
         }
-        self.target.replace(Some((id.clone(), false)));
+        self.target.replace(Some((id.clone(), Arrival::Shown)));
         self.go_to_target(&self.chat.lines.get());
     }
 
@@ -438,22 +438,17 @@ impl Inner {
                 self.hold_focus();
             }
             To::First => {
-                let first = {
-                    let lines = self.chat.lines.get();
-                    let first = lines.iter().find(|line| is_message(line));
-                    first.map(|line| RowKey::from(line.key.as_str()))
+                self.hold_focus();
+                let context = &self.here.context;
+                let first = context.app.history.first_message(&self.here.chat);
+                let this = Rc::downgrade(self);
+                let go = async move {
+                    let first = first.await;
+                    if let Some((this, first)) = this.upgrade().zip(first) {
+                        this.travel_to(&first, Arrival::Focused);
+                    }
                 };
-                let Some(first) = first else { return };
-                // What comes above it leaves it where it is.
-                let top = if self.window().more_before {
-                    first.clone()
-                } else {
-                    TOP.into()
-                };
-                self.list.go_to(&top, Align::Start(0.0));
-                self.go_to(&first, false);
-                self.moved_soon();
-                self.load_older();
+                context.app.app().runtime.spawn(go).detach();
             }
             To::Next | To::Previous => {
                 if self.focused().is_some() {
@@ -514,8 +509,9 @@ impl Inner {
                 at.or(seen.last())
             }
         };
+        // Without showing it whole: one that is taller than what was scrolled would undo that.
         if let Some((_, _, key)) = edge {
-            self.go_to(key, by == By::HalfPage);
+            self.go_to(key, false);
         }
     }
 

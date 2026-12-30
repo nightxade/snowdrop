@@ -20,21 +20,23 @@ pub(crate) fn step<'a>(
     order.get(next).copied()
 }
 
-/// The next chat that wants attention, around the end if need be, wherever it is.
+/// The next chat that wants attention, around the end if need be, wherever it is. With none open
+/// in the place on screen, the place's own come first.
 pub(crate) fn step_unread(
     mut order: Vec<(Place, ConversationId)>,
-    current: Option<&(Place, ConversationId)>,
+    on_screen: &Place,
+    current: Option<&ConversationId>,
     forward: bool,
     wants_attention: impl Fn(&ConversationId) -> bool,
 ) -> Option<(Place, ConversationId)> {
     if !forward {
         order.reverse();
     }
-    let start = current
-        .and_then(|current| order.iter().position(|at| at == current))
-        .unwrap_or(0);
+    let is_start = |(place, chat): &(Place, ConversationId)| {
+        place == on_screen && current.is_none_or(|current| chat == current)
+    };
+    let start = order.iter().position(is_start).unwrap_or(0);
     order.rotate_left(start);
-    order.into_iter().find(|(_, chat)| {
-        current.is_none_or(|(_, current)| chat != current) && wants_attention(chat)
-    })
+    let mut others = order.into_iter().filter(|(_, chat)| Some(chat) != current);
+    others.find(|(_, chat)| wants_attention(chat))
 }

@@ -7,6 +7,7 @@ use snowdrop_core::commands::{
     navigation_ids as navigation,
 };
 use snowdrop_core::list::Entry;
+use snowdrop_list::Align;
 use snowdrop_view::Stroke;
 use snowdrop_view::compose::{Stepped, Toward, step_edit, step_reply};
 
@@ -222,7 +223,7 @@ fn hidden(context: &Context) -> Vec<Command> {
         on((message::PREV, "Previous message"), |rows| {
             rows.step_to(To::Previous);
         }),
-        on((message::FIRST, "First loaded message"), |rows| {
+        on((message::FIRST, "First message"), |rows| {
             rows.step_to(To::First);
         }),
         on((message::LAST, "Latest message"), |rows| {
@@ -244,8 +245,20 @@ fn hidden(context: &Context) -> Vec<Command> {
             rows.scroll(By::Line, false);
         }),
         on((message::CENTER, "Centre focused message"), |rows| {
-            rows.center();
+            rows.place(Align::Center);
         }),
+        on(
+            (message::TO_TOP, "Scroll focused message to the top"),
+            |rows| {
+                rows.place(Align::Start(0.0));
+            },
+        ),
+        on(
+            (message::TO_BOTTOM, "Scroll focused message to the bottom"),
+            |rows| {
+                rows.place(Align::End);
+            },
+        ),
         on(
             (message::OPEN, "Open focused message’s attachment or quote"),
             |rows| {

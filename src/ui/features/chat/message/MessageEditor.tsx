@@ -2,7 +2,7 @@ import { AppError } from '@/core/lib';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 import { editRefusal, type Message } from '@/core/domain';
-import { messagesSelectors } from '@/core/stores';
+import { messagesSelectors, uiSelectors } from '@/core/stores';
 import { useEffectivePrivacy, useSnowdrop } from '@/ui/hooks';
 import {
   encodeMentions,
@@ -161,10 +161,13 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
     }
     saving.current = true;
     setProblem(null);
+    const edit = stores.ui.getState().editing;
     // The shown card decides: a fetched one is sent, the message's own is left to go again,
     // and none (removed, link gone, still loading) drops it.
     const outgoing = linkPreview.preview ?? (linkPreview.kept ? undefined : null);
-    let saved: boolean;
+    let saved = false;
+    // Refused for what the text is, not for the connection: say which.
+    let reason: string | null = null;
     try {
       saved = await app.send.edit(
         message.conversationId,
@@ -174,17 +177,28 @@ export function MessageEditor({ message, onDone }: { message: Message; onDone: (
         outgoing,
       );
     } catch (error) {
-      saving.current = false;
-      // Refused for what the text is, not for the connection: say which.
-      if (error instanceof AppError && error.kind === 'user') {
-        setProblem(error.message);
-        return;
-      }
-      saved = false;
+      if (error instanceof AppError && error.kind === 'user') reason = error.message;
     }
     saving.current = false;
+    const ui = stores.ui.getState();
+    // Another message may be edited by now: that edit is left alone.
+    if (edit && ui.editing?.session !== edit.session) {
+      if (saved) ui.forgetParkedEdit(edit);
+      else
+        ui.pushToast({
+          message: uiSelectors.isEditParked(edit)(ui)
+            ? "Couldn't save the edit. Edit the message again: your text is still there."
+            : "Couldn't save the edit.",
+          kind: 'error',
+          source: 'core',
+        });
+      return;
+    }
     if (saved) close();
-    else setProblem("Couldn't save the edit. Your text is still here; try again, or cancel.");
+    else
+      setProblem(
+        reason ?? "Couldn't save the edit. Your text is still here; try again, or cancel.",
+      );
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

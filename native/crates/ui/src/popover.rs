@@ -53,6 +53,7 @@ pub fn picker(
         .accessible_role(gtk::AccessibleRole::Dialog)
         .has_arrow(false)
         .build();
+    crate::cursor::follow(&popover);
     name(&popover, label);
     let scale = context.scale();
     let (width, height) = (f64::from(window.width()), f64::from(window.height()));
@@ -73,6 +74,7 @@ pub fn sheet(label: &str, child: &impl IsA<gtk::Widget>) -> gtk::Popover {
         .has_arrow(false)
         .child(child)
         .build();
+    crate::cursor::follow(&popover);
     name(&popover, label);
     popover
 }

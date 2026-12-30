@@ -84,7 +84,7 @@
    * names, and "+ Create a space"), plus the row's own `--snowdrop-tui-pad-x`
    * on each side.
    */
-  --snowdrop-rail-width: 20ch;
+  --snowdrop-rail-width: 24ch;
   --snowdrop-sidebar-width: 28ch;
   --snowdrop-members-width: 26ch;
   --snowdrop-header-height: calc(var(--snowdrop-tui-row) + 2 * var(--snowdrop-tui-pad-y));

@@ -557,6 +557,22 @@ impl Ui {
         }
     }
 
+    /// Whether what was typed in an editor that closed is kept for when its message is edited again.
+    pub fn is_edit_parked(&self, chat: &ConversationId, session: EditSession) -> bool {
+        let kept = self.parked_edit(chat).into_iter();
+        let mut kept = kept.chain(self.parked_drafts(chat));
+        kept.any(|edit| edit.session == session)
+    }
+
+    /// Drops what was kept of an edit, unless the message was edited again since.
+    pub fn forget_parked_edit(&mut self, chat: &ConversationId, session: EditSession) {
+        let Some(chat) = self.chats.get_mut(chat) else {
+            return;
+        };
+        chat.parked_edit.take_if(|edit| edit.session == session);
+        chat.parked_drafts.retain(|_, edit| edit.session != session);
+    }
+
     pub fn set_edit_draft(&mut self, draft: String) {
         if let Some(editing) = &mut self.editing {
             editing.draft = Some(draft);

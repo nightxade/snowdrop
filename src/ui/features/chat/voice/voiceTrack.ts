@@ -3,6 +3,7 @@ import type { Attachment, ConversationId, MessageId } from '@/core/domain';
 import type { MessageRepository } from '@/core/persistence';
 import type { Stores } from '@/core/stores';
 import type { Message } from '@/core/domain';
+import { isMediaHeld } from '../message/useMediaHold';
 import { nextVoiceNote, voicePlayKey } from './nextVoice';
 import type { VoiceTrack } from './voicePlayback';
 
@@ -67,15 +68,12 @@ export function voiceTrackOf(
       : {}),
     source: { conversationId, messageId, authorId },
     next: () => {
-      const make = (m: { message: Message; attachment: Attachment }): VoiceTrack =>
-        voiceTrackOf(
-          deps,
-          conversationId,
-          m.message.id,
-          m.message.authorId,
-          m.message.sentAt,
-          m.attachment,
-        );
+      const make = (m: { message: Message; attachment: Attachment }): VoiceTrack | undefined => {
+        const { id, authorId, sentAt } = m.message;
+        // Nothing of a stranger's is fetched before the user asks for it.
+        if (isMediaHeld(stores, conversationId, authorId, m.attachment.id)) return undefined;
+        return voiceTrackOf(deps, conversationId, id, authorId, sentAt, m.attachment);
+      };
       const window = stores.messages.getState().windows[conversationId];
       const inWindow = window?.byId[messageId] !== undefined;
       const found =

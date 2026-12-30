@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import { NavCommand } from '@/core/commands';
-import type { ConversationId } from '@/core/domain';
+import { messageId, type ConversationId } from '@/core/domain';
 import { messagesSelectors } from '@/core/stores';
 import { textSurfaceFor } from '@/ui/hooks';
 import { bootSnowdrop, renderWithSnowdrop } from '@/test/renderWithSnowdrop';
@@ -217,6 +217,23 @@ describe('<Composer /> voice notes', () => {
     await vi.waitFor(() => {
       expect(lastOwn(snowdrop, conv.id)?.attachments[0]?.voiceNote).toBe(true);
     });
+  });
+
+  it('keeps a recording whose reply can no longer be sent, and says why', async () => {
+    const { snowdrop, conv } = await setup();
+    await startRecording();
+    act(() => {
+      fake.current!.capture.deliver(new Float32Array(48_000).fill(0.3));
+      // Nothing is known of this message any more.
+      snowdrop.stores.ui.getState().setReplyTo(conv.id, messageId('someone', 1));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send voice message' }));
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('button', { name: 'Play voice message' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Your reply was cancelled.');
+    expect(lastOwn(snowdrop, conv.id)?.attachments[0]?.voiceNote).not.toBe(true);
   });
 
   it('keeps key layers (Vim mode) attached to the text field across a recording', async () => {

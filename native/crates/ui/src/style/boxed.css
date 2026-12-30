@@ -255,6 +255,11 @@
   min-width: 2ch;
 }
 
+/* The count lies over the end of the tile: the name is cut before it. */
+:root[data-shell='tui'] .rail-item[data-mentions] .tile-line {
+  margin-right: 4ch;
+}
+
 :root[data-shell='tui'] .rail-item .badge {
   margin-right: var(--snowdrop-tui-pad-x);
 }

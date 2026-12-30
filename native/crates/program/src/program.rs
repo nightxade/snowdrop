@@ -40,6 +40,9 @@ use crate::region::Region;
 
 /// How long the storage may take to open before there is a window that says so.
 const UNNOTICED: Duration = Duration::from_millis(300);
+/// How often a program that is to start in the tray looks for one, before it shows its window.
+const TRAY_LOOKS: u32 = 20;
+const TRAY_LOOKS_AGAIN: Duration = Duration::from_millis(250);
 /// How long the end waits for the last changes to be stored.
 const STORING: Duration = Duration::from_secs(3);
 /// How long starting over waits for the old connection to end.
@@ -112,13 +115,6 @@ impl Program {
             // Nobody hears it any more at the end.
             let _ = wish.unbounded_send(wished);
         });
-        let is_hidden = arguments.starts_in_tray && {
-            let is_there = tray.is_there();
-            if !is_there {
-                log::warn!("--start-in-tray is ignored: there is no tray to start in");
-            }
-            is_there
-        };
         let this = Rc::new_cyclic(|this| Self {
             this: this.clone(),
             application: application.clone(),
@@ -135,8 +131,28 @@ impl Program {
             _notices: notices,
         });
         this.follow(wishes);
-        this.run(async move |this| this.begin(is_hidden).await);
+        this.run(async move |this| {
+            this.begin(arguments.starts_in_tray).await;
+            if arguments.starts_in_tray && !this.tray_comes().await {
+                log::warn!("--start-in-tray is ignored: there is no tray to start in");
+                // Unless the user has found it.
+                if this.window().is_some_and(|window| !window.is_visible()) {
+                    this.come_forward();
+                }
+            }
+        });
         Ok(this)
+    }
+
+    /// When the user logs in, the bar with the tray can start later than this.
+    async fn tray_comes(&self) -> bool {
+        for _ in 0..TRAY_LOOKS {
+            if self.tray.is_there() {
+                return true;
+            }
+            self.runtime.sleep(TRAY_LOOKS_AGAIN).await;
+        }
+        self.tray.is_there()
     }
 
     /// Does this beside everything else, while the program is there.

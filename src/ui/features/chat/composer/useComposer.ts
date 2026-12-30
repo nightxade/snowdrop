@@ -167,7 +167,11 @@ export function useComposer(conversation: ConversationView): ComposerState {
     if (body === '' && outgoing.length === 0) return;
     const encoded = encodeMentions(body, tokens);
     const reply = takeReply();
-    if (reply === 'gone') return;
+    if (reply === 'gone') {
+      // A recording just made is nowhere else yet.
+      restoreAttachments(outgoing);
+      return;
+    }
     const replyId = reply?.id;
     const replyTarget = reply?.target;
     const files = outgoing.map((a) => {

@@ -7,6 +7,8 @@
 # test_appearance.py
 theme_switch_keeps_style_tags_and_repaints = web only: about <style> tags
 themes_are_grouped_by_family_and_every_new_family_repaints = ui/following::every_theme_paints_the_chat_in_its_own_colour
+tui_spaces_show_their_whole_name_and_mentions = ui/boxed::the_spaces_have_whole_names_and_their_mentions
+drastic_quiet_buttons_are_red = ui/asking::a_question_over_two_sheets_leaves_the_focus_in_the_one_on_top
 tui_regions_are_boxed_and_titled = ui/boxed::every_part_has_a_border_with_its_title_in_it
 tui_messages_sit_in_aligned_columns = ui/boxed::messages_sit_in_columns
 tui_replies_show_what_they_answer = ui/boxed::messages_sit_in_columns
@@ -440,3 +442,6 @@ vim_dd_lands_on_the_list_after_deleting_the_newest_message = ui/vim::dd_deletes_
 vim_semicolon_leader_opens_settings_from_the_composers_normal_mode = ui/vim::the_leader_key_can_be_another
 safe_mode_starts_without_vim_and_says_so_on_the_plugins_page = ui/vim::started_safely_it_does_not_run_and_stays_switched_on
 vim_scroll_keys_move_the_list_and_keep_a_message_focused = ui/vim::the_messages_are_scrolled_by_vims_keys
+vim_half_pages_go_past_messages_taller_than_that = ui/vim::half_pages_go_past_messages_taller_than_that
+vim_gg_goes_to_the_first_message_at_once = ui/vim::gg_goes_to_the_first_message_at_once
+vim_leaves_a_space_where_no_chat_is_open = ui/vim::a_space_with_no_chat_open_is_left_by_vims_keys

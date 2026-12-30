@@ -32,8 +32,6 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 
 ## Behaviour
 
-- **A stranger's next voice note doesn't download or play by itself.** Now: it does.
-- **A recording is kept if the message it answers is deleted.** Now: it is lost.
 - **Files are read when you send**, so a file changed before that goes out changed. Instead of: copying it at once.
 - **Pasting files has no extra limit.** Now: 16 files, 32 MB.
 - **Downloads never overwrite** (`plan (1).pdf`), and only a failure is announced. Instead of: asking.
@@ -41,36 +39,57 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 - **Copying text keeps custom emoji by name.** Instead of: leaving them out.
 - **A crash closes the app.** Now: a page with a reload button.
 - **With no tray running, closing quits.** Instead of: hiding the window.
-- **Clicking a notification does nothing**, as now. Opening the chat would be small to add.
+- **Clicking a notification does nothing**, as you decided in October.
 - **After something you pressed disappears, the keyboard goes to what is next to it.** Now: it is sometimes lost.
 - **Dragging chats and spaces stays inside the window.** Instead of: the system's drag and drop.
 - **Text can be selected in one message at a time.** Now: across several. The biggest thing still missing.
 
-## Bugs found in the current app
+## Bugs found
 
-Fixed:
+All are fixed, in both apps where both had them. None of the fixes is on GitHub yet.
 
-- Closing the window hid it even with no tray running to bring it back from. (Opening Snowdrop again did.)
+Reported by you, trying the native demo:
+
+- Paging down or up near a photo or a long message jumped back.
+- With no chat open in a space, J and K did nothing, and "next unread" went to Home's chats first.
+- `gg` loaded a long chat page by page. It now goes to the first message at once.
+- The cursor never became a hand. (Native only.)
+
+Found while rewriting, in the current app:
+
+- Closing the window hid it even with no tray running to bring it back from.
+- `--start-in-tray` hid the window even with no tray. It now waits 5 seconds for one, then shows the window.
+- A stranger's next voice note was downloaded and played by itself.
+- The viewer said "Loading attachment…" for ever on a stranger's picture that wasn't downloaded yet.
+- A slowly saved edit could close the editor opened on another message since.
+- A voice note recorded as an answer was lost if that message was deleted meanwhile.
+- After a jump into old messages, the list could run on to the newest ones by itself.
 - Vim: `V` down to an empty last line left that line out of `d`, `c`, `p` and `J`.
+- Quick reactions: a new emoji could never get in once 24 were counted, and those made on your phone didn't count.
+- The quick switcher dropped a space typed after `>`, `@`, `#` or `*`.
+- In the Custom CSS editor, Esc and then Shift+Tab didn't leave it backwards.
 - Keyword Alerts underlined the word only in the first message of a group.
-- "My profile" said the profile is managed on your phone, though you can edit it there.
-- Quick reactions: a new emoji could never get in once 24 were counted.
+- "My profile" said the profile is managed on your phone, though you can edit it here.
+- The Keybinds page warned about browser shortcuts in the desktop app, too.
+- When signal-cli stopped while starting, the reason could be missing.
+- A failure to set up or unlock the storage could blame signal-cli, and a failure to leave the demo said nothing.
+- "Block" on a profile card wasn't red.
+- The boxed layout had no unread counts on spaces, and cut names at 14 letters.
+- The log named the open chat when the app froze, though made unreadable.
 
-Not fixed, leaving out the tiny ones. All but the last two are already right in the native app:
+## What kinds of bugs, and how to have fewer
 
-- The viewer says "Loading attachment…" for ever on a stranger's picture that wasn't downloaded yet.
-- A stranger's next voice note is downloaded and played by itself.
-- Saving an edit slowly can close the editor you have opened on another message since.
-- A voice note recorded as an answer is lost if that message is deleted meanwhile.
-- The quick switcher drops a space typed after `>`, `@`, `#` or `*`.
-- In the Custom CSS editor, Esc and then Shift+Tab doesn't leave it backwards.
-- The Keybinds page warns about browser shortcuts in the desktop app, too.
-- When signal-cli stops while starting, the reason can be missing.
-- If setting up or unlocking the storage fails, the message can blame signal-cli.
-- If leaving the demo fails, nothing says so.
-- "Block" on a profile card should be red and isn't.
-- The boxed layout has no unread counts on spaces, and cuts names at 14 letters.
-- The log names the open chat when the app freezes, though made unreadable.
-- `--start-in-tray` hides the window even if no tray is running. Opening Snowdrop again shows it.
-- Clicking a notification does nothing.
-- Reactions made on your phone don't count for the quick reactions.
+- **Two features that are right alone and fight together.** Paging moves the list, and giving a message the focus
+  shows it whole: with a tall photo, the second undoes the first. Tests used one-line messages only. _Now:_ scrolling
+  is also tested with messages taller than the window.
+- **Nothing is selected yet.** A space with no chat open was never tested. _Now:_ it is, and new keys should be tried
+  with nothing selected.
+- **Keys that depend on where the focus happens to be.** J worked from a message but not from a space's tile. _Now:_
+  a key says where it works, and the ones that move between chats work everywhere outside text.
+- **Working on what is loaded, not on what there is.** `gg` meant "the first loaded message". _Now:_ it asks the
+  history. Tests need chats longer than one page.
+- **Something else happened meanwhile.** Slow edits, deleted messages, a tray that comes late. The rule: when an answer
+  comes, check that what asked for it is still there.
+- **What a browser gives for free.** GTK has no hand cursor. Only using the app finds these: worth a few minutes of
+  your time after each large step.
+- **Failures nobody hears of, or blamed on the wrong thing.** Every action that can fail needs a test of it failing.

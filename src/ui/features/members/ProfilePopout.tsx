@@ -128,7 +128,7 @@ export function ProfilePopout({
                 size="sm"
                 fullWidth
                 icon={blocked ? <CircleSlash size={14} /> : <Ban size={14} />}
-                className={blocked ? undefined : styles.dangerAction}
+                danger={!blocked}
                 onClick={() => {
                   openBlockDialog(app, directConversationId(contact.id), blocked);
                   onClose();

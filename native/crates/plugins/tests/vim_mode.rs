@@ -470,6 +470,6 @@ fn the_help_has_the_keys_of_the_leader() {
         items.find(|item| item.title == title).unwrap().keys.clone()
     };
     assert_eq!(find("Settings"), ", s");
-    assert_eq!(find("First loaded message / latest message"), "g g|G");
+    assert_eq!(find("First message / latest message"), "g g|G");
     assert_eq!(find("Half a page down / up"), "Ctrl+D|Ctrl+U");
 }

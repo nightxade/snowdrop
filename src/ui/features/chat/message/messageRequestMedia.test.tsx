@@ -5,7 +5,7 @@
  * requests. Their own messages' media, and every accepted chat, load as
  * they always did.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MessageRef } from '@/core/backend';
 import { FeatureStore } from '@/core/backend/features';
@@ -101,6 +101,30 @@ describe('attachments in a message request', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download bowl.png' }));
     await screen.findByRole('button', { name: /Open bowl\.png/u });
     expect(resolveAttachmentUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the download of the next photo in the viewer too', async () => {
+    const resolveAttachmentUrl = vi.fn().mockResolvedValue('blob:photo');
+    const { app } = requestApp({ resolveAttachmentUrl });
+    wrap(
+      app,
+      <Attachments
+        conversationId={conversationId}
+        message={fromStranger}
+        attachments={[photo, { ...photo, id: 'photo-2', fileName: 'vase.png' }]}
+        pending={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download bowl.png' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Open bowl\.png/u }));
+    const viewer = await screen.findByRole('dialog');
+    fireEvent.keyDown(viewer, { key: 'ArrowRight' });
+    expect((await within(viewer).findByRole('status')).textContent).toContain('Not downloaded yet');
+    const askedFor = () => resolveAttachmentUrl.mock.calls.map(([, a]) => (a as Attachment).id);
+    expect(askedFor()).not.toContain('photo-2');
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Download' }));
+    expect(await within(viewer).findByRole('img', { name: 'vase.png' })).toBeTruthy();
+    expect(askedFor()).toContain('photo-2');
   });
 
   it('holds an attachment that already carries a url too (nothing is decoded before Download)', () => {

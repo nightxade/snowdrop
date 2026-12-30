@@ -2,14 +2,8 @@ import type { MessageRef } from '@/core/backend';
 import type { ConversationId, GalleryItem } from '@/core/domain';
 import type { LightboxItem } from '@/ui/primitives';
 import { Lightbox } from '@/ui/primitives/Lightbox';
-import {
-  attachmentFailureCopy,
-  attachmentKind,
-  FROM_PHONE_ACTION,
-  FROM_PHONE_STATUS,
-  safeHref,
-} from '../lib/attachments';
-import { useViewerAttachment } from '../message/useViewerAttachment';
+import { attachmentKind, safeHref } from '../lib/attachments';
+import { useViewerAttachment, viewerStatus } from '../message/useViewerAttachment';
 import type { ItemMeta } from './useItemMeta';
 
 type AttachmentItem = Extract<GalleryItem, { type: 'attachment' }>;
@@ -46,7 +40,6 @@ export function GalleryViewer({
     selected.message.attachments.map((a) => a.id),
     open,
   );
-  const failure = state.status === 'error' ? attachmentFailureCopy(state.kind) : undefined;
   const at = Math.min(index, items.length - 1);
   const lightboxItems: LightboxItem[] = items.map((item, i) => {
     const src = i === at && state.status === 'ready' ? state.url : '';
@@ -69,22 +62,7 @@ export function GalleryViewer({
       open={open}
       onOpenChange={onOpenChange}
       caption={`${meta.author} · ${meta.when}`}
-      // A held item (message request) stays unfetched until its owner asks.
-      mediaStatus={state.status === 'held' ? 'error' : state.status}
-      errorLabel={
-        state.status === 'held'
-          ? 'Not downloaded yet'
-          : state.fromPhone
-            ? FROM_PHONE_STATUS
-            : failure?.label
-      }
-      onMediaError={state.onMediaError}
-      onRetry={
-        state.status === 'held'
-          ? state.download
-          : (state.fromPhone ?? (failure?.retryable ? state.retry : undefined))
-      }
-      retryLabel={state.fromPhone ? FROM_PHONE_ACTION : undefined}
+      {...viewerStatus(state)}
     />
   );
 }
