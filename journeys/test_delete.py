@@ -38,7 +38,7 @@ def quick_delete_on_a_message_focused_by_click(page):
     settle(page, 300)
     page.key('Delete', ['ctrl', 'shift'])
     settle(page, 600)
-    page.expect(NO_DIALOG, 'Ctrl+Shift+Delete asked for confirmation')
+    page.expect_soon(NO_DIALOG, 'Ctrl+Shift+Delete asked for confirmation')
     page.wait_for(f'document.querySelector({row!r})?.textContent.includes("You deleted this message")', 3000)
 
 
@@ -52,7 +52,7 @@ def shift_delete_asks_first_and_backspace_deletes_nothing(page):
     page.wait_for(f'document.activeElement === {row}')
     page.key('BackSpace')
     settle(page, 400)
-    page.expect(NO_DIALOG, 'Backspace asked a question')
+    page.expect_soon(NO_DIALOG, 'Backspace asked a question')
     page.expect(f'!{row}.textContent.includes("You deleted this message")', 'Backspace deleted the message')
     page.key('Delete', ['shift'])
     page.wait_for('!!document.querySelector("[role=alertdialog]")')

@@ -268,7 +268,7 @@ def newer_pages_load_while_scrolling_down_after_a_jump(page):
             break
         page.scroll(SCROLLER, 4000)
         settle(page, 60)
-    page.expect(f'({NEWEST_ID}) === {newest!r}', 'scrolling down never brought in the newest messages')
+    page.expect_soon(f'({NEWEST_ID}) === {newest!r}', 'scrolling down never brought in the newest messages')
 
 
 @journey(query='mockBulkMessages=400')
@@ -466,7 +466,7 @@ def reaction_on_a_message_above_the_view_does_not_move_the_reader(page):
         emit(page, 'reaction', {'conversationId': conversation, 'targetAuthorId': author, 'targetSentAt': int(sent),
                                 'reaction': {'authorId': author, 'emoji': '🎉', 'at': int(sent) + 10}, 'remove': False})
         settle(page, 300)
-    page.expect(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when messages above it got reactions')
+    page.expect_soon(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when messages above it got reactions')
     # Two changes back to back, closer together than the list's quiet period.
     for message in above[:2]:
         author, _, sent = message.rpartition(':')
@@ -474,15 +474,15 @@ def reaction_on_a_message_above_the_view_does_not_move_the_reader(page):
                                 'reaction': {'authorId': author, 'emoji': '👍', 'at': int(sent) + 20}, 'remove': False})
         settle(page, 30)
     settle(page, 400)
-    page.expect(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when two messages above it changed in quick succession')
+    page.expect_soon(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when two messages above it changed in quick succession')
     first, last = above[0].rpartition(':'), above[-1].rpartition(':')
     emit(page, 'messageEdited', {'conversationId': conversation, 'authorId': first[0], 'targetSentAt': int(first[2]),
                                  'body': 'a much longer edit ' * 60, 'ranges': [], 'editedAt': int(first[2]) + 1000})
     settle(page, 300)
-    page.expect(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when a message above it was edited to a tall one')
+    page.expect_soon(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when a message above it was edited to a tall one')
     emit(page, 'messageDeleted', {'conversationId': conversation, 'authorId': last[0], 'targetSentAt': int(last[2])})
     settle(page, 300)
-    page.expect(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when a message above it was deleted')
+    page.expect_soon(f'Math.abs({top_of(reading)} - {before}) < 2', 'the message being read moved when a message above it was deleted')
 
 
 

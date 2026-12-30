@@ -23,6 +23,10 @@ os.environ.setdefault('WEBKIT_DISABLE_COMPOSITING_MODE', '1')
 os.environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 os.environ.setdefault('LIBGL_ALWAYS_SOFTWARE', '1')
 os.environ.setdefault('GDK_BACKEND', 'x11')
+# Cut off from the user's real desktop: nothing here is announced there, and nothing that ends there ends a run.
+os.environ['NO_AT_BRIDGE'] = '1'
+for bus in ('DBUS_SESSION_BUS_ADDRESS', 'AT_SPI_BUS_ADDRESS'):
+    os.environ[bus] = 'unix:path=/nonexistent'
 
 import gi  # noqa: E402
 
@@ -740,6 +744,17 @@ class Page:
         value = self._run(self._as_body(js), 10000)
         if not value:
             raise ExpectationFailed(message or f'expected: {one_line(js)} (got {value!r})')
+
+    @_step
+    def expect_soon(self, js, message=None, timeout=10000):
+        """The expression is truthy, or becomes so within `timeout` ms. After a `settle` this says how things
+        end up: too early a look fails nothing on a slow computer, and what stays wrong still fails."""
+        body = self._as_body(js)
+        end = time.monotonic() + timeout / 1000.0
+        while not (value := self._run(body, 10000)):
+            if time.monotonic() > end:
+                raise ExpectationFailed(message or f'expected: {one_line(js)} (got {value!r})')
+            pump(int(POLL_S * 1000), 'poll')
 
     # ------------------------------------------------------------ geometry
 

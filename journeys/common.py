@@ -116,6 +116,31 @@ def quiet(page, frames=8, animations=True):
     page.eval(wait + f' for (let i = 0; i < {int(frames)}; i++) await new Promise((r) => requestAnimationFrame(r)); return 1;')
 
 
+def held_in_view(page, selector, frames=10):
+    """Brings the element to the middle of its list and waits until it has kept its place for `frames` painted
+    frames: a row can be laid out again just after it is scrolled to, and a click would land beside it."""
+    page.wait_for(
+        f'const find = () => document.querySelector({selector!r}); if (!find()) return false;'
+        ' find().scrollIntoView({ block: "center" }); let last;'
+        f' for (let i = 0; i <= {int(frames)}; i++) {{ await new Promise((r) => requestAnimationFrame(r));'
+        ' const top = find()?.getBoundingClientRect().top; if (top === undefined || (i > 0 && top !== last)) return false; last = top; }'
+        ' return true;'
+    )
+
+
+def open_received_emoji(page):
+    """In the open chat: scrolls up to a message with a custom emoji and opens the emoji's card."""
+    emoji = 'button[aria-label^="Custom emoji"]'
+    for _ in range(40):
+        if page.eval(f'!!document.querySelector({emoji!r})'):
+            break
+        page.scroll(SCROLLER, -600)
+        quiet(page)
+    held_in_view(page, emoji)
+    page.click(emoji)
+    page.wait_for('document.activeElement?.matches("[data-card-primary]")')
+
+
 def colour_of(css):
     """JS: the computed `rgb()` text of any CSS colour (a `var(--...)` too), as the page paints it."""
     return (

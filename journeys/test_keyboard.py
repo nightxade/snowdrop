@@ -1,4 +1,4 @@
-from common import COMPOSER, IN_COMPOSER, LAST_MESSAGE, MESSAGE, ON_LIST, click_menu_item, deliver_and_find, emit, fill, is_current, open_conversation, open_menu, quiet, send, settle
+from common import COMPOSER, IN_COMPOSER, LAST_MESSAGE, MESSAGE, ON_LIST, click_menu_item, deliver_and_find, emit, fill, is_current, open_conversation, open_menu, quiet, send, settle, held_in_view
 from harness import journey
 
 NOT_ON_BODY = 'document.activeElement !== document.body'
@@ -336,10 +336,10 @@ def page_up_keeps_focus_on_the_list(page):
     for _ in range(3):
         page.key('PageUp')
         settle(page, 700)
-    page.expect(ON_LIST, 'focus is not on the message list after PageUp')
+    page.expect_soon(ON_LIST, 'focus is not on the message list after PageUp')
     page.key('ArrowUp')
     settle(page, 300)
-    page.expect(ON_LIST, 'ArrowUp after PageUp left the list')
+    page.expect_soon(ON_LIST, 'ArrowUp after PageUp left the list')
 
 
 @journey()
@@ -363,7 +363,7 @@ def second_search_shortcut_keeps_focus(page):
     page.wait_for('document.activeElement?.closest("[data-snowdrop=search-panel]") !== null')
     page.key('f', ['ctrl'])
     settle(page, 600)
-    page.expect(IN_COMPOSER, 'focus is not in the composer after the second Ctrl+F')
+    page.expect_soon(IN_COMPOSER, 'focus is not in the composer after the second Ctrl+F')
 
 
 @journey()
@@ -376,7 +376,7 @@ def member_panel_shortcut_keeps_focus(page):
     page.key('M', ['ctrl', 'shift'])
     page.wait_for('!document.querySelector("[data-snowdrop=members]")')
     settle(page, 400)
-    page.expect('document.activeElement === document.querySelector("[data-snowdrop=member-toggle]")', 'focus did not go to the member button')
+    page.expect_soon('document.activeElement === document.querySelector("[data-snowdrop=member-toggle]")', 'focus did not go to the member button')
 
 
 # ------------------------------------------------------------------ live events from the network
@@ -389,7 +389,7 @@ def remote_delete_of_the_message_you_stepped_into_keeps_focus(page):
     author, sent = deliver_and_find(page, 'dm-priya', 'about to be deleted')
     deliver_and_find(page, 'dm-priya', 'a later message')
     row = f'[data-message-id="{author}:{sent}"]'
-    settle(page, 500)
+    held_in_view(page, row)
     page.click(row)
     page.wait_for(f'document.activeElement === document.querySelector({row!r})')
     page.key('Enter')
@@ -397,7 +397,7 @@ def remote_delete_of_the_message_you_stepped_into_keeps_focus(page):
     emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': sent})
     page.wait_for(f'document.querySelector({row!r}).textContent.includes("was deleted")')
     settle(page, 400)
-    page.expect(f'document.querySelector({row!r}).contains(document.activeElement)', 'focus fell to the page when the message it was in was deleted')
+    page.expect_soon(f'document.querySelector({row!r}).contains(document.activeElement)', 'focus fell to the page when the message it was in was deleted')
 
 
 @journey()
@@ -414,7 +414,7 @@ def search_results_drop_a_message_deleted_for_everyone(page):
     emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': sent})
     page.wait_for(f'document.querySelector(\'[data-message-id="{author}:{sent}"]\').textContent.includes("was deleted")')
     settle(page, 600)
-    page.expect(f'!{panel}.textContent.includes("needle in the haystack")', 'the deleted message is still listed in the search results')
+    page.expect_soon(f'!{panel}.textContent.includes("needle in the haystack")', 'the deleted message is still listed in the search results')
 
 
 # ------------------------------------------------------------------ a focused row that leaves hands focus on (M15)
@@ -450,14 +450,14 @@ def removed_member_with_focus_hands_it_to_the_next_member_else_the_previous(page
     i = next(k for k in range(len(members) - 1) if members[k] != me)
     focus_member(page, members[i])
     remove(members[i])
-    page.expect(focused_is(members[i + 1]), 'focus did not go to the next member')
+    page.expect_soon(focused_is(members[i + 1]), 'focus did not go to the next member')
     left = member_ids(page)
     last = len(left) - 1 if left[-1] != me else len(left) - 2
     assert last >= 1, 'the journey needs two members besides the user'
     focus_member(page, left[last])
     remove(left[last])
     expected = left[last + 1] if last + 1 < len(left) else left[last - 1]
-    page.expect(focused_is(expected), 'focus did not go to a neighbour')
+    page.expect_soon(focused_is(expected), 'focus did not go to a neighbour')
 
 
 @journey()
@@ -483,9 +483,9 @@ def message_removed_on_the_phone_hands_focus_to_the_next_message_else_the_previo
     page.click(f'[data-message-id="{ids[1]}"]')
     page.wait_for(focused_is(ids[1]))
     delete_on_the_phone(ids[1])
-    page.expect(focused_is(ids[2]), 'focus did not go to the next message')
+    page.expect_soon(focused_is(ids[2]), 'focus did not go to the next message')
     delete_on_the_phone(ids[2])
-    page.expect(focused_is(ids[0]), 'focus did not go to the previous message')
+    page.expect_soon(focused_is(ids[0]), 'focus did not go to the previous message')
 
 
 @journey()
@@ -505,7 +505,7 @@ def search_result_with_focus_that_leaves_hands_focus_on(page):
     emit(page, 'messageDeleted', {'conversationId': page.eval('__journey.conversationId("dm-priya")'), 'authorId': author, 'targetSentAt': sent})
     page.wait_for('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1')
     settle(page, 400)
-    page.expect(NOT_ON_BODY, 'focus fell to the page when the result it was on left the results')
+    page.expect_soon(NOT_ON_BODY, 'focus fell to the page when the result it was on left the results')
 
 
 @journey()
@@ -527,7 +527,7 @@ def search_finds_a_message_by_the_name_it_mentions(page):
     page.key('BackSpace')
     page.type_fast('Juniper')
     settle(page, 800)
-    page.expect('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1', 'a message mentioning Juniper is not found by searching for Juniper')
+    page.expect_soon('document.querySelectorAll("[data-snowdrop=search-panel] [data-search-result]").length === 1', 'a message mentioning Juniper is not found by searching for Juniper')
 
 
 @journey()

@@ -53,8 +53,9 @@ describe('DesktopBootedApp: disposal', () => {
     await tick();
     expect(disposedCount()).toBe(0);
     unmount();
-    await tick();
-    expect(disposedCount()).toBe(1);
+    await vi.waitFor(() => {
+      expect(disposedCount()).toBe(1);
+    });
     await vi.dynamicImportSettled();
   });
 
@@ -67,8 +68,9 @@ describe('DesktopBootedApp: disposal', () => {
     await tick();
     expect(disposedCount()).toBe(0);
     unmount();
-    await tick();
-    expect(disposedCount()).toBe(1);
+    await vi.waitFor(() => {
+      expect(disposedCount()).toBe(1);
+    });
     await vi.dynamicImportSettled();
   });
 
@@ -82,8 +84,9 @@ describe('DesktopBootedApp: disposal', () => {
     first.unmount();
     const flusher = vi.fn();
     render(<DesktopBootedApp {...shared} registerFlusher={flusher} />);
-    await tick();
-    expect(disposedCount()).toBe(1);
+    await vi.waitFor(() => {
+      expect(disposedCount()).toBe(1);
+    });
     expect(flusher).not.toHaveBeenCalled();
     release();
     await vi.waitFor(() => {

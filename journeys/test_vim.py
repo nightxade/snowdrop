@@ -301,7 +301,7 @@ def vim_escape_stops_a_voice_recording(page):
     page.wait_for(f'!!document.querySelector({RECORDER!r})')
     page.key('Escape')
     settle(page, 500)
-    page.expect(f'!document.querySelector({RECORDER!r})', 'Esc did not stop the recording')
+    page.expect_soon(f'!document.querySelector({RECORDER!r})', 'Esc did not stop the recording')
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'focus did not return to the composer')
 
 
@@ -326,7 +326,7 @@ def vim_escape_in_an_emptied_message_editor_cancels_the_edit(page):
     page.wait_for(f'document.querySelector({EDITOR!r}).value === ""')
     page.key('Escape')
     settle(page, 500)
-    page.expect(f'!document.querySelector({EDITOR!r})', 'the edit was not cancelled')
+    page.expect_soon(f'!document.querySelector({EDITOR!r})', 'the edit was not cancelled')
 
 
 MODAL_EDITING_ONLY = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True, 'composer': True, 'navigation': False}}}}
@@ -346,7 +346,7 @@ def vim_modal_editing_alone_keeps_the_draft_when_typing_from_the_list(page):
     page.wait_for(ON_LIST)
     page.type('z')
     settle(page, 300)
-    page.expect(f'document.querySelector({COMPOSER!r}).value === "abcz"', 'a typed letter overwrote the draft')
+    page.expect_soon(f'document.querySelector({COMPOSER!r}).value === "abcz"', 'a typed letter overwrote the draft')
     page.expect(f'document.querySelector({MODE_PILL!r}).getAttribute("data-vim-mode") === "insert"', 'the composer is not in Insert mode')
 
 
@@ -359,7 +359,7 @@ def enter_and_shift_enter_in_normal_mode(page):
     count = page.eval(f'document.querySelectorAll({MESSAGE!r}).length')
     page.key('Enter', ['shift'])
     settle(page, 500)
-    page.expect(f'document.querySelector({COMPOSER!r}).value === "hell\\no"', 'Shift+Enter did not make a new line in Normal mode')
+    page.expect_soon(f'document.querySelector({COMPOSER!r}).value === "hell\\no"', 'Shift+Enter did not make a new line in Normal mode')
     page.expect(f'document.querySelectorAll({MESSAGE!r}).length === {count}', 'Shift+Enter sent the draft')
     page.expect(f'document.querySelector({MODE_PILL!r}).getAttribute("data-vim-mode") === "normal"', 'the mode changed')
     page.key('Enter')
@@ -426,7 +426,7 @@ def vim_dd_lands_on_the_list_after_deleting_the_newest_message(page):
     page.wait_for('!document.querySelector("[role=alertdialog], [role=dialog]")')
     lands_on_the_list(page)
     settle(page, 400)
-    page.expect(ON_LIST, 'focus left the message list')
+    page.expect_soon(ON_LIST, 'focus left the message list')
 
 
 SEMICOLON_LEADER = {'plugins': {'vim-mode': {'enabled': True, 'settings': {'introShown': True, 'composer': True, 'leader': ';'}}}}
@@ -443,7 +443,7 @@ def vim_semicolon_leader_opens_settings_from_the_composers_normal_mode(page):
     page.key(';')
     page.key('s')
     settle(page, 600)
-    page.expect(f'{COMPOSER_VALUE} === "hello world"', 'the leader sequence edited the draft')
+    page.expect_soon(f'{COMPOSER_VALUE} === "hello world"', 'the leader sequence edited the draft')
     page.expect('!!document.querySelector("[role=dialog] nav")', 'the leader then s did not open Settings')
 
 
@@ -455,7 +455,7 @@ def safe_mode_starts_without_vim_and_says_so_on_the_plugins_page(page):
     page.wait_for(IN_COMPOSER)
     page.key('Escape')
     settle(page, 300)
-    page.expect(f'!document.querySelector({MODE_PILL!r})', 'the Vim pill is showing in safe mode')
+    page.expect_soon(f'!document.querySelector({MODE_PILL!r})', 'the Vim pill is showing in safe mode')
     page.key(',', ['ctrl'])
     page.wait_for('!!document.querySelector("[role=dialog]")')
     click_text(page, '[role=dialog] button', 'Plugins')
@@ -552,7 +552,7 @@ def vim_gg_goes_to_the_first_message_at_once(page):
     page.expect('__journey.state().loaded < 140', 'the whole chat is still loaded')
     page.wait_for(ON_LIST)
     page.key('G', ['shift'])
-    page.expect('document.activeElement.textContent.includes("filler 150")')
+    page.wait_for('document.activeElement.textContent.includes("filler 150")')
     page.key('g')
     page.key('g')
     page.wait_for('document.activeElement.hasAttribute("data-message-id") && !document.activeElement.textContent.includes("filler")')

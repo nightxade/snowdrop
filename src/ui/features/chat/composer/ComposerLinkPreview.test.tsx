@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Snowdrop } from '@/app/createSnowdrop';
 import type { OutgoingLinkPreview } from '@/core/backend';
@@ -8,8 +8,8 @@ import { ChatController, ChatControllerProvider } from '../ChatController';
 import { Composer } from './Composer';
 
 // Real timers throughout (fake timers deadlock against React's own
-// scheduler in this harness): short, generous margins around the
-// composer's 600 ms debounce instead.
+// scheduler in this harness). What is to come is waited for; a fixed wait
+// is only for what must not come.
 const DEBOUNCE_MS = 600;
 
 const snowdrops: Snowdrop[] = [];
@@ -65,16 +65,24 @@ function lastOwnPreview(
 
 describe('Composer: link preview', () => {
   it('debounces the fetch, and shows the resolved preview', async () => {
-    const fetchPreview = vi
-      .fn()
-      .mockResolvedValue({ url: 'https://example.com/a', title: 'Example' });
+    const fetchPreview = vi.fn();
     const { input, typeText } = await setup(fetchPreview);
 
+    let fetchedAt = 0;
+    fetchPreview.mockImplementation((url: string) => {
+      fetchedAt = performance.now();
+      return Promise.resolve({ url, title: 'Example' });
+    });
+    const typedAt = performance.now();
     typeText('check this out https://example.com/a');
-    await wait(DEBOUNCE_MS - 300);
-    expect(fetchPreview).not.toHaveBeenCalled();
-
-    await wait(300 + 200);
+    await waitFor(
+      () => {
+        expect(fetchPreview).toHaveBeenCalled();
+      },
+      { timeout: 5_000 },
+    );
+    // A timer may fire a moment early.
+    expect(fetchedAt - typedAt).toBeGreaterThan(DEBOUNCE_MS - 50);
     expect(fetchPreview).toHaveBeenCalledExactlyOnceWith(
       'https://example.com/a',
       expect.any(AbortSignal),
@@ -161,8 +169,15 @@ describe('Composer: link preview', () => {
     const { typeText } = await setup(fetchPreview);
 
     typeText('https://example.com/slow');
-    await wait(DEBOUNCE_MS + 200);
-    expect(fetchPreview).toHaveBeenCalledWith('https://example.com/slow', expect.any(AbortSignal));
+    await waitFor(
+      () => {
+        expect(fetchPreview).toHaveBeenCalledWith(
+          'https://example.com/slow',
+          expect.any(AbortSignal),
+        );
+      },
+      { timeout: 5_000 },
+    );
 
     // Edits the url before the slow fetch resolves.
     typeText('https://example.com/fast');

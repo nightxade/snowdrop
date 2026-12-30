@@ -1,5 +1,5 @@
 """The composer's buttons (DECISIONS P2) and voice notes as far as a runner with no microphone can take them (P13)."""
-from common import COMPOSER, TRAY, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle, stage_file
+from common import COMPOSER, TRAY, click_text, select_space, forget_expected_send_failures, IN_COMPOSER, LAST_MESSAGE, MESSAGE, SCROLLER, TUI_SETTINGS, fill, is_current, open_conversation, quiet, settle, stage_file, open_received_emoji
 from harness import ExpectationFailed, journey
 from pathlib import Path
 
@@ -90,7 +90,7 @@ def voice_message_waits_for_the_permission_and_cancels(page):
     page.key('Escape')
     page.wait_for(f'!document.querySelector({RECORDER!r})')
     settle(page, 300)
-    page.expect(f'!document.querySelector({ALERT!r}) && !!document.querySelector({COMPOSER!r}) && !document.querySelector({RECORDER!r})')
+    page.expect_soon(f'!document.querySelector({ALERT!r}) && !!document.querySelector({COMPOSER!r}) && !document.querySelector({RECORDER!r})')
     # Back to normal: typing works and the menu offers the voice message again once the draft is empty.
     page.click(COMPOSER)
     page.type_fast('x')
@@ -114,7 +114,7 @@ def voice_message_refused_microphone_says_so(page):
     page.eval('(([...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent.startsWith("Voice message"))).setAttribute("data-journey-pick", ""), true)')
     page.click('[data-journey-pick]')
     settle(page, 500)
-    page.expect(f'document.querySelector({ALERT!r})?.textContent.includes("use the microphone") && !document.querySelector({RECORDER!r})')
+    page.expect_soon(f'document.querySelector({ALERT!r})?.textContent.includes("use the microphone") && !document.querySelector({RECORDER!r})')
     page.expect(f'{LAST_MESSAGE}.getAttribute("data-message-id") === {newest!r}', 'something was sent')
 
 
@@ -156,7 +156,7 @@ def suggestions_close_when_focus_leaves_the_composer(page):
     page.click(last_message_selector(page))
     page.wait_for(f'!({IN_COMPOSER})')
     settle(page, 300)
-    page.expect(f'!({LISTBOX})', 'the suggestions stayed open after focus left the composer')
+    page.expect_soon(f'!({LISTBOX})', 'the suggestions stayed open after focus left the composer')
 
 
 @journey()
@@ -169,7 +169,7 @@ def suggestions_stay_shut_when_a_draft_comes_back(page):
     open_conversation(page, 'dm-priya')
     open_conversation(page, 'allotment')
     settle(page, 500)
-    page.expect(f'document.querySelector({COMPOSER!r}).value === "hi @"', 'the draft did not come back')
+    page.expect_soon(f'document.querySelector({COMPOSER!r}).value === "hi @"', 'the draft did not come back')
     page.expect(f'!({IN_COMPOSER}) && !({LISTBOX})', 'the suggestions opened on their own')
 
 
@@ -216,7 +216,7 @@ def a_staged_file_is_sent_once_and_not_staged_again(page):
     open_conversation(page, 'allotment')
     open_conversation(page, 'dm-priya')
     settle(page, 300)
-    page.expect(f'!document.querySelector({TRAY!r})', 'a sent file came back as staged')
+    page.expect_soon(f'!document.querySelector({TRAY!r})', 'a sent file came back as staged')
 
 
 @journey()
@@ -357,22 +357,7 @@ def removing_an_emoji_keeps_it_in_the_messages_already_sent(page):
     """P14: a message sent with a custom emoji shows it (the recipients keep it, it was delivered with the message); removing that emoji from the collection in Settings leaves the sender's own sent message as it was."""
     select_space(page, 'Work')
     open_conversation(page, 'orchard-design')
-    emoji = 'button[aria-label^="Custom emoji"]'
-    for _ in range(12):
-        if page.eval(f'document.querySelectorAll({emoji!r}).length') > 0:
-            break
-        page.scroll(SCROLLER, -600)
-        settle(page, 300)
-    # The row can be re-laid out just after it is scrolled to, which swallows a click: try again until the card is open.
-    for _ in range(4):
-        page.eval(f'(document.querySelector({emoji!r}).scrollIntoView({{block: "center"}}), 1)')
-        quiet(page)
-        settle(page, 500)
-        page.click(emoji)
-        settle(page, 500)
-        if page.eval('!!document.querySelector("[data-snowdrop=custom-emoji-card]")'):
-            break
-    page.wait_for('document.activeElement?.matches("[data-card-primary]")')
+    open_received_emoji(page)
     page.key('Enter')
     page.wait_for('document.querySelector("[data-snowdrop=custom-emoji-card]")?.textContent.includes("Added")')
     page.key('Escape')

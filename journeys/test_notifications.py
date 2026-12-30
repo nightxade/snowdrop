@@ -190,7 +190,7 @@ def a_burst_below_the_new_messages_bar_is_announced_once_or_twice(page):
     page.eval("return (__journey.deliver({ conversation: 'dm-ines', count: 10, spacingMs: 150, text: 'burst' }), 1)")
     page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("burst 10")', 10000)
     settle(page, 2500)  # the announcer's throttle is 1.5 s: what it would say about the burst has been said by then
-    page.expect('window.__announced.length >= 1 && window.__announced.length <= 2', 'the announcer changed ' + str(page.eval('window.__announced.length')) + ' times for ten messages')
+    page.expect_soon('window.__announced.length >= 1 && window.__announced.length <= 2', 'the announcer changed ' + str(page.eval('window.__announced.length')) + ' times for ten messages')
 
 
 

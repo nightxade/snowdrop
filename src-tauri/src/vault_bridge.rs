@@ -628,7 +628,7 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::VaultCorrupt);
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test(start_paused = true)]
     async fn debounce_coalesces_a_burst_of_triggers_into_one_sync() {
         let (_guard, take_parts) = once(fixture("debounce"));
         let (bridge, rx) = VaultBridge::new(false, always_unlocked(), take_parts);
@@ -706,6 +706,19 @@ mod tests {
         assert!(!dir.exists(), "the runtime dir must be wiped after a clean shutdown");
     }
 
+    /// Whether `ticks` goes on counting while the thread this is called on waits.
+    fn goes_on(ticks: &std::sync::atomic::AtomicUsize) -> bool {
+        let enough = ticks.load(Ordering::SeqCst) + 10;
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        while ticks.load(Ordering::SeqCst) < enough {
+            if std::time::Instant::now() > end {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        true
+    }
+
     /// Shutdown waits for a sync that is mid-pass (it holds the session
     /// mutex), and that wait belongs on the blocking pool, inside the
     /// budget: on a single-threaded runtime a heartbeat keeps ticking.
@@ -726,21 +739,20 @@ mod tests {
                 }
             })
         };
-        sleep(Duration::from_millis(30)).await;
+        let (held, is_held) = tokio::sync::oneshot::channel();
         let holder = {
-            let bridge = bridge.clone();
+            let (bridge, ticks) = (bridge.clone(), ticks.clone());
             std::thread::spawn(move || {
                 let _held = bridge.inner.session.lock().unwrap();
-                std::thread::sleep(Duration::from_millis(500));
+                held.send(()).unwrap();
+                // Until the runtime went on meanwhile, however long that takes.
+                goes_on(&ticks)
             })
         };
-        sleep(Duration::from_millis(50)).await; // the holder has the mutex now
-        let before = ticks.load(Ordering::SeqCst);
+        is_held.await.unwrap();
         bridge.shutdown().await;
-        let during = ticks.load(Ordering::SeqCst) - before;
         beat.abort();
-        holder.join().unwrap();
-        assert!(during >= 10, "the runtime was blocked while shutdown waited for the session ({during} ticks)");
+        assert!(holder.join().unwrap(), "the runtime was blocked while shutdown waited for the session");
     }
 
     #[tokio::test]

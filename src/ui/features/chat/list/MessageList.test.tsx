@@ -160,8 +160,10 @@ describe('jump to message', () => {
 
     // Only the superseding jump's focus actually fires: the first one was
     // cancelled, rather than landing on a stale row after the fact.
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-message-id')).toBe(secondId);
+    });
     expect(focusSpy).toHaveBeenCalledTimes(1);
-    expect(document.activeElement?.getAttribute('data-message-id')).toBe(secondId);
   });
 
   it('says so when the quoted message is not stored locally', async () => {
@@ -298,10 +300,9 @@ describe('focus() vs focusLatest()', () => {
       await chat.reveal(conv.id, olderId, { focus: true });
       await new Promise((r) => requestAnimationFrame(r));
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 400));
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-message-id')).toBe(olderId);
     });
-    expect(document.activeElement?.getAttribute('data-message-id')).toBe(olderId);
     (document.activeElement as HTMLElement | null)?.blur();
     return { conv, chat, olderId, newerId, author };
   }
@@ -326,10 +327,9 @@ describe('focus() vs focusLatest()', () => {
     });
     // focusLatest() awaits jumpToPresent (a resolved promise here, already
     // anchored) then two animation frames before focusing the row.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 400));
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-message-id')).toBe(newerId);
     });
-    expect(document.activeElement?.getAttribute('data-message-id')).toBe(newerId);
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'end' }));
   });
 

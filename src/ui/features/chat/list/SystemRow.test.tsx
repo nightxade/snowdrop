@@ -131,9 +131,6 @@ describe('<SystemRow /> pin line', () => {
     const { dm, target, reveal } = await withPinLine(true);
     const button = await screen.findByRole('button', { name: 'Go to message' });
     expect(button.tagName).toBe('BUTTON');
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
     fireEvent.click(button);
     expect(reveal).toHaveBeenCalledWith(dm, target);
   });

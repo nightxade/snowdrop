@@ -110,12 +110,19 @@ fn looks_like_json(buf: &[u8]) -> bool {
     matches!(buf.iter().find(|b| !b.is_ascii_whitespace()), Some(b'{') | Some(b'['))
 }
 
+/// How long a file may stay locked by signal-cli before the copy is tried again later.
+const LOCK_WAIT: Duration = Duration::from_millis(500);
+
 /// Takes a shared OFD lock on `path`, copies its contents, releases the
 /// lock, then — only if the content looks like JSON (first non-whitespace
 /// byte is `{` or `[`) — checks that it actually parses.
 pub(crate) fn copy_locked(path: &Path) -> Result<Vec<u8>, Retry> {
+    copy_locked_within(path, LOCK_WAIT)
+}
+
+fn copy_locked_within(path: &Path, wait: Duration) -> Result<Vec<u8>, Retry> {
     let file = fs::File::open(path).map_err(|e| Retry::Io(e.to_string()))?;
-    lock_shared(&file)?;
+    lock_shared(&file, wait)?;
     let mut buf = Vec::new();
     let read_result = (&file).read_to_end(&mut buf);
     unlock(&file);
@@ -133,7 +140,7 @@ pub(crate) fn copy_locked(path: &Path) -> Result<Vec<u8>, Retry> {
 /// there's nothing to interoperate with signal-cli's own `FileChannel.lock`
 /// over, so locking is a no-op; the JSON parse check still applies.
 #[cfg(target_os = "linux")]
-fn lock_shared(file: &fs::File) -> Result<(), Retry> {
+fn lock_shared(file: &fs::File, wait: Duration) -> Result<(), Retry> {
     use std::os::unix::io::AsRawFd;
     let fd = file.as_raw_fd();
     let mut lock: libc::flock = unsafe { std::mem::zeroed() };
@@ -142,7 +149,7 @@ fn lock_shared(file: &fs::File) -> Result<(), Retry> {
     lock.l_start = 0;
     lock.l_len = 0; // whole file
 
-    let deadline = std::time::Instant::now() + Duration::from_millis(500);
+    let deadline = std::time::Instant::now() + wait;
     let mut backoff = Duration::from_millis(5);
     loop {
         let rc = unsafe { libc::fcntl(fd, libc::F_OFD_SETLK, &lock) };
@@ -177,7 +184,7 @@ fn unlock(file: &fs::File) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn lock_shared(_file: &fs::File) -> Result<(), Retry> {
+fn lock_shared(_file: &fs::File, _wait: Duration) -> Result<(), Retry> {
     Ok(())
 }
 
@@ -260,7 +267,7 @@ mod tests {
         let path = dir.join("a.txt");
         fs::write(&path, b"shared readers are fine").unwrap();
         let other = fs::File::open(&path).unwrap();
-        lock_shared(&other).unwrap(); // another shared (read) lock holder
+        lock_shared(&other, LOCK_WAIT).unwrap(); // another shared (read) lock holder
         assert_eq!(copy_locked(&path).unwrap(), b"shared readers are fine");
         unlock(&other);
     }
@@ -291,7 +298,8 @@ mod tests {
             let _ = path_clone;
         });
 
-        let bytes = copy_locked(&path).unwrap();
+        // Longer than any thread takes to begin: only the lock is waited for.
+        let bytes = copy_locked_within(&path, Duration::from_secs(30)).unwrap();
         assert_eq!(bytes, b"content after the writer lets go");
         handle.join().unwrap();
     }

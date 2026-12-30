@@ -89,10 +89,10 @@ def archive_list_alt_arrows_stay_on_the_rows_shown(page):
     page.click(COMPOSER)
     page.key('ArrowDown', ['alt'])
     settle(page, 700)
-    page.expect(f'__journey.state().selected === {archived!r}', 'Alt+Down opened a chat the Archived list does not show')
+    page.expect_soon(f'__journey.state().selected === {archived!r}', 'Alt+Down opened a chat the Archived list does not show')
     page.key('ArrowUp', ['alt'])
     settle(page, 700)
-    page.expect(f'__journey.state().selected === {archived!r}', 'Alt+Up opened a chat the Archived list does not show')
+    page.expect_soon(f'__journey.state().selected === {archived!r}', 'Alt+Up opened a chat the Archived list does not show')
 
 
 HAMBURGER = '[data-snowdrop=chat-header] button[aria-label^="Open navigation"]'
@@ -111,7 +111,7 @@ def navigation_drawer_does_not_come_back_on_narrowing(page):
     page.click(COMPOSER)
     page.resize(630, 800)
     settle(page, 600)
-    page.expect(f'!({DRAWER})', 'the navigation drawer opened over the open chat')
+    page.expect_soon(f'!({DRAWER})', 'the navigation drawer opened over the open chat')
     page.expect(f'document.activeElement === document.querySelector({COMPOSER!r})', 'the composer lost focus to the drawer')
 
 
@@ -125,7 +125,7 @@ def search_text_survives_narrowing_below_1100(page):
     page.type_fast('lunch')
     page.resize(989, 800)
     settle(page, 700)
-    page.expect('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', 'the search text was lost')
+    page.expect_soon('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', 'the search text was lost')
 
 
 @journey()
@@ -138,7 +138,7 @@ def search_text_survives_narrowing_below_760(page):
     for width in (630, 1280):  # window px; the page is scaled by 0.9, so 630 is 700 layout px
         page.resize(width, 800)
         settle(page, 700)
-        page.expect('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', f'the search text was lost at {width} px')
+        page.expect_soon('document.querySelector("[data-snowdrop=search-panel] input")?.value === "lunch"', f'the search text was lost at {width} px')
 
 
 @journey()
@@ -151,7 +151,7 @@ def narrowing_with_search_open_keeps_focus_in_the_composer(page):
     page.type_fast('ab')
     page.resize(989, 800)
     settle(page, 700)
-    page.expect(IN_COMPOSER, 'focus left the composer when the window narrowed')
+    page.expect_soon(IN_COMPOSER, 'focus left the composer when the window narrowed')
 
 
 @journey()
@@ -199,12 +199,12 @@ def archived_focused_row_hands_focus_to_the_next_row_else_the_previous(page):
     middle = rows[2]
     archive_row(page, middle)
     settle(page, 300)
-    page.expect(f'document.activeElement === document.querySelector({row_button(rows[3])!r})', 'focus did not go to the next row')
+    page.expect_soon(f'document.activeElement === document.querySelector({row_button(rows[3])!r})', 'focus did not go to the next row')
     shown = page.eval('[...document.querySelectorAll("[data-snowdrop=sidebar] [data-row-id]")].map((e) => e.getAttribute("data-row-id"))')
     last_chat, before = shown[-1], shown[-2]
     archive_row(page, last_chat)
     settle(page, 300)
-    page.expect(f'document.activeElement === document.querySelector({row_button(before)!r})', 'focus did not go to the previous row')
+    page.expect_soon(f'document.activeElement === document.querySelector({row_button(before)!r})', 'focus did not go to the previous row')
 
 
 @journey()
@@ -217,7 +217,7 @@ def archived_focused_row_in_the_navigation_drawer_hands_focus_on_inside_it(page)
     rows = page.eval(f'[...document.querySelectorAll({ROWS!r})].map((e) => e.getAttribute("data-conversation-id"))')
     archive_row(page, rows[2])
     settle(page, 300)
-    page.expect(f'document.activeElement === document.querySelector({row_button(rows[3])!r})', 'focus did not go to the next row in the drawer')
+    page.expect_soon(f'document.activeElement === document.querySelector({row_button(rows[3])!r})', 'focus did not go to the next row in the drawer')
     page.expect(DRAWER, 'the drawer closed under the archive')
     page.expect(
         'document.activeElement?.closest("[data-snowdrop=drawer]") != null',
@@ -248,7 +248,7 @@ def deleted_on_the_phone_open_chat_is_unselected(page):
     page.wait_for('__journey.state().selected === null')
     page.expect('document.querySelector("[data-snowdrop=message-pane] h1")?.textContent === "Pick a conversation"', 'the pane is not the empty one')
     settle(page, 400)
-    page.expect(NOT_BODY, 'focus fell to the page when the open chat was deleted')
+    page.expect_soon(NOT_BODY, 'focus fell to the page when the open chat was deleted')
 
 
 @journey()
@@ -259,7 +259,7 @@ def narrowing_hides_the_focused_sidebar_row_and_focus_goes_to_the_composer(page)
     page.resize(630, 800)
     page.wait_for('!document.querySelector("[data-snowdrop=sidebar]")')
     settle(page, 300)
-    page.expect(IN_COMPOSER, 'focus did not go to the composer')
+    page.expect_soon(IN_COMPOSER, 'focus did not go to the composer')
 
 
 @journey(settings={'behaviour': {'focusComposerOnOpen': False}})

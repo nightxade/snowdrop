@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from common import click_text, open_theme_picker, quiet, settle
+from common import click_text, open_theme_picker, quiet, settle, held_in_view
 from harness import journey
 
 SHOTS = Path(__file__).parent / 'shots'
@@ -136,9 +136,7 @@ def settings_change_lands_in_config_json(page):
     click_text(page, '[role=dialog] button', 'Appearance')
     open_theme_picker(page)
     page.wait_for('!!document.querySelector("[data-theme-card=nord]")')
-    settle(page, 200)
-    page.eval('(document.querySelector("[data-theme-card=nord]").scrollIntoView({ block: "center" }), true)')
-    settle(page, 100)
+    held_in_view(page, '[data-theme-card=nord]')
     page.click('[data-theme-card="nord"]')
     page.wait_for('document.documentElement.getAttribute("data-theme") === "nord"')
     wait_until(page, name, lambda c: c['appearance']['themeId'] == 'nord', 'the choice did not reach config.json')

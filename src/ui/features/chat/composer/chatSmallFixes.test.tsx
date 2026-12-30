@@ -49,8 +49,11 @@ describe('link preview dismissal', () => {
     );
     const { type } = await setup(fetchPreview);
     type('https://example.com/a');
-    await wait(900);
-    const dismiss = screen.getByRole('button', { name: /remove|dismiss|close/iu });
+    const dismiss = await screen.findByRole(
+      'button',
+      { name: /remove|dismiss|close/iu },
+      { timeout: 5_000 },
+    );
     act(() => {
       fireEvent.click(dismiss);
     });
@@ -59,8 +62,9 @@ describe('link preview dismissal', () => {
     type('');
     await wait(50);
     type('https://example.com/a');
-    await wait(900);
-    expect(screen.getByRole('button', { name: /remove|dismiss|close/iu })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /remove|dismiss|close/iu }, { timeout: 5_000 }),
+    ).toBeTruthy();
   });
 });
 

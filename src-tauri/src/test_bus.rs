@@ -14,7 +14,8 @@ impl Bus {
     /// None where there is no `dbus-daemon` to start.
     pub fn start() -> Option<Bus> {
         let mut child = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
+            .arg(concat!("--config-file=", env!("CARGO_MANIFEST_DIR"), "/src/test-bus.conf"))
+            .args(["--nofork", "--nopidfile", "--print-address=1"])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -35,4 +36,14 @@ impl Drop for Bus {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// A service the bus could start would run in the user's real session, and could take the place of its own there.
+#[test]
+fn it_starts_nothing() {
+    let Some(bus) = Bus::start() else { return };
+    let connection = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap().build().unwrap();
+    let names = zbus::blocking::fdo::DBusProxy::new(&connection).unwrap().list_activatable_names().unwrap();
+    let names: Vec<&str> = names.iter().map(|name| name.as_str()).collect();
+    assert_eq!(names, ["org.freedesktop.DBus"]);
 }

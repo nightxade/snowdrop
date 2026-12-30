@@ -431,32 +431,37 @@ describe('HistoryImportService', () => {
   describe('reset() while a page is being fetched', () => {
     const KEY = `snowdrop.historyImport:${SCOPE}`;
     /** Holds the first page request until released. */
-    function gateFirstPage(h: Harness): () => void {
+    function gateFirstPage(h: Harness): { release: () => void; reached: Promise<void> } {
       const fetchHistory = h.backend.fetchHistory.bind(h.backend);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
+      });
+      let arrive!: () => void;
+      const reached = new Promise<void>((resolve) => {
+        arrive = resolve;
       });
       let first = true;
       vi.spyOn(h.backend, 'fetchHistory').mockImplementation(async (...args) => {
         const page = await fetchHistory(...args);
         if (first) {
           first = false;
+          arrive();
           await gate;
         }
         return page;
       });
-      return release;
+      return { release, reached };
     }
 
     it('lets the old run write nothing after the reset', async () => {
       const chats = new Map([[CONV_A, archive(CONV_A, 'alice', 6)]]);
       const h = harness({ chats });
       seedConversations(h.stores, [CONV_A]);
-      const release = gateFirstPage(h);
+      const { release, reached } = gateFirstPage(h);
       const svc = service(h);
       const run = svc.start();
-      await new Promise<void>((r) => setTimeout(r, 20));
+      await reached;
       await h.repository.clear();
       svc.reset();
       release();
@@ -470,10 +475,10 @@ describe('HistoryImportService', () => {
       const chats = new Map([[CONV_A, archive(CONV_A, 'alice', 6)]]);
       const h = harness({ chats });
       seedConversations(h.stores, [CONV_A]);
-      const release = gateFirstPage(h);
+      const { release, reached } = gateFirstPage(h);
       const svc = service(h);
       const old = svc.start();
-      await new Promise<void>((r) => setTimeout(r, 20));
+      await reached;
       await h.repository.clear();
       svc.reset();
       const again = svc.start();
