@@ -10,6 +10,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_app::actions::Action;
 use snowdrop_app::messages::OnMessage;
+use snowdrop_core::Timer;
 use snowdrop_domain::MessageId;
 use snowdrop_view::menu::message_menu;
 use snowdrop_view::{HoverBar, Stroke, ages_in, quick_delete};
@@ -18,6 +19,7 @@ use super::Here;
 use super::bar::{Bar, Opens, is_quick_delete};
 use super::files::Settled;
 use crate::emoji;
+use crate::frames::each_frame;
 use crate::keys::is_text_field;
 use crate::menu::{self, Menu};
 use crate::popover::{self, At};
@@ -47,7 +49,7 @@ struct Inner {
     picker: RefCell<Option<gtk::Popover>>,
     bar: RefCell<Option<Bar>>,
     /// Looks again once the message is so old that the bar offers less.
-    aging: RefCell<Option<glib::SourceId>>,
+    aging: RefCell<Option<Timer>>,
 }
 
 impl Drop for Inner {
@@ -55,7 +57,6 @@ impl Drop for Inner {
         if let Some(picker) = self.picker.take() {
             popover::close_soon(&picker);
         }
-        self.stop_aging();
     }
 }
 
@@ -179,7 +180,7 @@ impl Inner {
         };
         // A bar that was not there has no place before the window is laid out.
         let this = Rc::downgrade(self);
-        button.add_tick_callback(move |button, _| {
+        each_frame(&button, move |button, _| {
             let Some(this) = this.upgrade() else {
                 return glib::ControlFlow::Break;
             };
@@ -345,24 +346,17 @@ impl Inner {
 
     /// The day may end while the bar is there.
     fn age(self: &Rc<Self>) {
-        self.stop_aging();
+        self.aging.take();
         let id = self.id().filter(|_| self.bar.borrow().is_some());
         let left = id.and_then(|id| ages_in(&self.here.context.app, &self.here.chat, &id));
         let Some(left) = left else { return };
         let this = Rc::downgrade(self);
-        let aging = glib::timeout_add_local_once(left, move || {
+        let aging = self.here.context.app.app().runtime.after(left, move || {
             if let Some(this) = this.upgrade() {
-                this.aging.take();
                 this.refresh();
             }
         });
         self.aging.replace(Some(aging));
-    }
-
-    fn stop_aging(&self) {
-        if let Some(aging) = self.aging.take() {
-            aging.remove();
-        }
     }
 
     // Into the message, and out of it

@@ -90,10 +90,8 @@ fn it_waits_to_be_played_and_ends() {
         assert_eq!(here.changes.get(), 2);
         // Once more, from the start.
         here.player.play();
-        here.until("starts over", |player| {
-            let position = player.position();
-            position > Duration::ZERO && position < ms(500)
-        });
+        assert!(!here.player.status().ended);
+        here.until("ends again", |player| player.status().ended);
     });
 }
 

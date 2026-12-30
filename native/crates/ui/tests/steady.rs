@@ -56,7 +56,6 @@ impl Page<'_, '_> {
 
     fn press(&self, key: Key) {
         self.app.display.key(key, Modifiers::NONE).unwrap();
-        settle();
     }
 
     /// The setting that a control is of.
@@ -113,7 +112,6 @@ impl Page<'_, '_> {
                 for _ in 0..2 {
                     self.stays(&name, "by click", |page, node| {
                         page.app.click_on(node, Button::Left).unwrap();
-                        settle();
                     });
                 }
             }
@@ -121,11 +119,6 @@ impl Page<'_, '_> {
         }
         panic!("{} never ends", self.title);
     }
-}
-
-/// Nothing says that a key changed nothing, so it gets the time of a few frames.
-fn settle() {
-    std::thread::sleep(std::time::Duration::from_millis(40));
 }
 
 #[test]

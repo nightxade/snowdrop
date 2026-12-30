@@ -5,7 +5,6 @@
 
 mod common;
 
-use std::thread::sleep;
 use std::time::Duration;
 
 use common::{
@@ -27,8 +26,8 @@ fn send(app: &mut App<'_>, text: &str) {
 }
 
 /// Long enough for what must not happen.
-fn a_while() {
-    sleep(Duration::from_millis(500));
+fn a_while(app: &mut App<'_>) {
+    app.pass(Duration::from_millis(500));
 }
 
 #[test]
@@ -63,7 +62,7 @@ fn shift_alone_asks_and_backspace_does_nothing() {
     key(&app, Key::ESCAPE);
     app.wait_until(CURRENT, focused);
     key(&app, Key::BACKSPACE);
-    a_while();
+    a_while(&mut app);
     assert_eq!(app.find(QUESTION).unwrap(), []);
     display.key(Key::DELETE, Modifiers::SHIFT).unwrap();
     app.wait_for(QUESTION);
@@ -95,7 +94,7 @@ fn the_editor_goes_with_a_message_that_another_device_deletes() {
     });
     assert_eq!(app.find(DELETED).unwrap().len(), before + 1);
     app.wait_until(CURRENT, focused);
-    a_while();
+    a_while(&mut app);
     app.wait_until(CURRENT, focused);
 }
 
@@ -117,7 +116,7 @@ fn a_message_that_is_deleted_on_its_way_is_not_asked_about_when_it_fails() {
         .unwrap();
     app.wait_until(DELETED, |all| all.len() == before + 1);
     // It fails in the meantime.
-    sleep(Duration::from_millis(2300));
+    app.pass(Duration::from_millis(2300));
     assert_eq!(app.find(QUESTION).unwrap(), []);
     assert_eq!(app.find(".message-failed").unwrap(), []);
 }
@@ -179,7 +178,7 @@ fn an_edit_is_sent_though_another_device_was_faster() {
     app.happens(&json!({
         "what": "edited", "chat": "dm-priya", "text": "the first words", "to": "other words",
     }));
-    a_while();
+    a_while(&mut app);
     assert_eq!(texts(&app.find(EDITOR).unwrap()), ["the first words"]);
     key(&app, Key::ENTER);
     app.wait_until(EDITOR, <[Node]>::is_empty);

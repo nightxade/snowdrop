@@ -40,8 +40,7 @@ use crate::region::Region;
 
 /// How long the storage may take to open before there is a window that says so.
 const UNNOTICED: Duration = Duration::from_millis(300);
-/// How often a program that is to start in the tray looks for one, before it shows its window.
-const TRAY_LOOKS: u32 = 20;
+/// How often a program that is to start in the tray looks for one.
 const TRAY_LOOKS_AGAIN: Duration = Duration::from_millis(250);
 /// How long the end waits for the last changes to be stored.
 const STORING: Duration = Duration::from_secs(3);
@@ -146,13 +145,13 @@ impl Program {
 
     /// When the user logs in, the bar with the tray can start later than this.
     async fn tray_comes(&self) -> bool {
-        for _ in 0..TRAY_LOOKS {
-            if self.tray.is_there() {
-                return true;
+        let comes = async {
+            while !self.tray.is_there() {
+                self.runtime.sleep(TRAY_LOOKS_AGAIN).await;
             }
-            self.runtime.sleep(TRAY_LOOKS_AGAIN).await;
-        }
-        self.tray.is_there()
+        };
+        let within = self.outside.tray_within;
+        self.runtime.timeout(within, comes).await.is_some()
     }
 
     /// Does this beside everything else, while the program is there.

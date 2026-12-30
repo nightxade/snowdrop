@@ -40,6 +40,9 @@
 //! With `dragged-files` F7 holds files over the chat, F8 takes them away and F9 drops them: the
 //! display of a journey knows no dragging. It is always the same afternoon: the demo makes up its messages from the time.
 
+mod clock;
+mod microphone;
+
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::LazyLock;
@@ -56,7 +59,6 @@ use snowdrop_core::computer::DiskUse;
 use snowdrop_core::config::ConfigFiles;
 use snowdrop_core::error::{Error, ErrorKind};
 use snowdrop_core::records::{Json, MemoryRecords, Records};
-use snowdrop_core::runtime::Platform;
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::services::send::OutgoingDraft;
@@ -79,15 +81,12 @@ use snowdrop_domain::time::DateFormat;
 use snowdrop_domain::{BodyRange, ContactId, ConversationId, Message, TextStyle};
 use snowdrop_shell::configdir::DEBOUNCE;
 use snowdrop_theme::engine::Shell;
-use snowdrop_ui::{
-    GateOptions, GateWindow, Options, Recorder, RecordsFrom, Sound, Wanted, Window, runtime,
-};
-use snowdrop_view::compose::{Hears, Microphone, NotRecorded, Tape};
+use snowdrop_ui::{GateOptions, GateWindow, Options, Sound, Wanted, Window};
 use snowdrop_view::gate::Gate;
 use snowdrop_view::setup::is_chosen;
 
-/// 30 September 2026, 15:30 UTC.
-const START: Millis = 1_790_782_200_000;
+use clock::{Clock, START};
+use microphone::{Deaf, Timed};
 
 const KEYS: [(&str, &str); 21] = [
     (navigation_ids::NEXT_SPACE, "Alt+N"),
@@ -113,38 +112,6 @@ const KEYS: [(&str, &str); 21] = [
     (message_ids::OPEN, "o"),
 ];
 
-/// The main loop, with a clock that was set to `START` when the program began.
-struct Afternoon {
-    main_loop: Runtime,
-    ahead: Millis,
-}
-
-impl Afternoon {
-    fn new() -> Self {
-        let main_loop = runtime();
-        let ahead = START - main_loop.now();
-        Self { main_loop, ahead }
-    }
-}
-
-impl Platform for Afternoon {
-    fn now(&self) -> Millis {
-        self.main_loop.now() + self.ahead
-    }
-
-    fn after(&self, delay: Duration, then: Box<dyn FnOnce()>) {
-        let main_loop = self.main_loop.clone();
-        self.spawn(Box::pin(async move {
-            main_loop.sleep(delay).await;
-            then();
-        }));
-    }
-
-    fn spawn(&self, task: LocalBoxFuture<'static, ()>) {
-        self.main_loop.spawn(task).detach();
-    }
-}
-
 /// Remembers what it was told, for the journeys, and bothers nobody.
 #[derive(Clone, Default)]
 struct Silent(Rc<RefCell<Vec<String>>>);
@@ -156,26 +123,6 @@ impl Desktop for Silent {
     }
 
     fn close(&self, _: &str) {}
-}
-
-/// A microphone that records nothing.
-#[derive(Clone, Copy)]
-enum Deaf {
-    Refuses,
-    /// The system asks the user, who does not say.
-    NeverAnswers,
-}
-
-impl Microphone for Deaf {
-    fn record(
-        &self,
-        _: Box<dyn Fn(Hears)>,
-    ) -> LocalBoxFuture<'static, Result<Box<dyn Tape>, NotRecorded>> {
-        match self {
-            Self::Refuses => Box::pin(std::future::ready(Err(NotRecorded::Refused))),
-            Self::NeverAnswers => Box::pin(std::future::pending()),
-        }
-    }
 }
 
 /// Files the journey made.
@@ -370,7 +317,7 @@ fn video() -> Attachment {
     let is_sized = !is_asked_for("unsized");
     let media = Media {
         content_type: "video/mp4".to_owned(),
-        bytes: include_bytes!("../../../../journeys/fixtures/portrait.mp4")[..].into(),
+        bytes: include_bytes!("../../../../../journeys/fixtures/portrait.mp4")[..].into(),
     };
     Attachment {
         id: "portrait".to_owned(),
@@ -977,8 +924,8 @@ impl Records for Disk {
 }
 
 /// What is there of the app at a time, and what stays when it starts over.
-#[derive(Default)]
 struct Shown {
+    clock: Clock,
     records: Rc<Disk>,
     config: Rc<MemoryConfig>,
     /// What has to be opened first, and the window for it.
@@ -992,6 +939,20 @@ struct Shown {
 }
 
 impl Shown {
+    fn new(clock: Clock) -> Self {
+        Self {
+            clock,
+            records: Rc::default(),
+            config: Rc::default(),
+            gate: RefCell::default(),
+            storage: RefCell::default(),
+            now: RefCell::default(),
+            phone: Phone::default(),
+            desktop: Silent::default(),
+            has_begun: Cell::default(),
+        }
+    }
+
     /// The settings that other programs may change.
     fn config(&self, runtime: &Runtime) -> Rc<dyn ConfigFiles> {
         static THREADS: LazyLock<tokio::runtime::Runtime> =
@@ -1005,7 +966,7 @@ impl Shown {
     }
 
     fn open(self: &Rc<Self>, application: &gtk::Application) {
-        let runtime = Runtime::new(Afternoon::new());
+        let runtime = Runtime::new(self.clock.clone());
         let parts = Parts::new(
             runtime.clone(),
             Rc::clone(&self.records) as _,
@@ -1077,7 +1038,7 @@ impl Shown {
             } else if is_asked_for("silent-microphone") {
                 Rc::new(Deaf::NeverAnswers)
             } else {
-                Rc::new(Recorder(RecordsFrom::Tone))
+                Rc::new(Timed(runtime.clone()))
             },
             order: TitleOrder::new("en-GB").expect("a locale"),
             start_over: Box::new({
@@ -1133,7 +1094,7 @@ impl Shown {
         let storage = Rc::new(storage);
         self.storage.replace(Some(Rc::clone(&storage)));
         let (this, to) = (Rc::downgrade(self), application.clone());
-        let gate = Gate::new(Runtime::new(Afternoon::new()), storage as _, move || {
+        let gate = Gate::new(Runtime::new(self.clock.clone()), storage as _, move || {
             let (this, to) = (this.clone(), to.clone());
             Box::pin(async move {
                 if let Some(this) = this.upgrade() {
@@ -1203,6 +1164,8 @@ impl Shown {
 
     /// Ends it all, and says what still holds the app.
     async fn end(&self) {
+        // Nobody waits for anything any more.
+        self.clock.runs();
         if let Some(gate) = self.gate.take() {
             let root = gate.root.clone();
             drop(gate);
@@ -1243,7 +1206,9 @@ fn main() -> glib::ExitCode {
         Some("local.snowdrop.demo"),
         gio::ApplicationFlags::NON_UNIQUE,
     );
-    let shown = Rc::new(Shown::default());
+    // A journey says when time passes.
+    let clock = Clock::new(std::env::var_os("SNOWDROP_INSPECT").is_some());
+    let shown = Rc::new(Shown::new(clock.clone()));
     let ends = Rc::clone(&shown);
     glib::unix_signal_add_local(TERM, move || {
         let ends = Rc::clone(&ends);
@@ -1254,11 +1219,13 @@ fn main() -> glib::ExitCode {
         let (phone, desktop) = (shown.phone.clone(), shown.desktop.clone());
         let disk = Rc::clone(&shown.records);
         let on_screen = Rc::downgrade(&shown);
+        let with = clock.clone();
         snowdrop_inspector::on_request(move |what| {
             let (demo, desktop, disk) = (phone.demo(), desktop.clone(), Rc::clone(&disk));
             let app = on_screen
                 .upgrade()
                 .and_then(|shown| Some(Rc::clone(&shown.now.borrow().as_ref()?.0)));
+            let clock = with.clone();
             Box::pin(async move {
                 if what["what"] == "notified" {
                     return Ok(desktop.0.borrow().clone().into());
@@ -1274,8 +1241,15 @@ fn main() -> glib::ExitCode {
                 }
                 let demo = demo.ok_or("there is no demo yet")?;
                 let what = serde_json::from_value(what).map_err(|e| e.to_string())?;
+                // No two things happen at the same moment.
+                clock.pass(Duration::from_millis(1)).await;
                 demo.happens(what).await
             })
+        });
+        let clock = clock.clone();
+        snowdrop_inspector::on_pass(move |time| {
+            let clock = clock.clone();
+            Box::pin(async move { clock.pass(time).await })
         });
         snowdrop_inspector::waits_while(snowdrop_core::working::is_working);
         snowdrop_inspector::start().expect("the socket is ours alone");

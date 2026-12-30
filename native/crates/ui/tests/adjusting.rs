@@ -178,6 +178,6 @@ fn vim_is_introduced_once() {
     app.wait_until(".plugin-card", |cards| !on(cards));
     app.click(switch).unwrap();
     app.wait_until(".plugin-card", on);
-    a_while();
+    a_while(&mut app);
     assert!(!greeted(&app.find(".toast .title").unwrap()));
 }

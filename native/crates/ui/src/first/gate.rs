@@ -126,6 +126,7 @@ impl GateWindow {
         let scale: Rc<dyn Fn() -> f64> = Rc::new(move || context::scale(&settings.get()));
         let ground = Ground::new(Rc::clone(&scale));
         let around = Around {
+            runtime: gate.runtime().clone(),
             scale,
             chat: crate::chat::Handle::default(),
             chats: crate::sidebar::Handle::default(),

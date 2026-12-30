@@ -217,7 +217,7 @@ fn what_is_dropped_where_it_is_already_stays_as_it_was() {
     app.wait_for(DRAGGED);
     display.release(Button::Left).unwrap();
     app.wait_until(DRAGGED, <[Node]>::is_empty);
-    common::a_while();
+    common::a_while(&mut app);
     assert_eq!(app.find(".toast").unwrap(), []);
     assert_eq!(texts(&app.find(TITLE).unwrap()), texts(&before));
     // One in the second category of a space, on that space.
@@ -230,7 +230,7 @@ fn what_is_dropped_where_it_is_already_stays_as_it_was() {
     app.wait_for(DRAGGED);
     display.release(Button::Left).unwrap();
     app.wait_until(DRAGGED, <[Node]>::is_empty);
-    common::a_while();
+    common::a_while(&mut app);
     assert_eq!(app.find(".toast").unwrap(), []);
     let place =
         |all: &[Node]| -> Vec<_> { all.iter().map(|one| (one.text.clone(), one.y)).collect() };

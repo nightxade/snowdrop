@@ -7,6 +7,7 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use snowdrop_core::backend::Media;
+use snowdrop_core::{Runtime, Timer};
 use snowdrop_player::{NoPlayer, Output, Phase, Player};
 
 use crate::icon::{Icon, Shape};
@@ -36,13 +37,15 @@ struct Inner {
     is_whole: Cell<bool>,
     is_playing: Cell<bool>,
     /// Ends the time in which something moved.
-    rests: RefCell<Option<glib::SourceId>>,
+    rests: RefCell<Option<Timer>>,
+    runtime: Runtime,
     pointer: Cell<(f64, f64)>,
 }
 
 impl Theatre {
     /// Plays at once.
     pub fn new(
+        runtime: &Runtime,
         media: &Media,
         output: Output,
         says: impl Fn(Option<Size>) + 'static,
@@ -88,6 +91,7 @@ impl Theatre {
             is_whole: Cell::default(),
             is_playing: Cell::default(),
             rests: RefCell::default(),
+            runtime: runtime.clone(),
             pointer: Cell::default(),
         });
         this.replace(Rc::downgrade(&inner));
@@ -170,9 +174,7 @@ impl Inner {
     }
 
     fn stay_awake(&self) {
-        if let Some(rests) = self.rests.take() {
-            rests.remove();
-        }
+        self.rests.take();
     }
 
     /// Shows what it is steered by, until nothing moves again.
@@ -183,9 +185,8 @@ impl Inner {
             return;
         }
         let this = Rc::downgrade(self);
-        let rests = glib::timeout_add_local_once(STILL, move || {
+        let rests = self.runtime.after(STILL, move || {
             if let Some(this) = this.upgrade() {
-                this.rests.take();
                 this.set_still(this.is_playing.get());
             }
         });

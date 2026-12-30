@@ -5,7 +5,6 @@
 
 mod common;
 
-use std::thread::sleep;
 use std::time::Duration;
 
 use common::{
@@ -25,7 +24,7 @@ const TOAST: &str = ".toast";
 #[track_caller]
 fn keeps_focus(app: &mut App<'_>, selector: &str) {
     has_focus(app, selector);
-    sleep(Duration::from_millis(500));
+    app.pass(Duration::from_millis(500));
     assert!(focused(&app.find(selector).unwrap()), "{selector} lost it");
 }
 
@@ -62,21 +61,15 @@ fn stand_on(app: &mut App<'_>, text: &str) {
 /// The message with the focus is this one.
 #[track_caller]
 fn is_on(app: &mut App<'_>, text: &str) {
-    let started = std::time::Instant::now();
-    loop {
+    let is_there = app.until(|app| {
         // Looked up each time: the list may still move.
         let words = said(app, text);
         let rows = app.find(CURRENT).unwrap();
         let holds = |row: &Node| words.y >= row.y - 1.0 && words.y < row.y + row.height + 1.0;
-        if rows.iter().any(|row| row.focused && holds(row)) {
-            return;
-        }
-        assert!(
-            started.elapsed().as_secs() < 5,
-            "{text:?} has no focus: {rows:?}"
-        );
-        sleep(Duration::from_millis(20));
-    }
+        let is_it = |row: &Node| row.focused && holds(row);
+        rows.iter().any(is_it).then_some(())
+    });
+    assert!(is_there.is_some(), "{text:?} has no focus");
 }
 
 fn search(app: &mut App<'_>, text: &str, found: usize) {
@@ -135,7 +128,7 @@ fn escape_right_after_sending_stays_on_the_message() {
     key(&app, Key::ESCAPE);
     is_on(&mut app, "sent in a hurry");
     app.wait_until(PENDING, <[Node]>::is_empty);
-    sleep(Duration::from_millis(500));
+    app.pass(Duration::from_millis(500));
     is_on(&mut app, "sent in a hurry");
 }
 
@@ -201,7 +194,7 @@ fn escape_goes_to_the_same_messages_from_vims_normal_mode() {
 fn goes_to_a_new_chat(app: &mut App<'_>, wait: Duration) {
     app.display.key(Key::DOWN, Modifiers::ALT).unwrap();
     app.wait_until(".chat-title-text", |all| texts(all) != ["Priya Castellan"]);
-    sleep(wait);
+    app.pass(wait);
     app.wait_until(WORDS, |all| !all.is_empty());
     keeps_focus(app, CURRENT);
     app.display.key('k', Modifiers::CTRL).unwrap();
@@ -212,7 +205,7 @@ fn goes_to_a_new_chat(app: &mut App<'_>, wait: Duration) {
     });
     key(app, Key::ENTER);
     app.wait_until(".chat-title-text", |all| texts(all) == ["Rafferty Obi"]);
-    sleep(wait);
+    app.pass(wait);
     app.wait_until(WORDS, |all| !all.is_empty());
     keeps_focus(app, CURRENT);
 }
@@ -512,7 +505,7 @@ fn a_message_is_found_by_who_it_names() {
     display.key('a', Modifiers::CTRL).unwrap();
     display.type_text("Juniper").unwrap();
     app.wait_until(FIELD, |field| texts(field) == ["Juniper"]);
-    sleep(Duration::from_millis(500));
+    app.pass(Duration::from_millis(500));
     app.wait_until(FOUND_WORDS, |all| {
         all.len() == 1 && texts(all)[0].contains("about lunchtime")
     });

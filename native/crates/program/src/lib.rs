@@ -11,6 +11,7 @@ use std::cell::OnceCell;
 use std::fmt;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -32,6 +33,8 @@ pub struct Outside {
     pub choose_files: Box<ChooseFiles>,
     /// Looks at the links the user writes. Without one they are looked up on the web.
     pub link_previews: Option<Rc<dyn LinkPreviews>>,
+    /// How long a program that is to start in the tray waits for one, before it shows its window.
+    pub tray_within: Duration,
 }
 
 impl fmt::Debug for Outside {
@@ -46,6 +49,7 @@ impl Default for Outside {
             started: Box::new(|| ()),
             choose_files: Box::new(choose_files),
             link_previews: None,
+            tray_within: Duration::from_secs(5),
         }
     }
 }

@@ -53,8 +53,8 @@ fn none_loads(lines: &[Node]) -> bool {
 }
 
 /// Longer than it takes to take silence for the end, where nobody says when that is.
-fn a_pause() {
-    std::thread::sleep(Duration::from_millis(1800));
+fn a_pause(app: &mut App<'_>) {
+    app.pass(Duration::from_millis(1800));
 }
 
 fn choose(app: &mut App<'_>, on: &Node, entry: &str) {
@@ -75,7 +75,7 @@ fn the_list_holds_still_until_everything_is_there() {
         ("dm-priya", "Priya"),
     ] {
         arrives(&mut app, chat, &format!("backlog from {who}"), 4);
-        a_pause();
+        a_pause(&mut app);
         assert_eq!(seen(&mut app), before);
         assert!(all_load(&app.find(LINES).unwrap()));
     }
@@ -122,7 +122,7 @@ fn a_tile_stays_dark_for_what_the_list_does_not_show_yet() {
     choose(&mut app, &tile, "Mark all as read");
     app.wait_until(TILES, |all| !has(&all[CLIMBING], "data-unread"));
     arrives(&mut app, "crux", "held for later", 1);
-    a_pause();
+    a_pause(&mut app);
     assert!(!has(&climbing(&mut app), "data-unread"));
     app.happens(&json!({"what": "caught_up"}));
     app.wait_until(TILES, |all| has(&all[CLIMBING], "data-unread"));
@@ -172,18 +172,12 @@ fn a_chat_read_without_a_connection_is_read_on_the_phone_later() {
         ".sd-conversation-row.data-selected.data-unread",
         <[Node]>::is_empty,
     );
-    a_pause();
+    a_pause(&mut app);
     assert_eq!(taken(&mut app), before);
     app.happens(&json!({"what": "back"}));
     app.wait_until(TROUBLE, <[Node]>::is_empty);
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while taken(&mut app) == before {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the phone never hears of it"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let hears = app.until(|app| (taken(app) != before).then_some(()));
+    hears.expect("the phone hears of it");
 }
 
 #[test]

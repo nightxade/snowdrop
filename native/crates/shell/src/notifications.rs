@@ -393,7 +393,12 @@ mod tests {
         fn start() -> Option<Bus> {
             use std::io::{BufRead, BufReader};
             let mut child = std::process::Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address=1"])
+                .arg(concat!(
+                    "--config-file=",
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/src/test-bus.conf"
+                ))
+                .args(["--nofork", "--nopidfile", "--print-address=1"])
                 .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::null())
                 .spawn()

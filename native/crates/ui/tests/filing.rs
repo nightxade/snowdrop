@@ -328,7 +328,6 @@ fn back_from_an_emptied_archive_the_focus_is_in_the_list() {
     // There is no other to go to.
     app.display.key(Key::DOWN, Modifiers::ALT).unwrap();
     app.display.key(Key::UP, Modifiers::ALT).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
     app.wait_until(OPEN_ROW, |open| texts(open) == [archived.as_str()]);
 
     app.click(".sd-sidebar .chat-row").unwrap();
@@ -356,7 +355,6 @@ fn the_row_with_the_focus_hands_it_to_the_composer_when_it_has_no_room() {
     wide(&mut app);
     app.wait_until(ROW, |rows| !rows.is_empty());
     narrow(&mut app);
-    std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(app.find(DRAWER).unwrap().is_empty());
 }
 

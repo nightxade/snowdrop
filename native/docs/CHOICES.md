@@ -5,18 +5,19 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 
 ## The big ones
 
-| Chosen                                              | Instead of                                       |
-| --------------------------------------------------- | ------------------------------------------------ |
-| GTK 4, straight from Rust                           | GPUI, Iced, Slint, Qt, libadwaita, Relm4         |
-| GStreamer for video, sound and recording            | libmpv, FFmpeg directly, GTK's own player        |
-| Pictures decoded in Rust (no AVIF yet)              | GTK's loaders                                    |
-| History in SQLite, each record encrypted            | SQLCipher                                        |
-| Plugins are part of the program                     | WebAssembly, shared libraries, a script language |
-| Your CSS is translated; what GTK can't do is listed | Dropping it silently, refusing the file          |
-| Its own data folder, so both apps can be installed  | Sharing the current app's                        |
-| Old data is read from the current app's files       | An export from it, loading again from the phone  |
-| Our own list for the chat                           | GTK's, which made far too many rows              |
-| Tested against the current app's own answers        | Judging by eye                                   |
+| Chosen                                                | Instead of                                       |
+| ----------------------------------------------------- | ------------------------------------------------ |
+| GTK 4, straight from Rust                             | GPUI, Iced, Slint, Qt, libadwaita, Relm4         |
+| GStreamer for video, sound and recording              | libmpv, FFmpeg directly, GTK's own player        |
+| Pictures decoded in Rust (no AVIF yet)                | GTK's loaders                                    |
+| History in SQLite, each record encrypted              | SQLCipher                                        |
+| Plugins are part of the program                       | WebAssembly, shared libraries, a script language |
+| Your CSS is translated; what GTK can't do is listed   | Dropping it silently, refusing the file          |
+| Its own data folder, so both apps can be installed    | Sharing the current app's                        |
+| Old data is read from the current app's files         | An export from it, loading again from the phone  |
+| Our own list for the chat                             | GTK's, which made far too many rows              |
+| Tested against the current app's own answers          | Judging by eye                                   |
+| Time stands still in window tests, until they move it | Waiting a fixed time before looking              |
 
 ## Look
 

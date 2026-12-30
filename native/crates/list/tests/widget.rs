@@ -67,18 +67,8 @@ impl<'a> Reader<'a> {
     fn scroll(&mut self, notches: i32) {
         let before = self.seen();
         self.app.display.scroll(notches).unwrap();
-        let (mut last, mut still) = (before.clone(), 0);
-        // It has moved, and has been at rest for longer than a frame takes.
-        for _ in 0..500 {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            let now = self.seen();
-            still = if now == last { still + 1 } else { 0 };
-            if now != before && still == 5 {
-                return;
-            }
-            last = now;
-        }
-        panic!("the wheel moved nothing");
+        // The list answers once it is at rest.
+        assert_ne!(self.seen(), before, "the wheel moved nothing");
     }
 
     fn assert_at_end(&mut self, last: i32) {

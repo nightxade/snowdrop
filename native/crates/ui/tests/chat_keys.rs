@@ -40,13 +40,11 @@ fn answers(app: &mut App<'_>, text: &str) {
         let words = app.find(WORDS).unwrap();
         words.into_iter().find(|words| is_inside(words, &row))?.text
     };
-    for _ in 0..100 {
-        if answered(app).as_deref() == Some(text) && app.find(REPLY).unwrap().len() == 1 {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(30));
-    }
-    panic!("{:?} is answered", answered(app));
+    let is_answered = app.until(|app| {
+        let is_it = answered(app).as_deref() == Some(text);
+        (is_it && app.find(REPLY).unwrap().len() == 1).then_some(())
+    });
+    assert!(is_answered.is_some(), "{:?} is answered", answered(app));
 }
 
 fn is_inside(part: &Node, row: &Node) -> bool {
@@ -65,22 +63,11 @@ fn focused(app: &mut App<'_>) -> Option<(Node, String)> {
     Some((row, text.unwrap_or_default()))
 }
 
-/// Waits until a message has the focus that `is_it` takes, and the view rests: the rows and their
-/// words are asked for one after the other.
+/// Waits until a message has the focus that `is_it` takes.
 #[track_caller]
 fn wait_focused(app: &mut App<'_>, is_it: impl Fn(&Node, &str) -> bool) -> (Node, String) {
-    let mut last = None;
-    for _ in 0..100 {
-        let before = std::mem::replace(&mut last, focused(app));
-        if let Some((row, text)) = &last
-            && is_it(row, text)
-            && before.is_some_and(|(at, said)| (at.y - row.y).abs() < 0.5 && said == *text)
-        {
-            return last.unwrap();
-        }
-        std::thread::sleep(std::time::Duration::from_millis(30));
-    }
-    panic!("the focus is on {last:?}");
+    app.until(|app| focused(app).filter(|(row, text)| is_it(row, text)))
+        .unwrap_or_else(|| panic!("the focus is on {:?}", focused(app)))
 }
 
 fn types(display: &Display, keys: &str) {

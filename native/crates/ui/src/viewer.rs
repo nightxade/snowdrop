@@ -445,8 +445,10 @@ impl Layer {
             let Some((this, open)) = this.upgrade().zip(of.upgrade()) else {
                 return;
             };
-            let theatre =
-                is_ready.and_then(|()| Theatre::new(&media, this.context.sound, sized.clone()));
+            let theatre = is_ready.and_then(|()| {
+                let runtime = &this.context.app.app().runtime;
+                Theatre::new(runtime, &media, this.context.sound, sized.clone())
+            });
             match theatre {
                 Ok(theatre) => {
                     this.put(theatre.root());

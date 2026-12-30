@@ -140,7 +140,7 @@ fn a_click_beside_the_gallery_closes_it() {
     });
     picture(&mut app, "narrow-gallery.png");
     // A click right after it came was not meant for what is beside it.
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    app.pass(common::NOT_STRAY);
     display.click(300, 400, Button::Left).unwrap();
     app.wait_until(".sheet-layer .gallery", <[Node]>::is_empty);
     waits_for_focus(&mut app, ".sd-gallery-toggle");

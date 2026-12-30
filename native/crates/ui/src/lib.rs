@@ -19,6 +19,7 @@ mod drag;
 mod emoji;
 mod first;
 mod fonts;
+mod frames;
 mod front;
 mod icon;
 mod keep_focus;

@@ -1,6 +1,8 @@
-//! Whether the app is at something on another thread that goes on without anyone: reading a file,
-//! decoding a picture, the database. Waiting for time, for the user or for another program is not
-//! that. The journeys look at the window only when there is none.
+//! Whether the app is at something that goes on without anyone and ends by itself: work on another
+//! thread (reading a file, decoding a picture, the database), a list on its way to a row, what waits
+//! for the next layout. Waiting for time, for the user or for another program is not that, and
+//! neither is what never ends, such as a spinner. The journeys look at the window only when there is
+//! none, so they never have to guess how long something takes.
 
 use std::cell::Cell;
 use std::marker::PhantomData;

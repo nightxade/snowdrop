@@ -4,6 +4,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{
     CURRENT, OPEN_ROW, WORDS, demo_with, ends_with, fill, first_space, key, open, picture, row,
     texts,
@@ -397,6 +399,7 @@ fn escape_stops_a_recording() {
     display
         .key(Key::from('Y'), Modifiers::CTRL | Modifiers::SHIFT)
         .unwrap();
+    app.pass(Duration::from_millis(1_500));
     app.wait_until(".recorder-timer", |timer| texts(timer) == ["0:01"]);
     key(&app, Key::ESCAPE);
     app.wait_until(".sd-voice-draft .voice-toggle", |all| {
@@ -480,7 +483,6 @@ fn the_messages_are_scrolled_by_vims_keys() {
         let words = app.find(WORDS).unwrap();
         display.key(key, Modifiers::CTRL).unwrap();
         app.wait_until(WORDS, |now| texts(now) != texts(&words));
-        common::a_while();
         let now = on_messages(app);
         assert!((now.y - was.y).abs() < 40.0, "{was:?} {now:?}");
         now
@@ -515,7 +517,7 @@ fn started_safely_it_does_not_run_and_stays_switched_on() {
     app.click(TEXT).unwrap();
     writes(&mut app);
     key(&app, Key::ESCAPE);
-    common::a_while();
+    common::a_while(&mut app);
     assert!(app.find(MODE).unwrap().is_empty());
     display.key(',', Modifiers::CTRL).unwrap();
     app.wait_for(".settings");
@@ -549,7 +551,6 @@ fn half_pages_go_past_messages_taller_than_that() {
     for (key, is_there) in [('u', "filler 20"), ('d', "tall 1")] {
         for _ in 0..8 {
             display.key(key, Modifiers::CTRL).unwrap();
-            common::a_while();
         }
         let shows = |node: &Node| {
             let is_seen = node.y < 700.0 && node.y + node.height > 60.0;
@@ -604,7 +605,7 @@ fn zt_and_zb_put_a_message_at_the_top_and_the_bottom() {
     // Far enough from the end for it to come to the top.
     for _ in 0..2 {
         display.key('u', Modifiers::CTRL).unwrap();
-        common::a_while();
+        on_messages(&mut app);
     }
     display.type_text("zt").unwrap();
     let is_near = |a: f64, b: f64| (a - b).abs() < 3.0;

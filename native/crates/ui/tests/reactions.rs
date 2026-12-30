@@ -4,9 +4,6 @@
 
 mod common;
 
-use std::thread::sleep;
-use std::time::{Duration, Instant};
-
 use common::{CURRENT, demo, key, open, picture, tab_to, texts, without_members};
 use snowdrop_journey::{App, Button, Display, Key, Node};
 
@@ -32,19 +29,14 @@ fn reactions(app: &mut App<'_>) -> Vec<(String, bool, Node)> {
 
 /// Waits until they are these; the user's own has a star.
 fn are(app: &mut App<'_>, wanted: &[&str]) -> Vec<Node> {
-    let end = Instant::now() + Duration::from_secs(5);
-    loop {
+    let says = |emoji: &str, mine: bool| format!("{emoji}{}", if mine { "*" } else { "" });
+    let are_there = app.until(|app| {
         let now = reactions(app);
-        let said: Vec<String> = now
-            .iter()
-            .map(|(emoji, mine, _)| format!("{emoji}{}", if *mine { "*" } else { "" }))
-            .collect();
-        if said == wanted {
-            return now.into_iter().map(|(_, _, pill)| pill).collect();
-        }
-        assert!(Instant::now() < end, "{said:?}, not {wanted:?}");
-        sleep(Duration::from_millis(20));
-    }
+        let said = now.iter().map(|(emoji, mine, _)| says(emoji, *mine));
+        said.eq(wanted.iter().copied())
+            .then(|| now.into_iter().map(|(_, _, pill)| pill).collect())
+    });
+    are_there.unwrap_or_else(|| panic!("not {wanted:?}"))
 }
 
 /// Opens a chat and presses on the message with these words.

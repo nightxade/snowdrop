@@ -1,0 +1,11 @@
+[package]
+name = "snowdrop-working"
+description = "Whether the app is still at something, for the journeys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

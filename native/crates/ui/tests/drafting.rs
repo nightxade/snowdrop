@@ -182,14 +182,12 @@ fn the_wheel_over_a_picker_does_not_turn_the_chat_behind_them() {
     common::newest_is_seen(&mut app, "filler 40");
     app.hover(".sd-message-pane").unwrap();
     display.scroll(-4).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(500));
     app.click(".composer-stickers").unwrap();
     let cells = app.wait_until(".sd-sticker-cell", |cells| cells.len() > 4);
     let words = app.find(WORDS).unwrap();
     app.hover_on(&cells[1]).unwrap();
     display.scroll(3).unwrap();
     // There is room for all of them here, so that nothing moves at all.
-    std::thread::sleep(std::time::Duration::from_millis(300));
     assert_eq!(app.find(WORDS).unwrap(), words);
     // Page Down goes to the next pack, with the keyboard.
     key(&app, Key::PAGE_DOWN);

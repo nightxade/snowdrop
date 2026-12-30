@@ -25,6 +25,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = "0.10"
 snowdrop-domain.workspace = true
+snowdrop-working.workspace = true
 snowdrop-history = { path = "../history" }
 snowdrop-theme = { path = "../theme" }
 thiserror = "2.0.24"

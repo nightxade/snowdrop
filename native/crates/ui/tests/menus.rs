@@ -4,8 +4,7 @@
 
 mod common;
 
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{ITEM, OPEN_ROW, ROW, demo, item, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
@@ -13,12 +12,8 @@ use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 const TITLE: &str = ".sd-conversation-row .title";
 
 fn wait_for_focus(app: &mut App<'_>, label: &str) {
-    app.wait_until(".menu-item", |items| items.iter().any(|item| item.focused));
-    let started = Instant::now();
-    while !item(app, label).focused {
-        assert!(started.elapsed().as_secs() < 5, "{label} has no focus");
-        sleep(Duration::from_millis(10));
-    }
+    let has_it = app.until(|app| item(app, label).focused.then_some(()));
+    assert!(has_it.is_some(), "{label} has no focus");
 }
 
 fn gone(app: &mut App<'_>) {
@@ -141,13 +136,13 @@ fn a_toast_goes_by_itself_but_not_while_the_user_is_on_it() {
     let unread = item(&mut app, "Mark as unread");
     app.click_on(&unread, Button::Left).unwrap();
     app.wait_for(".toast");
-    let started = Instant::now();
     display.key('t', Modifiers::ALT).unwrap();
     app.wait_until(".toast", nth(0, |one| one.focused));
-    sleep(Duration::from_millis(1500));
+    // Longer than it stays by itself.
+    app.pass(Duration::from_secs(10));
     display.key(Key::ESCAPE, Modifiers::NONE).unwrap();
     app.wait_until(".chat-row", focused);
-    sleep(Duration::from_millis(4900).saturating_sub(started.elapsed()));
+    app.pass(Duration::from_secs(4));
     app.wait_for(".toast");
     app.wait_until(".toast", <[Node]>::is_empty);
 }

@@ -29,7 +29,11 @@ const SOON: Duration = Duration::from_millis(2);
 /// What the program itself does when a journey asks for it, with why it can't.
 type Does = Rc<dyn Fn(Value) -> LocalBoxFuture<'static, Result<Value, String>>>;
 
+/// Lets time pass that the program has a clock of its own for.
+type Passes = Rc<dyn Fn(Duration) -> LocalBoxFuture<'static, ()>>;
+
 thread_local! {
+    static PASSES: RefCell<Option<Passes>> = const { RefCell::new(None) };
     static DOES: RefCell<Option<Does>> = const { RefCell::new(None) };
     static WORKS: RefCell<Option<Works>> = const { RefCell::new(None) };
     static KNOWN: RefCell<Known> = RefCell::default();
@@ -73,6 +77,12 @@ pub fn on_request(
     DOES.set(Some(Rc::new(does)));
 }
 
+/// Has `passes` let time pass when a journey waits: the program's clock stands still otherwise.
+/// Without it a journey waits by the real one. For the main thread.
+pub fn on_pass(passes: impl Fn(Duration) -> LocalBoxFuture<'static, ()> + 'static) {
+    PASSES.set(Some(Rc::new(passes)));
+}
+
 /// Has every answer wait while `works` says so. For the main thread.
 pub fn waits_while(works: impl Fn() -> bool + 'static) {
     WORKS.set(Some(Rc::new(works)));
@@ -92,6 +102,7 @@ pub fn start() -> io::Result<()> {
     let listener = UnixListener::bind(path)?;
     meet_display()?;
     follow_display();
+    end_what_never_ends();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // Whoever asked has gone: nothing to tell anyone.
@@ -141,6 +152,19 @@ fn follow_display() {
     }
 }
 
+/// An animation without end, as of a spinner, plays once: with one, the window is never at rest, and
+/// GTK's web display takes long for each frame of what turns.
+fn end_what_never_ends() {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let once = gtk::CssProvider::new();
+    once.load_from_string("* { animation-iteration-count: 1; }");
+    // Above the look of the app, and above what a user adds to it.
+    let above = gtk::STYLE_PROVIDER_PRIORITY_USER + 100;
+    gtk::style_context_add_provider_for_display(&display, &once, above);
+}
+
 fn serve(mut stream: UnixStream) -> io::Result<()> {
     for line in BufReader::new(stream.try_clone()?).lines() {
         let answer = match serde_json::from_str::<Value>(&line?) {
@@ -170,10 +194,11 @@ fn on_main_thread(question: Value) -> Value {
         .unwrap_or_else(|_| json!({ "error": "the app is closing" }))
 }
 
-/// Waits until the app is done with what it was at, and that is on screen. From then on it only waits
-/// for time, for the user or for another program.
+/// Waits until the app has had all input from before the question, is done with what it was at, and
+/// that is on screen. From then on it only waits for time, for the user or for another program.
 async fn at_rest() {
     let works = || WORKS.with_borrow(Clone::clone).is_some_and(|works| works());
+    in_place().await;
     loop {
         // What was waiting is dealt with first, which may begin more.
         glib::timeout_future_with_priority(glib::Priority::LOW, Duration::ZERO).await;
@@ -188,7 +213,9 @@ async fn at_rest() {
     }
 }
 
-/// Waits until what just changed is laid out: a widget is not where it says before that.
+/// Waits until what just changed is laid out, as a widget is not where it says before that, and until
+/// the display has said that it has the frame. It says everything in order: what was pressed before
+/// this began has then arrived, however slow the computer is.
 async fn in_place() {
     for window in roots() {
         let clock = window.frame_clock().filter(|_| window.is_mapped());
@@ -204,10 +231,21 @@ async fn in_place() {
         // A window that is not on screen has no frames.
         let _ = glib::future_with_timeout(FRAME, laid_out).await;
         clock.disconnect(after);
+        let frame = clock.frame_counter();
+        while clock.timings(frame).is_some_and(|its| !its.is_complete()) {
+            glib::timeout_future(SOON).await;
+        }
     }
 }
 
 async fn answer(question: &Value) -> Value {
+    if let Some(ms) = question["pass"].as_u64() {
+        let passes = PASSES.with_borrow(Clone::clone);
+        if let Some(passes) = &passes {
+            passes(Duration::from_millis(ms)).await;
+        }
+        return json!({ "ok": passes.is_some() });
+    }
     if let Some(what) = question.get("happens") {
         let does = DOES.with_borrow(Clone::clone);
         let Some(does) = does else {

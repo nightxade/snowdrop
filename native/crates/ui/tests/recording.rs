@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{COMPOSER, CURRENT, demo, demo_with, item, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
@@ -23,6 +25,7 @@ fn begins(app: &mut App<'_>) {
 
 /// Shorter ones are thrown away.
 fn has_a_second(app: &mut App<'_>) {
+    app.pass(Duration::from_millis(1_500));
     app.wait_until(TIMER, |timer| texts(timer) == ["0:01"]);
 }
 
@@ -122,7 +125,7 @@ fn an_unanswered_microphone_is_waited_for_and_given_up() {
     let mut app = demo_with(&display, &["silent-microphone"]);
     open(&mut app, "Rafferty Obi");
     begins(&mut app);
-    common::a_while();
+    common::a_while(&mut app);
     let send = app.wait_for(SEND);
     assert!(!send.enabled, "{send:?}");
     picture(&mut app, "microphone-asked.png");

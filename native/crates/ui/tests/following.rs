@@ -6,11 +6,11 @@ mod common;
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::Duration;
 
 use common::{demo, demo_with, picture, texts};
 use serde_json::{Value, json};
-use snowdrop_journey::{App, Colour, Display, Modifiers, WAIT_LIMIT};
+use snowdrop_journey::{App, Colour, Display, Modifiers};
 use snowdrop_theme::tokens::Token;
 
 /// What is behind the spaces.
@@ -48,13 +48,16 @@ impl Files {
 
     /// Waits until the app wrote it.
     #[track_caller]
-    fn has(&self, is_there: impl Fn(&Value) -> bool) {
-        let since = Instant::now();
-        while !self.config().is_some_and(|config| is_there(&config)) {
-            assert!(since.elapsed() < WAIT_LIMIT, "{:?}", self.config());
-            common::a_while();
-        }
+    fn has(&self, app: &mut App<'_>, is_there: impl Fn(&Value) -> bool) {
+        let has = app.until(|_| self.config().filter(&is_there));
+        assert!(has.is_some(), "{:?}", self.config());
     }
+}
+
+/// For what must not happen. The system tells of files in its own time, which no journey can stop.
+fn a_while(app: &mut App<'_>) {
+    std::thread::sleep(Duration::from_millis(600));
+    common::a_while(app);
 }
 
 fn theme(background: &str) -> String {
@@ -88,10 +91,10 @@ fn a_theme_that_another_program_writes_is_followed() {
     let (file, whole) = (files.0.join("themes/wallbash.json"), theme("#334455"));
     for part in ["", &whole[..25], &whole] {
         fs::write(&file, part).unwrap();
-        common::a_while();
+        a_while(&mut app);
     }
     background_is(&mut app, Colour(0x33, 0x44, 0x55));
-    common::a_while();
+    a_while(&mut app);
     assert!(app.find(".toast").unwrap().is_empty());
     picture(&mut app, "followed.png");
     fs::remove_file(&file).unwrap();
@@ -142,7 +145,7 @@ fn a_file_that_can_not_be_read_changes_nothing() {
     files.write_look(&json!({"accent": "#0066ff"}));
     app.wait_for_colour(edge, Colour(0x00, 0x66, 0xff));
     // Nor is what another program wrote written over.
-    common::a_while();
+    a_while(&mut app);
     assert_eq!(
         files.config().unwrap()["appearance"],
         json!({"accent": "#0066ff"})
@@ -162,7 +165,9 @@ fn what_the_user_chooses_is_in_the_file() {
     assert_eq!(files.config(), None);
     app.click_on(&cards[1], snowdrop_journey::Button::Left)
         .unwrap();
-    files.has(|config| config["appearance"]["themeId"].is_string());
+    files.has(&mut app, |config| {
+        config["appearance"]["themeId"].is_string()
+    });
     let text = fs::read_to_string(files.0.join("config.json")).unwrap();
     assert!(!text.contains("connection") && !text.contains("daemonUrl"));
 }

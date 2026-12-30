@@ -141,7 +141,6 @@ fn the_demos_drawings_are_shown() {
     });
     open(&mut app, chat);
     app.wait_until(".media-tile.data-state-ready", |tiles| !tiles.is_empty());
-    std::thread::sleep(std::time::Duration::from_millis(300));
     picture(&mut app, "drawings.png");
     assert!(app.find(".media-tile.data-state-error").unwrap().is_empty());
 }

@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::{
     CHAT, COMPOSER, CURRENT, WORDS, a_while, closed, demo, ends_with, fill, first_space,
     focus_is_somewhere, focused, has_focus, item, keeps_focus, key, open, press, row, texts,
@@ -75,7 +77,7 @@ fn a_dialog_gives_the_focus_back_to_what_opened_it() {
     app.wait_for(".settings");
     // Nor do the shortcuts of the app act behind it.
     display.key(Key::DOWN, Modifiers::ALT).unwrap();
-    a_while();
+    a_while(&mut app);
     key(&app, Key::ESCAPE);
     app.wait_until(".settings", <[Node]>::is_empty);
     assert_eq!(texts(&app.find(CHAT).unwrap()), ["Priya Castellan"]);
@@ -118,9 +120,10 @@ fn a_changed_number_is_asked_about_unless_the_user_writes_on() {
     let mut app = demo(&display);
     app.happens(&json!({"what": "slow", "call": "send", "ms": 900}));
     send_to_annika(&mut app, "hello");
+    app.pass(Duration::from_millis(100));
     display.type_text("and more").unwrap();
     app.wait_until(ACTIONS, |all| texts(all).contains(&"Review safety number"));
-    a_while();
+    a_while(&mut app);
     assert_eq!(app.find(DIALOG).unwrap(), []);
     let field = app.wait_for(COMPOSER);
     assert!(field.focused && field.text.as_deref() == Some("and more"));
@@ -162,7 +165,7 @@ fn an_answered_request_does_not_call_the_user_back() {
             .count()
             == 1
     });
-    a_while();
+    a_while(&mut app);
     assert!(!app.wait_for(COMPOSER).focused);
 }
 
@@ -210,7 +213,7 @@ fn a_dialog_stays_when_its_message_is_far_away() {
     assert_eq!(texts(&labels)[..2], ["Sent", "Received"]);
     fill(&mut app, "dm-priya", 90);
     app.wait_until(WORDS, |all| !texts(all).contains(&"look at me"));
-    a_while();
+    a_while(&mut app);
     titled(&mut app, "Message details");
     key(&app, Key::ESCAPE);
     closed(&mut app);
@@ -228,7 +231,7 @@ fn a_quick_hand_does_not_close_the_dialog_it_opened() {
     app.click_on(&details, Button::Left).unwrap();
     app.click_at(details.middle(), Button::Left).unwrap();
     titled(&mut app, "Message details");
-    a_while();
+    a_while(&mut app);
     titled(&mut app, "Message details");
 }
 
@@ -259,7 +262,7 @@ fn marking_a_number_from_a_group_leaves_that_chat_unread() {
     app.wait_until(".safety-card .hint", |all| texts(all) == ["Verified"]);
     key(&app, Key::ESCAPE);
     closed(&mut app);
-    a_while();
+    a_while(&mut app);
     assert!(unread(&mut app));
 }
 
@@ -312,7 +315,7 @@ fn a_chat_that_is_left_can_still_be_taken_out_of_a_forward() {
     let names = ".forward-names";
     app.wait_until(names, |all| texts(all)[0].contains("Allotment Plot 14"));
     app.happens(&json!({"what": "left", "chat": "allotment"}));
-    a_while();
+    a_while(&mut app);
     key(&app, Key::ENTER);
     app.wait_until(names, |all| !texts(all)[0].contains("Allotment Plot 14"));
 }
@@ -332,7 +335,7 @@ fn a_message_and_a_picture_stay_when_the_window_gets_narrow() {
     app.click_on(tile.last().unwrap(), Button::Left).unwrap();
     app.wait_for(".viewer");
     display.resize(500, 800).unwrap();
-    a_while();
+    a_while(&mut app);
     app.wait_for(".viewer");
 }
 
@@ -512,7 +515,7 @@ fn a_menu_is_used_with_the_button_held_down() {
     display.release(Button::Right).unwrap();
     titled(&mut app, "Message details");
     app.click_at(details.middle(), Button::Left).unwrap();
-    a_while();
+    a_while(&mut app);
     titled(&mut app, "Message details");
     // Later a click beside it is meant.
     display.click(40, 780, Button::Left).unwrap();

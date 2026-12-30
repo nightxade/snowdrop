@@ -4,9 +4,6 @@
 
 mod common;
 
-use std::thread::sleep;
-use std::time::Duration;
-
 use common::{demo_with, key, nth, open, picture, texts};
 use snowdrop_journey::{App, Button, Display, Key, Node};
 
@@ -48,7 +45,6 @@ fn a_video_plays_each_time_it_is_opened() {
     let mut app = received(&display);
     // The chat shows a picture of it.
     app.wait_until(".media-tile.data-blank", <[Node]>::is_empty);
-    sleep(Duration::from_millis(300));
     picture(&mut app, "video-tile.png");
     for _ in 0..2 {
         let shown = watch(&mut app);
@@ -78,7 +74,6 @@ fn it_is_paused_sought_and_played_again() {
     let place = app.wait_for(".play-place");
     app.click_on(&place, Button::Left).unwrap();
     time_is(&mut app, |time| time == "0:02" || time == "0:01");
-    sleep(Duration::from_millis(200));
     picture(&mut app, "video-paused.png");
     app.wait_for(".theatre.data-paused");
     let buttons = app.find(".play-button").unwrap();

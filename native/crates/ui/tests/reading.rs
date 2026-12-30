@@ -4,7 +4,6 @@
 
 mod common;
 
-use std::thread::sleep;
 use std::time::Duration;
 
 use common::{
@@ -19,14 +18,9 @@ const UNREAD: &str = ".sd-conversation-row.data-selected.data-unread";
 const BAR: &str = ".sd-new-messages-bar";
 const HOVER_BAR: &str = ".quick-reaction";
 
-fn settle() {
-    sleep(Duration::from_millis(600));
-}
-
 fn wheel(app: &mut App<'_>, lines: i32) {
     app.hover(PANE).unwrap();
     app.display.scroll(lines).unwrap();
-    settle();
 }
 
 /// A message in the middle of the view, and where it is.
@@ -50,7 +44,7 @@ fn has_not_moved(app: &mut App<'_>, held: &Node) {
             held.text,
             held.y
         );
-        sleep(Duration::from_millis(150));
+        app.pass(Duration::from_millis(150));
     }
 }
 
@@ -72,7 +66,6 @@ fn opened_at_the_new_ones(display: &Display, count: u32) -> App<'_> {
     });
     open(&mut app, "Ines Okafor");
     app.wait_for(DIVIDER);
-    settle();
     app
 }
 
@@ -166,7 +159,6 @@ fn older_messages_come_in_without_a_jump() {
     let mut turns = 0;
     for _ in 0..40 {
         display.scroll(-6).unwrap();
-        sleep(Duration::from_millis(180));
         let words = app.find(WORDS).unwrap();
         let now = words
             .iter()
@@ -198,7 +190,6 @@ fn far_back(app: &mut App<'_>) {
     app.wait_until(WORDS, |all| {
         texts(all).iter().any(|t| t.starts_with("Quick recap"))
     });
-    settle();
 }
 
 #[test]
@@ -208,7 +199,6 @@ fn from_far_back_the_way_down_leads_to_the_newest() {
     first_space(&mut app);
     open(&mut app, "Orchard · Engineering");
     app.wait_until(WORDS, |all| all.len() > 5);
-    settle();
     let newest = app.find(WORDS).unwrap().pop().unwrap().text.unwrap();
     far_back(&mut app);
     assert!(!ends_with(&newest)(&app.find(WORDS).unwrap()));
@@ -243,11 +233,9 @@ fn from_far_back_a_search_leads_to_another_message() {
                 .iter()
                 .all(|text| text.to_lowercase().contains("the"))
     });
-    settle();
     let one = app.find(FOUND).unwrap().swap_remove(2);
     app.click_on(&one, Button::Left).unwrap();
     app.wait_until(".message-row.data-current", nth(0, |row| row.focused));
-    settle();
     let row = app.wait_until(".message-row.data-current", nth(0, |row| row.focused));
     let words = app.find(WORDS).unwrap();
     let there = words
@@ -266,7 +254,6 @@ fn the_bar_is_on_the_message_that_comes_under_the_pointer() {
     app.wait_until(HOVER_BAR, |all| all.len() == 3);
     for lines in [-3, -3, -25, 28] {
         display.scroll(lines).unwrap();
-        settle();
         let bars = app.wait_until(HOVER_BAR, |all| all.len() == 3);
         let apart = (bars[0].y - middle.y).abs();
         assert!(apart < 60.0, "the bar is {apart} px from the pointer");
@@ -290,7 +277,6 @@ fn a_message_is_followed_by_the_same_room_however_the_list_came_to_its_end() {
     for _ in 0..30 {
         key(&app, Key::UP);
     }
-    settle();
     for _ in 0..30 {
         key(&app, Key::DOWN);
     }

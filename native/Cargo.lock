@@ -3276,6 +3276,7 @@ dependencies = [
  "snowdrop-domain",
  "snowdrop-history",
  "snowdrop-theme",
+ "snowdrop-working",
  "thiserror",
  "zeroize",
 ]
@@ -3393,6 +3394,7 @@ dependencies = [
  "proptest",
  "snowdrop-inspector",
  "snowdrop-journey",
+ "snowdrop-working",
 ]
 
 [[package]]
@@ -3621,6 +3623,10 @@ dependencies = [
  "snowdrop-domain",
  "unicode-properties",
 ]
+
+[[package]]
+name = "snowdrop-working"
+version = "0.1.0"
 
 [[package]]
 name = "socket2"

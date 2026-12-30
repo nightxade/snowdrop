@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, reason = "a test ends where a step fails")]
 
 use std::process::Command;
+use std::time::Duration;
 
 use snowdrop_journey::{App, Button, Display, Key, Modifiers};
 
@@ -28,6 +29,33 @@ fn typed_text_arrives_as_typed() {
     display.key('a', Modifiers::CTRL).unwrap();
     display.type_text("x\n").unwrap();
     app.wait_until(".heard", |heard| heard[0].text.as_deref() == Some("x"));
+}
+
+/// Asked once, before the key has arrived: nobody has to guess how long that takes.
+#[test]
+fn the_app_answers_after_what_was_pressed_before() {
+    let display = Display::start(800, 600).unwrap();
+    let mut app = App::start(&display, widgets()).unwrap();
+    app.click(".field").unwrap();
+    for text in ["one", "other"] {
+        display.hold_back(Duration::from_millis(300)).unwrap();
+        display.key('a', Modifiers::CTRL).unwrap();
+        display.type_text(&format!("{text}\n")).unwrap();
+        let heard = app.find(".heard").unwrap().remove(0);
+        assert_eq!(heard.text.as_deref(), Some(text));
+    }
+}
+
+/// Otherwise a window with a spinner is never at rest: each frame asks for the next.
+#[test]
+fn what_turns_without_end_stops() {
+    let display = Display::start(800, 600).unwrap();
+    let mut program = widgets();
+    program.env("SPINS", "yes");
+    let mut app = App::start(&display, program).unwrap();
+    let spinner = app.wait_for(".spinner");
+    // Which waits for it to stand still.
+    app.click_on(&spinner, Button::Left).unwrap();
 }
 
 #[test]
@@ -135,8 +163,8 @@ fn the_window_follows_the_size_of_the_display() {
     let list = |app: &mut App<'_>| app.find(".list").unwrap().remove(0);
     let before = list(&mut app).height;
     for height in [380, 340] {
-        // Long enough for it to be done with what came before.
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        // It is done with what came before once it answers.
+        list(&mut app);
         display.resize(800, height).unwrap();
         app.wait_until(".list", |list| {
             list[0].height <= before + f64::from(height - 400)

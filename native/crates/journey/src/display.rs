@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -101,6 +101,8 @@ pub struct Display {
 #[derive(Debug)]
 struct State {
     out: UnixStream,
+    /// What the app is sent, while that is held back.
+    late: Option<Vec<u8>>,
     started: Instant,
     size: (i32, i32),
     serial: u32,
@@ -159,6 +161,7 @@ impl Display {
         };
         let state = Arc::new(Mutex::new(State {
             out,
+            late: None,
             started: Instant::now(),
             size: (width, height),
             serial: 0,
@@ -239,6 +242,21 @@ impl Display {
     /// The home folder of what runs here, with its settings right in it.
     pub fn folder(&self) -> &Path {
         self.folder.path()
+    }
+
+    /// Has the app get what happens here only after `delay`, in the same order: a slow computer.
+    pub fn hold_back(&self, delay: Duration) -> io::Result<()> {
+        self.state()?.late.get_or_insert_default();
+        let state = Arc::clone(&self.state);
+        thread::spawn(move || {
+            thread::sleep(delay);
+            let mut state = lock(&state);
+            let late = state.late.take().unwrap_or_default();
+            if let Err(error) = state.out.write_all(&late) {
+                state.error = Some(error.to_string());
+            }
+        });
+        Ok(())
     }
 
     pub fn resize(&self, width: i32, height: i32) -> io::Result<()> {
@@ -340,7 +358,10 @@ impl Drop for Display {
 impl State {
     fn send(&mut self, event: Event, arguments: &[i32]) -> io::Result<()> {
         let time = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
-        wire::write_event(&mut self.out, event, self.serial, time, arguments)
+        match &mut self.late {
+            Some(late) => wire::write_event(late, event, self.serial, time, arguments),
+            None => wire::write_event(&mut self.out, event, self.serial, time, arguments),
+        }
     }
 
     fn handle(&mut self, serial: u32, command: Command) -> io::Result<()> {

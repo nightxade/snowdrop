@@ -115,7 +115,7 @@ they stand away from it by that much).
 - Edition 2024, `cargo fmt`, Clippy without warnings, no `unsafe` outside a crate that says why.
 - No `unwrap` on anything that came from outside; errors are typed.
 - States that cannot happen should not be expressible: enums over flags, newtypes for ids.
-- Tests first, made-up data only, as in [CLAUDE.md](../../CLAUDE.md).
+- Tests first, made-up data only, as in [CLAUDE.md](../../CLAUDE.md). How to write one that is not flaky: [TESTING.md](TESTING.md).
 
 Run `native/check.sh` before every commit. It runs the journeys with the daemon where the daemon's repository is beside
 this one and built, and says so where they were not run.

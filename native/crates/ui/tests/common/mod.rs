@@ -7,11 +7,11 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::json;
 
-use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node, WAIT_LIMIT};
+use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 pub const ROW: &str = ".sd-conversation-row";
 pub const ITEM: &str = ".menu-item";
@@ -86,8 +86,8 @@ pub fn item(app: &mut App<'_>, label: &str) -> Node {
 /// Keeps a picture, for whoever asked for them.
 pub fn picture(app: &mut App<'_>, name: &str) {
     if let Some(folder) = std::env::var_os("SNOWDROP_SCREENSHOTS") {
-        // What comes in has come in.
-        std::thread::sleep(std::time::Duration::from_millis(400));
+        // What fades in has done so. Only a person looks at these.
+        std::thread::sleep(Duration::from_millis(400));
         app.screenshot(&Path::new(&folder).join(name)).unwrap();
     }
 }
@@ -176,31 +176,13 @@ pub fn newest_is_seen(app: &mut App<'_>, text: &str) -> f64 {
         let gap = end - (last.y + last.height);
         (is_it && last.y >= pane.y && gap > 0.0).then_some(gap)
     };
-    let start = Instant::now();
-    let mut still_since: Option<(f64, Instant)> = None;
-    loop {
-        let now = gap(app);
-        still_since = match (now, still_since) {
-            (Some(now), Some((then, since))) if (now - then).abs() < 0.5 => Some((then, since)),
-            (Some(now), _) => Some((now, Instant::now())),
-            (None, _) => None,
-        };
-        if let Some((gap, since)) = still_since
-            && since.elapsed() > Duration::from_millis(500)
-        {
-            return gap;
-        }
-        let is_late = start.elapsed() > WAIT_LIMIT;
-        if is_late {
-            picture(app, "not-in-view.png");
-        }
-        assert!(
-            !is_late,
-            "{text:?} is not in view at the end: {now:?}, {:?}",
-            app.find(WORDS).unwrap().pop()
-        );
-        std::thread::sleep(Duration::from_millis(30));
+    if app.until(gap).is_none() {
+        picture(app, "not-in-view.png");
+        let last = app.find(WORDS).unwrap().pop();
+        panic!("{text:?} is not in view at the end: {last:?}");
     }
+    a_while(app);
+    gap(app).expect("nothing moves it away")
 }
 
 /// Makes everything larger or smaller by a step, and waits until it is. What the window says about
@@ -249,13 +231,18 @@ pub fn has_focus(app: &mut App<'_>, selector: &str) {
 #[track_caller]
 pub fn keeps_focus(app: &mut App<'_>, selector: &str) {
     has_focus(app, selector);
-    a_while();
+    a_while(app);
     assert!(focused(&app.find(selector).unwrap()), "{selector} lost it");
 }
 
-/// For what must not happen.
-pub fn a_while() {
-    std::thread::sleep(std::time::Duration::from_millis(600));
+/// A little longer than a click beside something new is taken for the end of a double-click.
+pub const NOT_STRAY: Duration = Duration::from_millis(450);
+
+/// For what must not happen. What should happen is waited for, and what was just done is over when
+/// the app answers: there is no need to give it time.
+#[track_caller]
+pub fn a_while(app: &mut App<'_>) {
+    app.pass(Duration::from_millis(600));
 }
 
 /// Clicks what says `label` in one of these.

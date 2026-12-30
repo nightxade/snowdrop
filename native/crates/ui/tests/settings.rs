@@ -492,7 +492,7 @@ fn a_choice_that_can_not_be_saved_is_told_once() {
         texts(all) == ["Couldn’t save your changes: storage is full or blocked."]
     });
     switches(&mut app);
-    common::a_while();
+    common::a_while(&mut app);
     // The first may be gone by itself, but there is no second.
     assert!(app.find(".toast .title").unwrap().len() <= 1);
 }

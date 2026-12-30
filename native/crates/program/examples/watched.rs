@@ -6,6 +6,7 @@ use std::fs;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::FutureExt;
 use futures_util::future::LocalBoxFuture;
@@ -54,5 +55,10 @@ fn main() -> ExitCode {
         }),
         choose_files: Box::new(|_, _, then| then(chosen())),
         link_previews: Some(Rc::new(MadeUp)),
+        // Longer than any desktop of a journey takes to start.
+        tray_within: match env::var_os("SNOWDROP_TRAY_COMES") {
+            Some(_) => Duration::from_secs(60),
+            None => Outside::default().tray_within,
+        },
     })
 }

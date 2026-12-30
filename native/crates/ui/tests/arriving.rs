@@ -31,27 +31,17 @@ fn told(app: &mut App<'_>) -> Vec<String> {
 /// The desktop is told of `text`, and of nothing else than what it was told `before`.
 #[track_caller]
 fn is_told(app: &mut App<'_>, before: usize, text: &str) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let all = told(app);
-        if all.len() > before {
-            assert!(
-                all.len() == before + 1 && all[before].contains(text),
-                "{all:?}"
-            );
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "nobody is told of {text}"
-        );
-        std::thread::sleep(Duration::from_millis(30));
-    }
+    let all = app.until(|app| Some(told(app)).filter(|all| all.len() > before));
+    let all = all.unwrap_or_else(|| panic!("nobody is told of {text}"));
+    assert!(
+        all.len() == before + 1 && all[before].contains(text),
+        "{all:?}"
+    );
 }
 
 /// Long enough for what must not happen.
-fn a_while() {
-    std::thread::sleep(Duration::from_millis(700));
+fn a_while(app: &mut App<'_>) {
+    app.pass(Duration::from_millis(700));
 }
 
 fn long_chat<'a>(display: &'a Display, arguments: &[&str]) -> App<'a> {
@@ -73,7 +63,6 @@ fn a_reader_further_up_keeps_their_place_and_is_told() {
     let mut app = long_chat(&display, &[]);
     wheel(&mut app, -12);
     app.wait_until(WORDS, |all| !texts(all).contains(&"filler 40"));
-    a_while();
     // Any that is well in view.
     let held = app.find(WORDS).unwrap();
     let held = held.into_iter().find(|node| node.y > 300.0).unwrap();
@@ -81,7 +70,7 @@ fn a_reader_further_up_keeps_their_place_and_is_told() {
         arrives(&mut app, "dm-priya", "while away");
     }
     app.wait_for(PILL);
-    a_while();
+    a_while(&mut app);
     let now = app.find(WORDS).unwrap();
     let now = now.iter().find(|node| node.text == held.text);
     assert_eq!(now.map(|node| node.y), Some(held.y));
@@ -105,7 +94,7 @@ fn what_is_still_below_the_view_is_not_read() {
     app.wait_for(UNREAD);
     // Nearly there, but not quite.
     app.scroll_until(1, WORDS, |all| texts(all).contains(&"filler 38"));
-    a_while();
+    a_while(&mut app);
     app.wait_for(UNREAD);
     wheel(&mut app, 30);
     newest_is_seen(&mut app, "the last of them");
@@ -122,13 +111,13 @@ fn what_arrives_while_the_user_is_in_another_app_is_not_read() {
     arrives(&mut app, "dm-priya", "while away");
     app.wait_for(UNREAD);
     is_told(&mut app, before, "while away");
-    a_while();
+    a_while(&mut app);
     app.wait_for(UNREAD);
     display.key(Key::F7, Modifiers::NONE).unwrap();
     app.wait_for(ACTIVE);
     app.wait_until(UNREAD, <[Node]>::is_empty);
     arrives(&mut app, "dm-priya", "back again");
-    a_while();
+    a_while(&mut app);
     assert_eq!(told(&mut app).len(), before + 1);
 }
 
@@ -142,7 +131,7 @@ fn nobody_is_told_of_what_they_look_at() {
     display.type_text("my own").unwrap();
     display.key(Key::ENTER, Modifiers::NONE).unwrap();
     app.wait_until(WORDS, ends_with("my own"));
-    a_while();
+    a_while(&mut app);
     assert_eq!(told(&mut app).len(), before);
     arrives(&mut app, "dm-oren", "in another chat");
     is_told(&mut app, before, "in another chat");
@@ -153,7 +142,7 @@ fn nobody_is_told_of_what_they_look_at() {
     app.click(PILL).unwrap();
     newest_is_seen(&mut app, "further down");
     arrives(&mut app, "dm-priya", "at the end again");
-    a_while();
+    a_while(&mut app);
     assert_eq!(told(&mut app).len(), before + 2);
 }
 
@@ -191,18 +180,18 @@ fn nobody_is_told_of_what_came_in_while_they_were_away() {
     for chat in ["dm-oren", "dm-ines"] {
         fill(&mut app, chat, 3);
     }
-    a_while();
+    a_while(&mut app);
     app.happens(&json!({"what": "caught_up"}));
-    a_while();
+    a_while(&mut app);
     assert_eq!(told(&mut app), [""; 0]);
     arrives(&mut app, "dm-oren", "after that");
     is_told(&mut app, 0, "after that");
     // Later once more, as after a night's sleep.
     app.happens(&json!({"what": "catching_up"}));
     fill(&mut app, "dm-ines", 3);
-    a_while();
+    a_while(&mut app);
     app.happens(&json!({"what": "caught_up"}));
-    a_while();
+    a_while(&mut app);
     arrives(&mut app, "dm-ines", "awake again");
     is_told(&mut app, 1, "awake again");
 }

@@ -22,6 +22,7 @@ use super::search::{Side, says};
 use crate::boxed;
 use crate::context::Context;
 use crate::controls::{Variant, button};
+use crate::frames::each_frame;
 use crate::icon::Shape;
 use crate::keyed::{Drawn, Keyed};
 use crate::parts::{empty_state, holds_focus, icon_button, line, name, scrolling};
@@ -477,7 +478,7 @@ impl Panel {
         }
         let of = Rc::downgrade(self);
         let is_placed = Cell::new(false);
-        self.root.add_tick_callback(move |_, _| {
+        each_frame(&self.root, move |_, _| {
             // This comes before the layout of a frame, so it takes the next one.
             if !is_placed.replace(true) {
                 return glib::ControlFlow::Continue;

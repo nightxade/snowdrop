@@ -15,6 +15,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 snowdrop-crypto = { path = "crates/crypto" }
 snowdrop-domain = { path = "crates/domain" }
+snowdrop-working = { path = "crates/working" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

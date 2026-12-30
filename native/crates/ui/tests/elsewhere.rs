@@ -89,7 +89,6 @@ fn focus_on(app: &mut App<'_>, label: &str) {
             return;
         }
         key(app, Key::TAB);
-        std::thread::sleep(std::time::Duration::from_millis(50));
     }
     panic!("{label} does not get the focus");
 }
@@ -344,9 +343,8 @@ fn nothing_is_forwarded_to_a_group_left_after_it_was_picked() {
     app.wait_until(".palette-item.data-checked", |all| all.len() == 1);
     app.happens(&json!({"what": "left", "chat": "allotment"}));
     app.display.key(Key::ENTER, Modifiers::CTRL).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    common::a_while(&mut app);
     app.display.key(Key::ENTER, Modifiers::CTRL).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(500));
     if !app.find(".modal").unwrap().is_empty() {
         key(&app, Key::ESCAPE);
         key(&app, Key::ESCAPE);

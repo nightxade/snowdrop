@@ -5,17 +5,12 @@
 
 mod common;
 
-use std::thread::sleep;
-use std::time::Duration;
-
 use common::{ROW, TITLE, closed, demo, demo_with, focused, item, nth, picture, row, texts};
 use snowdrop_journey::{App, Button, Display, Key, Modifiers, Node};
 
 const MODAL: &str = ".modal";
 const FIELD: &str = ".space-top .input";
 const TILE: &str = ".rail-item.hue .tile";
-/// A little longer than a click beside a dialog is taken for the end of a double-click.
-const NOT_STRAY: Duration = Duration::from_millis(450);
 
 fn click(app: &mut App<'_>, node: &Node) {
     app.click_on(node, Button::Left).unwrap();
@@ -130,7 +125,7 @@ fn a_click_beside_a_dialog_closes_it_but_not_the_end_of_a_double_click() {
     app.wait_for(MODAL);
     display.click(30, 760, Button::Left).unwrap();
     opened(&mut app, "Edit space");
-    sleep(NOT_STRAY);
+    app.pass(common::NOT_STRAY);
     app.click(TITLE).unwrap();
     opened(&mut app, "Edit space");
     display.click(30, 760, Button::Left).unwrap();
@@ -281,7 +276,7 @@ fn a_dialog_stays_until_what_it_asked_is_done() {
     let block = item(&mut app, "Block");
     click(&mut app, &block);
     opened(&mut app, "Block Oren Blackwood?");
-    sleep(NOT_STRAY);
+    app.pass(common::NOT_STRAY);
     app.click(".button.danger").unwrap();
     app.wait_until(".button.data-busy", |buttons| buttons.len() == 2);
     // Neither key nor click takes it away now.

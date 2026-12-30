@@ -1,8 +1,5 @@
 //! What the user does in these journeys, and what they see of it.
 
-use std::thread::sleep;
-use std::time::Duration;
-
 use snowdrop_journey::{App, Button, Key, Modifiers, Node};
 
 use crate::common::{ROW, key, texts};
@@ -165,7 +162,6 @@ pub fn all_of(app: &mut App<'_>, count: usize) -> Vec<String> {
             break;
         }
         app.display.scroll(-3).unwrap();
-        sleep(Duration::from_millis(30));
         let mut now = words(&app.find(WORDS).unwrap());
         let known = now.iter().position(|text| Some(text) == read.first());
         now.truncate(known.expect("a step is shorter than what is seen"));

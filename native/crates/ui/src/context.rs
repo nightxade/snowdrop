@@ -223,6 +223,7 @@ impl Context {
     pub fn around(&self) -> Around {
         let settings = self.app.stores.settings.clone();
         Around {
+            runtime: self.app.app().runtime.clone(),
             scale: Rc::new(move || scale(&settings.get())),
             chat: self.chat.clone(),
             chats: self.chats.clone(),

@@ -2,10 +2,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use std::time::{Duration, Instant};
 
 use gtk::glib;
 use gtk::prelude::*;
+use snowdrop_core::Runtime;
+use snowdrop_domain::ids::Millis;
 use snowdrop_list::List;
 
 use crate::arrange::Scale;
@@ -14,7 +15,7 @@ use crate::{chat, keep_focus, sidebar};
 
 /// As long as desktops allow between the two clicks of a double-click: a click that soon after
 /// was not meant for what is in front.
-const STRAY: Duration = Duration::from_millis(400);
+const STRAY: Millis = 400;
 
 #[derive(Clone, Copy)]
 enum Part {
@@ -25,16 +26,18 @@ enum Part {
 /// What the layers in front have to know of the rest.
 #[derive(Clone)]
 pub struct Around {
+    pub runtime: Runtime,
     pub scale: Scale,
     pub chat: chat::Handle,
     pub chats: sidebar::Handle,
 }
 
 pub struct Behind {
+    runtime: Runtime,
     chat: chat::Handle,
     chats: sidebar::Handle,
     root: gtk::Widget,
-    since: Cell<Option<Instant>>,
+    since: Cell<Option<Millis>>,
     /// What had the focus, and gets it back.
     opener: glib::WeakRef<gtk::Widget>,
     /// Where in the chat it was, whose parts may go meanwhile.
@@ -63,6 +66,7 @@ impl Handle {
 impl Behind {
     pub fn new(around: &Around, root: &impl IsA<gtk::Widget>) -> Self {
         Self {
+            runtime: around.runtime.clone(),
             chat: around.chat.clone(),
             chats: around.chats.clone(),
             root: root.clone().upcast(),
@@ -93,7 +97,7 @@ impl Behind {
 
     /// Something else is in front now.
     pub fn cut_off(&self) {
-        self.since.set(Some(Instant::now()));
+        self.since.set(Some(self.runtime.now()));
         self.root.set_can_focus(false);
     }
 
@@ -104,9 +108,9 @@ impl Behind {
 
     /// Whether a click now is more likely one for what was there before.
     pub fn is_stray(&self) -> bool {
-        self.since
-            .get()
-            .is_some_and(|since| since.elapsed() < STRAY)
+        let gone = self.since.get().map(|since| self.runtime.now() - since);
+        // The clock may have been set back.
+        gone.is_some_and(|gone| (0..STRAY).contains(&gone))
     }
 
     pub fn is_cut_off(&self) -> bool {

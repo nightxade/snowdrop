@@ -7,6 +7,8 @@ use std::rc::{Rc, Weak};
 use gtk::prelude::*;
 use gtk::{glib, graphene};
 
+use crate::frames::each_frame;
+
 /// How far outside of what is seen counts as near, in px.
 const MARGIN: f32 = 120.0;
 
@@ -66,7 +68,7 @@ fn look_soon(inner: &Weak<Inner>) {
     }
     let inner = Weak::clone(inner);
     let is_placed = Cell::new(false);
-    widget.add_tick_callback(move |widget, _| {
+    each_frame(&widget, move |widget, _| {
         let Some(this) = inner.upgrade() else {
             return glib::ControlFlow::Break;
         };

@@ -21,6 +21,9 @@ const ENDING_LIMIT: Duration = Duration::from_secs(15);
 /// A colour may be this far off for each of its parts, by rounding.
 const NEARLY: u8 = 2;
 
+/// How much time passes for a program between two looks at it.
+const STEP: Duration = Duration::from_millis(50);
+
 /// About as long as a frame is on screen, and one more.
 const FRAME: Duration = Duration::from_millis(20);
 
@@ -170,6 +173,30 @@ impl<'a> App<'a> {
         }
     }
 
+    /// Lets time pass: by the clock of the program if it leaves that to the journey, and otherwise
+    /// by the real one. It is for what must not happen. Whatever should happen is waited for.
+    #[track_caller]
+    pub fn pass(&mut self, time: Duration) {
+        let ms = u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        let passed = self.ask(&json!({ "pass": ms })).expect("the app answers");
+        if passed != true {
+            sleep(time);
+        }
+    }
+
+    /// Tries until it gets something, or gives up. In between a little time passes for the program,
+    /// too.
+    pub fn until<T>(&mut self, mut attempt: impl FnMut(&mut Self) -> Option<T>) -> Option<T> {
+        let step = u64::try_from(STEP.as_millis()).unwrap_or(u64::MAX);
+        wait_for(WAIT_LIMIT, || {
+            attempt(self).or_else(|| {
+                // It may be starting again, or gone: the next attempt says so.
+                let _ = self.ask(&json!({ "pass": step }));
+                None
+            })
+        })
+    }
+
     /// Saves what the window shows as a PNG.
     pub fn screenshot(&mut self, file: &Path) -> io::Result<()> {
         self.ask(&json!({ "screenshot": file })).map(drop)
@@ -188,8 +215,8 @@ impl<'a> App<'a> {
     #[track_caller]
     pub fn wait_for_colour(&mut self, place: (f64, f64), wanted: Colour) {
         let mut last = None;
-        let is_there = wait_for(WAIT_LIMIT, || {
-            let now = self.colour(place).ok();
+        let is_there = self.until(|app| {
+            let now = app.colour(place).ok();
             last = now;
             now.filter(|now| now.is_nearly(wanted))
         });
@@ -208,7 +235,6 @@ impl<'a> App<'a> {
                 return;
             }
             self.display.scroll(lines).expect("the display takes it");
-            std::thread::sleep(Duration::from_millis(30));
         }
         panic!("scrolling does not come to {selector}");
     }
@@ -220,8 +246,8 @@ impl<'a> App<'a> {
     #[track_caller]
     pub fn wait_until(&mut self, selector: &str, accept: impl Fn(&[Node]) -> bool) -> Vec<Node> {
         let mut last = Ok(Vec::new());
-        let found = wait_for(WAIT_LIMIT, || {
-            last = self.find(selector);
+        let found = self.until(|app| {
+            last = app.find(selector);
             last.as_ref().is_ok_and(|nodes| accept(nodes)).then_some(())
         });
         match (found, last) {
@@ -278,8 +304,8 @@ impl<'a> App<'a> {
     fn ready(&mut self, node: &Node, pressed: bool) -> io::Result<(i32, i32)> {
         let mut before = None;
         let mut why = "does not stand still".to_owned();
-        let found = wait_for(WAIT_LIMIT, || {
-            let now = match self.ask(&json!({ "target": node.id })) {
+        let found = self.until(|app| {
+            let now = match app.ask(&json!({ "target": node.id })) {
                 Ok(Value::Null) => return Some(Err(io::Error::other("it is gone"))),
                 Ok(answer) => serde_json::from_value::<Target>(answer).map_err(io::Error::other),
                 Err(error) => Err(error),
@@ -305,7 +331,7 @@ impl<'a> App<'a> {
                 sleep(FRAME);
                 return None;
             }
-            Some(self.on_display(node.middle()))
+            Some(app.on_display(node.middle()))
         });
         found
             .unwrap_or_else(|| Err(io::Error::other(why)))

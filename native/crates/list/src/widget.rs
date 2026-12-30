@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
+use snowdrop_working::Working;
 
 use crate::place::{Anchor, Places, View};
 
@@ -213,12 +214,17 @@ struct Glide {
     align: Align,
     /// When it began, and where the row was then, once that is known.
     began: Option<(i64, f64)>,
+    _working: Working,
 }
 
 impl Glide {
     fn new(key: RowKey, align: Align) -> Self {
-        let began = None;
-        Self { key, align, began }
+        Self {
+            key,
+            align,
+            began: None,
+            _working: Working::begin(),
+        }
     }
 }
 
@@ -352,6 +358,14 @@ mod imp {
 
         fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             (0, 0, -1, -1)
+        }
+
+        /// Nobody sees it glide any further: it is there when it is shown again.
+        fn unmap(&self) {
+            if let Some(glide) = self.glide.take() {
+                self.obj().go_to(&glide.key, glide.align);
+            }
+            self.parent_unmap();
         }
 
         fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {

@@ -159,6 +159,7 @@ mod imp {
     use gtk::{glib, graphene, gsk};
 
     use super::Edge;
+    use crate::frames::each_frame;
 
     /// Left free beside it.
     const BESIDE: f64 = 48.0;
@@ -189,7 +190,7 @@ mod imp {
             }
             self.out.set(1.0);
             let begun = Cell::new(None);
-            slide.add_tick_callback(move |slide, clock| {
+            each_frame(&*slide, move |slide, clock| {
                 let now = clock.frame_time();
                 let from = begun.get().unwrap_or(now);
                 begun.set(Some(from));

@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -126,13 +127,14 @@ fn it_starts_in_the_tray_when_there_is_one() {
 /// The bar of a desktop can start after it, when the user logs in.
 #[test]
 fn it_starts_in_a_tray_that_comes_a_little_later() {
-    let computer = Computer::without_a_desktop();
-    let late = computer.desktop_soon(Duration::from_secs(1));
+    let mut computer = Computer::without_a_desktop();
+    computer.set("SNOWDROP_TRAY_COMES", Path::new("later"));
     let mut app = computer.start_unseen(&["--start-in-tray"]);
-    let desktop = late.join().unwrap();
+    assert!(app.find(TITLE).unwrap().is_empty());
+    let desktop = computer.start_desktop();
     desktop.wait_until_icon_says("Snowdrop");
-    // Longer than it would have waited for one.
-    sleep(Duration::from_secs(6));
+    // Several looks for a tray later it is still content with this one.
+    sleep(Duration::from_secs(1));
     assert!(app.find(TITLE).unwrap().is_empty());
     desktop.choose("Show Snowdrop");
     titled(&mut app, "Protect your data");

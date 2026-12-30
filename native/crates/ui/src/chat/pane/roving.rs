@@ -15,6 +15,7 @@ use snowdrop_view::{Line, Shows};
 
 use super::{Arrival, Inner};
 use crate::chat::{By, OPENS, Rows, To};
+use crate::frames::each_frame;
 use crate::keys;
 use crate::parts::with_class;
 
@@ -557,7 +558,7 @@ fn once_laid_out(widget: &impl IsA<gtk::Widget>, run: impl FnOnce() + 'static) {
     let run = Cell::new(Some(run));
     let frames = Cell::new(0);
     // They are counted before the layout of each frame.
-    widget.add_tick_callback(move |_, _| {
+    each_frame(widget, move |_, _| {
         if frames.replace(frames.get() + 1) == 0 {
             return glib::ControlFlow::Continue;
         }

@@ -23,12 +23,11 @@ pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod turns;
-pub mod working;
-
 pub use archive::Archive;
 pub use closing::Closing;
 pub use emitter::{Emitter, Subscription};
 pub use error::{Error, ErrorKind, Outcome, Result};
 pub use list::List;
 pub use runtime::{Runtime, Task, Timer};
+pub use snowdrop_working as working;
 pub use store::Store;

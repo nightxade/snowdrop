@@ -14,6 +14,10 @@ fn main() -> glib::ExitCode {
     );
     app.connect_activate(|app| {
         snowdrop_inspector::start().expect("the socket is ours alone");
+        // Its frames would have the display and the app talk to each other without a question.
+        let settings = gtk::Settings::default().expect("there is a display");
+        settings.set_gtk_enable_animations(std::env::var_os("SPINS").is_some());
+        settings.set_gtk_cursor_blink(false);
         let heard = gtk::Label::builder().css_classes(["heard"]).build();
         let field = gtk::Entry::builder().css_classes(["field"]).build();
         field.connect_activate(glib::clone!(
@@ -87,6 +91,9 @@ fn main() -> glib::ExitCode {
         }
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        if std::env::var_os("SPINS").is_some() {
+            content.append(&spinner());
+        }
         content.append(&traps(&heard));
         content.append(&pair);
         content.append(&field);
@@ -164,4 +171,23 @@ fn traps(heard: &gtk::Label) -> gtk::Fixed {
         }
     ));
     place
+}
+
+/// Turns without end.
+fn spinner() -> gtk::Label {
+    let look = gtk::CssProvider::new();
+    look.load_from_string(
+        ".spinner { animation: spin 0.2s linear infinite; }
+         @keyframes spin { to { transform: rotate(360deg); } }",
+    );
+    let display = gtk::gdk::Display::default().expect("there is one");
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &look,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    gtk::Label::builder()
+        .label("spins")
+        .css_classes(["spinner"])
+        .build()
 }

@@ -49,7 +49,6 @@ fn a_picture_opens_and_the_arrows_go_round() {
     // As large as it is, at nine tenths, which is what 100% is drawn at.
     let shown = app.wait_for(PICTURE);
     assert_eq!(size(&shown), (270, 360));
-    std::thread::sleep(std::time::Duration::from_millis(400));
     picture(&mut app, "viewer.png");
     key(&app, Key::LEFT);
     says(&mut app, "Lucía Fenwick · 5 of 5");
@@ -108,13 +107,13 @@ fn a_click_beside_the_picture_closes_but_not_the_second_of_a_double_click() {
     let tiles = app.find(TILE).unwrap();
     app.click_on(&tiles[4], Button::Left).unwrap();
     app.click_at(tiles[4].middle(), Button::Left).unwrap();
+    app.pass(common::NOT_STRAY);
     // A wide one is made to fit.
     let shown = app.wait_for(PICTURE);
     says(&mut app, "Lucía Fenwick");
     assert!(app.find(".viewer-nav").unwrap().is_empty());
     let (wide, high) = size(&shown);
     assert!((2.99..3.01).contains(&(f64::from(wide) / f64::from(high))));
-    std::thread::sleep(std::time::Duration::from_millis(450));
     picture(&mut app, "viewer-wide.png");
     app.click_on(&shown, Button::Left).unwrap();
     says(&mut app, "Lucía Fenwick");
@@ -156,7 +155,6 @@ fn a_strangers_other_pictures_still_wait() {
     click_tile(&mut app, 0);
     key(&app, Key::RIGHT);
     app.wait_until(".viewer-status", |all| !all.is_empty());
-    std::thread::sleep(std::time::Duration::from_millis(400));
     picture(&mut app, "viewer-held.png");
     app.click(".viewer-status .button").unwrap();
     app.wait_for(PICTURE);
