@@ -145,6 +145,7 @@
 
 :root[data-shell='tui'] .section-toggle {
   min-height: var(--snowdrop-tui-row);
+  text-transform: lowercase;
 }
 
 :root[data-shell='tui'] .badge {
@@ -373,12 +374,38 @@
   border-color: var(--snowdrop-accent);
 }
 
+:root[data-shell='tui'] .reactions {
+  margin-top: 0;
+}
+
+:root[data-shell='tui'] .reaction,
+:root[data-shell='tui'] .add-reaction {
+  margin-right: var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .add-reaction {
+  border-radius: 0;
+}
+
 :root[data-shell='tui'] .media-grid,
 :root[data-shell='tui'] .poll,
 :root[data-shell='tui'] .link-card {
+  margin: calc(var(--snowdrop-tui-row) / 4) 0;
   border: 1px solid var(--snowdrop-pane-border);
   border-radius: var(--snowdrop-pane-radius);
   background: none;
+}
+
+:root[data-shell='tui'] .poll {
+  gap: var(--snowdrop-tui-pad-y);
+  padding: var(--snowdrop-tui-pad-y) var(--snowdrop-tui-pad-x);
+}
+
+:root[data-shell='tui'] .poll .button,
+:root[data-shell='tui'] .poll .avatar,
+:root[data-shell='tui'] .poll-choice .check-box,
+:root[data-shell='tui'] .poll-voted {
+  border-radius: 0;
 }
 
 /* The composer: a prompt, the text and the buttons. */
@@ -426,6 +453,19 @@
   border-radius: 0;
   background: none;
   color: var(--snowdrop-text-faint);
+}
+
+:root[data-shell='tui'] .link-bar {
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-shell='tui'] .tray-scroller {
+  border-bottom-color: var(--snowdrop-pane-border);
+}
+
+:root[data-shell='tui'] .tray {
+  padding: var(--snowdrop-tui-pad-y) 0;
 }
 
 :root[data-shell='tui'] .typing-line {

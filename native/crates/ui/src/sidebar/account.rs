@@ -76,7 +76,7 @@ pub fn panel(context: &Context) -> (gtk::Box, Vec<Subscription>) {
     settings.connect_clicked(move |_| with.execute(ids::OPEN_SETTINGS));
 
     let more = icon_button(Shape::EllipsisVertical, "Account menu", "account-menu");
-    menu::on_click(&more, context, Side::Bottom, |context| {
+    menu::on_click(&more, context, Side::TopEnd, |context| {
         Menu::new("Account menu", account_menu(&context.app))
     });
 

@@ -24,3 +24,17 @@ never tried again.
 
 Playing and recording media, the watcher of the configuration folder, GTK's own animations, and the tests of the real
 program and daemon. They wait for results, with generous limits.
+
+## What the tests do not show
+
+- **They start the example program that is there.** `cargo test -p snowdrop-ui --test menus` does not build `demo` again:
+  run `cargo build -p snowdrop-ui --examples` first, or the test looks at the program of before. `check.sh` builds all.
+- **`/dev/shm` must let programs run**, for the journeys with the daemon. In a container it often does not (`noexec`).
+- **A menu can leave the window** on a real desktop, and never does on the tests' display, which is no larger than the
+  window. The same goes for tooltips, which lie over it.
+- **A busy computer finds other faults.** Two in the player came out only with more programs running than there are
+  cores. It is worth running the tests of media a few times that way after a change there.
+
+To try the program on a desktop where there is none: `Xvfb`, `xfwm4`, `xfce4-panel` (it has a tray), `dunst` and
+`gnome-keyring-daemon --unlock`, on a `dbus-daemon` and in a home folder of their own, with `xdotool` for the hands. The
+account is the demo, or `scripts/fake-signal-cli` on the `PATH`.

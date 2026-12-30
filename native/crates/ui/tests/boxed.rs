@@ -308,3 +308,82 @@ fn what_opens_has_a_border_and_low_rows() {
     app.wait_for(".palette-list");
     picture(&mut app, "tui-switcher.png");
 }
+
+/// Whether the first corner of this is as its upper edge is, and not cut off round.
+#[track_caller]
+fn has_square_corners(app: &mut App<'_>, node: &Node) {
+    let y = node.y - 0.5;
+    let edge = app.colour((node.x + node.width / 2.0, y)).unwrap();
+    app.wait_for_colour((node.x - 0.5, y), edge);
+}
+
+/// What stands between the messages keeps to the columns, with thin lines and square corners.
+#[test]
+fn polls_and_links_are_plain_boxes_no_wider_than_a_picture() {
+    let display = Display::start(1280, 1000).unwrap();
+    let mut app = demo_with(&display, &["tui", "poll"]);
+    open(&mut app, "Book Nook");
+    let boxes = app.wait_until(".poll-choice .check-box", |all| all.len() == 3);
+    picture(&mut app, "tui-poll.png");
+    has_square_corners(&mut app, &boxes[0]);
+    let poll = one(&mut app, ".poll");
+    // Its border, and what is free inside of that, count as well: 48 characters in all.
+    assert!((290.0..=311.0).contains(&poll.width), "{poll:?}");
+    let share = app.find(".poll-share").unwrap().remove(0);
+    let full = app.colour((share.x + 20.0, share.y + 3.0)).unwrap();
+    app.wait_for_colour((share.x + 0.5, share.y + 0.5), full);
+    app.click_on(&boxes[1], Button::Left).unwrap();
+    app.wait_until(".poll-choice.data-checked", |all| all.len() == 1);
+    drop(app);
+
+    let mut app = demo_with(&display, &["tui", "cards"]);
+    open(&mut app, "Lucía Fenwick");
+    let cards = app.wait_until(".link-card", |all| all.len() == 2);
+    picture(&mut app, "tui-cards.png");
+    for card in &cards {
+        assert!((290.0..=311.0).contains(&card.width), "{card:?}");
+    }
+}
+
+/// The files that wait are lines of the box, not a card in it.
+#[test]
+fn what_goes_with_a_message_has_no_box_of_its_own() {
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui", "copied-picture"]);
+    open(&mut app, "Priya Castellan");
+    app.click(COMPOSER).unwrap();
+    display.key('v', Modifiers::CTRL).unwrap();
+    let tray = app.wait_for(".tray");
+    picture(&mut app, "tui-tray.png");
+    let composer = one(&mut app, ".sd-composer");
+    let above = app.find(".tray-tile").unwrap().remove(0);
+    // What is measured is inside of the free edge of a tile, and that is all there is.
+    let edge = above.y - tray.y;
+    assert!((above.x - tray.x - edge).abs() < 1.0, "{above:?} {tray:?}");
+    assert!(above.y - composer.y < INSIDE, "{above:?} {composer:?}");
+}
+
+/// The names over the lists begin small, as those of the panes do.
+#[test]
+fn the_names_of_sections_have_no_capitals() {
+    let display = Display::start(1280, 800).unwrap();
+    let mut app = demo_with(&display, &["tui"]);
+    let all = app.wait_until(".sd-section-header .", |all| {
+        texts(all).contains(&"Conversations")
+    });
+    let is_it = |node: &&Node| node.text.as_deref() == Some("Conversations");
+    let name = all.iter().find(is_it).unwrap();
+    // What a capital has over a small letter: the part of its place where a c is not yet.
+    let ground = app.colour((name.x + 0.5, name.y + 0.5)).unwrap();
+    let mut drawn = 0;
+    for down in 0..5 {
+        for along in 0..6 {
+            let place = (
+                name.x + f64::from(along) + 0.5,
+                name.y + f64::from(down) + 0.5,
+            );
+            drawn += u32::from(app.colour(place).unwrap() != ground);
+        }
+    }
+    assert_eq!(drawn, 0, "{name:?}");
+}

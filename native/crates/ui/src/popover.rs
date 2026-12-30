@@ -144,6 +144,26 @@ pub fn begin(popover: &gtk::Popover) -> bool {
     holds_focus(&child) || child.child_focus(gtk::DirectionType::TabForward)
 }
 
+/// While it lives, a widget has no tooltip: that would lie over what the widget opened.
+struct Quiet(Option<glib::WeakRef<gtk::Widget>>);
+
+impl Quiet {
+    fn new(widget: &gtk::Widget) -> Self {
+        Self(widget.has_tooltip().then(|| {
+            widget.set_has_tooltip(false);
+            widget.downgrade()
+        }))
+    }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        if let Some(widget) = self.0.as_ref().and_then(glib::WeakRef::upgrade) {
+            widget.set_has_tooltip(true);
+        }
+    }
+}
+
 /// Opens `popover` at `from`. `closed` is called when it closed, whatever closed it, with the
 /// focus back where it was; what the popover is made of may live in there. Says whether it opened.
 pub fn open(
@@ -200,9 +220,13 @@ pub fn open(
     if gtk::prelude::GtkWindowExt::focus(&window).is_none() {
         behind.set_opener(from);
     }
-    let closed = Cell::new(Some(closed));
+    let quiet = Quiet::new(from);
+    let closed = Cell::new(Some((closed, quiet)));
     popover.connect_closed(move |popover| {
-        let Some(closed) = closed.take() else { return };
+        let Some((closed, quiet)) = closed.take() else {
+            return;
+        };
+        drop(quiet);
         behind.give_back();
         closed();
         let popover = popover.clone();

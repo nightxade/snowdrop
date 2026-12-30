@@ -60,11 +60,21 @@ popover.suggestions > contents {
   background: var(--snowdrop-accent);
 }
 
+.data-shell-tui .poll-share trough,
+.data-shell-tui .poll-share progress {
+  border-radius: 0;
+}
+
 /* The mark is what has the focus, not all of the line. */
 .poll-choice:focus-visible .check-box,
 .first-remember:focus-visible .check-box {
   outline: 2px solid var(--snowdrop-focus-ring);
   outline-offset: 2px;
+}
+
+.data-shell-tui .poll-choice:focus-visible .check-box {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--snowdrop-pane-border-focus);
 }
 
 /* No higher than one line, or it would hold the field open. */

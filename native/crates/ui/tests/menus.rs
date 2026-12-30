@@ -44,6 +44,20 @@ fn a_right_click_opens_the_menu_of_a_chat() {
     app.wait_until(muted, |rows| rows.len() == before);
 }
 
+/// The button is at the lower edge: there is room for a menu over it, whatever is below the window.
+#[test]
+fn the_menu_of_the_account_opens_over_its_button() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = demo(&display);
+    app.click(".account-menu").unwrap();
+    let list = app.wait_until(".menu-list", nth(0, |list| list.x > 0.0 && list.y > 0.0));
+    let button = app.find(".account-menu").unwrap().remove(0);
+    let (list, end) = (&list[0], |node: &Node| node.x + node.width);
+    assert!(list.y + list.height <= button.y, "{list:?} {button:?}");
+    // It goes to the left from there, not out of the window's list of chats.
+    assert!(end(list) <= end(&button) + 1.0, "{list:?} {button:?}");
+}
+
 #[test]
 fn a_click_elsewhere_closes_a_menu() {
     let display = Display::start(1200, 800).unwrap();

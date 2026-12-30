@@ -60,10 +60,10 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
 - [x] **N3 Shell**: `src-tauri` without Tauri: vault, keys, signal-cli process, logs, tray, notifications. The program
       itself is `crates/program`; its journeys run it whole, on a session bus of their own, with a stand-in for
       signal-cli, and against the real snowdrop-daemon with a pretend Signal (`native/daemon.sh`).
-      Every journey of the web app has its counterpart (`ported/journeys.txt`), and every unit test file (`ported/units.txt`). Not tried yet: a real desktop's tray and notifications, a video over the whole screen, a real keyring, a release build.
+      Every journey of the web app has its counterpart (`ported/journeys.txt`), and every unit test file (`ported/units.txt`). Tried by hand on a small Xfce desktop, on X11: the tray and its menu, notifications, GNOME's keyring, a video over the whole screen, the desktop's file dialog and a file dragged from another program. Not tried yet: a release build.
 - [x] **N4 signal-cli adapter**, checked against the same fake daemon conversations. `crates/desktop` joins it to the
       shell: there the whole app, without its window, runs on a real process (`scripts/fake-signal-cli`).
-- [ ] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
+- [x] **N5 Window**: themes, rail, sidebar, chat list, composer, on the demo backend; the journey driver.
       Done: themes and the user's CSS, icons and fonts, the rail, the sidebar, the account, going from chat to chat by
       key (`crates/ui`, drawn from `crates/view`), menus, row buttons, toasts, and the dialogs about spaces,
       folders, categories and blocking. In a narrow window the panels open over the
@@ -79,13 +79,12 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       The members of a group and the card of a person are `crates/view/src/{members,profile}.rs`.
       What was shared in a chat is `crates/view/src/gallery.rs` and `crates/ui/src/chat/gallery/`.
       Files are chosen, pasted or dropped, and wait above the text.
-      Not tested: the system's part of a drag, and its dialog (the display of the journeys has neither).
+      The system's part of a drag, and its dialog, are tried by hand only (the display of the journeys has neither).
       Stickers, polls and voice notes are sent from the composer; recording
       is tested with a tone, never with a microphone.
-- [ ] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
+- [x] **N6 Everything else on screen**: settings, groups, onboarding, Vim mode, TUI layout.
       Done: the plugins (`crates/plugins`), with Vim mode, whose keys on a text are `crates/vim`.
-      The boxed (TUI) layout with its status line is there too. Left of it: menus, popovers and polls still have the
-      corners and shadows of the other layout, and pictures and stickers may be wider there than now.
+      The boxed (TUI) layout with its status line is there too.
       The quick switcher, which is the command palette too, the search over all chats, new message and the sheet of shortcuts.
       The dialogs about a group: a new one, its details, members, link and permissions, leaving, and what is asked about a
       member. Safety numbers: comparing one, and what to do when some changed.
@@ -103,15 +102,18 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       The user decides which app keeps the link to the phone. Now this app is linked anew, beside the old one, and
       both go on. To take over the old link instead, signal-cli's folder or its vault would be copied, and the old app
       must never connect again after that.
-- [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
+- [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. If this comes to `main` before
+      that: `npm run typecheck` fails on `native/oracle` (some 55 places), and
+      `scripts/check.sh web` with it. Before any release: the
       full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the
       crates, in a file that the About page points to.
 
 ## Not seen yet
 
-The display of the tests is not a real screen. To look at once there is one: how sharp letters are, and whether menus
-and the emoji picker line up with what they open from (the tests' display counts their shadow as part of them, so there
-they stand away from it by that much).
+The display of the tests is not a real screen, and the desktop that was tried is one in a virtual machine. Menus and the
+emoji picker line up there with what they open from. To look at once there is a real one: how sharp letters are, above
+all on a screen with a scale of its own; the tray and notifications of other desktops than Xfce; recording with a real
+microphone; and sound through real speakers.
 
 ## Rules for this code
 
