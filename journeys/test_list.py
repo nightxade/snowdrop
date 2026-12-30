@@ -49,27 +49,106 @@ def open_via_switcher(page, name):
     page.wait_for(f'document.querySelectorAll({MESSAGE!r}).length > 0')
 
 
+# Ends once the list has not moved for ten frames: a wheel's scroll glides on after the last notch.
+STILL = (
+    f'const s = document.querySelector({SCROLLER!r}); let top = s.scrollTop, same = 0; '
+    'while (same < 10) { await new Promise(requestAnimationFrame); same = s.scrollTop === top ? same + 1 : 0; top = s.scrollTop; } '
+    'return 1;'
+)
+
+
+def wheel_up(page, px):
+    """The reader turns the wheel up from the end, a little: the newest message is partly out of sight, and well
+    within half a page. The list is at rest there."""
+    page.wait_for(AT_BOTTOM)
+    page.scroll(SCROLLER, -px)
+    page.eval(STILL)
+    page.expect(f'{DISTANCE} >= {px} - 2 && {DISTANCE} < {SLACK}', f'not a little way up: {page.eval(DISTANCE)}')
+
+
+def react(page, from_end):
+    """Someone reacts to the message `from_end` back from the newest: its row grows."""
+    rows = f'[...document.querySelectorAll({MESSAGE!r})]'
+    target = page.eval(f'{rows}.at({-1 - from_end}).getAttribute("data-message-id")')
+    author, _, sent_at = target.rpartition(':')
+    emit(page, 'reaction', {
+        'conversationId': page.eval('__journey.conversationId("dm-priya")'),
+        'targetAuthorId': author,
+        'targetSentAt': int(sent_at),
+        'reaction': {'authorId': author, 'emoji': '\N{PARTY POPPER}', 'at': 1},
+        'remove': False,
+    })
+    page.wait_for(f'document.querySelector(\'[data-message-id="{target}"]\').textContent.includes("\N{PARTY POPPER}")')
+
+
 @journey()
-def follow_boundary_is_half_a_page(page):
-    """A reader 10 px inside half the list's height from the end follows a new message; 10 px outside is left where they are."""
+def a_reader_a_little_way_up_is_never_pulled_down(page):
+    """A small turn of the wheel up from the end, and the message being read stays exactly where it is when a message arrives (the jump pill says so), when someone reacts to the newest one and when the composer grows. Back at the end, the next message is followed."""
     open_conversation(page, 'dm-priya')
     fill(page)
-    slack = page.eval(SLACK)
-
-    scroll_to_distance(page, slack - 10)
-    page.eval("__journey.deliver({ conversation: 'dm-priya', text: 'just inside' })")
-    page.wait_for(AT_BOTTOM)
-    page.expect(f'{LAST_MESSAGE}.textContent.includes("just inside")')
-
-    # The follow above is a smooth scroll the list library keeps retrying for up to 1.2 s; leaving the
-    # position by script inside that window is not a reader's scroll it can tell apart, so let it end.
-    settle(page, 1300)
-    scroll_to_distance(page, slack + 10)
+    wheel_up(page, 80)
     anchor = page.eval(MIDDLE_MESSAGE)
     before = page.eval(top_of(anchor))
-    page.eval("__journey.deliver({ conversation: 'dm-priya', text: 'just outside' })")
+    held = f'Math.abs({top_of(anchor)} - {before}) < 2'
+
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', text: 'below you' }), 1)")
     page.wait_for(f'!!document.querySelector({JUMP_PILL!r})')
-    page.expect_stays(f'Math.abs({top_of(anchor)} - {before}) < 2 && {DISTANCE} > {slack}', 1200)
+    page.expect_stays(held, 800)
+    react(page, 0)
+    page.expect_stays(held, 800)
+    page.click(COMPOSER)
+    for _ in range(6):
+        page.key('Enter', ['shift'])
+    page.wait_for(f'document.querySelector({COMPOSER!r}).clientHeight > 100')
+    page.expect_stays(held, 800)
+
+    page.scroll(SCROLLER, 4000)
+    page.wait_for(f'{AT_BOTTOM} && !document.querySelector({JUMP_PILL!r})')
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', text: 'followed again' }), 1)")
+    page.wait_for(f'{LAST_MESSAGE}.textContent.includes("followed again") && {AT_BOTTOM}')
+
+
+@journey()
+def a_reader_who_goes_up_with_the_keys_is_never_pulled_down(page):
+    """Going a few messages up with the arrow keys, until the newest is partly out of sight, is leaving the end too: a message that arrives moves nothing."""
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    page.wait_for(AT_BOTTOM)
+    page.eval(f'return ({LAST_MESSAGE}.focus(), 1)')
+    for _ in range(60):  # it moves once the focus is past the top of the view
+        page.key('ArrowUp')
+        page.eval(STILL)
+        if page.eval(f'{DISTANCE} > 30'):
+            break
+    page.expect(f'{DISTANCE} > 30 && {DISTANCE} < {SLACK}', f'not a little way up: {page.eval(DISTANCE)}')
+    anchor = page.eval(MIDDLE_MESSAGE)
+    before = page.eval(top_of(anchor))
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', text: 'below you' }), 1)")
+    page.wait_for(f'!!document.querySelector({JUMP_PILL!r})')
+    page.expect_stays(f'Math.abs({top_of(anchor)} - {before}) < 2', 800)
+
+
+@journey()
+def a_message_out_of_sight_below_a_reader_a_little_way_up_is_unread(page):
+    """A message that arrives below a reader who is a little way up stays unread until they come down to it."""
+    unread = "__journey.state().conversations.find((c) => c.key === 'dm-priya').unread"
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    wheel_up(page, 80)
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', text: 'below you' }), 1)")
+    page.wait_for(f'{unread} === 1')
+    page.scroll(SCROLLER, 4000)
+    page.wait_for(f'{AT_BOTTOM} && {unread} === 0')
+
+
+@journey()
+def a_list_moved_by_nobody_still_follows(page):
+    """A list that lost its end by itself (moved by script, with no input) goes on following: the next message brings the end back into view."""
+    open_conversation(page, 'dm-priya')
+    fill(page)
+    scroll_to_distance(page, 100)
+    page.eval("return (void __journey.deliver({ conversation: 'dm-priya', text: 'and back' }), 1)")
+    page.wait_for(f'{LAST_MESSAGE}.textContent.includes("and back") && {AT_BOTTOM}')
 
 
 NEWEST_IN_VIEW = f"""(() => {{

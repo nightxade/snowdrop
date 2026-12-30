@@ -72,7 +72,7 @@ describe('useReadTracking', () => {
     expect(markRead).toHaveBeenCalledWith(id);
   });
 
-  it('waits for the newest message to be on screen, not just within the follow slack of the end', async () => {
+  it('waits for the newest message to be on screen, not just for the list to hold its end', async () => {
     const { snowdrop, id, markRead } = await setup();
     act(() => {
       snowdrop.stores.ui.getState().setWindowFocused(true);
@@ -94,7 +94,7 @@ describe('useReadTracking', () => {
     }
     renderWithSnowdrop(snowdrop, <Reader />);
     expect(markRead).not.toHaveBeenCalled();
-    // Arrivals within the slack are still auto-read and followed into view: only the
+    // Arrivals in a list that holds its end are still auto-read and followed into view: only the
     // list's own "scrolled up" flag, which the sync engine reads, stays clear.
     expect(snowdrop.stores.ui.getState().scrolledUp[id]).toBeUndefined();
     fireEvent.click(screen.getByRole('button'));

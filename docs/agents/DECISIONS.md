@@ -425,16 +425,27 @@ drawer's list is the same list.
 
 ## C. Chat list and scrolling
 
-### C1. Follow slack
+### C1. Only a reader at the end is followed
 
-A reader within half the list's visible height (at least 120 px) of the bottom follows a new message; one
-further up is never moved. The pin and the at-bottom threshold share that slack.
+While the newest message is whole on screen (within `AT_END_PX`, the space under it), the list follows what
+arrives. As soon as the reader's wheel, touch, key, scroll bar or jump moves any of it out of sight, nothing
+moves them until they are back at the end, send, or press the jump pill: no arrival, no row changing height,
+no growing composer. The virtualiser's at-bottom threshold is the same distance, as it scrolls to the end by
+itself within it. "At the bottom" for the pill, reading and notifications is the pin, not the position.
 
-- **Pinned by**: ui/features/chat/list/bottomPin.test.ts :: the slack is half the visible height, and
-  never less than the minimum; a reader up to half a page away keeps following; past it, never moved; the
-  slack boundary: at it the new message is followed, one px beyond it is not;
-  journeys/test_scrolling.py :: receive_while_scrolled_up; journeys/test_list.py ::
-  follow_boundary_is_half_a_page.
+A list that moved with no input from the reader still holds its end, up to half its height (at least 120 px)
+away: an unexplained scroll (C3a) must not quietly end the following.
+
+- **Why**: within half a page of the end, a message or a reaction used to pull the reader down (the user,
+  2026-12-29).
+
+- **Pinned by**: ui/features/chat/list/bottomPin.test.ts :: a reader who scrolls up past the space under
+  the newest message is never moved; a reader who has left is not taken back by coming part of the way down,
+  only by the end; a list that moved with no input from the reader still holds its end; the slack is half the
+  visible height, and never less than the minimum; journeys/test_scrolling.py :: receive_while_scrolled_up;
+  journeys/test_list.py :: a_reader_a_little_way_up_is_never_pulled_down,
+  a_reader_who_goes_up_with_the_keys_is_never_pulled_down,
+  a_message_out_of_sight_below_a_reader_a_little_way_up_is_unread, a_list_moved_by_nobody_still_follows.
 
 ### C2. Follow survives the list's own smooth scroll
 
@@ -484,6 +495,21 @@ Why the list code is as it is (keep it):
   sending_after_a_jump_far_back_shows_the_new_message; journeys/test_layout.py ::
   the_gap_under_the_newest_message_is_the_same_however_the_list_got_there.
 
+### C3a. A list left short of its end is recorded (temporary diagnostic)
+
+The list holds the end once it landed or was sent there (own send, followed arrival, jump to present,
+opened at the end), until reader input, a press that scrolls up, or a deliberate move. Holding it and more
+than 1 px short 400 ms after the last scroll or height change, it logs one `list-end-short` warning (`ui`
+scope) with the last 30 events, at most one per 10 s. It scrolls nothing. Numbers and fixed words only.
+`call-scrollTo`/`call-scrollBy` is a scroll some script asked for, `rows-changed` rows drawn anew.
+
+- **Why**: a message sometimes ends up partly below the view, cause unknown (seen twice on 2026-12-29: 104 px
+  with nothing arriving, 48 px at an arrival); correcting the position
+  without knowing it was rejected. Remove `endWatch.ts`, `useEndWatch.ts` and their calls once found.
+- **Pinned by**: ui/features/chat/list/endWatch.test.ts; journeys/test_scrolling.py ::
+  a_list_left_short_of_its_end_is_recorded_once, the_record_says_when_rows_were_drawn_again,
+  reading_and_a_normal_exchange_record_nothing.
+
 ### C4. Jump pill
 
 "Jump to latest" shows as soon as someone else's message arrives below a scrolled-up reader, never for your
@@ -496,15 +522,15 @@ own send, never at the bottom, and hides on reaching the bottom or on a jump.
 ### C5. Bottom pin while rows settle
 
 A list opened at the bottom stays pinned while images and fonts settle. One opened at the unread divider or
-a jump target (C14) does not, even within the follow slack: until the reader moves it (wheel, touch, a key,
+a jump target (C14) does not, even with its end near: until the reader moves it (wheel, touch, a key,
 its scroll bar), reaches the very bottom or jumps there, it is held where it opened, is not "at the bottom"
 for read tracking (C7), and requests no older page (C6), since a prepend would move the divider or target.
 It re-pins when the composer grows only if it was holding the bottom.
 
 - **Pinned by**: ui/features/chat/list/bottomPin.test.ts :: a list opened at the bottom holds it while rows
   settle; a list opened at the unread divider or a jump target does not; opened at the divider with its end
-  within the slack: settling rows do not pin it; a reader released from the divider within the slack follows
-  again; a list held at the divider is released by reaching the very bottom, or by a jump there; re-pins
+  near: settling rows do not pin it; a reader released from the divider follows if the end is on screen, and
+  not if it is below; a list held at the divider is released by reaching the very bottom, or by a jump there; re-pins
   when the composer grows only if it was holding the bottom;
   ui/features/chat/list/MessageListWiring.test.tsx :: reports the reader moving the list;
   ui/features/chat/list/prefetch.test.ts :: defers the older page, rather than requesting it, while the list
@@ -528,14 +554,14 @@ window's edge; never once history has run out or the window is anchored to the p
 ### C7. Read tracking
 
 A chat is marked read only while its bottom is visible and the window is focused; arrivals while scrolled up
-stay unread. Within the follow slack (C1) is enough to auto-read an arrival (it is followed into view), but
+stay unread. A list that holds its end (C1) auto-reads an arrival (it is followed into view), but
 already-unread messages wait until the newest is wholly on screen, measured on the newest row, not the scroll
 end (footer and TUI padding are not messages). A reaction or vote on your own message is read only with the
 chat on screen, and also waits for the newest message.
 
 - **Why**: Signal parity.
 - **Pinned by**: ui/features/chat/list/useReadTracking.test.tsx; ui/features/chat/list/useReadTracking.test.tsx
-  :: waits for the newest message to be on screen, not just within the follow slack of the end;
+  :: waits for the newest message to be on screen, not just for the list to hold its end;
   ui/features/chat/message/useHistoryRead.test.tsx :: waits for both focus and actual intersection, and
   ignores stale observer callbacks; journeys/test_scrolling.py :: scrolled_part_way_back_stays_unread,
   arrivals_while_the_window_is_away_stay_unread; journeys/test_appearance.py ::

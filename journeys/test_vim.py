@@ -543,24 +543,25 @@ def vim_gg_goes_to_the_first_message_at_once(page):
     """Vim mode, a chat with more messages than are kept loaded: gg shows and focuses the very first one without loading those in between, and G comes back to the newest."""
     open_conversation(page, 'dm-priya')
     first = page.eval(f'document.querySelector({MESSAGE!r}).getAttribute("data-message-id")')
-    fill(page, count=150)
+    # Far more than are loaded around either end: about 100, and now and then a page of 50 ahead.
+    fill(page, count=300)
     # Eight other chats are kept loaded in its place: it opens at its newest page again.
     for other in ('dm-ines', 'dm-lucia', 'dm-mum', 'dm-bram', 'dm-beatrix', 'dm-rafferty', 'dm-oren', 'dm-annika'):
         open_conversation(page, other)
     open_conversation(page, 'dm-priya')
-    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("filler 150")')
-    page.expect('__journey.state().loaded < 140', 'the whole chat is still loaded')
+    page.wait_for(f'{LAST_MESSAGE}?.textContent.includes("filler 300")')
+    page.expect('__journey.state().loaded < 250', 'the whole chat is still loaded')
     page.wait_for(ON_LIST)
     page.key('G', ['shift'])
-    page.wait_for('document.activeElement.textContent.includes("filler 150")')
+    page.wait_for('document.activeElement.textContent.includes("filler 300")')
     page.key('g')
     page.key('g')
     page.wait_for('document.activeElement.hasAttribute("data-message-id") && !document.activeElement.textContent.includes("filler")')
     quiet(page)
     page.expect(f'({LIST_AT}).inView', 'the first message is not on screen')
-    page.expect(f'__journey.state().loaded < 140', 'the messages in between were loaded')
+    page.expect(f'__journey.state().loaded < 250', 'the messages in between were loaded')
     page.key('G', ['shift'])
-    page.wait_for('document.activeElement.textContent.includes("filler 150")')
+    page.wait_for('document.activeElement.textContent.includes("filler 300")')
 
 
 @journey(settings=VIM_SETTINGS)

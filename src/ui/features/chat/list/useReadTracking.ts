@@ -7,12 +7,11 @@ import { useSnowdrop } from '@/ui/hooks';
 /**
  * Read state follows what's actually on screen: a conversation is marked
  * read only while its newest message is visible and the window has focus.
- * `atPresent` (the list is at the present and within the follow slack of its
- * end) is published to the ui store, so the sync engine auto-reads arrivals
- * only then (and leaves them unread while you're scrolled up). Messages that
- * are already unread additionally wait for `newestInView`: within the slack
- * the newest ones can still be below the fold, and a reader who has scrolled
- * up and comes back part of the way has not seen them.
+ * `atPresent` (the list is at the present and holds its end, so an arrival
+ * is followed into view) is published to the ui store, so the sync engine
+ * auto-reads arrivals only then (and leaves them unread while you're scrolled
+ * up). Messages that are already unread additionally wait for `newestInView`:
+ * a list on its way to its end holds it before the newest ones are on screen.
  */
 export function useReadTracking(
   conversationId: ConversationId,

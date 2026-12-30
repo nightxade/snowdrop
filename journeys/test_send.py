@@ -56,7 +56,7 @@ def sending_in_a_long_chat_shows_the_message_with_no_further_input(page):
 
 @journey()
 def sending_a_little_scrolled_up_shows_the_message(page):
-    """Scrolled up by less than half a page (inside the follow slack), sending shows the new message in full."""
+    """Scrolled up by less than half a page (the end just out of view), sending shows the new message in full."""
     open_conversation(page, 'dm-priya')
     fill(page)
     page.wait_for(AT_BOTTOM)
