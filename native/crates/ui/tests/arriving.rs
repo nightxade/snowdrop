@@ -84,6 +84,57 @@ fn a_reader_further_up_keeps_their_place_and_is_told() {
 }
 
 #[test]
+fn a_reader_a_little_way_up_is_never_pulled_down() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = long_chat(&display, &[]);
+    let before = app.find(WORDS).unwrap();
+    wheel(&mut app, -1);
+    let up = app.wait_until(WORDS, |all| (all[0].y - before[0].y).abs() > 1.0);
+    let held = up.into_iter().find(|node| node.y > 300.0).unwrap();
+    arrives(&mut app, "dm-priya", "below you");
+    app.wait_for(PILL);
+    app.wait_for(UNREAD);
+    a_while(&mut app);
+    let now = app.find(WORDS).unwrap();
+    let now = now.iter().find(|node| node.text == held.text);
+    assert_eq!(now.map(|node| node.y), Some(held.y));
+    wheel(&mut app, 30);
+    newest_is_seen(&mut app, "below you");
+    app.wait_until(UNREAD, <[Node]>::is_empty);
+    app.wait_until(PILL, <[Node]>::is_empty);
+    arrives(&mut app, "dm-priya", "followed again");
+    newest_is_seen(&mut app, "followed again");
+}
+
+#[test]
+fn a_reader_who_goes_up_with_the_keys_is_never_pulled_down() {
+    let display = Display::start(1200, 800).unwrap();
+    let mut app = long_chat(&display, &[]);
+    let pane = app.wait_for(PANE);
+    let newest = app.find(WORDS).unwrap().pop().unwrap();
+    app.click_on(&newest, Button::Left).unwrap();
+    // Up until half of the newest message is out of view.
+    let is_cut_off = |app: &mut App<'_>| {
+        let all = app.find(WORDS).unwrap();
+        let shown = all.iter().find(|node| node.text == newest.text);
+        shown.is_none_or(|node| node.y + node.height / 2.0 > pane.y + pane.height)
+    };
+    let presses = (0..60).take_while(|_| {
+        app.display.key(Key::UP, Modifiers::NONE).unwrap();
+        !is_cut_off(&mut app)
+    });
+    assert!(presses.count() < 60, "the keys never moved the messages");
+    let all = app.find(WORDS).unwrap();
+    let held = all.into_iter().find(|node| node.y > 300.0).unwrap();
+    arrives(&mut app, "dm-priya", "below you");
+    app.wait_for(PILL);
+    a_while(&mut app);
+    let now = app.find(WORDS).unwrap();
+    let now = now.iter().find(|node| node.text == held.text);
+    assert_eq!(now.map(|node| node.y), Some(held.y));
+}
+
+#[test]
 fn what_is_still_below_the_view_is_not_read() {
     let display = Display::start(1200, 800).unwrap();
     let mut app = long_chat(&display, &[]);

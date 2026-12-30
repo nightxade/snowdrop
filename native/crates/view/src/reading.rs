@@ -43,7 +43,7 @@ pub fn pages_wanted(first: usize, last: usize, count: usize) -> (bool, bool) {
 /// How far the reader is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Position {
-    /// Close enough to the end of the newest messages to follow them.
+    /// At the end of the newest messages, or on the way there: taken along to what arrives.
     pub follows: bool,
     /// The end of the newest one is on screen.
     pub at_end: bool,

@@ -307,7 +307,10 @@ the_gutter_time_fits_beside_the_message_in_12_hour_time = ui/layout::a_time_of_t
 the_gutter_time_fits_at_the_largest_font_size = ui/layout::it_fits_at_the_largest_text_too
 
 # test_list.py
-follow_boundary_is_half_a_page = list/widget::a_reader_a_little_way_up_follows_and_one_further_up_is_left_alone
+a_reader_a_little_way_up_is_never_pulled_down = list/widget::a_reader_even_a_little_way_up_is_left_alone_until_they_are_back, ui/arriving::a_reader_a_little_way_up_is_never_pulled_down
+a_reader_who_goes_up_with_the_keys_is_never_pulled_down = ui/arriving::a_reader_who_goes_up_with_the_keys_is_never_pulled_down
+a_message_out_of_sight_below_a_reader_a_little_way_up_is_unread = ui/arriving::a_reader_a_little_way_up_is_never_pulled_down
+a_list_moved_by_nobody_still_follows = web only: our own list is placed by its end, nothing else scrolls it
 opened_at_the_bottom_stays_there = list/widget::opens_at_the_end_and_follows_what_arrives
 opened_at_the_unread_divider_is_not_pulled_down = ui/reading::a_chat_stays_at_its_first_new_message
 composer_growing_under_a_scrolled_up_reader_keeps_their_place = ui/reading::a_composer_that_grows_does_not_move_the_messages
@@ -348,6 +351,9 @@ a_phone_on_another_account_is_refused_and_sign_out_is_offered = ui/setup::signin
 a_text_over_64_kib_is_not_sent_and_the_draft_stays = view/composer::what_can_not_be_sent_comes_back_with_its_answer_and_says_why
 
 # test_scrolling.py
+a_list_left_short_of_its_end_is_recorded_once = web only: about a bug of the web list, which is recorded there
+the_record_says_when_rows_were_drawn_again = web only: the same
+reading_and_a_normal_exchange_record_nothing = web only: the same
 receive_while_scrolled_up = ui/arriving::a_reader_further_up_keeps_their_place_and_is_told
 scrolled_part_way_back_stays_unread = ui/arriving::what_is_still_below_the_view_is_not_read
 arrivals_while_the_window_is_away_stay_unread = ui/arriving::what_arrives_while_the_user_is_in_another_app_is_not_read

@@ -253,6 +253,7 @@ src/ui/features/chat/lib/mentionEdits.test.ts = view/compose
 src/ui/features/chat/lib/toMarkdown.roundtrip.test.ts = domain/text
 
 src/ui/features/chat/list/bottomPin.test.ts = list/place list/widget
+src/ui/features/chat/list/endWatch.test.ts = web only: records a bug of the web list
 src/ui/features/chat/list/ConversationIntro.test.tsx = view/timeline ui/messages
 src/ui/features/chat/list/HistorySkeleton.test.tsx = web only: about when the shimmer runs
 src/ui/features/chat/list/JumpToPresent.test.tsx = view/around ui/reading

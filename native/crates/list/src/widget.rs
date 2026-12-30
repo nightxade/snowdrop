@@ -27,10 +27,6 @@ pub enum Align {
     Nearest,
 }
 
-/// A reader this close to the end, in heights of the view, is following what arrives (C1).
-const FOLLOW_VIEWS: f64 = 0.5;
-const FOLLOW_AT_LEAST: f64 = 120.0;
-
 /// So much of the last row may be out of sight, in px, and it still counts as seen.
 const ALL_BUT: f64 = 4.0;
 
@@ -56,10 +52,10 @@ impl List {
     }
 
     /// Replaces the rows. The ones in both lists keep their widgets, and the reader their place,
-    /// unless they were at the end, or near enough: then what is new comes into view.
+    /// unless they were at the end: then what is new comes into view.
     pub fn set_rows(&self, keys: Vec<RowKey>) {
         let imp = self.imp();
-        let follows = imp.follows.get() && imp.is_near_end();
+        let follows = imp.follows.get() && self.is_following();
         let mut places = imp.places.borrow_mut();
         let grew = keys.last() != places.keys().last();
         if grew && !imp.follows.get() && *places.anchor() == Anchor::End {
@@ -168,9 +164,11 @@ impl List {
         index.is_some_and(|index| places.rows().iter().any(|row| row.index == index))
     }
 
-    /// Whether the reader is close enough to the end to be shown what arrives.
-    pub fn is_near_end(&self) -> bool {
-        self.imp().is_near_end()
+    /// Whether the reader is taken along to what arrives: only with the last row whole on screen,
+    /// or on the way there (C1). One who has scrolled up at all is never moved.
+    pub fn is_following(&self) -> bool {
+        let is_sent = *self.imp().places.borrow().anchor() == Anchor::End;
+        is_sent || (!self.is_held() && self.is_at_end())
     }
 
     /// Whether the last row is on screen, to its end or all but.
@@ -241,8 +239,8 @@ type Moved = Rc<dyn Fn(&List)>;
 #[allow(missing_debug_implementations, reason = "the wrapper type has one")]
 mod imp {
     use super::{
-        Align, Anchor, Cell, FAR_VIEWS, FOLLOW_AT_LEAST, FOLLOW_VIEWS, Glide, HashMap, MakeRow,
-        Moved, Places, RefCell, RowKey, View, glib, part_of_the_way,
+        Align, Anchor, Cell, FAR_VIEWS, Glide, HashMap, MakeRow, Moved, Places, RefCell, RowKey,
+        View, glib, part_of_the_way,
     };
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
@@ -409,17 +407,6 @@ mod imp {
                 after: self.space_after.get(),
                 short_on_top: self.short_on_top.get(),
             }
-        }
-
-        /// Close enough to the end to be shown what arrives.
-        pub(super) fn is_near_end(&self) -> bool {
-            let places = self.places.borrow();
-            if *places.anchor() == Anchor::End {
-                return true;
-            }
-            let view = self.view(self.obj().height());
-            let left = places.extent(view).1 - view.height;
-            !self.held.get() && left <= (view.height * FOLLOW_VIEWS).max(FOLLOW_AT_LEAST)
         }
 
         fn place(&self, width: i32, view: View) {

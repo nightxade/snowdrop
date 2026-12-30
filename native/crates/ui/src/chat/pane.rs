@@ -328,7 +328,7 @@ impl Inner {
         } = self.window();
         let is_held = list.is_held();
         let position = Position {
-            follows: at_present && !is_held && list.is_near_end(),
+            follows: at_present && !is_held && list.is_following(),
             at_end: at_present && !is_held && list.is_at_end(),
             far: self.is_far_from_end(),
             divider: self.divider(),

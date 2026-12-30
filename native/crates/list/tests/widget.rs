@@ -104,12 +104,18 @@ fn opens_at_the_end_and_follows_what_arrives() {
 }
 
 #[test]
-fn a_reader_a_little_way_up_follows_and_one_further_up_is_left_alone() {
+fn a_reader_even_a_little_way_up_is_left_alone_until_they_are_back() {
     let display = Display::start(900, 700).unwrap();
     let mut reader = Reader::start(&display);
     reader.scroll(-1);
+    let before = reader.seen();
     reader.press('a');
+    assert_eq!(reader.seen(), before);
+
+    reader.scroll(40);
     reader.assert_at_end(1000);
+    reader.press('a');
+    reader.assert_at_end(1001);
 
     reader.scroll(-12);
     let before = reader.seen();
