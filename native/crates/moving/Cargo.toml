@@ -10,9 +10,11 @@ publish.workspace = true
 [dependencies]
 base64 = "0.22"
 ring = "0.17"
+log = "0.4"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
+snowdrop-core = { path = "../core" }
 snowdrop-crypto.workspace = true
 snowdrop-domain.workspace = true
 snowdrop-history = { path = "../history" }

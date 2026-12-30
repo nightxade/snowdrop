@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
 use snowdrop_app::failures::{FALLBACK, of_call};
-use snowdrop_core::error::Error;
+use snowdrop_core::error::{Error, ErrorKind};
+use snowdrop_core::old_app::{Brought, Copied, OldApp};
 use snowdrop_core::storage::{
-    LockedBy, Secret, Storage, StorageState, StorageStatus, Unlock, Unusable,
+    LockedBy, Methods, Secret, Storage, StorageState, StorageStatus, Unlock, Unusable,
 };
 use snowdrop_core::{Runtime, Store};
 
@@ -32,8 +33,20 @@ pub enum Screen {
     Restart(Vec<String>),
     /// Why the storage can't be opened.
     Failed(String),
+    /// There is another app to take over from, which can be unlocked so.
+    BringOver(Methods),
+    BroughtOver(Brought),
     /// The app is there.
     Open,
+}
+
+/// Why nothing was brought over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotBrought {
+    /// Its key is not to be had without the user. They can type what opens it.
+    AskForSecret,
+    /// In words to show.
+    Because(String),
 }
 
 /// Whether there is a keyring to keep the key in.
@@ -44,6 +57,22 @@ pub enum Keyring {
     NotThere,
     /// It did not say.
     Unknown,
+}
+
+const STILL_OPEN: &str = "The other Snowdrop is still open. Quit it, also from its tray icon, then \
+                          try again.";
+
+fn is_about_the_keyring(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::KeyringUnavailable
+            | ErrorKind::KeyringLocked
+            | ErrorKind::KeyringCorrupt
+            | ErrorKind::KeyringSecretMissing
+            | ErrorKind::SlotMissing
+            // The key in there opens nothing: it was made for another key file.
+            | ErrorKind::AuthFailed
+    )
 }
 
 /// signal-cli has no part in any of this yet, so it is not what the words blame.
@@ -64,6 +93,9 @@ struct Inner {
     /// The status after setting up, for when the user is done with the recovery key.
     after_setup: RefCell<Option<StorageStatus>>,
     is_opening: Cell<bool>,
+    old_app: RefCell<Option<Rc<dyn OldApp>>>,
+    /// How far bringing over is.
+    copied: Store<Copied>,
 }
 
 impl fmt::Debug for Gate {
@@ -86,7 +118,16 @@ impl Gate {
             keyring: Store::new(Keyring::Looking),
             after_setup: RefCell::default(),
             is_opening: Cell::default(),
+            old_app: RefCell::default(),
+            copied: Store::default(),
         }))
+    }
+
+    /// Offers to bring over what `old_app` has, before the app opens.
+    #[must_use]
+    pub fn offering(self, old_app: Rc<dyn OldApp>) -> Self {
+        self.0.old_app.replace(Some(old_app));
+        self
     }
 
     pub fn screen(&self) -> &Store<Screen> {
@@ -142,6 +183,15 @@ impl Gate {
             return;
         }
         self.show(Screen::Wait);
+        // Once: with the next step the user has answered.
+        let old_app = self.0.old_app.borrow().clone();
+        if let Some(old_app) = old_app
+            && let Some(ways) = old_app.look().await
+        {
+            self.0.is_opening.set(false);
+            return self.show(Screen::BringOver(ways));
+        }
+        self.0.old_app.take();
         let opened = (self.0.open)().await;
         self.0.is_opening.set(false);
         self.show(match opened {
@@ -151,6 +201,58 @@ impl Gate {
                 Screen::Failed(words(&error))
             }
         });
+    }
+
+    pub fn copied(&self) -> &Store<Copied> {
+        &self.0.copied
+    }
+
+    /// Copies what the old app has, with its key from the keyring or what the user typed.
+    pub fn bring_over(
+        &self,
+        ways: Methods,
+        with: Option<Unlock>,
+    ) -> impl Future<Output = Result<(), NotBrought>> + use<> {
+        let this = self.clone();
+        async move {
+            let old_app = this.0.old_app.borrow().clone();
+            let Some(old_app) = old_app else {
+                return Ok(());
+            };
+            this.0.copied.update(|copied| *copied = Copied::default());
+            let is_typed = with.is_some();
+            let told = this.0.copied.clone();
+            let on_progress = Box::new(move |now| told.update(|copied| *copied = now));
+            match old_app.bring_over(with, on_progress).await {
+                Ok(brought) => {
+                    this.0.old_app.take();
+                    this.show(Screen::BroughtOver(brought));
+                    Ok(())
+                }
+                Err(error) if error.kind == ErrorKind::AlreadyRunning => {
+                    Err(NotBrought::Because(STILL_OPEN.to_owned()))
+                }
+                Err(error)
+                    if !is_typed
+                        && (ways.recovery || ways.passphrase)
+                        && is_about_the_keyring(error.kind) =>
+                {
+                    Err(NotBrought::AskForSecret)
+                }
+                Err(error) => Err(NotBrought::Because(words(&error))),
+            }
+        }
+    }
+
+    /// The app opens: the user is done with the old one, or goes without it.
+    pub fn go_on(&self) -> impl Future<Output = ()> + use<> {
+        let this = self.clone();
+        async move {
+            if let Some(old_app) = this.0.old_app.take() {
+                old_app.leave();
+            }
+            this.open().await;
+        }
     }
 
     /// Looks for a keyring. An answer that comes late still counts.

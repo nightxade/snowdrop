@@ -133,3 +133,46 @@ fn a_second_snowdrop_says_so() {
     app.wait_until(".first-actions .button", nth(0, |one| one.focused));
     picture(&mut app, "gate-second.png");
 }
+
+#[test]
+fn the_chats_of_the_snowdrop_before_this_one_are_brought_over() {
+    let display = Display::start(1100, 900).unwrap();
+    let mut app = start(&display, &["old-app"], "Bring over your chats?");
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
+    assert!(app.find(".first-fields").unwrap().is_empty());
+    picture(&mut app, "gate-old-app.png");
+    // Its keyring does not have the key, so the user is asked.
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".first-fields .field .", nth(0, |one| one.focused));
+    app.wait_until(".first-actions .button", nth(0, |one| !one.enabled));
+    let choices = app.find(".segment .").unwrap();
+    let other = choices
+        .iter()
+        .find(|one| one.text.as_deref() == Some("Passphrase"));
+    app.click_on(other.unwrap(), Button::Left).unwrap();
+    app.click(".first-fields .field").unwrap();
+    app.wait_until(".first-fields .field .", nth(0, |one| one.focused));
+    display.type_text("not it").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".first-error", |all| texts(all) == ["That didn't match."]);
+    picture(&mut app, "gate-old-app-locked.png");
+    display.key('a', Modifiers::CTRL).unwrap();
+    display.type_text("a made-up passphrase").unwrap();
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    app.wait_until(".first-title", |all| texts(all) == ["Your chats are here"]);
+    app.wait_until(".first-lede", |all| {
+        texts(all)[0].starts_with("1234 messages came over, with your settings.")
+    });
+    app.wait_until(".first-actions .button", nth(0, |one| one.focused));
+    picture(&mut app, "gate-old-app-done.png");
+    display.key(Key::ENTER, Modifiers::NONE).unwrap();
+    is_in(&mut app);
+}
+
+#[test]
+fn the_user_can_start_without_the_old_chats() {
+    let display = Display::start(1100, 900).unwrap();
+    let mut app = start(&display, &["old-app"], "Bring over your chats?");
+    press(&mut app, "Start without them");
+    is_in(&mut app);
+}

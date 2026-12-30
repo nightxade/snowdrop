@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "vault_id": "ciIfUsJrysHNzaYDqdgxiQ==",
+  "slots": [
+    {
+      "type": "passphrase",
+      "kdf": {
+        "alg": "argon2id",
+        "m_kib": 8,
+        "t": 1,
+        "p": 1,
+        "salt": "JZsMLaeiuhe9oaOWprItFg=="
+      },
+      "wrapped": "AQNJbsSRwgzCF/X4LNhlS3mT4T1rlKDz7v+Su8s0rLRkwiSVeIPoudp6JWZ4zEEZ6C2hbLWOn608TIdVS1lh0j1gine978d1Rw=="
+    },
+    {
+      "type": "recovery",
+      "kdf": {
+        "alg": "argon2id",
+        "m_kib": 8,
+        "t": 1,
+        "p": 1,
+        "salt": "4TQ922zGOzwOcEjPSzPEaw=="
+      },
+      "wrapped": "ATP3SVX5iFBy5mHY3x7TxqaRcaj9XCio4Or4Bqi236XR3Gx7irLun56hN78HJV1IKNDs2nUEd4MGMFVjfoOHbSZ09tDMDxA0bQ=="
+    }
+  ]
+}

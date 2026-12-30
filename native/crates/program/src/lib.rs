@@ -3,6 +3,7 @@
 mod arguments;
 mod basis;
 mod freezes;
+mod old_app;
 mod previews;
 mod program;
 mod region;

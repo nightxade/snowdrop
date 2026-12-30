@@ -352,7 +352,8 @@ impl ChatBackend for SignalCliBackend {
 
     async fn finish_link(&self, uri: &str, device_name: &str) -> Result<Linked> {
         let done = self.finish(uri, device_name).await?;
-        self.0.env.prefer(&done.account);
+        let env = &self.0.env;
+        env.prefer(&env.name_for(Some(&done.account), done.number.as_deref()));
         Ok(linked(done))
     }
 

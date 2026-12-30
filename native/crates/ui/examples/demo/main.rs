@@ -58,6 +58,7 @@ use snowdrop_core::commands::{message_ids, navigation_ids};
 use snowdrop_core::computer::DiskUse;
 use snowdrop_core::config::ConfigFiles;
 use snowdrop_core::error::{Error, ErrorKind};
+use snowdrop_core::old_app::Brought;
 use snowdrop_core::records::{Json, MemoryRecords, Records};
 use snowdrop_core::services::link_previews::LinkPreviews;
 use snowdrop_core::services::notifications::Desktop;
@@ -68,7 +69,7 @@ use snowdrop_core::stores::custom_emoji::CustomEmoji;
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::ToastKind;
 use snowdrop_core::stores::views::TitleOrder;
-use snowdrop_core::testing::{FakeComputer, FakeSignalCli, FakeStorage, MemoryConfig};
+use snowdrop_core::testing::{FakeComputer, FakeOldApp, FakeSignalCli, FakeStorage, MemoryConfig};
 use snowdrop_core::{Runtime, Store, data_url};
 use snowdrop_demo::Phone;
 use snowdrop_desktop::{ConfigFolder, Worker};
@@ -857,6 +858,8 @@ fn closed_storage() -> Option<FakeStorage> {
     } else if is_asked_for("second") {
         let state = StorageState::Unavailable(Unusable::AlreadyRunning);
         (state, Methods::default())
+    } else if is_asked_for("old-app") {
+        (StorageState::Unlocked, passphrase_and_key)
     } else {
         return None;
     };
@@ -873,6 +876,26 @@ fn closed_storage() -> Option<FakeStorage> {
         storage.stays.replace(vec![stays.to_owned()]);
     }
     Some(storage)
+}
+
+/// The app that was there before, with chats. Its keyring has lost the key.
+fn old_app() -> FakeOldApp {
+    let old = FakeOldApp::default();
+    if is_asked_for("old-app") {
+        old.ways.set(Some(Methods {
+            keyring: true,
+            recovery: true,
+            passphrase: true,
+        }));
+        old.brought.set(Brought {
+            messages: 1234,
+            waiting: 2,
+            unreadable: 1,
+        });
+        let lost = Error::new(ErrorKind::KeyringSecretMissing, "");
+        old.broken.replace(Some(lost));
+    }
+    old
 }
 
 /// Connects, and makes what the journey asked for once the chats are there.
@@ -1102,7 +1125,8 @@ impl Shown {
                 }
                 Ok(())
             })
-        });
+        })
+        .offering(Rc::new(old_app()));
         let options = GateOptions {
             settings: Store::default(),
             open_link: Box::new(|link| println!("Opened {link}")),

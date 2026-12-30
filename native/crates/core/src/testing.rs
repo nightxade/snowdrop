@@ -3,6 +3,7 @@
 mod backend;
 mod computer;
 mod config;
+mod old_app;
 mod signal_cli;
 mod storage;
 
@@ -28,6 +29,7 @@ use crate::services::{App, Stores};
 pub use backend::{Answers, FakeBackend};
 pub use computer::FakeComputer;
 pub use config::MemoryConfig;
+pub use old_app::FakeOldApp;
 pub use signal_cli::FakeSignalCli;
 pub use storage::FakeStorage;
 

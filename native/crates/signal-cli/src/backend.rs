@@ -19,6 +19,7 @@ use crate::identity::is_uuid;
 use crate::params::Params;
 use crate::rpc::{self, Call};
 use crate::session::Session;
+use crate::storage_keys::BROUGHT_OVER_KEY;
 use crate::transport::Transport;
 use crate::wire;
 
@@ -99,6 +100,18 @@ impl Env {
         if let Some(told) = &self.options.on_account_selected {
             told(account);
         }
+    }
+
+    /// The name an account goes by here: its own id, unless what is stored for it is under its
+    /// phone number.
+    pub fn name_for(&self, id: Option<&str>, number: Option<&str>) -> String {
+        let brought_over = self.options.values.get(BROUGHT_OVER_KEY);
+        let preferred = self.preferred.borrow();
+        let is_known_as = |number: &&str| {
+            preferred.as_deref() == Some(number) || brought_over.as_deref() == Some(number)
+        };
+        let known = number.filter(is_known_as);
+        known.or(id).or(number).unwrap_or_default().to_owned()
     }
 
     /// A call that takes no account.

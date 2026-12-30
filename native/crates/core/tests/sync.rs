@@ -348,6 +348,7 @@ fn countdowns_started_elsewhere_are_taken_over_and_nothing_expired_is_shown() {
     let all: Vec<_> = (1..=3).map(timed).chain([expired]).collect();
     let ids: Vec<_> = all.iter().map(|m| m.id.clone()).collect();
     f.put(all);
+    f.backend.archive_id.always(Ok(Some("snapshot".to_owned())));
     let state = |at: usize, expires_at, unavailable| ArchiveState {
         id: ids[at].clone(),
         expires_at,

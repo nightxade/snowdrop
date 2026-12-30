@@ -15,7 +15,7 @@ mod change;
 mod delivery;
 mod draft;
 mod files;
-mod outbox;
+pub mod outbox;
 mod polls;
 
 use std::cell::{Cell, RefCell};

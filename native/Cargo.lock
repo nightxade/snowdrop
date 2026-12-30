@@ -3322,8 +3322,10 @@ dependencies = [
  "serde_json",
  "snowdrop-app",
  "snowdrop-core",
+ "snowdrop-crypto",
  "snowdrop-domain",
  "snowdrop-history",
+ "snowdrop-moving",
  "snowdrop-shell",
  "snowdrop-signal-cli",
  "tempfile",
@@ -3402,10 +3404,12 @@ name = "snowdrop-moving"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "log",
  "ring",
  "rusqlite",
  "serde",
  "serde_json",
+ "snowdrop-core",
  "snowdrop-crypto",
  "snowdrop-domain",
  "snowdrop-history",
@@ -3455,6 +3459,7 @@ dependencies = [
 name = "snowdrop-program"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "futures-channel",
  "futures-util",

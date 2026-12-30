@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use snowdrop_core::backend::{ChatBackend, Event, Feature};
 use snowdrop_core::{Error, ErrorKind, Outcome};
 use snowdrop_domain::conversation::ConnectionStatus;
-use snowdrop_signal_cli::transport::StreamState;
+use snowdrop_signal_cli::storage_keys::BROUGHT_OVER_KEY;
+use snowdrop_signal_cli::{Values, transport::StreamState};
 
 #[test]
 fn connecting_subscribes_before_the_groups_are_listed_and_picks_the_account() {
@@ -426,4 +427,19 @@ fn who_forces_a_listing_under_way_gets_one_more_that_all_share() {
     kit.pass(1);
     assert_eq!(kit.fake.count("listGroups"), 2);
     drop(tasks);
+}
+
+#[test]
+fn an_account_the_app_before_knew_by_its_number_goes_by_it_here_too() {
+    for (known_as, id) in [(MY_NUMBER, MY_NUMBER), (ME, ME), ("+15550999", ME)] {
+        let mut kit = kit();
+        kit.values.set(BROUGHT_OVER_KEY, known_as);
+        kit.fake
+            .on("finishLink", json!({ "number": MY_NUMBER, "aci": ME }));
+        kit.run(|b| async move { b.finish_link("sgnl://x", "Desk").await })
+            .expect("links");
+        kit.connect().expect("connects");
+        assert_eq!(kit.selected.borrow().as_slice(), [id, id]);
+        assert_eq!(kit.fake.last("listGroups"), json!({ "account": id }));
+    }
 }

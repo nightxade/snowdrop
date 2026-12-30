@@ -17,6 +17,7 @@ use snowdrop_app::commands::mark_all_read;
 use snowdrop_app::unread::UnreadTotal;
 use snowdrop_app::{Parts, Snowdrop};
 use snowdrop_core::config::ConfigFiles;
+use snowdrop_core::old_app::OldApp;
 use snowdrop_core::records::Records;
 use snowdrop_core::services::notifications::Desktop;
 use snowdrop_core::storage::{Storage, StorageState};
@@ -36,6 +37,7 @@ use crate::Outside;
 use crate::arguments::Arguments;
 use crate::basis::Basis;
 use crate::freezes::Freezes;
+use crate::old_app::FromOldApp;
 use crate::region::Region;
 
 /// How long the storage may take to open before there is a window that says so.
@@ -84,6 +86,8 @@ pub struct Program {
     records: RefCell<Option<Rc<dyn Records>>>,
     shown: RefCell<Shown>,
     is_safe: Cell<bool>,
+    /// The user does not want what the old app has.
+    is_without_old_app: Cell<bool>,
     is_ending: Cell<bool>,
     starts_again: Cell<bool>,
     _notices: Subscription,
@@ -125,6 +129,7 @@ impl Program {
             records: RefCell::default(),
             shown: RefCell::new(Shown::Nothing),
             is_safe: Cell::new(arguments.is_safe),
+            is_without_old_app: Cell::default(),
             is_ending: Cell::default(),
             starts_again: Cell::default(),
             _notices: notices,
@@ -204,6 +209,9 @@ impl Program {
         let is_open = matches!(status, Some(Ok(status)) if status.state == StorageState::Unlocked);
         if is_open {
             startup::mark("storage opened by the shell");
+            if self.old_app().look().await.is_some() {
+                return self.show_gate(storage, is_hidden);
+            }
             match self.open_app(is_hidden).await {
                 Ok(()) => return,
                 // The gate tries again, and says what is wrong.
@@ -211,6 +219,18 @@ impl Program {
             }
         }
         self.show_gate(storage, is_hidden);
+    }
+
+    fn old_app(&self) -> FromOldApp {
+        FromOldApp(self.this.clone())
+    }
+
+    pub fn goes_without_old_app(&self) -> bool {
+        self.is_without_old_app.get()
+    }
+
+    pub fn go_without_old_app(&self) {
+        self.is_without_old_app.set(true);
     }
 
     fn show_gate(&self, storage: Rc<dyn Storage>, is_hidden: bool) {
@@ -224,7 +244,8 @@ impl Program {
                 let is_hidden = this.window().is_some_and(|window| !window.is_visible());
                 this.open_app(is_hidden).await
             })
-        });
+        })
+        .offering(Rc::new(self.old_app()));
         let options = GateOptions {
             settings: Store::new(self.basis.look()),
             open_link: Box::new(self.opens_links()),
@@ -270,7 +291,11 @@ impl Program {
         Ok(())
     }
 
-    async fn open_records(&self) -> Result<Rc<dyn Records>> {
+    pub fn basis(&self) -> &Basis {
+        &self.basis
+    }
+
+    pub async fn open_records(&self) -> Result<Rc<dyn Records>> {
         let open = self.records.borrow().clone();
         if let Some(records) = open {
             return Ok(records);
@@ -387,6 +412,10 @@ impl Program {
             }
             drop(app);
             let is_hidden = this.window().is_some_and(|window| !window.is_visible());
+            // Done with the demo, say: what the old app has is still to be had.
+            if this.old_app().look().await.is_some() {
+                return this.show_gate(this.storage(), is_hidden);
+            }
             if let Err(error) = this.open_app(is_hidden).await {
                 log::error!("opening the app again failed: {error}");
                 this.show_gate(this.storage(), is_hidden);

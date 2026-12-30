@@ -7,11 +7,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use snowdrop_core::error::{Error, ErrorKind};
+use snowdrop_core::old_app::{Brought, Copied};
 use snowdrop_core::storage::{
     LockedBy, Methods, Secret, StorageState, StorageStatus, Unlock, Unusable,
 };
-use snowdrop_core::testing::{FakeStorage, TestRuntime};
-use snowdrop_view::gate::{Gate, Keyring, Offer, Screen};
+use snowdrop_core::testing::{FakeOldApp, FakeStorage, TestRuntime};
+use snowdrop_view::gate::{Gate, Keyring, NotBrought, Offer, Screen};
 
 struct Fixture {
     time: TestRuntime,
@@ -226,4 +227,104 @@ fn what_costs_no_data_is_offered_first() {
     assert_eq!(gone, Offer::StartFresh { or_again: true });
     let nothing = offer(LockedBy::PassphraseRequired, none);
     assert_eq!(nothing, Offer::StartFresh { or_again: false });
+}
+
+const WAYS: Methods = Methods {
+    keyring: true,
+    recovery: false,
+    passphrase: true,
+};
+
+/// Open storage, and another app with chats.
+fn with_old_app() -> (Fixture, Rc<FakeOldApp>) {
+    let mut f = at(StorageState::Unlocked);
+    let old = Rc::new(FakeOldApp::default());
+    old.ways.set(Some(WAYS));
+    old.brought.set(Brought {
+        messages: 12,
+        ..Brought::default()
+    });
+    f.gate = f.gate.clone().offering(Rc::clone(&old) as _);
+    f.begin();
+    (f, old)
+}
+
+fn typed(text: &str) -> Unlock {
+    Unlock::Passphrase(Secret::new(text))
+}
+
+#[test]
+fn without_another_app_to_take_over_from_nothing_is_offered() {
+    let (f, old) = (at(StorageState::Unlocked), Rc::new(FakeOldApp::default()));
+    let mut f = Fixture {
+        gate: f.gate.clone().offering(old as _),
+        ..f
+    };
+    f.begin();
+    assert_eq!(f.screen(), Screen::Open);
+}
+
+#[test]
+fn what_another_app_has_is_brought_over_before_this_one_opens() {
+    let (mut f, old) = with_old_app();
+    assert_eq!(f.screen(), Screen::BringOver(WAYS));
+    f.time.block_on(f.gate.bring_over(WAYS, None)).unwrap();
+    assert_eq!(f.screen(), Screen::BroughtOver(old.brought.get()));
+    let all = Copied {
+        messages: 12,
+        of: 12,
+    };
+    assert_eq!(*f.gate.copied().get(), all);
+    f.time.block_on(f.gate.go_on());
+    assert_eq!(f.screen(), Screen::Open);
+    // They did not go without it.
+    assert!(!old.is_left.get());
+}
+
+#[test]
+fn the_user_can_go_without_it() {
+    let (mut f, old) = with_old_app();
+    f.time.block_on(f.gate.go_on());
+    assert_eq!(f.screen(), Screen::Open);
+    assert!(old.is_left.get());
+}
+
+#[test]
+fn the_user_is_asked_for_what_the_keyring_does_not_give() {
+    let (mut f, old) = with_old_app();
+    let refused = Error::new(ErrorKind::KeyringSecretMissing, "");
+    old.broken.replace(Some(refused.clone()));
+    let why = f.time.block_on(f.gate.bring_over(WAYS, None));
+    assert_eq!(why, Err(NotBrought::AskForSecret));
+    assert_eq!(f.screen(), Screen::BringOver(WAYS));
+    let why = f
+        .time
+        .block_on(f.gate.bring_over(WAYS, Some(typed("wrong"))));
+    let said = NotBrought::Because("That didn't match.".to_owned());
+    assert_eq!(why, Err(said));
+    let right = Some(typed(FakeOldApp::SECRET));
+    f.time.block_on(f.gate.bring_over(WAYS, right)).unwrap();
+    assert_eq!(f.screen(), Screen::BroughtOver(old.brought.get()));
+
+    // Where nothing else opens it there is nothing to ask for.
+    let (mut f, old) = with_old_app();
+    old.broken.replace(Some(refused));
+    let only_keyring = Methods {
+        passphrase: false,
+        ..WAYS
+    };
+    let why = f.time.block_on(f.gate.bring_over(only_keyring, None));
+    assert!(matches!(why, Err(NotBrought::Because(_))));
+}
+
+#[test]
+fn while_the_other_app_runs_it_says_which_one_to_quit() {
+    let (mut f, old) = with_old_app();
+    let runs = Error::new(ErrorKind::AlreadyRunning, "");
+    old.broken.replace(Some(runs));
+    let Err(NotBrought::Because(why)) = f.time.block_on(f.gate.bring_over(WAYS, None)) else {
+        panic!("it can't be read while it runs")
+    };
+    assert!(why.starts_with("The other Snowdrop is still open."));
+    f.time.block_on(f.gate.bring_over(WAYS, None)).unwrap();
 }

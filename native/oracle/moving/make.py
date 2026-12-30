@@ -98,7 +98,9 @@ def main():
         folder = Path(made)
         env = {**display, 'HOME': made, 'DBUS_SESSION_BUS_ADDRESS': 'disabled:'}
         subprocess.run([sys.executable, __file__, 'write', made], check=True, env=env)
-        shutil.rmtree(TARGET, ignore_errors=True)
+        # `keys.json` is not made here: a test of the shell writes it (`the_old_apps_keys`).
+        for old in ['old/databases', 'old/localstorage']:
+            shutil.rmtree(TARGET / old, ignore_errors=True)
         for part in ['databases/indexeddb', 'localstorage']:
             for file in (folder / 'data' / part).rglob('*'):
                 if file.suffix in ('.sqlite3', '.localstorage'):

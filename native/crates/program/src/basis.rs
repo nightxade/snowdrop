@@ -9,20 +9,24 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use snowdrop_app::connections::Connection;
+use snowdrop_app::old_app::keep_records;
 use snowdrop_core::archive::Archive;
-use snowdrop_core::config::{ConfigFiles, settings_in};
+use snowdrop_core::config::{ConfigFiles, ConfigPath, WriteOutcome, settings_in};
 use snowdrop_core::error::{Error, ErrorKind, Result};
-use snowdrop_core::records::KeptRecords;
+use snowdrop_core::old_app::{Brought, Copied};
+use snowdrop_core::records::{KeptRecords, Records};
+use snowdrop_core::storage::{Methods, Unlock};
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::{Runtime, signal_cli::SignalCliCare};
 use snowdrop_crypto::Key32;
 use snowdrop_desktop::{
-    ConfigFolder, Feed, SignalCli, SignalCliPrograms, Worker, reports, to_core,
+    ConfigFolder, Feed, OldStorage, SignalCli, SignalCliPrograms, Worker, reports, to_core,
 };
 use snowdrop_history::History;
 use snowdrop_shell::app_id::{AppDirs, AppId, Env};
 use snowdrop_shell::attachment_scratch::AttachmentScratch;
 use snowdrop_shell::daemon_switch::Switch;
+use snowdrop_shell::old_app::{self as shell_old_app, OldConfig};
 use snowdrop_shell::secrets::KeyringStore;
 use snowdrop_shell::service::Service;
 use snowdrop_shell::signal_cli_install::InstallState;
@@ -210,6 +214,57 @@ impl Basis {
         Rc::new([Box::new(account), Box::new(demo)])
     }
 
+    /// The web app's data on this computer, wherever that would be.
+    fn old_storage(&self) -> Option<OldStorage<KeyringStore>> {
+        let env = Env::current(&AppId::native());
+        let app = shell_old_app::OldApp::resolve(&env)?;
+        Some(OldStorage::new(
+            self.worker.clone(),
+            app,
+            shell_old_app::keyring(),
+        ))
+    }
+
+    /// The ways to unlock the old app's data, if there is some and this app has no messages yet.
+    pub async fn look_for_old_app(&self) -> Option<Methods> {
+        let ways = self.old_storage()?.ways().await?;
+        let storage = Arc::clone(&self.storage);
+        let path = messages_path(&self.dirs.data_dir);
+        let is_empty = self.worker.block(move || {
+            let usable = key(&storage).and_then(|key| Ok(History::open(path, &key)?.is_empty()?));
+            usable.unwrap_or_else(|error| {
+                log::warn!("the history can't be looked at: {error}");
+                false
+            })
+        });
+        is_empty.await.then_some(ways)
+    }
+
+    /// Copies what the old app has into `records`, the config folder and the history, which
+    /// nobody may have open. The history comes last: until then nothing has begun.
+    pub async fn bring_over(
+        &self,
+        records: &dyn Records,
+        with: Option<Unlock>,
+        on_progress: impl Fn(Copied),
+    ) -> Result<Brought> {
+        let missing = || Error::new(ErrorKind::Io, "The old Snowdrop is gone.");
+        let old = self.old_storage().ok_or_else(missing)?;
+        let copy = arriving_path(&self.dirs.data_dir);
+        let key = key(&self.storage)?;
+        let taken = old.read(with, copy.clone(), key, on_progress).await?;
+        if let Some(folder) = &self.config {
+            keep_config(&**folder, taken.config).await?;
+        }
+        keep_records(records, taken.records).await?;
+        old.finish(copy, messages_path(&self.dirs.data_dir)).await?;
+        Ok(Brought {
+            messages: taken.moved.messages,
+            waiting: taken.moved.waiting,
+            unreadable: taken.moved.unreadable,
+        })
+    }
+
     pub fn signal_cli(&self) -> Rc<dyn SignalCliCare> {
         Rc::new(SignalCliPrograms::new(
             self.worker.clone(),
@@ -234,6 +289,29 @@ impl Basis {
     }
 }
 
+/// The old app's look and shortcuts, in place of what this one started with.
+async fn keep_config(files: &dyn ConfigFiles, old: OldConfig) -> Result<()> {
+    let now = files.read();
+    let mut wanted = vec![
+        (ConfigPath::Config, old.config, now.config.raw),
+        (ConfigPath::Css, old.css, now.css.raw),
+    ];
+    for (name, text) in old.themes {
+        let there = now.themes.get(&name).and_then(|file| file.raw.clone());
+        wanted.push((ConfigPath::Theme(name), Some(text), there));
+    }
+    for (path, text, there) in wanted {
+        let Some(text) = text.filter(|text| Some(text) != there.as_ref()) else {
+            continue;
+        };
+        if let WriteOutcome::Conflict(_) = files.write(path, text, there).await? {
+            // Someone writes it right now. It is theirs.
+            log::info!("a config file changed while the old one was brought over: it stays");
+        }
+    }
+    Ok(())
+}
+
 fn records_path(data: &Path) -> PathBuf {
     data.join("records.db")
 }
@@ -242,9 +320,14 @@ fn messages_path(data: &Path) -> PathBuf {
     data.join("messages.db")
 }
 
+/// Where the messages of the old app are gathered before they are all there.
+fn arriving_path(data: &Path) -> PathBuf {
+    data.join("messages.arriving.db")
+}
+
 /// What the storage's key opens, and goes with it.
 fn databases(data: &Path) -> Vec<PathBuf> {
-    vec![records_path(data), messages_path(data)]
+    vec![records_path(data), messages_path(data), arriving_path(data)]
 }
 
 /// The key of what the app itself keeps on this computer.

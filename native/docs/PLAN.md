@@ -95,11 +95,14 @@ Each ends with its tests passing. Nothing counts as done because it compiles.
       signal-cli first in its list of connections. The strips about the demo and the connection.
       Setting up and unlocking the storage: `GateWindow` over `snowdrop_view::gate::Gate`, whose `open` opens the app.
       The program must drop the `GateWindow` before it builds the app's window, and give both the same settings.
-- [ ] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
-      Done: reading them (`crates/moving`), out of the files WebKitGTK keeps for the web app, checked against storage
-      that the web app's own code wrote there (`oracle/moving/make.py`, run by hand).
-      Left: messages that wait to be sent are shown but no longer wait; nothing in the window offers the move yet; and
-      the linked account, which only one of the two apps may use at a time, needs the user's decision first.
+- [x] **N7 Moving over**: import of the old app's history and settings, tried on made-up data only.
+      Reading them is `crates/moving`, out of the files WebKitGTK keeps for the web app, checked against storage that the
+      web app's own code wrote there (`oracle/moving/make.py`, run by hand). The old app's key is `crates/shell/src/old_app.rs`,
+      what becomes of the records `crates/app/src/old_app.rs`. `Gate` offers it before the app opens, until something is
+      connected.
+      The user decides which app keeps the link to the phone. Now this app is linked anew, beside the old one, and
+      both go on. To take over the old link instead, signal-cli's folder or its vault would be copied, and the old app
+      must never connect again after that.
 - [ ] **N8 Switch-over**: only when the user says so. The TypeScript is removed then. Before any release: the
       full texts of the licences of what is built in, such as lucide's icons, emojibase's list, the fonts and the
       crates, in a file that the About page points to.

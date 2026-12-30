@@ -18,3 +18,7 @@ pub fn left_groups_storage_key(account: &str) -> String {
 pub fn cursor_storage_key(resume_scope: &str, account: &str) -> String {
     format!("{CURSOR_KEY_PREFIX}{resume_scope}.{account}")
 }
+
+/// The name of the account whose data was brought over from the app before, until the first
+/// connection. That app may have known it by its phone number.
+pub const BROUGHT_OVER_KEY: &str = "snowdrop.signal-cli.brought-over";

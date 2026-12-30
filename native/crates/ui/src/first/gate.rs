@@ -10,6 +10,7 @@ use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::{Store, Subscription};
 use snowdrop_view::gate::{Gate, Screen};
 
+use super::bringing_over;
 use super::key::Offering;
 use super::locked::{Failed, Locked, Restart, Unusable};
 use super::set_up::SetUp;
@@ -103,6 +104,8 @@ fn build(hall: &Hall, screen: &Screen) -> Rc<dyn Shown> {
         Screen::Unusable(why) => Rc::new(Unusable::new(hall, *why)),
         Screen::Restart(left) => Rc::new(Restart::new(hall, left)),
         Screen::Failed(why) => Rc::new(Failed::new(hall, why)),
+        Screen::BringOver(ways) => bringing_over::Offering::new(hall, *ways),
+        Screen::BroughtOver(brought) => Rc::new(bringing_over::Done::new(hall, *brought)),
     }
 }
 

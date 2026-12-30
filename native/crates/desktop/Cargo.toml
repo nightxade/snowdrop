@@ -16,7 +16,9 @@ log = "0.4"
 serde_json.workspace = true
 snowdrop-app = { path = "../app" }
 snowdrop-core = { path = "../core" }
+snowdrop-crypto.workspace = true
 snowdrop-history = { path = "../history" }
+snowdrop-moving = { path = "../moving" }
 snowdrop-shell = { path = "../shell" }
 snowdrop-signal-cli = { path = "../signal-cli" }
 tokio = { version = "1", features = ["rt-multi-thread"] }

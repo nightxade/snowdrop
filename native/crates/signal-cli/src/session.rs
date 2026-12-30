@@ -95,14 +95,7 @@ pub(crate) struct Session {
 
 impl Session {
     pub fn new(env: Rc<Env>, account: &Account, history_sticker_pack: bool) -> Rc<Self> {
-        let preferred = env.preferred.borrow().clone();
-        let number_is_preferred = account.number.is_some() && account.number == preferred;
-        let own = if number_is_preferred {
-            account.number.clone()
-        } else {
-            account.aci.clone()
-        };
-        let own = own.or_else(|| account.number.clone()).unwrap_or_default();
+        let own = env.name_for(account.aci.as_deref(), account.number.as_deref());
         let others = [account.aci.as_deref(), account.number.as_deref()];
         let identity = SelfIdentity::new(&own, others.into_iter().flatten());
         let values = &env.options.values;

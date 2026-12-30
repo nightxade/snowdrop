@@ -199,6 +199,14 @@ impl Expiry {
             return Ok(());
         }
         let pending = app.archive.run(History::pending_history_timers).await?;
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let archive = app.backend.archive_id().await?;
+        let (pending, left): (Vec<_>, Vec<_>) = pending
+            .into_iter()
+            .partition(|m| is_from(archive.as_deref(), m));
+        self.count_from_now(&left).await?;
         for batch in pending.chunks(BATCH) {
             let asked = cursors(batch);
             let states = app.backend.archive_state(&refs(&asked)).await?;
@@ -207,6 +215,24 @@ impl Expiry {
                 return Err(bad_answer("the archive left out or repeated a message"));
             }
             self.settle(asked, states).await?;
+        }
+        Ok(())
+    }
+
+    /// The archive these came from is not there any more: this computer was linked again, or they
+    /// were brought over from another app. Nobody will say when they are read, so their countdowns
+    /// start now, and they never stay for good.
+    async fn count_from_now(&self, left: &[Message]) -> Result<()> {
+        let now = self.0.app.runtime.now();
+        for batch in left.chunks(BATCH) {
+            let states = batch.iter().map(|message| ArchiveState {
+                id: message.id.clone(),
+                expires_at: message
+                    .expires_after_read_ms
+                    .map(|ms| now.saturating_add(ms.max(1))),
+                unavailable: false,
+            });
+            self.settle(cursors(batch), states.collect()).await?;
         }
         Ok(())
     }
@@ -333,6 +359,13 @@ impl Drop for Claim<'_> {
             starting.remove(id);
         }
     }
+}
+
+/// Whether this archive is the one the message came from.
+fn is_from(archive: Option<&str>, message: &Message) -> bool {
+    let cursor = message.history_cursor.as_deref();
+    let rest = archive.and_then(|archive| cursor?.strip_prefix(archive));
+    rest.is_some_and(|rest| rest.starts_with(':'))
 }
 
 fn cursors(messages: &[Message]) -> HashMap<MessageId, String> {

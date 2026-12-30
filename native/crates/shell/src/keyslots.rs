@@ -1025,6 +1025,33 @@ mod tests {
         KeyringSlot::new(FakeStore::new())
     }
 
+    /// The key file beside the storage in `crates/moving/tests/golden/old`, for the key that
+    /// `oracle/moving/write.ts` counts up to. Its recovery key goes into `keys.txt` beside it.
+    #[test]
+    #[ignore = "writes the made-up key file of crates/moving, by hand"]
+    fn the_old_apps_keys() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../moving/tests/golden");
+        let path = folder.join("old/keys.json");
+        let _ = fs::remove_file(&path);
+        let passphrase = "a made-up passphrase";
+        drop(init_with_passphrase(&path, passphrase).unwrap());
+        let counted: Vec<u8> = (1..=32).collect();
+        let mut unlocked = load(&path)
+            .unwrap()
+            .unwrap()
+            .unlock_passphrase(passphrase)
+            .unwrap();
+        unlocked.dek = Key32::from_slice(&counted).unwrap();
+        unlocked.set_passphrase(Some(passphrase)).unwrap();
+        let recovery = unlocked.add_recovery().unwrap();
+        unlocked.save().unwrap();
+        fs::write(
+            folder.join("keys.txt"),
+            format!("{passphrase}\n{recovery}\n"),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn init_and_unlock_through_keyring() {
         let _dir = temp_dir("keyring");

@@ -228,6 +228,12 @@ impl History {
         })
     }
 
+    /// Whether no message was ever stored, or all of them were cleared.
+    pub fn is_empty(&self) -> Result<bool, HistoryError> {
+        let sql = "SELECT NOT EXISTS (SELECT 1 FROM messages)";
+        Ok(self.db.query_row(sql, [], |row| row.get(0))?)
+    }
+
     /// How many unreadable rows have been passed over since opening (a row met twice counts twice).
     pub fn skipped(&self) -> u64 {
         self.skipped

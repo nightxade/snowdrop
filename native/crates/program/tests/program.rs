@@ -9,7 +9,9 @@ use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{Computer, ROW, TITLE, press, protect, texts, titled, unlock, use_account};
+use common::{
+    Computer, ROW, TITLE, press, protect, set_passphrase, texts, titled, unlock, use_account,
+};
 use snowdrop_journey::{App, Modifiers, Node};
 
 #[track_caller]
@@ -177,4 +179,81 @@ fn the_user_looks_at_the_demo_before_they_use_their_account() {
     );
     use_account(&mut app);
     assert!(app.find(".sd-demo-banner").unwrap().is_empty());
+}
+
+/// Has the program bring over what the old app has, up to the choice of what to connect to.
+fn bring_over(app: &mut App<'_>) {
+    set_passphrase(app);
+    titled(app, "Bring over your chats?");
+    press(app, ".segment .", "Passphrase");
+    app.click(".first-fields .field").unwrap();
+    app.wait_until(".first-fields .field .", |all| {
+        all.iter().any(|one| one.focused)
+    });
+    app.display.type_text("a made-up passphrase").unwrap();
+    press(app, ".first-actions .button .", "Bring them over");
+    titled(app, "Your chats are here");
+    press(app, ".first-actions .button .", "Go on");
+    app.wait_for(".welcome-demo");
+}
+
+#[test]
+fn what_the_app_before_this_one_had_is_brought_over() {
+    let mut computer = Computer::new();
+    computer.has_old_app();
+    computer.set(
+        "FAKE_SIGNAL_CLI_ACCOUNTS",
+        Path::new(r#"[{"number":"+15550100","aci":"11111111-1111-4111-8111-111111111111"}]"#),
+    );
+    let old = computer
+        .display
+        .folder()
+        .join("data/local.snowdrop.desktop");
+    let keys = std::fs::read(old.join("keys.json")).unwrap();
+    let mut app = computer.start(&[]);
+    bring_over(&mut app);
+    // The look it was set to: a light one.
+    let look = std::fs::read_to_string(
+        computer
+            .display
+            .folder()
+            .join("snowdrop-native/config.json"),
+    );
+    assert!(look.unwrap().contains("linen"));
+    use_account(&mut app);
+    app.click(ROW).unwrap();
+    app.wait_until(".message-row .words", |all| {
+        let all = texts(all);
+        all.contains(&"See you at the lake?") && all.contains(&"fake message 2")
+    });
+    // What was still to be sent is there, and goes nowhere by itself.
+    app.wait_until(".note-action", |all| {
+        let retries = texts(all).into_iter().filter(|label| *label == "Retry");
+        retries.count() == 5
+    });
+    assert_eq!(std::fs::read(old.join("keys.json")).unwrap(), keys);
+    assert!(!computer.kept().join("messages.arriving.db").exists());
+    computer.desktop().choose("Quit Snowdrop");
+    assert!(app.ended().success());
+
+    // It is asked once.
+    let mut app = computer.start(&[]);
+    unlock(&mut app);
+    app.wait_until(ROW, |rows| rows.len() == 1);
+}
+
+#[test]
+fn chats_that_were_not_wanted_can_still_be_had_until_there_is_an_account() {
+    let computer = Computer::new();
+    computer.has_old_app();
+    let mut app = computer.start(&[]);
+    set_passphrase(&mut app);
+    titled(&mut app, "Bring over your chats?");
+    press(&mut app, ".first-actions .button .", "Start without them");
+    app.wait_for(".welcome-demo");
+    computer.desktop().choose("Quit Snowdrop");
+    assert!(app.ended().success());
+    let mut app = computer.start(&[]);
+    unlock(&mut app);
+    titled(&mut app, "Bring over your chats?");
 }

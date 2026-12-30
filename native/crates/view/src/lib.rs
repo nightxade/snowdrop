@@ -6,6 +6,7 @@ mod announcer;
 mod at_hand;
 pub mod banner;
 pub mod body;
+pub mod bringing_over;
 pub mod compose;
 pub mod dialog;
 pub mod dropped;

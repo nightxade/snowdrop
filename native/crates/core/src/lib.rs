@@ -13,6 +13,7 @@ pub mod data_url;
 pub mod emitter;
 pub mod error;
 pub mod list;
+pub mod old_app;
 pub mod records;
 pub mod runtime;
 pub mod services;

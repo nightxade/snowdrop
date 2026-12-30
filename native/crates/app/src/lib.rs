@@ -7,6 +7,7 @@ pub mod commands;
 pub mod connections;
 pub mod failures;
 pub mod messages;
+pub mod old_app;
 pub mod scope;
 pub mod unread;
 
@@ -16,7 +17,7 @@ mod saved;
 mod scan;
 mod wiring;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::fmt;
 use std::rc::Rc;
@@ -56,6 +57,7 @@ use commands::add_core_commands;
 use connections::{Connection, Environment, choose};
 use saved::{Saved, scope_of};
 use scan::scan;
+use scope::Scope;
 use wiring::Wiring;
 
 /// How long quitting waits for sends that were cut short to record that they may have gone out.
@@ -243,16 +245,18 @@ impl Snowdrop {
             config.is_some(),
             scope,
         );
+        let history = Rc::<OnceCell<Archive>>::default();
         let opened = connection.open(Environment {
             runtime: runtime.clone(),
             records: Rc::clone(&records),
             settings: stores.settings.get().connection.clone(),
-            on_account: on_account(kind, &stores, &saved),
+            on_account: on_account(kind, &stores, &saved, &records, &history),
         })?;
+        let kept = archive(opened.history)?;
         let app = Rc::new(App {
             runtime: runtime.clone(),
             backend: opened.backend,
-            archive: archive(opened.history)?,
+            archive: history.get_or_init(|| kept).clone(),
             stores: stores.clone(),
             closing: Closing::default(),
         });
@@ -472,9 +476,20 @@ impl Snowdrop {
 
 /// The connection found out which account it is for: that is remembered, and what is stored for it
 /// is used from now on.
-fn on_account(kind: &'static str, stores: &Stores, saved: &Saved) -> Rc<dyn Fn(&str)> {
+fn on_account(
+    kind: &'static str,
+    stores: &Stores,
+    saved: &Saved,
+    records: &Rc<dyn Records>,
+    history: &Rc<OnceCell<Archive>>,
+) -> Rc<dyn Fn(&str)> {
     let (settings, saved) = (stores.settings.clone(), saved.clone());
+    let (records, history) = (Rc::clone(records), Rc::clone(history));
     Rc::new(move |account| {
+        // The demo has messages of its own.
+        if !matches!(Scope::new(kind, None), Scope::Demo) {
+            old_app::connected_to(account, &*records, history.get());
+        }
         settings.update(|s| s.connection.account = Some(account.to_owned()));
         let scope = scope_of(kind, &settings.get().connection);
         saved.use_scope(&scope);

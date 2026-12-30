@@ -15,6 +15,8 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 | Your CSS is translated; what GTK can't do is listed   | Dropping it silently, refusing the file          |
 | Its own data folder, so both apps can be installed    | Sharing the current app's                        |
 | Old data is read from the current app's files         | An export from it, loading again from the phone  |
+| It is offered before the first connection, only then  | Mixing it with this app's own messages later     |
+| How the old app was connected is never copied         | Taking over its link to the phone                |
 | Our own list for the chat                             | GTK's, which made far too many rows              |
 | Tested against the current app's own answers          | Judging by eye                                   |
 | Time stands still in window tests, until they move it | Waiting a fixed time before looking              |

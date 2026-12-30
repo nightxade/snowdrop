@@ -66,7 +66,7 @@ fn message(sent_at: Millis, expires_at: Option<Millis>) -> Message {
 /// From the archive, with a countdown that waits to be seen.
 fn imported(sent_at: Millis) -> Message {
     Message {
-        history_cursor: Some(format!("c{sent_at}")),
+        history_cursor: Some(format!("archive:{sent_at}")),
         expires_after_read_ms: Some(5_000),
         ..message(sent_at, None)
     }
@@ -320,6 +320,7 @@ fn a_message_is_asked_about_once_at_a_time_and_again_after_a_failure() {
 #[test]
 fn a_countdown_started_before_a_crash_is_taken_over() {
     let mut f = Fixture::new();
+    f.backend.archive_id.always(Ok(Some("archive".to_owned())));
     f.store(vec![imported(1), imported(2), imported(3)]);
     f.backend.archive_state.once(Ok(vec![
         state(1, Some(NOW + 3_000)),
@@ -328,7 +329,10 @@ fn a_countdown_started_before_a_crash_is_taken_over() {
     ]));
     f.run(|e| async move { e.recover_countdowns().await })
         .unwrap();
-    assert_eq!(f.backend.take_asked(), ["ask countdowns ana:1,ana:2,ana:3"]);
+    assert_eq!(
+        f.backend.take_asked(),
+        ["archive id", "ask countdowns ana:1,ana:2,ana:3"]
+    );
     let left: Vec<_> = f
         .left()
         .into_iter()
@@ -339,5 +343,30 @@ fn a_countdown_started_before_a_crash_is_taken_over() {
     f.backend.archive_state.once(Ok(vec![state(1, None)]));
     let result = f.run(|e| async move { e.recover_countdowns().await });
     assert_eq!(result.unwrap_err().kind, ErrorKind::InvalidResponse);
-    assert_eq!(f.backend.take_asked(), ["ask countdowns ana:2"]);
+    assert_eq!(
+        f.backend.take_asked(),
+        ["archive id", "ask countdowns ana:2"]
+    );
+}
+
+/// Linking again makes another archive, and a program without archives may take over the account.
+#[test]
+fn what_waited_for_an_archive_that_is_gone_counts_from_now() {
+    for archive in [Some("archive-2".to_owned()), None] {
+        let mut f = Fixture::new();
+        f.backend.archive_id.always(Ok(archive));
+        f.store(vec![imported(1), message(4, None)]);
+        f.run(|e| async move { e.recover_countdowns().await })
+            .unwrap();
+        let asked = f.backend.take_asked();
+        assert!(asked.iter().all(|a| !a.contains("countdowns")), "{asked:?}");
+        let left = f.left();
+        assert_eq!(
+            (left[0].expires_at, left[0].expires_after_read_ms),
+            (Some(NOW + 5_000), None)
+        );
+        f.expiry.start();
+        f.advance(5_000);
+        assert_eq!(f.left_ids(), [id(4)]);
+    }
 }

@@ -92,7 +92,11 @@ pub fn config_root_from(
     root_under(app.as_str(), xdg, home)
 }
 
-fn root_under(folder: &str, xdg: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+pub(crate) fn root_under(
+    folder: &str,
+    xdg: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
     let base = match xdg {
         Some(x) if Path::new(&x).is_absolute() => PathBuf::from(x),
         _ => PathBuf::from(home.filter(|h| !h.is_empty())?).join(".config"),

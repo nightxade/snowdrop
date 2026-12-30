@@ -9,6 +9,7 @@
 
 mod seal;
 mod value;
+mod waiting;
 mod webkit;
 
 use std::collections::{BTreeMap, HashMap};
@@ -47,7 +48,7 @@ pub struct Moved {
     pub messages: u64,
     /// The full-size copies of photos the user sent.
     pub originals: u64,
-    /// Messages that waited to be sent. They are shown, but no longer wait.
+    /// Messages that waited to be sent. They come back as not sent, for the user to try again.
     pub waiting: u64,
     /// What could not be read, and stays behind.
     pub unreadable: u64,
@@ -94,6 +95,11 @@ impl Old {
             history,
             seal: Seal::new(key),
         })
+    }
+
+    /// Whether there are files of it. It takes no key to look.
+    pub fn is_there(folder: &Path) -> bool {
+        webkit::is_there(folder)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -181,7 +187,31 @@ impl Old {
             }
             Ok(())
         })?;
-        moved.waiting = old.count("outbox")?;
+        let mut files = HashMap::new();
+        old.each("outboxAttachments", 1, |rows| {
+            for row in rows.into_iter().flatten() {
+                // One that is missing below is counted there, with its message.
+                if let (Some(id), Some(data)) = (row.text("id"), self.open_payload(&row)) {
+                    files.insert(id.to_owned(), data);
+                }
+            }
+            Ok(())
+        })?;
+        old.each("outbox", BATCH, |rows| {
+            for row in rows {
+                let entry = row.and_then(|row| {
+                    let plain = self.seal.open(row.bytes("payload")?, row.text("nonce")?)?;
+                    waiting::entry(&row, &plain, &mut files)
+                });
+                let Some(entry) = entry else {
+                    moved.unreadable += 1;
+                    continue;
+                };
+                into.put_outbox(&entry)?;
+                moved.waiting += 1;
+            }
+            Ok(())
+        })?;
         Ok(moved)
     }
 

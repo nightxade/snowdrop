@@ -42,17 +42,28 @@ impl InstanceLock {
             .open(&path)
             .map_err(|e| io_err(&path, e))?;
 
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(fs::TryLockError::WouldBlock) => {
-                return Err(Error::new(
-                    ErrorKind::AlreadyRunning,
-                    "Snowdrop is already running (another instance holds snowdrop.lock).",
-                ));
-            }
-            Err(fs::TryLockError::Error(err)) => return Err(io_err(&path, err)),
+        Self::hold(file, &path)
+    }
+
+    /// The lock of another app, whose folder is left as it is: `None` where it never had one.
+    pub fn acquire_existing(app_data_dir: &Path) -> Result<Option<Self>, Error> {
+        let path = app_data_dir.join(LOCK_FILE_NAME);
+        match fs::File::open(&path) {
+            Ok(file) => Self::hold(file, &path).map(Some),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(io_err(&path, error)),
         }
-        Ok(Self { file })
+    }
+
+    fn hold(file: fs::File, path: &Path) -> Result<Self, Error> {
+        match file.try_lock() {
+            Ok(()) => Ok(Self { file }),
+            Err(fs::TryLockError::WouldBlock) => Err(Error::new(
+                ErrorKind::AlreadyRunning,
+                "Snowdrop is already running (another instance holds snowdrop.lock).",
+            )),
+            Err(fs::TryLockError::Error(err)) => Err(io_err(path, err)),
+        }
     }
 }
 
@@ -97,6 +108,22 @@ mod tests {
         let dir = temp_dir("contended");
         let dir = dir.path();
         let _first = InstanceLock::acquire(dir).unwrap();
+        let err = InstanceLock::acquire(dir).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::AlreadyRunning);
+    }
+
+    #[test]
+    fn the_lock_of_another_app_is_taken_without_leaving_a_trace() {
+        let dir = temp_dir("existing");
+        let dir = dir.path();
+        assert!(InstanceLock::acquire_existing(dir).unwrap().is_none());
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+        let first = InstanceLock::acquire(dir).unwrap();
+        let err = InstanceLock::acquire_existing(dir).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::AlreadyRunning);
+        drop(first);
+        let held = InstanceLock::acquire_existing(dir).unwrap();
+        assert!(held.is_some());
         let err = InstanceLock::acquire(dir).unwrap_err();
         assert_eq!(err.kind, ErrorKind::AlreadyRunning);
     }

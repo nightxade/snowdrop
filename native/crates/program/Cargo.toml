@@ -12,6 +12,7 @@ name = "snowdrop-native"
 path = "src/main.rs"
 
 [dependencies]
+async-trait = "0.1.92"
 futures-channel = "0.3.34"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 gtk.workspace = true

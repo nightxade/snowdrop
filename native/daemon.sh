@@ -19,4 +19,6 @@ for program in "${SNOWDROP_FAKE_SIGNAL_BIN:-$built/debug/fake-signal}" \
 done
 [[ ${1-} == --if-built ]] && shift
 cargo clippy -p snowdrop-program --features daemon --test daemon --quiet -- -D warnings
-cargo test -p snowdrop-program --features daemon --examples --test daemon --quiet -- "$@"
+# The program that the journeys start. `cargo test --examples` would leave the one from before.
+cargo build -p snowdrop-program --features daemon --examples --quiet
+cargo test -p snowdrop-program --features daemon --test daemon --quiet -- "$@"

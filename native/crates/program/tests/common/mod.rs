@@ -81,6 +81,17 @@ impl Computer {
         self.environment.push((variable, path.to_owned()));
     }
 
+    /// The app before this one, with its chats: `crates/moving/tests/golden/old`.
+    pub fn has_old_app(&self) {
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../moving/tests/golden/old");
+        let data = self.display.folder().join("data");
+        copy(&golden, &data.join("local.snowdrop.desktop"));
+        let config = self.display.folder().join("snowdrop");
+        fs::create_dir_all(&config).unwrap();
+        let look = r#"{"appearance": {"themeId": "linen"}}"#;
+        fs::write(config.join("config.json"), look).unwrap();
+    }
+
     /// Puts a file where the user looks for one.
     pub fn has_file(&self, name: &str, bytes: &[u8]) {
         fs::write(self.files.join(name), bytes).unwrap();
@@ -128,6 +139,19 @@ impl Computer {
     }
 }
 
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if from.is_dir() {
+            copy(&from, &to);
+        } else {
+            fs::copy(from, to).unwrap();
+        }
+    }
+}
+
 pub fn texts(nodes: &[Node]) -> Vec<&str> {
     nodes
         .iter()
@@ -158,6 +182,11 @@ fn typing(app: &mut App<'_>, field: &str) {
 
 /// The first start of all, up to the choice of what to connect to. There is no keyring here.
 pub fn protect(app: &mut App<'_>) {
+    set_passphrase(app);
+    app.wait_for(".welcome-demo");
+}
+
+pub fn set_passphrase(app: &mut App<'_>) {
     titled(app, "Protect your data");
     typing(app, ".passphrase .field .");
     app.display.type_text(PASSPHRASE).unwrap();
@@ -166,7 +195,6 @@ pub fn protect(app: &mut App<'_>) {
     key(app, Key::ENTER);
     titled(app, "Create a recovery key?");
     press(app, ".button .", "Skip for now");
-    app.wait_for(".welcome-demo");
 }
 
 pub fn unlock(app: &mut App<'_>) {

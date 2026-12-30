@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use serde::Deserialize;
-use snowdrop_crypto::Key32;
+use snowdrop_core::backend::{FileData, OutgoingContent, SendInput};
+use snowdrop_core::services::send::outbox;
+use snowdrop_crypto::{Key32, hkdf_subkey};
+use snowdrop_domain::ids::Millis;
 use snowdrop_domain::{ConversationId, Message, Seq};
 use snowdrop_history::{From, History};
 use snowdrop_moving::{Moved, MovingError, Old};
@@ -23,7 +26,15 @@ struct Found {
     cursors: BTreeMap<ConversationId, Seq>,
     original: Original,
     emoji: Emoji,
-    waiting: Vec<String>,
+    waiting: Vec<Waiting>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Waiting {
+    nonce: String,
+    created_at: Millis,
+    input: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -46,9 +57,10 @@ fn found() -> Found {
     serde_json::from_slice(&fs::read(golden().join("found.json")).unwrap()).unwrap()
 }
 
+/// The one of the page, from the key that counts up from `first`.
 fn key(first: u8) -> Key32 {
     let bytes: Vec<u8> = (first..first + 32).collect();
-    Key32::from_slice(&bytes).unwrap()
+    hkdf_subkey(&Key32::from_slice(&bytes).unwrap(), "snowdrop/webcache/v1")
 }
 
 /// A copy, since `SQLite` puts files of its own beside a database.
@@ -125,6 +137,60 @@ fn the_history_is_the_same_message_for_message() {
 }
 
 #[test]
+fn what_waited_to_be_sent_still_does() {
+    let (folder, found) = (old_storage(), found());
+    let (_, mut history) = moved_from(folder.path(), &key(1));
+    let mut waiting = history.list_outbox().unwrap();
+    waiting.sort_by_key(|entry| entry.created_at);
+    let sent: Vec<Option<SendInput>> = waiting.iter().map(outbox::input).collect();
+    let was = found.waiting.iter();
+    let chat = |w: &Waiting| ConversationId::parse(w.input["conversationId"].as_str().unwrap());
+    let was: Vec<_> = was
+        .map(|w| (w.nonce.clone(), w.created_at, chat(w).unwrap()))
+        .collect();
+    let is = waiting.into_iter();
+    let is: Vec<_> = is.map(|e| (e.nonce, e.created_at, e.chat)).collect();
+    assert_eq!(is, was);
+
+    let [Some(text), Some(voice), Some(sticker), Some(poll), None] = &sent[..] else {
+        panic!("the last one lost its file, and only that one")
+    };
+    let OutgoingContent::Text(said) = &text.content else {
+        panic!("it was text")
+    };
+    let written = &found.waiting[0].input;
+    assert_eq!(said.body, written["body"].as_str().unwrap());
+    let ranges = serde_json::to_value(&said.ranges).unwrap();
+    assert_eq!(ranges, written["ranges"]);
+    let quote = serde_json::to_value(&text.quote).unwrap();
+    assert_eq!(quote, written["quote"]);
+    let files: Vec<_> = said.files.iter().map(|f| (&*f.name, &f.data)).collect();
+    let memory = |bytes: &[u8]| FileData::Memory(bytes.into());
+    assert_eq!(
+        files,
+        [
+            ("one.txt", &memory(&[1, 2, 3])),
+            ("two.txt", &memory(&[4, 5]))
+        ]
+    );
+    assert_eq!(&*said.custom_emoji[0].image.bytes, [1, 2, 3]);
+    assert_eq!(said.preview.as_ref().unwrap().title, "An example");
+    let OutgoingContent::Text(voice) = &voice.content else {
+        panic!("it was a voice note")
+    };
+    assert!(voice.files[0].voice_note);
+    let OutgoingContent::Sticker(sticker) = &sticker.content else {
+        panic!("it was a sticker")
+    };
+    assert_eq!(sticker.sticker_id, 3);
+    let OutgoingContent::Poll(poll) = &poll.content else {
+        panic!("it was a poll")
+    };
+    assert_eq!(poll.options, ["Now", "Later"]);
+    assert!(poll.allow_multiple);
+}
+
+#[test]
 fn it_is_told_how_far_it_is() {
     let folder = old_storage();
     let old = Old::open(folder.path(), &key(1)).unwrap();
@@ -176,7 +242,8 @@ fn with_another_key_nothing_is_understood_and_nothing_is_made_up() {
 fn a_folder_without_storage_is_empty() {
     let folder = tempfile::tempdir().unwrap();
     let old = Old::open(folder.path(), &key(1)).unwrap();
-    assert!(old.is_empty());
+    assert!(old.is_empty() && !Old::is_there(folder.path()));
+    assert!(Old::is_there(old_storage().path()));
     assert!(old.records().unwrap().is_empty());
     assert_eq!(moved_from(folder.path(), &key(1)).0, Moved::default());
 }

@@ -1,8 +1,9 @@
 {
  "records": {
-  "snowdrop.settings": "{\"version\":1,\"data\":{\"themeId\":\"dusk\",\"name\":\"Zoë 你好\"}}",
-  "snowdrop.local": "{\"drafts\":{\"dm:ana\":\"half a thought…\"}}",
-  "snowdrop.signal-cli.cursor.+15550100": "42"
+  "snowdrop.settings": "{\"v\":5,\"data\":{\"connection\":{\"backend\":\"signal-cli\",\"account\":\"+15550100\",\"desktop\":{\"mode\":\"spawn\",\"account\":\"+15550100\",\"binaryPath\":\"\"}}}}",
+  "snowdrop.local:signal-cli:+15550100": "{\"v\":1,\"data\":{\"drafts\":{\"dm:ana\":\"half a thought… 你好\"}}}",
+  "snowdrop.signal-cli.cursor.sse.+15550100": "42",
+  "snowdrop.historyImport:signal-cli:+15550100": "{\"v\":1,\"data\":{\"status\":\"done\"}}"
  },
  "messages": [
   {
@@ -1138,7 +1139,7 @@
    "deleted": true,
    "deletedBy": "ana",
    "pinned": true,
-   "seq": 80
+   "seq": 82
   },
   {
    "id": "me:9",
@@ -1183,46 +1184,7 @@
      "image": "emoji-key"
     }
    ],
-   "seq": 81
-  },
-  {
-   "id": "pending:n2",
-   "conversationId": "dm:me",
-   "authorId": "ana",
-   "sentAt": 8553599999,
-   "receivedAt": 8553599999,
-   "body": "",
-   "ranges": [],
-   "attachments": [],
-   "reactions": [
-    {
-     "emoji": "❤️",
-     "authorId": "cy",
-     "at": 1
-    }
-   ],
-   "status": "delivered",
-   "kind": "normal",
-   "customEmoji": [],
-   "unshownAttachmentIds": [
-    "thumb",
-    "thumb",
-    "a1"
-   ],
-   "sticker": {
-    "packId": "ab",
-    "stickerId": 1
-   },
-   "deleted": false,
-   "deletedBy": "ana",
-   "pinned": true,
-   "sentEmoji": [
-    {
-     "name": "wave",
-     "image": "emoji-key"
-    }
-   ],
-   "seq": 82
+   "seq": 83
   },
   {
    "id": "bo:8553605001",
@@ -4446,11 +4408,130 @@
    "editedAt": 1,
    "expiresAfterReadMs": 7,
    "seq": 78
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796126400000,
+   "receivedAt": 1796126400000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "22222222-2222-4222-8222-222222222222:1796126400000",
+   "authorId": "22222222-2222-4222-8222-222222222222",
+   "body": "See you at the lake?",
+   "status": "read",
+   "seq": 80
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796126460000,
+   "receivedAt": 1796126460000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "+15550100:1796126460000",
+   "authorId": "+15550100",
+   "body": "I bring the boat",
+   "status": "read",
+   "seq": 81
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796130000000,
+   "receivedAt": 1796130000000,
+   "ranges": [
+    {
+     "start": 0,
+     "length": 4,
+     "style": "bold"
+    }
+   ],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "pending:n2",
+   "nonce": "n2",
+   "authorId": "+15550100",
+   "body": "look :wave: https://example.com",
+   "seq": 84,
+   "status": "pending",
+   "quote": {
+    "authorId": "ana",
+    "sentAt": 5,
+    "text": "what?"
+   }
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796130060000,
+   "receivedAt": 1796130060000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "pending:n3",
+   "nonce": "n3",
+   "authorId": "+15550100",
+   "body": "",
+   "seq": 85,
+   "status": "pending"
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796130120000,
+   "receivedAt": 1796130120000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "pending:n4",
+   "nonce": "n4",
+   "authorId": "+15550100",
+   "body": "",
+   "seq": 86,
+   "status": "pending",
+   "sticker": {
+    "packId": "abcd",
+    "stickerId": 3,
+    "emoji": "🙂"
+   }
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796130180000,
+   "receivedAt": 1796130180000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "pending:n5",
+   "nonce": "n5",
+   "authorId": "+15550100",
+   "body": "",
+   "seq": 87,
+   "status": "pending"
+  },
+  {
+   "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+   "sentAt": 1796130240000,
+   "receivedAt": 1796130240000,
+   "ranges": [],
+   "attachments": [],
+   "reactions": [],
+   "kind": "normal",
+   "id": "pending:n6",
+   "nonce": "n6",
+   "authorId": "+15550100",
+   "body": "with a file",
+   "seq": 88,
+   "status": "pending"
   }
  ],
  "cursors": {
-  "dm:me": 7,
-  "dm:ana": -1
+  "dm:ana": -1,
+  "dm:me": 7
  },
  "original": {
   "id": "sent-1",
@@ -4461,6 +4542,124 @@
   "image": "data:image/png;base64,AQID"
  },
  "waiting": [
-  "n2"
+  {
+   "nonce": "n2",
+   "createdAt": 1796130000000,
+   "input": {
+    "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+    "body": "look :wave: https://example.com",
+    "ranges": [
+     {
+      "start": 0,
+      "length": 4,
+      "style": "bold"
+     }
+    ],
+    "quote": {
+     "authorId": "ana",
+     "sentAt": 5,
+     "text": "what?"
+    },
+    "customEmoji": [
+     {
+      "name": "wave",
+      "dataUrl": "data:image/png;base64,AQID"
+     }
+    ],
+    "preview": {
+     "url": "https://example.com",
+     "title": "An example"
+    },
+    "attachments": [
+     {
+      "fileName": "one.txt",
+      "contentType": "text/plain",
+      "data": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "fileName": "two.txt",
+      "contentType": "text/plain",
+      "data": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "nonce": "n3",
+   "createdAt": 1796130060000,
+   "input": {
+    "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+    "body": "",
+    "ranges": [],
+    "attachments": [
+     {
+      "fileName": "a.ogg",
+      "contentType": "audio/ogg",
+      "data": [
+       6
+      ],
+      "voiceNote": true
+     }
+    ]
+   }
+  },
+  {
+   "nonce": "n4",
+   "createdAt": 1796130120000,
+   "input": {
+    "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+    "body": "",
+    "ranges": [],
+    "sticker": {
+     "packId": "abcd",
+     "stickerId": 3,
+     "emoji": "🙂"
+    },
+    "attachments": []
+   }
+  },
+  {
+   "nonce": "n5",
+   "createdAt": 1796130180000,
+   "input": {
+    "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+    "body": "",
+    "ranges": [],
+    "poll": {
+     "question": "When?",
+     "options": [
+      "Now",
+      "Later"
+     ],
+     "allowMultiple": true
+    },
+    "attachments": []
+   }
+  },
+  {
+   "nonce": "n6",
+   "createdAt": 1796130240000,
+   "input": {
+    "conversationId": "dm:22222222-2222-4222-8222-222222222222",
+    "body": "with a file",
+    "ranges": [],
+    "attachments": [
+     {
+      "fileName": "gone.txt",
+      "contentType": "text/plain",
+      "data": [
+       7
+      ]
+     }
+    ]
+   }
+  }
  ]
 }

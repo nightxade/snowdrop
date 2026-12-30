@@ -33,6 +33,9 @@ These are in both. Changing one is a decision of its own.
 - While old messages arrive, everything in the sidebar holds still from the same moment. In the TypeScript a row first
   shown meanwhile, after a change of space, holds what it finds then, and disagrees with its tile. Stepping through the
   chats also follows the held list when the sidebar is hidden.
+- Messages from the phone's history that disappear once read ask the archive they came from for their countdown. When that
+  archive is gone, after linking again, the TypeScript fails to connect for as long as there is one of them. Here their
+  countdowns start at once.
 - When signal-cli stops while starting, the message always has its reason. The TypeScript app's shell can leave it out when
   a request comes just as signal-cli exits, or when it was started again at once.
 
@@ -46,7 +49,8 @@ These are in both. Changing one is a decision of its own.
 - Retry after signing out connects again; in the TypeScript it does nothing. No button leads there.
 - What is on screen at once, such as the badge, close-to-tray and the focus after a change of space, is the window's
   business. The look needs no copy for the time before unlocking: `config.json` can be read then.
-- Data from before records had an account is moved by the import (N7), not at each start.
+- Data from before records had an account is given to its account when the old app's data is brought over, not at each
+  start.
 - Linux only: no Mac shortcuts, and no warning about shortcuts a browser keeps for itself.
 - No unread count on the taskbar. The web app's needs `libunity`, which few systems still have, and shows nothing
   without it. The tray icon and the window title have the count in both.

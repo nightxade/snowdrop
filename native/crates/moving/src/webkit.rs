@@ -64,6 +64,13 @@ impl fmt::Debug for Database {
     }
 }
 
+/// Whether the page kept anything.
+pub fn is_there(folder: &Path) -> bool {
+    let records = folder.join(format!("localstorage/{ORIGIN}.localstorage"));
+    let databases = folder.join("databases/indexeddb/v1").join(ORIGIN);
+    records.is_file() || databases.is_dir()
+}
+
 /// Finds the page's database of this name. Its folder is named after a hash of it.
 pub fn find_database(folder: &Path, name: &str) -> Result<Option<Database>, MovingError> {
     let place = folder.join("databases/indexeddb/v1").join(ORIGIN);

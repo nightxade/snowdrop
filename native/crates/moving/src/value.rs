@@ -53,6 +53,13 @@ impl Value {
         }
     }
 
+    pub fn number(&self, field: &str) -> Option<f64> {
+        match self.field(field)? {
+            Self::Number(number) => Some(*number),
+            _ => None,
+        }
+    }
+
     pub fn bytes(&self, field: &str) -> Option<&[u8]> {
         match self.field(field)? {
             Self::Bytes(bytes) => Some(bytes),

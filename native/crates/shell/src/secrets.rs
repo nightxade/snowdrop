@@ -96,6 +96,14 @@ impl KeyringStore {
         }
     }
 
+    /// The web app's entries. Only to read the key of what is brought over from it
+    /// ([`crate::old_app`]).
+    pub(crate) fn of_the_old_app(service: &str) -> Self {
+        Self {
+            service: service.to_owned(),
+        }
+    }
+
     fn entry(&self, account: &str) -> Result<keyring::Entry, Error> {
         keyring::Entry::new(&self.service, account).map_err(|e| {
             Error::new(

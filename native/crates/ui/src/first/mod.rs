@@ -1,12 +1,14 @@
 //! The screens before there are chats to show: the app's mark, and below it one card at a time.
 
 mod ask;
+mod bringing_over;
 mod disclosure;
 mod download;
 mod gate;
 mod key;
 mod link;
 mod locked;
+mod secrets;
 mod set_up;
 mod setup;
 mod start_fresh;

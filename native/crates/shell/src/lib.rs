@@ -65,6 +65,7 @@ pub mod link_preview;
 pub mod logfile;
 pub mod native_build;
 pub mod notifications;
+pub mod old_app;
 pub mod open_link;
 pub mod perf;
 pub mod process;

@@ -9,6 +9,7 @@ use std::time::Duration;
 use common::{Disk, Fixture, NOW};
 use snowdrop_app::Parts;
 use snowdrop_app::commands::mark_all_read;
+use snowdrop_app::old_app::keep_records;
 use snowdrop_core::archive::Step;
 use snowdrop_core::backend::{
     Event, Feature, FileData, IdentityTrust, OutgoingFile, PhoneAnswer, SendResult,
@@ -1252,4 +1253,101 @@ fn a_closed_app_leaves_nothing_behind() {
     let app = Rc::downgrade(f.app.app());
     drop(f);
     assert_eq!(app.strong_count(), 0);
+}
+
+// Taking over from the app before
+
+/// What the old app kept: how it was connected, a look, and things of its account.
+fn brought() -> std::collections::BTreeMap<String, String> {
+    let settings = r##"{"v":5,"data":{"appearance":{"accent":"#112233"},"connection":{"backend":"signal-cli","account":null,"desktop":{"mode":"external","account":"+15550100","externalUrl":"http://127.0.0.1:9000"}}}}"##;
+    [
+        ("snowdrop.settings", settings),
+        ("snowdrop.signal-cli.cursor.sse.+15550100", "42"),
+        (
+            "snowdrop.local:signal-cli:+15550100",
+            r#"{"v":1,"data":{"contactNotes":{"ana":"met in Lisbon"}}}"#,
+        ),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .into()
+}
+
+/// The app after everything was brought over, its history included, and `account` was linked.
+fn linked_after_bringing_over(account: &str) -> (Fixture, usize) {
+    let name = format!("snowdrop-brought-{}{account}", std::process::id());
+    let folder = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("messages.db");
+    let _ = std::fs::remove_file(&path);
+    let key = snowdrop_history::Key32::from_slice(&[7; 32]).unwrap();
+    let mut history = snowdrop_history::History::open(&path, &key).unwrap();
+    let message = snowdrop_core::testing::message("ana", 5);
+    history.store_as_they_are(vec![message]).unwrap();
+    drop(history);
+    let disk = Rc::new(Disk {
+        history: Some(path),
+        ..Disk::default()
+    });
+    futures_util::FutureExt::now_or_never(keep_records(&*disk, brought()))
+        .unwrap()
+        .unwrap();
+    // The user chose it on the welcome screen.
+    let chosen = disk.get("snowdrop.settings").unwrap();
+    let chosen = chosen.replacen(
+        r#""data":{"#,
+        r#""data":{"connection":{"backend":"signal-cli"},"#,
+        1,
+    );
+    disk.set("snowdrop.settings", &chosen).unwrap();
+    let mut f = Fixture::on(disk);
+    f.found_account(account);
+    let left = f.app.app().archive.run(|h| h.is_empty());
+    let is_empty = f.time.block_on(left).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    (f, usize::from(!is_empty))
+}
+
+#[test]
+fn settings_come_over_and_how_the_old_app_was_connected_does_not() {
+    let disk = Rc::new(Disk::default());
+    futures_util::FutureExt::now_or_never(keep_records(&*disk, brought()))
+        .unwrap()
+        .unwrap();
+    let settings = load(&*disk, &SettingsSchema::default()).data;
+    assert_eq!(settings.appearance.accent.as_deref(), Some("#112233"));
+    // Nothing connects by itself, and nothing to what the old app uses.
+    assert!(settings.connection == snowdrop_core::stores::settings::Settings::default().connection);
+    let names = disk.keys();
+    assert!(names.iter().all(|name| !name.contains("cursor")));
+}
+
+#[test]
+fn the_account_it_was_finds_its_messages_and_notes() {
+    let (f, messages) = linked_after_bringing_over("+15550100");
+    assert_eq!(messages, 1);
+    let local = f.app.stores.local.get();
+    assert_eq!(local.note(&ContactId::from("ana")), "met in Lisbon");
+}
+
+#[test]
+fn another_account_never_sees_the_messages_that_were_brought_over() {
+    let (f, messages) = linked_after_bringing_over("+15550111");
+    assert_eq!(messages, 0);
+    let local = f.app.stores.local.get();
+    assert_eq!(local.note(&ContactId::from("ana")), "");
+}
+
+#[test]
+fn records_from_before_there_were_accounts_go_to_the_one_that_was_used() {
+    let disk = Rc::new(Disk::default());
+    let mut all = brought();
+    let early = r#"{"v":1,"data":{"contactNotes":{"bo":"likes tea","ana":"an older note"}}}"#;
+    all.insert("snowdrop.local".to_owned(), early.to_owned());
+    futures_util::FutureExt::now_or_never(keep_records(&*disk, all))
+        .unwrap()
+        .unwrap();
+    assert_eq!(disk.get("snowdrop.local"), None);
+    let own = disk.get("snowdrop.local:signal-cli:+15550100").unwrap();
+    assert!(own.contains("met in Lisbon") && own.contains("likes tea"));
+    assert!(!own.contains("an older note"));
 }
