@@ -6,6 +6,7 @@ mod shown;
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::ops::Range;
 use std::rc::Rc;
 
 use gtk::glib;
@@ -14,6 +15,7 @@ use snowdrop_domain::ContactId;
 use snowdrop_view::body::Piece;
 
 use shown::Run;
+pub(crate) use shown::Shown;
 
 /// What was pressed in a text.
 #[derive(Clone)]
@@ -96,6 +98,27 @@ impl Prose {
     pub fn select_nothing(&self) {
         self.imp().label.select_region(0, 0);
     }
+
+    /// Which part of the text the label itself has selected.
+    pub fn selection(&self) -> Option<Range<usize>> {
+        self.imp().selection()
+    }
+
+    /// The text as it is there now.
+    pub(crate) fn shown(&self) -> Rc<Shown> {
+        Rc::clone(&self.imp().shown.borrow())
+    }
+
+    /// Where in the text a place in this widget is: the nearest there is.
+    pub fn index_at(&self, x: f64, y: f64) -> usize {
+        self.imp().index_at(x, y)
+    }
+
+    /// Draws a part of the text as selected, where the selection is more than this text. A label
+    /// can't: one lets go of its selection as soon as another has some.
+    pub fn choose(&self, part: Option<Range<usize>>) {
+        self.imp().choose(part);
+    }
 }
 
 mod imp {
@@ -122,7 +145,8 @@ mod imp {
         pub(super) label: gtk::Label,
         pub(super) pressed: RefCell<Option<Tell>>,
         pub(super) draw_emoji: RefCell<Option<Draw>>,
-        shown: RefCell<Shown>,
+        pub(super) shown: RefCell<Rc<Shown>>,
+        chosen: RefCell<Option<Range<usize>>>,
         underlined: RefCell<Vec<Range<usize>>>,
         backs: RefCell<Vec<Back>>,
         /// Those in the text, and those after it.
@@ -132,6 +156,8 @@ mod imp {
         code: gtk::Label,
         /// And the line under a word that was looked for.
         accent: gtk::Label,
+        /// And what is behind a selected part.
+        marker: gtk::Label,
         /// What the attributes of the text were made from, to see when the stylesheet changed it.
         drawn: RefCell<Option<Drawn>>,
         hovered: Cell<Option<usize>>,
@@ -203,7 +229,8 @@ mod imp {
             self.strong.add_css_class("strong");
             self.code.add_css_class("code");
             self.accent.add_css_class("accent");
-            for sample in [&self.strong, &self.code, &self.accent] {
+            self.marker.add_css_class("marker");
+            for sample in [&self.strong, &self.code, &self.accent, &self.marker] {
                 sample.set_child_visible(false);
                 sample.set_parent(&*prose);
             }
@@ -248,6 +275,7 @@ mod imp {
                     }
                 });
             }
+            self.draw_chosen(snapshot);
             self.parent_snapshot(snapshot);
         }
     }
@@ -300,7 +328,8 @@ mod imp {
             self.widgets.replace(widgets);
             self.label.set_attributes(None);
             self.label.set_text(&shown.text);
-            self.shown.replace(shown);
+            self.shown.replace(Rc::new(shown));
+            self.chosen.take();
             self.underlined.take();
             self.drawn.replace(None);
             if prose.root().is_some() {
@@ -695,6 +724,7 @@ mod imp {
                 let imp = prose.imp();
                 // Selecting some of it is not pressing it.
                 if imp.label.selection_bounds().is_none()
+                    && imp.chosen.borrow().is_none()
                     && let Some(which) = imp.at(x, y)
                 {
                     let button = imp.backs.borrow()[which].button.clone();
@@ -743,6 +773,15 @@ mod imp {
         }
 
         pub(super) fn selected(&self) -> Option<String> {
+            let part = self.selection()?;
+            Some(self.shown.borrow().copied(part))
+        }
+    }
+
+    // What is selected
+
+    impl Prose {
+        pub(super) fn selection(&self) -> Option<Range<usize>> {
             let (from, to) = self.label.selection_bounds()?;
             let shown = self.shown.borrow();
             // GTK counts characters.
@@ -751,7 +790,66 @@ mod imp {
                 let mut starts = shown.text.char_indices().map(|(at, _)| at);
                 starts.nth(at).unwrap_or(shown.text.len())
             };
-            Some(shown.copied(byte(from)..byte(to)))
+            Some(byte(from)..byte(to))
+        }
+
+        pub(super) fn index_at(&self, x: f64, y: f64) -> usize {
+            let (left, top) = self.label.layout_offsets();
+            #[allow(clippy::cast_possible_truncation, reason = "a place on a screen")]
+            let units =
+                |at: f64, from: i32| ((at - f64::from(from)) * f64::from(pango::SCALE)) as i32;
+            let layout = self.label.layout();
+            let (_, at, trailing) = layout.xy_to_index(units(x, left), units(y, top));
+            let shown = self.shown.borrow();
+            let at = usize::try_from(at).unwrap_or_default();
+            let after = shown.text.get(at..).unwrap_or_default().chars();
+            let trailing = usize::try_from(trailing).unwrap_or_default();
+            at + after.take(trailing).map(char::len_utf8).sum::<usize>()
+        }
+
+        pub(super) fn choose(&self, part: Option<Range<usize>>) {
+            let part = part.filter(|part| !part.is_empty());
+            if *self.chosen.borrow() != part {
+                self.chosen.replace(part);
+                self.obj().queue_draw();
+            }
+        }
+
+        fn draw_chosen(&self, snapshot: &gtk::Snapshot) {
+            let chosen = self.chosen.borrow();
+            let Some(chosen) = &*chosen else { return };
+            let color = self.marker.color();
+            let layout = self.label.layout();
+            let index = |at: usize| i32::try_from(at).unwrap_or(i32::MAX);
+            let (start, end) = (index(chosen.start), index(chosen.end));
+            #[allow(clippy::cast_precision_loss, reason = "a place on a screen")]
+            let px = |at: i32| at as f32 / pango::SCALE as f32;
+            let (left, top) = self.label.layout_offsets();
+            let (left, top) = (px(left * pango::SCALE), px(top * pango::SCALE));
+            let mut lines = layout.iter();
+            loop {
+                let Some(line) = lines.line_readonly() else {
+                    break;
+                };
+                let (first, last) = (line.start_index(), line.start_index() + line.length());
+                if first < end && last > start {
+                    let (above, below) = lines.line_yrange();
+                    // More than one where the line has text in both directions.
+                    let parts = line.x_ranges(start.max(first), end.min(last));
+                    for part in parts.chunks_exact(2) {
+                        let rectangle = gtk::graphene::Rect::new(
+                            left + px(part[0]),
+                            top + px(above),
+                            px(part[1] - part[0]),
+                            px(below - above),
+                        );
+                        snapshot.append_color(&color, &rectangle);
+                    }
+                }
+                if !lines.next_line() {
+                    break;
+                }
+            }
         }
     }
 }

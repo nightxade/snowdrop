@@ -71,8 +71,9 @@ These are in both. Changing one is a decision of its own.
 - The sheet of shortcuts scrolls with the arrow keys from the start; on the web only after Tab.
 - In the list of chats a space can have, the headings scroll along with the rows.
 - A name can have 40 characters; on the web an emoji counts as two or more of them.
-- Text can be selected within one message, not across several: each message is a widget of its own. Copying leaves out
-  what a spoiler hides.
+- Text selected over several messages is copied with who wrote each and when, on a line above their words. The web's copy
+  has each name and time twice, and the emoji of reactions. Neither has what a spoiler hides. Only what the messages say
+  and the lines about the chat can be selected, not names, times or days.
 - Letters are drawn without hinting, unless the desktop has font settings of its own: GTK cuts the tops off small
   hinted ones.
 - Sent pictures are kept as small JPEG copies, or PNG where they are see-through, not WebP.

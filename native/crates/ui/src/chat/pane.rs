@@ -1,5 +1,6 @@
 //! The messages of a chat, as a list that keeps the reader's place.
 
+mod choosing;
 mod roving;
 
 use std::cell::{Cell, RefCell};
@@ -7,8 +8,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use choosing::Choosing;
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{gdk, glib};
 use snowdrop_core::stores::settings::Settings;
 use snowdrop_core::stores::ui::{ToastKind, Ui};
 use snowdrop_core::{Subscription, Timer};
@@ -90,6 +92,7 @@ struct Inner {
     current: RefCell<Option<RowKey>>,
     /// The one that is to have the focus once it is there.
     wanted: RefCell<Option<RowKey>>,
+    choosing: Choosing,
 }
 
 impl Pane {
@@ -122,10 +125,10 @@ impl Pane {
                 flashing: RefCell::default(),
                 current: RefCell::default(),
                 wanted: RefCell::default(),
+                choosing: Choosing::default(),
             }
         });
-        let label = format!("Messages in {}", context.title(id));
-        crate::parts::name(&inner.list, &label);
+        crate::parts::name(&inner.list, &format!("Messages in {}", context.title(id)));
         let scroller = scrolling()
             .child(&inner.list)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -185,7 +188,7 @@ impl Pane {
                 this.rows.borrow().values().for_each(|row| row.refresh());
             }
         });
-        inner.deselect_on_press();
+        inner.listen_for_selecting();
         inner.listen();
         inner.update();
         Self {
@@ -205,10 +208,13 @@ impl Pane {
         Rc::clone(&self.inner.here.rows)
     }
 
-    /// The text selected in one of the messages.
+    /// The text selected in the messages.
     pub fn selected(&self) -> Option<String> {
-        let rows = self.inner.rows.borrow();
-        rows.values().find_map(|row| row.selected())
+        let in_one = || {
+            let rows = self.inner.rows.borrow();
+            rows.values().find_map(|row| row.selected())
+        };
+        self.inner.chosen().or_else(in_one)
     }
 }
 
@@ -247,6 +253,7 @@ impl Inner {
         let line = lines.iter().find(|line| line.key == **key);
         let line = line.expect("the list has the rows of the chat");
         let row = Rc::new(Row::new(&self.here, &self.chat, &line.shows));
+        row.choose(self.stretch_of(&lines, key));
         let root = row.root();
         self.rows.borrow_mut().insert(key.clone(), row);
         root
@@ -288,6 +295,7 @@ impl Inner {
         drop(rows);
         self.drawn.replace(lines.clone());
         drop(lines);
+        self.keep_chosen();
         // Pages may have come, or become possible to ask for, without any row moving.
         self.moved_soon();
     }
@@ -322,6 +330,8 @@ impl Inner {
             .retain(|key, _| list.row(key).is_some());
         self.mark_current();
         self.give_focus();
+        // Other text came under it.
+        self.follow_pointer();
         let Loaded {
             at_present,
             more_before,
@@ -530,20 +540,5 @@ impl Inner {
         let runtime = &self.here.context.app.app().runtime;
         let timer = runtime.after(FLASH, move || row.mark("flash", false));
         self.flashing.replace(Some(timer));
-    }
-
-    /// A press ends what was selected, in whatever message that was.
-    fn deselect_on_press(self: &Rc<Self>) {
-        let press = gtk::GestureClick::builder()
-            .button(gdk::BUTTON_PRIMARY)
-            .propagation_phase(gtk::PropagationPhase::Capture)
-            .build();
-        let this = Rc::downgrade(self);
-        press.connect_pressed(move |_, _, _, _| {
-            if let Some(this) = this.upgrade() {
-                this.rows.borrow().values().for_each(|row| row.deselect());
-            }
-        });
-        self.list.add_controller(press);
     }
 }

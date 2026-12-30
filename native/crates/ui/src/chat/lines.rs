@@ -12,9 +12,11 @@ use snowdrop_view::{OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
 use super::Here;
 use super::message::Message;
 use super::start::Top;
+use super::text::Stretch;
 use crate::boxed;
 use crate::icon::{Icon, Shape};
 use crate::parts::flowing;
+use crate::prose::Prose;
 use crate::style::Mark;
 
 pub enum Row {
@@ -118,6 +120,42 @@ impl Row {
     pub fn deselect(&self) {
         if let Self::Message(row) = self {
             row.text.deselect();
+        }
+    }
+
+    /// What of it is in a selection of more than one text. A line about the chat is so as a whole.
+    pub fn choose(&self, chosen: Option<Stretch>) {
+        match self {
+            Self::Message(row) => row.text.choose(chosen),
+            Self::System(row) => row.text.mark("chosen", chosen.is_some()),
+            _ => {}
+        }
+    }
+
+    /// What can be selected in it, from the top down.
+    pub fn texts(&self) -> Vec<Selectable> {
+        match self {
+            Self::Message(row) => {
+                let parts = row.text.parts().into_iter();
+                parts.map(Selectable::Part).collect()
+            }
+            Self::System(row) => vec![Selectable::Whole(row.text.clone())],
+            _ => Vec::new(),
+        }
+    }
+}
+
+pub enum Selectable {
+    Part(Prose),
+    /// All or nothing of it.
+    Whole(gtk::Label),
+}
+
+impl Selectable {
+    pub fn widget(&self) -> &gtk::Widget {
+        match self {
+            Self::Part(prose) => prose.upcast_ref(),
+            Self::Whole(label) => label.upcast_ref(),
         }
     }
 }

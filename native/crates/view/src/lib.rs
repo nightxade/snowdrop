@@ -51,6 +51,7 @@ mod start;
 mod status_line;
 pub mod switcher;
 mod timeline;
+mod transcript;
 mod until;
 mod voice;
 mod walk;
@@ -93,6 +94,7 @@ pub use snippet::Snippet as Excerpt;
 pub use start::{Intro, Start};
 pub use status_line::{Status, StatusLine};
 pub use timeline::{Line, OpenChat, Shows, SystemButton, SystemIcon, SystemRow};
+pub use transcript::{Speaker, Transcript};
 pub use voice::{
     Active, Going, Levels, Playback, Rate, Sound, SoundState, Sounds, VoiceNote, Voices, Wave,
     bars, loudness,

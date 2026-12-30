@@ -297,6 +297,15 @@
   line-height: 1.2;
 }
 
+/* What is behind selected text. It is only looked at, never drawn. */
+.body .marker {
+  color: var(--snowdrop-accent-soft);
+}
+
+.system-text[data-chosen] {
+  background: var(--snowdrop-accent-soft);
+}
+
 .body .accent {
   color: var(--snowdrop-accent-text);
 }

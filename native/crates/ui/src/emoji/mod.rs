@@ -36,7 +36,7 @@ pub fn open(
     closed: impl FnOnce() + 'static,
 ) -> Option<gtk::Popover> {
     let window = from.root().and_downcast::<gtk::Window>()?;
-    let popover = popover::picker(context, from, "Emoji picker", "emoji-picker", SIZE)?;
+    let popover = popover::picker(context, from, at, "Emoji picker", "emoji-picker", SIZE)?;
     let panel = Panel::new(&window, closes_first(&popover, picked));
     popover.set_child(Some(&panel.root));
     let search = panel.search.clone();
@@ -57,7 +57,7 @@ pub fn open_with_own(
 ) -> Option<gtk::Popover> {
     let window = from.root().and_downcast::<gtk::Window>()?;
     let size = (SIZE.0, SIZE.1 + MODES);
-    let popover = popover::picker(context, from, "Emoji picker", "emoji-picker", size)?;
+    let popover = popover::picker(context, from, at, "Emoji picker", "emoji-picker", size)?;
     let picked = Rc::new(closes_first(&popover, picked));
     let own_picked = Rc::clone(&picked);
     let panel = Panel::new(&window, move |emoji| picked(emoji));

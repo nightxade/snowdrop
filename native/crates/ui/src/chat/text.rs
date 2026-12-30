@@ -1,9 +1,11 @@
 //! The text of a message, with the pictures of custom emoji. Code of several lines is a block of its
 //! own in it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
@@ -19,7 +21,7 @@ use crate::icon::{Icon, Shape};
 use crate::parts::{name, scrolling};
 use crate::picture::{Picture, SPARE};
 use crate::popover::{At, GAP};
-use crate::prose::{Pressed, Prose, emoji_place};
+use crate::prose::{Pressed, Prose, Shown, emoji_place};
 use crate::style::Mark;
 
 /// A custom emoji at its largest, in px of the design: alone in a message.
@@ -62,6 +64,58 @@ pub fn pending_mark() -> Icon {
     mark
 }
 
+/// Which of the parts of a text, and which byte of that.
+pub type Spot = (usize, usize);
+
+/// The part of a text between two spots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    pub from: Spot,
+    pub to: Spot,
+}
+
+impl Stretch {
+    pub const ALL: Self = Self {
+        from: (0, 0),
+        to: (usize::MAX, usize::MAX),
+    };
+
+    /// What of the part of this number is in it. The text can be another one since.
+    fn of(&self, part: usize, shown: &Shown) -> Range<usize> {
+        let at = |(in_part, at): Spot| {
+            let text = &shown.text;
+            match in_part.cmp(&part) {
+                Ordering::Less => 0,
+                Ordering::Greater => text.len(),
+                Ordering::Equal => {
+                    let mut at = at.min(text.len());
+                    while !text.is_char_boundary(at) {
+                        at -= 1;
+                    }
+                    at
+                }
+            }
+        };
+        let from = at(self.from);
+        from..at(self.to).max(from)
+    }
+
+    /// A copy of it.
+    pub fn copied(&self, parts: &[Rc<Shown>]) -> String {
+        let parts = parts.iter().enumerate();
+        let parts = parts.filter(|(which, _)| (self.from.0..=self.to.0).contains(which));
+        let copied = parts.map(|(which, shown)| shown.copied(self.of(which, shown)));
+        copied.collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// The text as it is drawn, with everything still hidden: for a message that has no row.
+pub fn unseen(written: &Written) -> Vec<Rc<Shown>> {
+    let paragraphs = paragraphs(&written.plain.pieces, false).into_iter();
+    let shown = |(_, pieces): (bool, Vec<Piece>)| Shown::new(&pieces, &BTreeSet::new(), 0);
+    paragraphs.map(shown).map(Rc::new).collect()
+}
+
 pub struct Text {
     pub root: gtk::Box,
     inner: Rc<Inner>,
@@ -87,6 +141,8 @@ struct Inner {
     /// The spoilers the user uncovered.
     open: RefCell<BTreeSet<usize>>,
     parts: RefCell<Vec<Prose>>,
+    /// What of it is in a selection that goes over more than one text.
+    chosen: Cell<Option<Stretch>>,
 }
 
 impl Text {
@@ -106,6 +162,7 @@ impl Text {
             placed: RefCell::default(),
             open: RefCell::default(),
             parts: RefCell::default(),
+            chosen: Cell::default(),
         });
         Self { root, inner }
     }
@@ -140,6 +197,16 @@ impl Text {
             .borrow()
             .iter()
             .for_each(Prose::select_nothing);
+    }
+
+    /// Its parts, from the top down.
+    pub fn parts(&self) -> Vec<Prose> {
+        self.inner.parts.borrow().clone()
+    }
+
+    pub fn choose(&self, chosen: Option<Stretch>) {
+        self.inner.chosen.set(chosen);
+        self.inner.show_chosen();
     }
 }
 
@@ -217,6 +284,14 @@ impl Inner {
             self.root.append(&widget);
         }
         self.parts.replace(parts);
+        self.show_chosen();
+    }
+
+    fn show_chosen(&self) {
+        let chosen = self.chosen.get();
+        for (which, part) in self.parts.borrow().iter().enumerate() {
+            part.choose(chosen.map(|chosen| chosen.of(which, &part.shown())));
+        }
     }
 
     fn put_emoji(self: &Rc<Self>, name: &str, place: gtk::Box) -> gtk::Widget {

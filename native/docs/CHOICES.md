@@ -43,7 +43,8 @@ for every choice are in [CHOICES-FULL.md](CHOICES-FULL.md).
 - **Clicking a notification does nothing**, as you decided in October.
 - **After something you pressed disappears, the keyboard goes to what is next to it.** Now: it is sometimes lost.
 - **Dragging chats and spaces stays inside the window.** Instead of: the system's drag and drop.
-- **Text can be selected in one message at a time.** Now: across several. The biggest thing still missing.
+- **Messages copied together say who wrote what**, as "Mia, Today at 9:41" above the words. Now: that too, but with every
+  name and time twice and the reactions in between.
 
 ## Bugs found
 
@@ -55,6 +56,11 @@ Reported by you, trying the native demo:
 - With no chat open in a space, J and K did nothing, and "next unread" went to Home's chats first.
 - `gg` loaded a long chat page by page. It now goes to the first message at once.
 - The cursor never became a hand. (Native only.)
+
+Found by looking at pictures of the app, and by the tests on a newer GTK (native only):
+
+- Text selected in a message was copied, but nothing showed that it was selected.
+- The emoji picker of "My profile" didn't open where there was too little room above and below its button.
 
 Found while rewriting, in the current app:
 

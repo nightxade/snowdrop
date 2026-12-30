@@ -37,12 +37,34 @@ pub enum At {
 /// What a picker leaves of the window's width, and how much of the height it takes at most.
 const BESIDE: f64 = 24.0;
 const TALLEST: f64 = 0.6;
+/// It is never lower than this, at 100%, in px.
+const LOWEST: f64 = 200.0;
+/// The shadow above and below it, in px. Some displays count it as a part of what they place.
+const SHADOW: f64 = 96.0;
+
+/// How high something can be that opens there. GTK closes at once what fits neither above nor
+/// below; it only moves what is beside.
+fn room(window: &gtk::Window, from: &gtk::Widget, at: At) -> f64 {
+    let height = f64::from(window.height());
+    let gap = match at {
+        At::Below | At::BelowEnd => GAP,
+        At::Above(gap) | At::AboveEnd(gap) => gap,
+        At::Point(..) | At::Beside | At::Before(_) => return height,
+    };
+    let Some(place) = from.compute_bounds(window) else {
+        return height;
+    };
+    let above = f64::from(place.y());
+    let below = height - above - f64::from(place.height());
+    above.max(below) - f64::from(gap)
+}
 
 /// A popover to pick something from, of one size whatever is in it: `size` at 100%, in px, where
 /// the window has the room.
 pub fn picker(
     context: &Context,
     from: &gtk::Widget,
+    at: At,
     label: &str,
     class: &str,
     size: (f64, f64),
@@ -59,9 +81,11 @@ pub fn picker(
     let (width, height) = (f64::from(window.width()), f64::from(window.height()));
     #[allow(clippy::cast_possible_truncation, reason = "a size on a screen")]
     let px = |at: f64| at.round() as i32;
+    let room = room(&window, from, at) - SHADOW;
+    let tallest = (height * TALLEST).min(room).max(LOWEST * scale);
     popover.set_size_request(
         px((size.0 * scale).min(width - BESIDE * scale)),
-        px((size.1 * scale).min(height * TALLEST)),
+        px((size.1 * scale).min(tallest)),
     );
     Some(popover)
 }
